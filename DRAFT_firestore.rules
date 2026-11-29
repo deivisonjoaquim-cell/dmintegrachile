@@ -21,6 +21,10 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isAuthenticatedUser() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
     function isSignedIn() {
       return request.auth != null
         && 'email_verified' in request.auth.token
@@ -115,9 +119,10 @@ service cloud.firestore {
     }
 
     function isUnlockedClientDoc(c) {
-      return 'portalLiberado' in c
-        && c.portalLiberado == true
-        && (!('arquivado' in c) || c.arquivado != true);
+      return (
+        ('portalLiberado' in c && c.portalLiberado == true) ||
+        ('statusAcessoPortal' in c && c.statusAcessoPortal == 'Liberado')
+      ) && (!('arquivado' in c) || c.arquivado != true);
     }
 
     function isOwnedUnlockedClientDoc(c) {
@@ -134,6 +139,23 @@ service cloud.firestore {
         && isValidId(clientId)
         && exists(/databases/$(database)/documents/clients/$(clientId))
         && isOwnedUnlockedClientDoc(get(/databases/$(database)/documents/clients/$(clientId)).data);
+    }
+
+    function isOwnedClientRecord(clientId) {
+      return isAuthenticatedUser()
+        && clientId is string
+        && isValidId(clientId)
+        && (
+          clientId == request.auth.uid ||
+          (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
+          (exists(/databases/$(database)/documents/clients/$(clientId))
+            && (
+              ('userId' in get(/databases/$(database)/documents/clients/$(clientId)).data
+                && get(/databases/$(database)/documents/clients/$(clientId)).data.userId == request.auth.uid) ||
+              ('email' in get(/databases/$(database)/documents/clients/$(clientId)).data
+                && matchesSignedInEmail(get(/databases/$(database)/documents/clients/$(clientId)).data.email))
+            ))
+        );
     }
 
     function hasUnlockedClientPortalForId(cid) {
@@ -258,6 +280,110 @@ service cloud.firestore {
         && isOptString(data, 'dados_bancarios_cl', 2000)
         && isOptString(data, 'dados_wise', 2000)
         && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidBackupPolicy(data) {
+      return data.keys().hasAll(['enabled', 'frequency', 'preferredHourBr', 'retentionCount', 'includeFinancials', 'updatedAt'])
+        && data.keys().hasOnly([
+          'enabled', 'frequency', 'preferredHourBr', 'retentionCount', 'includeFinancials',
+          'lastRunAt', 'lastBackupId', 'lastStatus', 'lastError', 'nextScheduledRunAt',
+          'updatedByUid', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.enabled is bool
+        && data.frequency in ['every_6h', 'every_12h', 'daily', 'weekly']
+        && data.preferredHourBr is number
+        && data.preferredHourBr >= 0
+        && data.preferredHourBr <= 23
+        && data.retentionCount is number
+        && data.retentionCount >= 1
+        && data.retentionCount <= 90
+        && data.includeFinancials is bool
+        && isOptString(data, 'lastRunAt', 64)
+        && isOptString(data, 'lastBackupId', 128)
+        && (!('lastStatus' in data) || data.lastStatus == null || data.lastStatus in ['completed', 'verified', 'failed'])
+        && isOptString(data, 'lastError', 500)
+        && isOptString(data, 'nextScheduledRunAt', 64)
+        && isOptString(data, 'updatedByUid', 128)
+        && isOptString(data, 'updatedByEmail', 200)
+        && isReqString(data, 'updatedAt', 10, 64);
+    }
+
+    function isValidClientBackupSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'triggerType', 'status', 'schemaVersion', 'collectionsIncluded',
+          'countsByCollection', 'totalRecords', 'totalBytes', 'chunkCount',
+          'omittedInlineBlobs', 'integrityAlgorithm', 'integrityHashSha256',
+          'pinned', 'createdByUid', 'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'triggerType', 'status', 'schemaVersion', 'collectionsIncluded',
+          'countsByCollection', 'totalRecords', 'totalBytes', 'chunkCount',
+          'omittedInlineBlobs', 'integrityAlgorithm', 'integrityHashSha256',
+          'pinned', 'notes', 'createdByUid', 'createdByEmail',
+          'createdAt', 'verifiedAt', 'updatedAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.triggerType in ['scheduled_auto', 'manual_admin', 'cloud_function']
+        && data.status in ['completed', 'verified', 'failed']
+        && data.schemaVersion is number
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 10
+        && data.collectionsIncluded is list
+        && data.collectionsIncluded.size() >= 1
+        && data.collectionsIncluded.size() <= 12
+        && data.collectionsIncluded[0] is string
+        && data.countsByCollection is map
+        && data.totalRecords is number
+        && data.totalRecords >= 0
+        && data.totalBytes is number
+        && data.totalBytes >= 0
+        && data.chunkCount is number
+        && data.chunkCount >= 1
+        && data.chunkCount <= 200
+        && data.omittedInlineBlobs is number
+        && data.omittedInlineBlobs >= 0
+        && data.integrityAlgorithm == 'SHA-256'
+        && isReqString(data, 'integrityHashSha256', 64, 64)
+        && data.integrityHashSha256.matches('^[a-f0-9]{64}$')
+        && data.pinned is bool
+        && isOptString(data, 'notes', 400)
+        && isReqString(data, 'createdByUid', 1, 128)
+        && isReqString(data, 'createdByEmail', 3, 200)
+        && isReqString(data, 'createdAt', 10, 64)
+        && isOptString(data, 'verifiedAt', 64)
+        && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidClientBackupChunk(data, backupId) {
+      return data.keys().hasAll([
+          'id', 'backupId', 'chunkIndex', 'collectionName',
+          'recordCount', 'byteLength', 'chunkHashSha256', 'payload', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'backupId', 'chunkIndex', 'collectionName',
+          'recordCount', 'byteLength', 'chunkHashSha256', 'payload', 'createdAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'backupId', 1, 128)
+        && data.backupId == backupId
+        && data.chunkIndex is number
+        && data.chunkIndex >= 0
+        && data.chunkIndex < 200
+        && data.collectionName in [
+          'clients', 'dependents', 'cases', 'caseDocuments', 'deadlines',
+          'viabilityAssessments', 'generatedDocuments', 'caseFinancials', 'financialRecords'
+        ]
+        && data.recordCount is number
+        && data.recordCount >= 0
+        && data.byteLength is number
+        && data.byteLength >= 0
+        && data.byteLength <= 750000
+        && isReqString(data, 'chunkHashSha256', 64, 64)
+        && data.chunkHashSha256.matches('^[a-f0-9]{64}$')
+        && isReqString(data, 'payload', 2, 700000)
+        && isReqString(data, 'createdAt', 10, 64);
     }
 
     function isValidSiteContent(data) {
@@ -413,14 +539,27 @@ service cloud.firestore {
         && (!('honeypot' in data) || data.honeypot == '');
     }
 
+    function isValidPartnerSeals(data) {
+      return !('selosValidacao' in data)
+        || data.selosValidacao == null
+        || (
+          data.selosValidacao is list
+          && data.selosValidacao.size() <= 8
+          && (data.selosValidacao.size() == 0 || (data.selosValidacao[0] is string && data.selosValidacao[0].size() <= 80))
+        );
+    }
+
     function isValidPartner(data) {
       return data.keys().hasAll(['nome', 'categoria', 'pais', 'recomendadoAosClientes', 'statusHomologacao'])
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'categoria', 1, 100)
+        && isOptString(data, 'tipoParceiro', 60)
         && isReqString(data, 'pais', 1, 60)
         && data.recomendadoAosClientes is bool
         && data.statusHomologacao in ['Ativo/Indicado', 'Em Análise', 'Não Indicado/Suspenso']
         && isOptString(data, 'logoUrl', 800000)
+        && isOptString(data, 'fotoProfissionalUrl', 800000)
+        && isValidPartnerSeals(data)
         && isOptString(data, 'tabelaValoresComissao', 2000)
         && isOptString(data, 'condicoesParceria', 2000)
         && isOptString(data, 'observacoes', 3000)
@@ -430,11 +569,19 @@ service cloud.firestore {
 
     function isValidPartnerPublic(data) {
       return data.keys().hasAll(['nome', 'categoria', 'pais', 'recomendadoAosClientes', 'statusHomologacao'])
-        && data.keys().hasOnly(['id', 'nome', 'categoria', 'pais', 'cidadeRegiao', 'whatsapp', 'siteInstagram', 'logoUrl', 'avaliacao', 'descricaoPublica', 'recomendadoAosClientes', 'statusHomologacao', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'nome', 'tipoParceiro', 'categoria', 'pais', 'cidadeRegiao',
+          'whatsapp', 'siteInstagram', 'logoUrl', 'fotoProfissionalUrl',
+          'selosValidacao', 'avaliacao', 'descricaoPublica',
+          'recomendadoAosClientes', 'statusHomologacao', 'updatedAt'
+        ])
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'categoria', 1, 100)
+        && isOptString(data, 'tipoParceiro', 60)
         && isReqString(data, 'pais', 1, 60)
         && isOptString(data, 'logoUrl', 800000)
+        && isOptString(data, 'fotoProfissionalUrl', 800000)
+        && isValidPartnerSeals(data)
         && data.recomendadoAosClientes is bool
         && data.statusHomologacao == 'Ativo/Indicado';
     }
@@ -666,9 +813,21 @@ service cloud.firestore {
 
     function isValidMessageTemplate(data) {
       return data.keys().hasAll(['codigo', 'titulo', 'corpo'])
+        && data.keys().hasOnly([
+          'id', 'codigo', 'titulo', 'canal', 'categoria', 'atalho',
+          'favorito', 'corpo', 'criadoPorUid', 'createdAt', 'updatedAt'
+        ])
+        && isOptString(data, 'id', 128)
         && isReqString(data, 'codigo', 1, 80)
         && isReqString(data, 'titulo', 1, 200)
-        && isReqString(data, 'corpo', 1, 5000);
+        && (!('canal' in data) || data.canal == null || data.canal in ['WhatsApp', 'E-mail', 'Chat Portal', 'Ambos'])
+        && isOptString(data, 'categoria', 60)
+        && isOptString(data, 'atalho', 40)
+        && isOptBool(data, 'favorito')
+        && isReqString(data, 'corpo', 1, 5000)
+        && isOptString(data, 'criadoPorUid', 128)
+        && isOptString(data, 'createdAt', 64)
+        && isOptString(data, 'updatedAt', 64);
     }
 
     function isValidDocumentTemplate(data) {
@@ -950,6 +1109,7 @@ service cloud.firestore {
       allow get: if isValidId(docId) && (
         (docId == 'empresa') ||
         (docId == 'bancario' && isValidatedAdmin()) ||
+        (docId == 'backupPolicy' && isValidatedAdmin()) ||
         isBootstrappedAdmin()
       );
       allow list: if isValidatedAdmin();
@@ -958,7 +1118,8 @@ service cloud.firestore {
         (
           (
             (docId == 'empresa' && isValidEmpresaConfig(incoming())) ||
-            (docId == 'bancario' && isValidBancarioConfig(incoming()))
+            (docId == 'bancario' && isValidBancarioConfig(incoming())) ||
+            (docId == 'backupPolicy' && isValidBackupPolicy(incoming()))
           ) && isValidatedAdmin()
         )
       );
@@ -1262,18 +1423,32 @@ service cloud.firestore {
     }
 
     match /communicationLogs/{logId} {
-      allow get: if isValidId(logId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'canal' in existing() && existing().canal == 'Chat Portal'));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId() && existing().canal == 'Chat Portal');
+      allow get: if isValidId(logId) && (
+        isStaff() ||
+        (isAuthenticatedUser()
+          && 'canal' in existing()
+          && existing().canal == 'Chat Portal'
+          && (
+            ('remetenteUid' in existing() && existing().remetenteUid == request.auth.uid) ||
+            ('clientId' in existing() && existing().clientId == request.auth.uid) ||
+            ('clientId' in existing() && (isAuthorizedClientFor(existing().clientId) || isOwnedClientRecord(existing().clientId)))
+          ))
+      );
+      allow list: if isStaff()
+        || (isCliente() && existing().clientId == userClientId() && existing().canal == 'Chat Portal')
+        || (isAuthenticatedUser() && hasUserDoc() && 'clientId' in userDoc() && existing().clientId == userDoc().clientId && existing().canal == 'Chat Portal')
+        || (isAuthenticatedUser() && existing().clientId == request.auth.uid && existing().canal == 'Chat Portal')
+        || (isAuthenticatedUser() && existing().canal == 'Chat Portal' && existing().remetenteUid == request.auth.uid);
       allow create: if isValidId(logId) && (
         isBootstrappedAdmin() ||
         (isValidCommunicationLog(incoming()) && (
           isStaff() ||
-          ('clientId' in incoming()
-            && isAuthorizedClientFor(incoming().clientId)
-            && incoming().id == logId
+          (isAuthenticatedUser()
             && incoming().canal == 'Chat Portal'
             && incoming().origem == 'cliente'
             && incoming().remetenteUid == request.auth.uid
+            && (!('id' in incoming()) || incoming().id == logId)
+            && isReqString(incoming(), 'clientId', 1, 128)
             && isReqString(incoming(), 'mensagem', 1, 5000)
             && isReqString(incoming(), 'createdAt', 10, 64)
             && (!('lidaPelaEquipe' in incoming()) || incoming().lidaPelaEquipe == false))
@@ -1288,10 +1463,14 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['lidaPelaEquipe', 'updatedAt'])
           && isOptBool(incoming(), 'lidaPelaEquipe')
           && isOptString(incoming(), 'updatedAt', 64)) ||
-        ('clientId' in existing()
-          && isAuthorizedClientFor(existing().clientId)
+        (isAuthenticatedUser()
           && 'canal' in existing()
           && existing().canal == 'Chat Portal'
+          && (
+            ('remetenteUid' in existing() && existing().remetenteUid == request.auth.uid) ||
+            ('clientId' in existing() && existing().clientId == request.auth.uid) ||
+            ('clientId' in existing() && (isAuthorizedClientFor(existing().clientId) || isOwnedClientRecord(existing().clientId)))
+          )
           && incoming().diff(existing()).affectedKeys().hasOnly(['lidaPeloCliente', 'updatedAt'])
           && isOptBool(incoming(), 'lidaPeloCliente')
           && isOptString(incoming(), 'updatedAt', 64))
@@ -1355,9 +1534,9 @@ service cloud.firestore {
       allow get, list: if isStaff();
       allow create, update: if isValidId(templateId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && isValidMessageTemplate(incoming()))
+        (isStaff() && isValidMessageTemplate(incoming()))
       );
-      allow delete: if isAdminOrConsultor() && isValidId(templateId);
+      allow delete: if (isBootstrappedAdmin() || isAdminOrConsultor()) && isValidId(templateId);
     }
 
     match /documentTemplates/{templateId} {
@@ -1439,6 +1618,51 @@ service cloud.firestore {
         (isAdminOrConsultor() && isValidClientTestimonial(incoming()) && incoming().id == testimonialId && incoming().createdAt == existing().createdAt)
       );
       allow delete: if isAdminOrConsultor() && isValidId(testimonialId);
+    }
+
+    // Strict Admin-Only Automated Periodic Backups of Critical Client Immigration Data
+    match /clientBackups/{backupId} {
+      allow get: if isSignedIn() && isValidId(backupId) && isValidatedAdmin();
+      allow list: if isValidatedAdmin();
+      allow create: if isSignedIn() && isValidId(backupId)
+        && isValidClientBackupSnapshot(incoming())
+        && incoming().id == backupId
+        && incoming().createdByUid == request.auth.uid
+        && isValidatedAdmin();
+      allow update: if isSignedIn() && isValidId(backupId)
+        && isValidClientBackupSnapshot(incoming())
+        && incoming().id == backupId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().integrityHashSha256 == existing().integrityHashSha256
+        && incoming().chunkCount == existing().chunkCount
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedAt', 'pinned', 'notes', 'updatedAt'])
+        && isValidatedAdmin();
+      allow delete: if isSignedIn() && isValidId(backupId)
+        && isValidatedAdmin()
+        && existing().pinned != true;
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidatedAdmin()
+          && exists(/databases/$(database)/documents/clientBackups/$(backupId));
+        allow list: if isValidatedAdmin();
+        allow create: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidClientBackupChunk(incoming(), backupId)
+          && incoming().id == chunkId
+          && isValidatedAdmin()
+          && (
+            exists(/databases/$(database)/documents/clientBackups/$(backupId)) ||
+            existsAfter(/databases/$(database)/documents/clientBackups/$(backupId))
+          );
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidatedAdmin()
+          && (
+            !exists(/databases/$(database)/documents/clientBackups/$(backupId)) ||
+            get(/databases/$(database)/documents/clientBackups/$(backupId)).data.pinned != true
+          );
+      }
     }
   }
 }

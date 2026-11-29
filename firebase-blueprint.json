@@ -702,12 +702,77 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerUid", "docType", "title", "fileName", "mimeType", "sizeBytes", "imageDataUrl", "storageBackend", "captureMethod", "createdAt", "updatedAt"]
+    },
+    "BackupAutomationPolicy": {
+      "title": "BackupAutomationPolicy",
+      "description": "Política administrativa de agendamento, escopo e retenção de backups periódicos de dados críticos de imigração.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "frequency": { "type": "string", "enum": ["every_6h", "every_12h", "daily", "weekly"] },
+        "preferredHourBr": { "type": "number" },
+        "retentionCount": { "type": "number" },
+        "includeFinancials": { "type": "boolean" },
+        "lastRunAt": { "type": "string", "maxLength": 64 },
+        "lastBackupId": { "type": "string", "maxLength": 128 },
+        "lastStatus": { "type": "string", "enum": ["completed", "verified", "failed"] },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "nextScheduledRunAt": { "type": "string", "maxLength": 64 },
+        "updatedByUid": { "type": "string", "maxLength": 128 },
+        "updatedByEmail": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["enabled", "frequency", "preferredHourBr", "retentionCount", "includeFinancials", "updatedAt"]
+    },
+    "ClientBackupSnapshot": {
+      "title": "ClientBackupSnapshot",
+      "description": "Manifesto de backup periódico criptograficamente verificado (SHA-256) dos dados críticos dos clientes de imigração.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "triggerType": { "type": "string", "enum": ["scheduled_auto", "manual_admin", "cloud_function"] },
+        "status": { "type": "string", "enum": ["completed", "verified", "failed"] },
+        "schemaVersion": { "type": "number" },
+        "collectionsIncluded": { "type": "array", "description": "Lista limitada de até 12 coleções críticas incluídas" },
+        "countsByCollection": { "type": "object", "description": "Contagem de documentos por coleção" },
+        "totalRecords": { "type": "number" },
+        "totalBytes": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "omittedInlineBlobs": { "type": "number" },
+        "integrityAlgorithm": { "type": "string", "enum": ["SHA-256"] },
+        "integrityHashSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "pinned": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "verifiedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "triggerType", "status", "schemaVersion", "collectionsIncluded", "countsByCollection", "totalRecords", "totalBytes", "chunkCount", "omittedInlineBlobs", "integrityAlgorithm", "integrityHashSha256", "pinned", "createdByUid", "createdByEmail", "createdAt"]
+    },
+    "ClientBackupChunk": {
+      "title": "ClientBackupChunk",
+      "description": "Bloco particionado (<= 700 KB) de um snapshot de backup com hash SHA-256 próprio, vinculado ao manifesto pai.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "backupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "number" },
+        "collectionName": { "type": "string", "enum": ["clients", "dependents", "cases", "caseDocuments", "deadlines", "viabilityAssessments", "generatedDocuments", "caseFinancials", "financialRecords"] },
+        "recordCount": { "type": "number" },
+        "byteLength": { "type": "number" },
+        "chunkHashSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "payload": { "type": "string", "minLength": 2, "maxLength": 700000 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "backupId", "chunkIndex", "collectionName", "recordCount", "byteLength", "chunkHashSha256", "payload", "createdAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Perfis e papéis RBAC dos usuários" },
     "/users/{uid}/identityDocuments/{docId}": { "schema": { "$ref": "#/entities/UserIdentityDocument" }, "description": "Documentos de identificação digitalizados via câmera ou upload armazenados no perfil privado do usuário" },
-    "/config/{docId}": { "schema": { "$ref": "#/entities/EmpresaConfig" }, "description": "Configuração empresa (pública) e bancário (somente admin)" },
+    "/config/{docId}": { "schema": { "$ref": "#/entities/EmpresaConfig" }, "description": "Configuração empresa (pública), bancário (somente admin) e backupPolicy (somente admin)" },
     "/siteContent/{sectionId}": { "schema": { "$ref": "#/entities/SiteContent" }, "description": "Conteúdo CMS do site público" },
     "/mediaAssets/{assetId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Biblioteca institucional de mídias, logos e banners" },
     "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Trilha de auditoria append-only" },
@@ -738,6 +803,8 @@
     "/generatedDocuments/{genDocId}": { "schema": { "$ref": "#/entities/GeneratedDocument" }, "description": "Documentos gerados por caso" },
     "/fcmTokens/{tokenId}": { "schema": { "$ref": "#/entities/FcmTokenRecord" }, "description": "Tokens FCM dos dispositivos de clientes para envio de notificações push" },
     "/clientNotifications/{notifId}": { "schema": { "$ref": "#/entities/ClientNotification" }, "description": "Alertas de atualização de processo enviados ao cliente via FCM e Portal" },
-    "/clientTestimonials/{testimonialId}": { "schema": { "$ref": "#/entities/ClientTestimonial" }, "description": "Depoimentos de clientes integrados no Chile com opção de vídeo curto gravado via webcam" }
+    "/clientTestimonials/{testimonialId}": { "schema": { "$ref": "#/entities/ClientTestimonial" }, "description": "Depoimentos de clientes integrados no Chile com opção de vídeo curto gravado via webcam" },
+    "/clientBackups/{backupId}": { "schema": { "$ref": "#/entities/ClientBackupSnapshot" }, "description": "Manifestos de backup periódico de dados críticos dos clientes com hash SHA-256 (exclusivo Admin)" },
+    "/clientBackups/{backupId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/ClientBackupChunk" }, "description": "Blocos particionados e verificados por SHA-256 de cada snapshot de backup (exclusivo Admin)" }
   }
 }

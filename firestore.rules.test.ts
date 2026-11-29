@@ -237,4 +237,31 @@ test('rules use dedicated strict partial-update validators for client portal mut
   assert.match(rulesText, /function isAuthorizedClientFor\(clientId\)/);
 });
 
+test('rules isolate config/backupPolicy and clientBackups (+ immutable chunks) strictly to validated admins with SHA-256 guards', () => {
+  const cfgBlock = rulesText.slice(
+    rulesText.indexOf('match /config/{docId}'),
+    rulesText.indexOf('match /siteContent/{sectionId}'),
+  );
+  assert.match(cfgBlock, /docId == 'backupPolicy' && isValidatedAdmin\(\)/);
+  assert.match(cfgBlock, /docId == 'backupPolicy' && isValidBackupPolicy\(incoming\(\)\)/);
+
+  const backupBlock = rulesText.slice(rulesText.indexOf('match /clientBackups/{backupId}'));
+  assert.doesNotMatch(backupBlock, /isStaff\(\)/);
+  assert.doesNotMatch(backupBlock, /isAdminOrConsultor\(\)/);
+  assert.doesNotMatch(backupBlock, /isCliente\(\)/);
+  assert.match(backupBlock, /isValidClientBackupSnapshot\(incoming\(\)\)/);
+  assert.match(backupBlock, /incoming\(\)\.integrityHashSha256 == existing\(\)\.integrityHashSha256/);
+  assert.match(backupBlock, /affectedKeys\(\)\.hasOnly\(\['status', 'verifiedAt', 'pinned', 'notes', 'updatedAt'\]\)/);
+  assert.match(backupBlock, /existing\(\)\.pinned != true/);
+
+  assert.match(backupBlock, /match \/chunks\/\{chunkId\}/);
+  assert.match(backupBlock, /isValidClientBackupChunk\(incoming\(\), backupId\)/);
+  assert.match(backupBlock, /existsAfter\(\/databases\/\$\(database\)\/documents\/clientBackups\/\$\(backupId\)\)/);
+  assert.match(backupBlock, /allow update:\s*if false;/);
+  assert.match(rulesText, /integrityHashSha256\.matches\('\^\[a-f0-9\]\{64\}\$'\)/);
+  assert.match(rulesText, /chunkHashSha256\.matches\('\^\[a-f0-9\]\{64\}\$'\)/);
+  assert.match(rulesText, /isReqString\(data, 'payload', 2, 700000\)/);
+});
+
+
 

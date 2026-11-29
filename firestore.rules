@@ -282,6 +282,110 @@ service cloud.firestore {
         && isOptString(data, 'updatedAt', 64);
     }
 
+    function isValidBackupPolicy(data) {
+      return data.keys().hasAll(['enabled', 'frequency', 'preferredHourBr', 'retentionCount', 'includeFinancials', 'updatedAt'])
+        && data.keys().hasOnly([
+          'enabled', 'frequency', 'preferredHourBr', 'retentionCount', 'includeFinancials',
+          'lastRunAt', 'lastBackupId', 'lastStatus', 'lastError', 'nextScheduledRunAt',
+          'updatedByUid', 'updatedByEmail', 'updatedAt'
+        ])
+        && data.enabled is bool
+        && data.frequency in ['every_6h', 'every_12h', 'daily', 'weekly']
+        && data.preferredHourBr is number
+        && data.preferredHourBr >= 0
+        && data.preferredHourBr <= 23
+        && data.retentionCount is number
+        && data.retentionCount >= 1
+        && data.retentionCount <= 90
+        && data.includeFinancials is bool
+        && isOptString(data, 'lastRunAt', 64)
+        && isOptString(data, 'lastBackupId', 128)
+        && (!('lastStatus' in data) || data.lastStatus == null || data.lastStatus in ['completed', 'verified', 'failed'])
+        && isOptString(data, 'lastError', 500)
+        && isOptString(data, 'nextScheduledRunAt', 64)
+        && isOptString(data, 'updatedByUid', 128)
+        && isOptString(data, 'updatedByEmail', 200)
+        && isReqString(data, 'updatedAt', 10, 64);
+    }
+
+    function isValidClientBackupSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'triggerType', 'status', 'schemaVersion', 'collectionsIncluded',
+          'countsByCollection', 'totalRecords', 'totalBytes', 'chunkCount',
+          'omittedInlineBlobs', 'integrityAlgorithm', 'integrityHashSha256',
+          'pinned', 'createdByUid', 'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'triggerType', 'status', 'schemaVersion', 'collectionsIncluded',
+          'countsByCollection', 'totalRecords', 'totalBytes', 'chunkCount',
+          'omittedInlineBlobs', 'integrityAlgorithm', 'integrityHashSha256',
+          'pinned', 'notes', 'createdByUid', 'createdByEmail',
+          'createdAt', 'verifiedAt', 'updatedAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.triggerType in ['scheduled_auto', 'manual_admin', 'cloud_function']
+        && data.status in ['completed', 'verified', 'failed']
+        && data.schemaVersion is number
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 10
+        && data.collectionsIncluded is list
+        && data.collectionsIncluded.size() >= 1
+        && data.collectionsIncluded.size() <= 12
+        && data.collectionsIncluded[0] is string
+        && data.countsByCollection is map
+        && data.totalRecords is number
+        && data.totalRecords >= 0
+        && data.totalBytes is number
+        && data.totalBytes >= 0
+        && data.chunkCount is number
+        && data.chunkCount >= 1
+        && data.chunkCount <= 200
+        && data.omittedInlineBlobs is number
+        && data.omittedInlineBlobs >= 0
+        && data.integrityAlgorithm == 'SHA-256'
+        && isReqString(data, 'integrityHashSha256', 64, 64)
+        && data.integrityHashSha256.matches('^[a-f0-9]{64}$')
+        && data.pinned is bool
+        && isOptString(data, 'notes', 400)
+        && isReqString(data, 'createdByUid', 1, 128)
+        && isReqString(data, 'createdByEmail', 3, 200)
+        && isReqString(data, 'createdAt', 10, 64)
+        && isOptString(data, 'verifiedAt', 64)
+        && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidClientBackupChunk(data, backupId) {
+      return data.keys().hasAll([
+          'id', 'backupId', 'chunkIndex', 'collectionName',
+          'recordCount', 'byteLength', 'chunkHashSha256', 'payload', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'backupId', 'chunkIndex', 'collectionName',
+          'recordCount', 'byteLength', 'chunkHashSha256', 'payload', 'createdAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'backupId', 1, 128)
+        && data.backupId == backupId
+        && data.chunkIndex is number
+        && data.chunkIndex >= 0
+        && data.chunkIndex < 200
+        && data.collectionName in [
+          'clients', 'dependents', 'cases', 'caseDocuments', 'deadlines',
+          'viabilityAssessments', 'generatedDocuments', 'caseFinancials', 'financialRecords'
+        ]
+        && data.recordCount is number
+        && data.recordCount >= 0
+        && data.byteLength is number
+        && data.byteLength >= 0
+        && data.byteLength <= 750000
+        && isReqString(data, 'chunkHashSha256', 64, 64)
+        && data.chunkHashSha256.matches('^[a-f0-9]{64}$')
+        && isReqString(data, 'payload', 2, 700000)
+        && isReqString(data, 'createdAt', 10, 64);
+    }
+
     function isValidSiteContent(data) {
       return data.keys().hasAll(['secao', 'titulo', 'ordem', 'ativo'])
         && isReqString(data, 'secao', 1, 64)
@@ -1005,6 +1109,7 @@ service cloud.firestore {
       allow get: if isValidId(docId) && (
         (docId == 'empresa') ||
         (docId == 'bancario' && isValidatedAdmin()) ||
+        (docId == 'backupPolicy' && isValidatedAdmin()) ||
         isBootstrappedAdmin()
       );
       allow list: if isValidatedAdmin();
@@ -1013,7 +1118,8 @@ service cloud.firestore {
         (
           (
             (docId == 'empresa' && isValidEmpresaConfig(incoming())) ||
-            (docId == 'bancario' && isValidBancarioConfig(incoming()))
+            (docId == 'bancario' && isValidBancarioConfig(incoming())) ||
+            (docId == 'backupPolicy' && isValidBackupPolicy(incoming()))
           ) && isValidatedAdmin()
         )
       );
@@ -1512,6 +1618,51 @@ service cloud.firestore {
         (isAdminOrConsultor() && isValidClientTestimonial(incoming()) && incoming().id == testimonialId && incoming().createdAt == existing().createdAt)
       );
       allow delete: if isAdminOrConsultor() && isValidId(testimonialId);
+    }
+
+    // Strict Admin-Only Automated Periodic Backups of Critical Client Immigration Data
+    match /clientBackups/{backupId} {
+      allow get: if isSignedIn() && isValidId(backupId) && isValidatedAdmin();
+      allow list: if isValidatedAdmin();
+      allow create: if isSignedIn() && isValidId(backupId)
+        && isValidClientBackupSnapshot(incoming())
+        && incoming().id == backupId
+        && incoming().createdByUid == request.auth.uid
+        && isValidatedAdmin();
+      allow update: if isSignedIn() && isValidId(backupId)
+        && isValidClientBackupSnapshot(incoming())
+        && incoming().id == backupId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().integrityHashSha256 == existing().integrityHashSha256
+        && incoming().chunkCount == existing().chunkCount
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedAt', 'pinned', 'notes', 'updatedAt'])
+        && isValidatedAdmin();
+      allow delete: if isSignedIn() && isValidId(backupId)
+        && isValidatedAdmin()
+        && existing().pinned != true;
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidatedAdmin()
+          && exists(/databases/$(database)/documents/clientBackups/$(backupId));
+        allow list: if isValidatedAdmin();
+        allow create: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidClientBackupChunk(incoming(), backupId)
+          && incoming().id == chunkId
+          && isValidatedAdmin()
+          && (
+            exists(/databases/$(database)/documents/clientBackups/$(backupId)) ||
+            existsAfter(/databases/$(database)/documents/clientBackups/$(backupId))
+          );
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(backupId) && isValidId(chunkId)
+          && isValidatedAdmin()
+          && (
+            !exists(/databases/$(database)/documents/clientBackups/$(backupId)) ||
+            get(/databases/$(database)/documents/clientBackups/$(backupId)).data.pinned != true
+          );
+      }
     }
   }
 }

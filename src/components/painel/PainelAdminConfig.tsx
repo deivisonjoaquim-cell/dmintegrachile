@@ -81,6 +81,7 @@ import {
 import { HomeSectionsView } from '../HomeSectionsView';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
+import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 
 interface PainelAdminConfigProps {
   role: UserRole;
@@ -98,7 +99,7 @@ interface PainelAdminConfigProps {
   sectionGroup?: 'site' | 'regras' | 'governanca' | 'todos';
 }
 
-type AdminTab = 'aparencia' | 'cms' | 'bancario' | 'equipe' | 'auditoria' | 'regras' | 'testes';
+type AdminTab = 'aparencia' | 'cms' | 'bancario' | 'equipe' | 'backups' | 'auditoria' | 'regras' | 'testes';
 
 interface ThemePreset {
   id: string;
@@ -476,7 +477,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         });
       }
     } else if (sectionGroup === 'governanca') {
-      setTab((prev) => (prev === 'equipe' || prev === 'bancario' || prev === 'auditoria' ? prev : 'equipe'));
+      setTab((prev) =>
+        prev === 'equipe' || prev === 'bancario' || prev === 'backups' || prev === 'auditoria' ? prev : 'equipe',
+      );
       if (!usersLoaded) {
         void fetchUsersList().then((list) => {
           setUsersList(list);
@@ -903,7 +906,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             : sectionGroup === 'regras'
               ? 'Motor & Regras do Diagnóstico'
               : sectionGroup === 'governanca'
-                ? 'Equipe, Dados Bancários & Auditoria'
+                ? 'Equipe, Backups Automáticos & Auditoria'
                 : 'Administração, Studio Visual, Mídias & Auditoria'}
         </h1>
         <p className="text-xs text-slate-500">
@@ -912,8 +915,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             : sectionGroup === 'regras'
               ? 'Edite pesos, critérios de elegibilidade, histórico de versões e execute os 30 perfis de teste'
               : sectionGroup === 'governanca'
-                ? 'Gerencie colaboradores e permissões, dados bancários internos (sigilo Admin) e trilha de auditoria'
-                : 'Personalize identidade visual, logos, fontes, layout completo, seções do site, equipe, dados bancários e regras do motor'}
+                ? 'Gerencie colaboradores e permissões, dados bancários internos (sigilo Admin), backups periódicos com integridade SHA-256 e trilha de auditoria'
+                : 'Personalize identidade visual, logos, fontes, layout completo, seções do site, equipe, backups automáticos, dados bancários e regras do motor'}
         </p>
       </div>
 
@@ -935,6 +938,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             ? [
                 { id: 'equipe', label: 'Equipe & Quem Somos' },
                 { id: 'bancario', label: 'Dados Bancários' },
+                { id: 'backups', label: 'Backups Automáticos' },
                 { id: 'auditoria', label: `Auditoria (${auditLogs.length})` },
               ]
             : []),
@@ -2526,6 +2530,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* BACKUPS AUTOMÁTICOS DE DADOS CRÍTICOS DOS CLIENTES (SHA-256) */}
+      {tab === 'backups' && (
+        <PainelBackupsAutomation userProfile={userProfile} />
       )}
 
       {/* AUDITORIA GLOBAL (SUBCOLEÇÃO FIRESTORE adminAudit/painel/logs) */}

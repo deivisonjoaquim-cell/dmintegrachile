@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions/v2';
@@ -322,3 +323,260 @@ export const verificarVencimentoAoAtualizarDocumento = onDocumentWritten(
     logger.info(`Verificação de vencimento ao salvar documento ${docId}`, summary);
   },
 );
+
+// =============================================================================
+// Automação Periódica de Backup Criptográfico (SHA-256) de Dados Críticos
+// =============================================================================
+
+const BACKUP_CORE_COLLECTIONS = [
+  'clients',
+  'dependents',
+  'cases',
+  'caseDocuments',
+  'deadlines',
+  'viabilityAssessments',
+  'generatedDocuments',
+] as const;
+
+const BACKUP_FINANCIAL_COLLECTIONS = ['caseFinancials', 'financialRecords'] as const;
+const MAX_CHUNK_BYTES = 580_000;
+
+function sha256Hex(input: string): string {
+  return crypto.createHash('sha256').update(input, 'utf8').digest('hex');
+}
+
+function canonicalizeForBackup(val: unknown): unknown {
+  if (val === null || val === undefined) return val;
+  if (Array.isArray(val)) return val.map(canonicalizeForBackup);
+  if (typeof val === 'object') {
+    const obj = val as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(obj).sort()) {
+      if (obj[k] !== undefined) sorted[k] = canonicalizeForBackup(obj[k]);
+    }
+    return sorted;
+  }
+  return val;
+}
+
+function sanitizeInlineBlobs(
+  record: Record<string, unknown>,
+): { record: Record<string, unknown>; omitted: number } {
+  let omitted = 0;
+  function walk(val: unknown): unknown {
+    if (typeof val === 'string') {
+      if (val.length > 4096 && /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,/i.test(val)) {
+        omitted += 1;
+        const mime = val.slice(5, val.indexOf(';'));
+        return `[OMITTED_INLINE_BLOB:${mime}:len=${val.length}:sha256=${sha256Hex(val).slice(0, 16)}]`;
+      }
+      return val;
+    }
+    if (Array.isArray(val)) return val.map(walk);
+    if (val && typeof val === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+        const nextVal = (val as Record<string, unknown>)[k];
+        if (nextVal !== undefined) out[k] = walk(nextVal);
+      }
+      return out;
+    }
+    return val;
+  }
+  return { record: walk(record) as Record<string, unknown>, omitted };
+}
+
+async function runScheduledFirestoreClientBackup(): Promise<{
+  skipped?: boolean;
+  backupId?: string;
+  totalRecords?: number;
+  chunkCount?: number;
+}> {
+  const policyRef = db.collection('config').doc('backupPolicy');
+  const policySnap = await policyRef.get();
+  const policy = policySnap.exists
+    ? (policySnap.data() as {
+        enabled?: boolean;
+        frequency?: string;
+        retentionCount?: number;
+        includeFinancials?: boolean;
+        preferredHourBr?: number;
+      })
+    : { enabled: true, frequency: 'daily', retentionCount: 14, includeFinancials: true, preferredHourBr: 3 };
+
+  if (policy.enabled === false) {
+    logger.info('Backup periódico de clientes pausado pela política em config/backupPolicy.');
+    return { skipped: true };
+  }
+
+  const collectionsIncluded: string[] = policy.includeFinancials !== false
+    ? [...BACKUP_CORE_COLLECTIONS, ...BACKUP_FINANCIAL_COLLECTIONS]
+    : [...BACKUP_CORE_COLLECTIONS];
+
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const backupId = `bkp_fn_${createdAt.replace(/[-:.TZ]/g, '').slice(0, 14)}_${Math.random().toString(36).slice(2, 6)}`;
+
+  const countsByCollection: Record<string, number> = {};
+  const chunks: Array<{
+    id: string;
+    backupId: string;
+    chunkIndex: number;
+    collectionName: string;
+    recordCount: number;
+    byteLength: number;
+    chunkHashSha256: string;
+    payload: string;
+    createdAt: string;
+  }> = [];
+
+  let totalRecords = 0;
+  let totalBytes = 0;
+  let omittedInlineBlobs = 0;
+  let chunkIndex = 0;
+
+  const pushChunk = (collectionName: string, records: Array<Record<string, unknown>>) => {
+    const payload = JSON.stringify(canonicalizeForBackup({ collection: collectionName, records }));
+    const byteLength = Buffer.byteLength(payload, 'utf8');
+    chunks.push({
+      id: `chunk_${String(chunkIndex).padStart(4, '0')}`,
+      backupId,
+      chunkIndex,
+      collectionName,
+      recordCount: records.length,
+      byteLength,
+      chunkHashSha256: sha256Hex(payload),
+      payload,
+      createdAt,
+    });
+    totalBytes += byteLength;
+    chunkIndex += 1;
+  };
+
+  for (const colName of collectionsIncluded) {
+    const snap = await db.collection(colName).get();
+    const raw = snap.docs
+      .map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    countsByCollection[colName] = raw.length;
+    totalRecords += raw.length;
+
+    const cleaned: Array<Record<string, unknown>> = [];
+    for (const item of raw) {
+      const res = sanitizeInlineBlobs(item);
+      omittedInlineBlobs += res.omitted;
+      cleaned.push(res.record);
+    }
+
+    if (cleaned.length === 0) {
+      pushChunk(colName, []);
+      continue;
+    }
+
+    let batch: Array<Record<string, unknown>> = [];
+    for (const rec of cleaned) {
+      const candidate = [...batch, rec];
+      const payload = JSON.stringify(canonicalizeForBackup({ collection: colName, records: candidate }));
+      if (batch.length > 0 && Buffer.byteLength(payload, 'utf8') > MAX_CHUNK_BYTES) {
+        pushChunk(colName, batch);
+        batch = [rec];
+      } else {
+        batch = candidate;
+      }
+    }
+    if (batch.length > 0) pushChunk(colName, batch);
+  }
+
+  const integrityHashSha256 = sha256Hex(
+    chunks.map((c) => `${c.chunkIndex}:${c.collectionName}:${c.recordCount}:${c.chunkHashSha256}`).join('\n'),
+  );
+
+  const manifestRef = db.collection('clientBackups').doc(backupId);
+  const firstBatch = db.batch();
+  firstBatch.set(manifestRef, {
+    id: backupId,
+    triggerType: 'cloud_function',
+    status: 'completed',
+    schemaVersion: 1,
+    collectionsIncluded,
+    countsByCollection,
+    totalRecords,
+    totalBytes,
+    chunkCount: chunks.length,
+    omittedInlineBlobs,
+    integrityAlgorithm: 'SHA-256',
+    integrityHashSha256,
+    pinned: false,
+    notes: 'Backup automático agendado (Cloud Scheduler)',
+    createdByUid: 'system_cloud_scheduler',
+    createdByEmail: 'system@dm-integra.local',
+    createdAt,
+    updatedAt: createdAt,
+  });
+
+  for (const ch of chunks.slice(0, 350)) {
+    firstBatch.set(manifestRef.collection('chunks').doc(ch.id), ch);
+  }
+  await firstBatch.commit();
+
+  for (let i = 350; i < chunks.length; i += 350) {
+    const batch = db.batch();
+    for (const ch of chunks.slice(i, i + 350)) {
+      batch.set(manifestRef.collection('chunks').doc(ch.id), ch);
+    }
+    await batch.commit();
+  }
+
+  const nextScheduledRunAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  await policyRef.set(
+    {
+      enabled: true,
+      frequency: policy.frequency || 'daily',
+      preferredHourBr: Number.isFinite(policy.preferredHourBr) ? Number(policy.preferredHourBr) : 3,
+      retentionCount: Number.isFinite(policy.retentionCount) ? Number(policy.retentionCount) : 14,
+      includeFinancials: policy.includeFinancials !== false,
+      lastRunAt: createdAt,
+      lastBackupId: backupId,
+      lastStatus: 'completed',
+      nextScheduledRunAt,
+      updatedByUid: 'system_cloud_scheduler',
+      updatedByEmail: 'system@dm-integra.local',
+      updatedAt: createdAt,
+    },
+    { merge: true },
+  );
+
+  // Enforce retention count on oldest unpinned snapshots
+  const retention = Math.max(1, Math.min(90, Number(policy.retentionCount) || 14));
+  const allSnap = await db.collection('clientBackups').orderBy('createdAt', 'desc').get();
+  const unpinned = allSnap.docs.filter((d) => {
+    const data = d.data() as { pinned?: boolean; status?: string };
+    return data.pinned !== true && data.status !== 'failed';
+  });
+  for (const oldDoc of unpinned.slice(retention)) {
+    const oldChunks = await oldDoc.ref.collection('chunks').get();
+    for (let i = 0; i < oldChunks.docs.length; i += 400) {
+      const delBatch = db.batch();
+      for (const c of oldChunks.docs.slice(i, i + 400)) {
+        delBatch.delete(c.ref);
+      }
+      await delBatch.commit();
+    }
+    await oldDoc.ref.delete();
+  }
+
+  return { backupId, totalRecords, chunkCount: chunks.length };
+}
+
+export const backupPeriodicoClientesFirestore = onSchedule(
+  {
+    schedule: 'every day 03:00',
+    timeZone: 'America/Sao_Paulo',
+    region: 'us-central1',
+  },
+  async () => {
+    const summary = await runScheduledFirestoreClientBackup();
+    logger.info('Execução automática de backup periódico dos clientes no Firestore', summary);
+  },
+);
+

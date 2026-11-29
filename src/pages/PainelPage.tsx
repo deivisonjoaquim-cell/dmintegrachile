@@ -31,6 +31,7 @@ import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { BrandLogo, BrandRibbon, InstitutionalBrandMark, shouldUseInstitutionalMark } from '../components/BrandLogo';
 import { useFirestore } from '../hooks/useFirestore';
+import { usePeriodicBackupAutomation } from '../hooks/usePeriodicBackupAutomation';
 import { lazyWithRetry } from '../utils/dynamicImportRecovery';
 
 const ProfileIdentityDocumentsCard = lazyWithRetry(() =>
@@ -259,6 +260,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     userProfile?.status === 'ativo' &&
     (role === 'admin' || role === 'consultor' || role === 'assistente');
   const canManagePartners = isStaff && (role === 'admin' || role === 'consultor');
+
+  usePeriodicBackupAutomation(userProfile);
 
   const siteContentRef = useRef(siteContent);
   siteContentRef.current = siteContent;

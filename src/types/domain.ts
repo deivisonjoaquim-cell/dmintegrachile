@@ -1140,3 +1140,79 @@ export interface UserIdentityDocument {
   createdAt: string;
   updatedAt: string;
 }
+
+export type BackupFrequency = 'every_6h' | 'every_12h' | 'daily' | 'weekly';
+export type BackupTriggerType = 'scheduled_auto' | 'manual_admin' | 'cloud_function';
+export type BackupStatus = 'completed' | 'verified' | 'failed';
+export type BackupCollectionKey =
+  | 'clients'
+  | 'dependents'
+  | 'cases'
+  | 'caseDocuments'
+  | 'deadlines'
+  | 'viabilityAssessments'
+  | 'generatedDocuments'
+  | 'caseFinancials'
+  | 'financialRecords';
+
+export interface BackupAutomationPolicy {
+  enabled: boolean;
+  frequency: BackupFrequency;
+  preferredHourBr: number;
+  retentionCount: number;
+  includeFinancials: boolean;
+  lastRunAt?: string;
+  lastBackupId?: string;
+  lastStatus?: BackupStatus;
+  lastError?: string;
+  nextScheduledRunAt?: string;
+  updatedByUid?: string;
+  updatedByEmail?: string;
+  updatedAt: string;
+}
+
+export interface ClientBackupSnapshot {
+  id: string;
+  triggerType: BackupTriggerType;
+  status: BackupStatus;
+  schemaVersion: number;
+  collectionsIncluded: BackupCollectionKey[];
+  countsByCollection: Record<string, number>;
+  totalRecords: number;
+  totalBytes: number;
+  chunkCount: number;
+  omittedInlineBlobs: number;
+  integrityAlgorithm: 'SHA-256';
+  integrityHashSha256: string;
+  pinned: boolean;
+  notes?: string;
+  createdByUid: string;
+  createdByEmail: string;
+  createdAt: string;
+  verifiedAt?: string;
+  updatedAt?: string;
+}
+
+export interface ClientBackupChunk {
+  id: string;
+  backupId: string;
+  chunkIndex: number;
+  collectionName: BackupCollectionKey;
+  recordCount: number;
+  byteLength: number;
+  chunkHashSha256: string;
+  payload: string;
+  createdAt: string;
+}
+
+export interface BackupIntegrityResult {
+  valid: boolean;
+  status: 'valid' | 'corrupted' | 'incomplete';
+  expectedManifestHash: string;
+  computedManifestHash: string;
+  verifiedChunks: number;
+  expectedChunks: number;
+  corruptedChunkIds: string[];
+  missingChunkIndexes: number[];
+}
+
