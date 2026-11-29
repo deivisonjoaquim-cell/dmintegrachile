@@ -6,6 +6,7 @@
 export const routeLoaders = {
   '/quem-somos': () => import('../pages/QuemSomosPage'),
   '/parceiros': () => import('../pages/ParceirosPage'),
+  '/seja-parceiro': () => import('../pages/SejaParceiroPage'),
   '/diagnostico': () => import('../pages/DiagnosticoPage'),
   '/acompanhar': () => import('../pages/AuthGatePage'),
   '/entrar-equipe': () => import('../pages/AuthGatePage'),

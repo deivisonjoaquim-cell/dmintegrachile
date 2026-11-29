@@ -1540,7 +1540,13 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
             >
               <Globe className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              Ver Vitrine Pública
+              Vitrine Clientes
+            </a>
+            <a
+              href="#/seja-parceiro"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
+            >
+              Página B2B
             </a>
             {tab === 'parceiros' && (
               <button

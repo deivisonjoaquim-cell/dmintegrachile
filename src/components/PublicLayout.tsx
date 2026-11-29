@@ -263,17 +263,31 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                 />
               </div>
 
-              <a
-                href={isStaff ? '#/painel' : '#/entrar-equipe'}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setMobileMenuOpen(false);
-                  onNavigate(isStaff ? '/painel' : '/entrar-equipe');
-                }}
-                className="text-xs font-medium text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white underline underline-offset-4"
-              >
-                {isStaff ? (locale === 'es-CL' ? 'Panel interno' : 'Abrir painel') : t.footer.teamArea}
-              </a>
+              <div className="flex items-center gap-3 flex-wrap">
+                <a
+                  href="#/seja-parceiro"
+                  onTouchStart={() => prefetchRouteChunk('/seja-parceiro')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setMobileMenuOpen(false);
+                    onNavigate('/seja-parceiro');
+                  }}
+                  className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+                >
+                  {t.nav['/seja-parceiro']}
+                </a>
+                <a
+                  href={isStaff ? '#/painel' : '#/entrar-equipe'}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setMobileMenuOpen(false);
+                    onNavigate(isStaff ? '/painel' : '/entrar-equipe');
+                  }}
+                  className="text-xs font-medium text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white underline underline-offset-4"
+                >
+                  {isStaff ? (locale === 'es-CL' ? 'Panel interno' : 'Abrir painel') : t.footer.teamArea}
+                </a>
+              </div>
             </div>
           </div>
         )}
@@ -333,6 +347,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     </a>
                   </li>
                 ))}
+                <li>
+                  <a
+                    href="#/seja-parceiro"
+                    onMouseEnter={() => prefetchRouteChunk('/seja-parceiro')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/seja-parceiro');
+                    }}
+                    className="text-[#E5C77B] hover:text-white transition-colors"
+                  >
+                    {t.nav['/seja-parceiro']}
+                  </a>
+                </li>
                 <li className="pt-1">
                   <a
                     href={isStaff ? '#/painel' : '#/entrar-equipe'}

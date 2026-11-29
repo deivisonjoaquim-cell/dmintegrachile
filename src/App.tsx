@@ -14,6 +14,7 @@ import { routeLoaders } from './utils/routePrefetch';
 
 const QuemSomosPage = lazyWithRetry(() => routeLoaders['/quem-somos']().then((m) => ({ default: m.QuemSomosPage })));
 const ParceirosPage = lazyWithRetry(() => routeLoaders['/parceiros']().then((m) => ({ default: m.ParceirosPage })));
+const SejaParceiroPage = lazyWithRetry(() => routeLoaders['/seja-parceiro']().then((m) => ({ default: m.SejaParceiroPage })));
 const DiagnosticoPage = lazyWithRetry(() => routeLoaders['/diagnostico']().then((m) => ({ default: m.DiagnosticoPage })));
 const AuthGatePage = lazyWithRetry(() => routeLoaders['/acompanhar']().then((m) => ({ default: m.AuthGatePage })));
 const PortalClientePage = lazyWithRetry(() => routeLoaders['/portal']().then((m) => ({ default: m.PortalClientePage })));
@@ -74,7 +75,8 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'D&M Integra Chile – Relocation & Assessoria',
   '/quem-somos': 'Quem Somos | D&M Integra Chile – Relocation & Assessoria',
-  '/parceiros': 'Rede de Parceiros | D&M Integra Chile – Relocation & Assessoria',
+  '/parceiros': 'Rede de Parceiros para Clientes | D&M Integra Chile – Relocation & Assessoria',
+  '/seja-parceiro': 'Seja Parceiro (B2B) | D&M Integra Chile – Relocation & Assessoria',
   '/diagnostico': 'Diagnóstico Migratório Gratuito | D&M Integra Chile',
   '/acompanhar': 'Acompanhar Meu Processo | D&M Integra Chile',
   '/entrar-equipe': 'Área da Equipe | D&M Integra Chile',
@@ -145,7 +147,10 @@ function RouterView() {
       pageNode = <QuemSomosPage onNavigate={navigate} />;
       break;
     case '/parceiros':
-      pageNode = <ParceirosPage />;
+      pageNode = <ParceirosPage onNavigate={navigate} />;
+      break;
+    case '/seja-parceiro':
+      pageNode = <SejaParceiroPage onNavigate={navigate} />;
       break;
     case '/diagnostico':
       pageNode = <DiagnosticoPage onNavigate={navigate} />;

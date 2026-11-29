@@ -359,12 +359,12 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
         </div>
         <button
           type="button"
-          onMouseEnter={() => prefetchRouteChunk('/parceiros')}
+          onMouseEnter={() => prefetchRouteChunk('/seja-parceiro')}
           onClick={() => {
             if (onOpenProposalTab) {
               onOpenProposalTab();
             } else if (onNavigate) {
-              onNavigate('/parceiros?secao=seja-parceiro');
+              onNavigate('/seja-parceiro');
             }
           }}
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-[#0B1628] dark:border-white text-xs font-semibold text-[#0B1628] dark:text-white hover:bg-[#0B1628] hover:text-white dark:hover:bg-white dark:hover:text-[#0B1628] transition-colors whitespace-nowrap shrink-0"
