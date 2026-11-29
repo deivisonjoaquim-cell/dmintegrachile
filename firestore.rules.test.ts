@@ -263,5 +263,16 @@ test('rules isolate config/backupPolicy and clientBackups (+ immutable chunks) s
   assert.match(rulesText, /isReqString\(data, 'payload', 2, 700000\)/);
 });
 
+test('rules isolate users/{uid}/costSimulations/{simulationId} strictly to owner with immutable ownerUid/createdAt and bounded fields', () => {
+  assert.match(rulesText, /function isValidCostSimulation\(data, uid\)/);
+  const usersBlock = rulesText.slice(rulesText.indexOf('match /users/{uid}'), rulesText.indexOf('match /config/{docId}'));
+  assert.match(usersBlock, /match \/costSimulations\/\{simulationId\}/);
+  assert.match(usersBlock, /isValidCostSimulation\(incoming\(\), uid\)/);
+  assert.match(usersBlock, /incoming\(\)\.id == simulationId/);
+  assert.match(usersBlock, /incoming\(\)\.ownerUid == existing\(\)\.ownerUid/);
+  assert.match(usersBlock, /incoming\(\)\.createdAt == existing\(\)\.createdAt/);
+  assert.match(usersBlock, /request\.auth\.uid == uid && existing\(\)\.ownerUid == request\.auth\.uid/);
+});
+
 
 

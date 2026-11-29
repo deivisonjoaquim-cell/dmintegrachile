@@ -767,11 +767,42 @@
         "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["id", "backupId", "chunkIndex", "collectionName", "recordCount", "byteLength", "chunkHashSha256", "payload", "createdAt"]
+    },
+    "ClientCostSimulation": {
+      "title": "ClientCostSimulation",
+      "description": "Simulação de custo de vida no Chile salva no perfil privado do cliente, integrada ao histórico do diagnóstico e comparativo de cidades.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "cityId": { "type": "string", "enum": ["santiago_centro", "santiago_providencia_las_condes", "vina_valparaiso", "concepcion", "puerto_varas", "la_serena"] },
+        "compareCityId": { "type": "string", "enum": ["santiago_centro", "santiago_providencia_las_condes", "vina_valparaiso", "concepcion", "puerto_varas", "la_serena"] },
+        "housingProfile": { "type": "string", "enum": ["studio_compacto", "depto_1_2q", "casa_familia", "coliving_quarto"] },
+        "lifestyleTier": { "type": "string", "enum": ["economico", "equilibrado", "confortavel"] },
+        "adults": { "type": "number" },
+        "dependentsCount": { "type": "number" },
+        "exchangeRateBrlClp": { "type": "number" },
+        "monthlyIncomeBrl": { "type": "number" },
+        "monthlyClpTotal": { "type": "number" },
+        "monthlyBrlTotal": { "type": "number" },
+        "compareMonthlyClpTotal": { "type": "number" },
+        "arrivalReserveClp": { "type": "number" },
+        "arrivalReserveBrl": { "type": "number" },
+        "diagnosticBased": { "type": "boolean" },
+        "diagnosticGoal": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "title", "cityId", "housingProfile", "lifestyleTier", "adults", "dependentsCount", "exchangeRateBrlClp", "monthlyClpTotal", "monthlyBrlTotal", "arrivalReserveClp", "arrivalReserveBrl", "diagnosticBased", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Perfis e papéis RBAC dos usuários" },
     "/users/{uid}/identityDocuments/{docId}": { "schema": { "$ref": "#/entities/UserIdentityDocument" }, "description": "Documentos de identificação digitalizados via câmera ou upload armazenados no perfil privado do usuário" },
+    "/users/{uid}/costSimulations/{simulationId}": { "schema": { "$ref": "#/entities/ClientCostSimulation" }, "description": "Cenários salvos do Simulador de Custos de Vida no Chile vinculados ao perfil do cliente" },
     "/config/{docId}": { "schema": { "$ref": "#/entities/EmpresaConfig" }, "description": "Configuração empresa (pública), bancário (somente admin) e backupPolicy (somente admin)" },
     "/siteContent/{sectionId}": { "schema": { "$ref": "#/entities/SiteContent" }, "description": "Conteúdo CMS do site público" },
     "/mediaAssets/{assetId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Biblioteca institucional de mídias, logos e banners" },

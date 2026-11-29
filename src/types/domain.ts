@@ -1216,3 +1216,52 @@ export interface BackupIntegrityResult {
   missingChunkIndexes: number[];
 }
 
+export type ChileCityId =
+  | 'santiago_centro'
+  | 'santiago_providencia_las_condes'
+  | 'vina_valparaiso'
+  | 'concepcion'
+  | 'puerto_varas'
+  | 'la_serena';
+
+export type HousingProfileId =
+  | 'studio_compacto'
+  | 'depto_1_2q'
+  | 'casa_familia'
+  | 'coliving_quarto';
+
+export type LifestyleTierId = 'economico' | 'equilibrado' | 'confortavel';
+
+export type CostCategoryKey =
+  | 'moradia'
+  | 'gastosComunesServicos'
+  | 'alimentacao'
+  | 'transporte'
+  | 'saude'
+  | 'educacao'
+  | 'lazerReserva';
+
+export interface ClientCostSimulation {
+  id: string;
+  ownerUid: string;
+  clientId?: string;
+  title: string;
+  cityId: ChileCityId;
+  compareCityId?: ChileCityId;
+  housingProfile: HousingProfileId;
+  lifestyleTier: LifestyleTierId;
+  adults: number;
+  dependentsCount: number;
+  exchangeRateBrlClp: number;
+  monthlyIncomeBrl?: number;
+  monthlyClpTotal: number;
+  monthlyBrlTotal: number;
+  compareMonthlyClpTotal?: number;
+  arrivalReserveClp: number;
+  arrivalReserveBrl: number;
+  diagnosticBased: boolean;
+  diagnosticGoal?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}

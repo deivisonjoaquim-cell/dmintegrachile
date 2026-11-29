@@ -553,15 +553,15 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
 
   // Modo flutuante (botão discreto + janela compacta que nunca cobre o topo, menus nem a barra inferior)
   return (
-    <div className="fixed bottom-20 right-3 sm:right-5 md:bottom-5 z-40 no-print">
+    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] right-3 sm:right-5 md:bottom-5 z-40 no-print">
       {open ? (
         <div
           data-testid="floating-quick-chat-panel"
           role="dialog"
           aria-label="Chat Rápido com Consultor"
-          className="w-[min(368px,calc(100vw-1.5rem))] max-h-[min(460px,calc(100dvh-10.5rem))] md:max-h-[min(500px,calc(100dvh-6.5rem))] rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-[0_20px_50px_rgba(7,14,28,0.28)] flex flex-col overflow-hidden"
+          className="w-[min(368px,calc(100vw-1.5rem))] max-h-[min(440px,calc(100dvh-11.5rem))] md:max-h-[min(500px,calc(100dvh-6.5rem))] rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-[0_20px_50px_rgba(7,14,28,0.28)] flex flex-col overflow-hidden"
         >
-          <div className="px-3.5 py-3 bg-[#070E1C] text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3.5 py-2.5 bg-[#070E1C] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
                 <MessageCircle className="w-4 h-4 text-[#C9A86A]" />
@@ -580,7 +580,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
               onClick={() => setOpen(false)}
               aria-label="Fechar Chat Rápido"
               title="Fechar Chat Rápido (Esc)"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/12 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/12 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Fechar</span>

@@ -48,6 +48,10 @@ import {
   sanitizeSynergyInput,
 } from './server/partnerSynergyService.ts';
 import {
+  answerFaqFromLegalBase,
+  sanitizeFaqLegalInput,
+} from './server/faqLegalService.ts';
+import {
   isAllowedTestimonialVideoMime,
   MAX_TESTIMONIAL_VIDEO_BYTES,
   saveValidatedTestimonialVideo,
@@ -340,6 +344,24 @@ function publicSynergyRateLimit(req: Request, res: Response, next: NextFunction)
   }
   hits.push(now);
   publicSynergyRateWindows.set(key, hits);
+  next();
+}
+
+const publicFaqRateWindows = new Map<string, number[]>();
+function publicFaqRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const key = req.ip || 'anon_faq';
+  const now = Date.now();
+  const windowMs = 5 * 60 * 1000;
+  const maxReqs = 20;
+  const hits = (publicFaqRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (hits.length >= maxReqs) {
+    res.status(429).json({
+      error: 'Limite temporário de consultas ao FAQ Jurídico atingido. Aguarde alguns minutos e tente novamente.',
+    });
+    return;
+  }
+  hits.push(now);
+  publicFaqRateWindows.set(key, hits);
   next();
 }
 
@@ -1039,6 +1061,35 @@ app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, async (req: Reque
   const outcome = await analyzePartnerSynergy({
     profile: sanitized.profile,
     partners: sanitized.partners,
+  });
+
+  if (!outcome.ok) {
+    res.status(outcome.statusCode).json({ error: outcome.error, code: outcome.code });
+    return;
+  }
+
+  res.status(200).json(outcome.data);
+});
+
+// -----------------------------------------------------------------------------
+// 7b2. /api/ai/faq — FAQ Inteligente estritamente ancorado na Base Legal interna
+// -----------------------------------------------------------------------------
+app.post('/api/ai/faq', publicFaqRateLimit, async (req: Request, res: Response) => {
+  const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+  const rawSize = Buffer.byteLength(JSON.stringify(body), 'utf8');
+  if (rawSize > 64 * 1024) {
+    res.status(413).json({ error: 'Dados enviados excedem o limite permitido (64 KB).' });
+    return;
+  }
+
+  const sanitized = sanitizeFaqLegalInput(body);
+  if (!sanitized.ok) {
+    res.status(400).json({ error: sanitized.error });
+    return;
+  }
+
+  const outcome = await answerFaqFromLegalBase({
+    input: sanitized.input,
   });
 
   if (!outcome.ok) {

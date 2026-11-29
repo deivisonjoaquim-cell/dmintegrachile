@@ -27,6 +27,7 @@ import { SermigSimulatorShowcase } from './home/SermigSimulatorShowcase';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
+const EASE_EXECUTIVE = [0.16, 1, 0.3, 1] as const;
 
 export interface ServiceItemMeta {
   numero: string;
@@ -46,8 +47,6 @@ interface HomeSectionsViewProps {
   onOpenCalendly?: () => void;
   previewMode?: boolean;
 }
-
-const EASE_EXECUTIVE = [0.16, 1, 0.3, 1] as const;
 
 export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
   empresa,
@@ -779,8 +778,8 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           key={sec.id}
           className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B]`}
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12">
-            <div className="lg:col-span-4 space-y-3">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+            <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">
               {Boolean(meta.eyebrow) && (
                 <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
                   {translateText(String(meta.eyebrow))}

@@ -6,7 +6,6 @@ import {
   BellRing,
   BookOpen,
   Briefcase,
-  Calculator,
   Calendar,
   Check,
   CheckCircle2,
@@ -15,7 +14,6 @@ import {
   Clock,
   Compass,
   Copy,
-  CreditCard,
   Download,
   Eye,
   FileSignature,
@@ -27,6 +25,7 @@ import {
   LogOut,
   MessageCircle,
   Moon,
+  MoreVertical,
   Printer,
   RefreshCw,
   Scale,
@@ -37,6 +36,7 @@ import {
   Trash2,
   Upload,
   User,
+  Wallet,
   X,
 } from 'lucide-react';
 import { CentralAlertasDocumentos } from '../components/portal/CentralAlertasDocumentos';
@@ -84,6 +84,9 @@ const CuratedPartnerNetwork = lazyWithRetry(() =>
 );
 const ContractSignatureModal = lazyWithRetry(() =>
   import('../components/contracts/ContractSignatureModal').then((m) => ({ default: m.ContractSignatureModal })),
+);
+const ChileCostOfLivingSimulator = lazyWithRetry(() =>
+  import('../components/portal/ChileCostOfLivingSimulator').then((m) => ({ default: m.ChileCostOfLivingSimulator })),
 );
 import { PIPELINE_STAGES } from '../data/seeds';
 import {
@@ -170,9 +173,9 @@ interface PortalClientePageProps {
   onNavigate: (path: string) => void;
 }
 
-type PortalTab = 'processo' | 'documentos' | 'biblioteca' | 'simulador' | 'financeiro' | 'suporte' | 'dados';
+type PortalTab = 'processo' | 'documentos' | 'custos' | 'biblioteca' | 'simulador' | 'financeiro' | 'suporte' | 'dados';
 
-const ALLOWED_PORTAL_TABS: PortalTab[] = ['processo', 'documentos', 'biblioteca', 'simulador', 'financeiro', 'suporte', 'dados'];
+const ALLOWED_PORTAL_TABS: PortalTab[] = ['processo', 'documentos', 'custos', 'biblioteca', 'simulador', 'financeiro', 'suporte', 'dados'];
 
 function readInitialPortalTab(): PortalTab {
   if (typeof window === 'undefined') return 'processo';
@@ -263,6 +266,32 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     topic?: PortalChatTopicId;
     prefillMessage?: string;
   }>({ nonce: 0 });
+  const [mobileUtilityOpen, setMobileUtilityOpen] = useState(false);
+  const [preContractTab, setPreContractTab] = useState<'resumo' | 'custos' | 'parceiros'>('resumo');
+  const mobileUtilityRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileUtilityOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (mobileUtilityRef.current && !mobileUtilityRef.current.contains(e.target as Node)) {
+        setMobileUtilityOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileUtilityOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileUtilityOpen]);
+
+  const handlePortalLogout = useCallback(async () => {
+    setMobileUtilityOpen(false);
+    await logout();
+  }, [logout]);
 
   const portalRadarDimensions = useMemo(() => {
     const leadAnswers = clientLeads[0]?.respostasTriagem;
@@ -683,33 +712,34 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     };
 
     return (
-      <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12]">
+      <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12] overflow-x-hidden">
         <header className="bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-xl border-b border-[#E5E7EB] dark:border-[#1E293B] sticky top-0 z-30">
           <BrandRibbon className="h-[3px] w-full no-print" />
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="max-w-5xl mx-auto px-3.5 sm:px-6 min-h-14 sm:min-h-16 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
               {shouldUseInstitutionalMark(isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl) ? (
-                <InstitutionalBrandMark tone="auto" size="compact" />
+                <InstitutionalBrandMark tone="auto" size="compact" compactMobileEmblemOnly />
               ) : (
                 <BrandLogo
                   src={isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl}
                   alt={empresa.nome_empresa}
                   brandShortName={empresa.nome_empresa.split('–')[0].trim()}
                   variant={isDark ? 'dark' : 'light'}
-                  imgClassName="h-9 w-auto max-w-[160px] object-contain shrink-0"
+                  imgClassName="h-8 sm:h-9 w-auto max-w-[110px] sm:max-w-[160px] object-contain shrink-0"
                 />
               )}
-              <div className="min-w-0 border-l border-[#E5E7EB] dark:border-[#1E293B] pl-3">
+              <div className="min-w-0 border-l border-[#E5E7EB] dark:border-[#1E293B] pl-2.5 sm:pl-3">
                 <p className="text-xs sm:text-sm font-bold text-[#0B1628] dark:text-white truncate">
-                  Portal do Cliente ·{' '}
+                  <span className="hidden sm:inline">Portal · </span>
                   <span className="text-[#0F3D91] dark:text-[#C9A86A]">
                     {isPending ? 'Liberação em Andamento' : 'Diagnóstico Gratuito'}
                   </span>
                 </p>
-                <p className="text-xs text-[#475569] dark:text-slate-400 truncate">{userProfile.email}</p>
+                <p className="text-[11px] sm:text-xs text-[#475569] dark:text-slate-400 truncate">{userProfile.email}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+
+            <div className="hidden md:flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -730,18 +760,138 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </button>
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => onNavigate('/')}
+                className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] whitespace-nowrap"
+              >
+                Site público
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePortalLogout()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sair
               </button>
             </div>
+
+            <div className="md:hidden relative shrink-0" ref={mobileUtilityRef}>
+              <button
+                type="button"
+                data-testid="mobile-portal-utility-btn"
+                onClick={() => setMobileUtilityOpen((prev) => !prev)}
+                aria-label="Menu de opções do portal"
+                aria-expanded={mobileUtilityOpen}
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {mobileUtilityOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-56 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-xl py-1.5 z-50"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      toggleTheme();
+                      setMobileUtilityOpen(false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5"
+                  >
+                    {isDark ? <Sun className="w-4 h-4 text-[#C9A86A]" /> : <Moon className="w-4 h-4" />}
+                    {isDark ? 'Usar tema claro' : 'Usar tema escuro'}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={syncCheckBusy}
+                    onClick={() => {
+                      setMobileUtilityOpen(false);
+                      void handleManualPortalRefresh();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${syncCheckBusy ? 'animate-spin' : ''}`} />
+                    {syncCheckBusy ? 'Verificando...' : 'Verificar liberação'}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMobileUtilityOpen(false);
+                      onNavigate('/');
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30]"
+                  >
+                    Ir para o site público
+                  </button>
+                  <div className="my-1 border-t border-[#E5E7EB] dark:border-[#1E293B]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handlePortalLogout()}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Sair do portal
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
+
+          <nav
+            aria-label="Navegação do diagnóstico gratuito"
+            className="max-w-5xl mx-auto px-3.5 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
+          >
+            {(
+              [
+                { id: 'resumo', label: 'Resumo & Docs' },
+                { id: 'custos', label: 'Custos no Chile' },
+                { id: 'parceiros', label: 'Parceiros' },
+              ] as const
+            ).map((item) => {
+              const active = preContractTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPreContractTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-h-[42px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
+                      : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
         </header>
 
-        <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <main className="flex-1 max-w-5xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
           <Suspense fallback={<SkeletonBlock rows={4} />}>
+          {feedbackMsg && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-2">
+              <span>{feedbackMsg}</span>
+              <button type="button" onClick={() => setFeedbackMsg(null)} className="font-semibold underline shrink-0">
+                Fechar
+              </button>
+            </div>
+          )}
+
+          {syncCheckMsg && (
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-200">
+              {syncCheckMsg}
+            </div>
+          )}
+
+          {preContractTab === 'resumo' && (
+            <>
           <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3 min-w-0">
               <div className="w-10 h-10 rounded-lg bg-[#070E1C] text-[#C9A86A] flex items-center justify-center shrink-0">
@@ -778,21 +928,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </a>
             </div>
           </div>
-
-          {feedbackMsg && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-2">
-              <span>{feedbackMsg}</span>
-              <button type="button" onClick={() => setFeedbackMsg(null)} className="font-semibold underline shrink-0">
-                Fechar
-              </button>
-            </div>
-          )}
-
-          {syncCheckMsg && (
-            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-200">
-              {syncCheckMsg}
-            </div>
-          )}
 
           {/* Indicador visual de progresso da jornada migratória (Visto SERMIG e RUT em destaque) */}
           <ImmigrationJourneyStepper
@@ -893,16 +1028,29 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             title="Seus Documentos Escaneados via Câmera"
             subtitle="Os documentos salvos no seu perfil ficam imediatamente disponíveis no seu dossiê assim que o portal completo for liberado."
           />
+            </>
+          )}
 
-          {/* Rede de Parceiros Curada com Separação Clara de Escopo */}
-          <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6">
-            <CuratedPartnerNetwork
-              locale="pt-BR"
-              whatsapp={empresa.whatsapp}
-              compact
-              onNavigate={onNavigate}
+          {preContractTab === 'custos' && (
+            <ChileCostOfLivingSimulator
+              userProfile={userProfile}
+              client={portalClient}
+              dependents={[]}
+              leads={clientLeads}
+              empresa={empresa}
             />
-          </div>
+          )}
+
+          {preContractTab === 'parceiros' && (
+            <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-6">
+              <CuratedPartnerNetwork
+                locale="pt-BR"
+                whatsapp={empresa.whatsapp}
+                compact
+                onNavigate={onNavigate}
+              />
+            </div>
+          )}
           </Suspense>
         </main>
 
@@ -1513,32 +1661,35 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12]">
+    <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12] overflow-x-hidden">
       {/* Header do Portal (Corporate Light/Dark) */}
       <header className="bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-xl border-b border-[#E5E7EB] dark:border-[#1E293B] sticky top-0 z-30">
         <BrandRibbon className="h-[3px] w-full no-print" />
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-16 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 min-h-14 sm:min-h-16 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             {shouldUseInstitutionalMark(isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl) ? (
-              <InstitutionalBrandMark tone="auto" size="compact" />
+              <InstitutionalBrandMark tone="auto" size="compact" compactMobileEmblemOnly />
             ) : (
               <BrandLogo
                 src={isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl}
                 alt={empresa.nome_empresa}
                 brandShortName={empresa.nome_empresa.split('–')[0].trim()}
                 variant={isDark ? 'dark' : 'light'}
-                imgClassName="h-9 sm:h-10 w-auto max-w-[135px] sm:max-w-[190px] object-contain shrink-0"
+                imgClassName="h-8 sm:h-10 w-auto max-w-[110px] sm:max-w-[190px] object-contain shrink-0"
               />
             )}
             <div className="min-w-0 border-l border-[#E5E7EB] dark:border-[#1E293B] pl-2.5 sm:pl-3">
-              <p className="text-xs sm:text-sm font-bold text-[#0B1628] dark:text-white leading-snug break-words">
-                Portal do Cliente · <span className="text-[#0F3D91] dark:text-[#C9A86A]">{planSpec.nome}</span>
+              <p className="text-xs sm:text-sm font-bold text-[#0B1628] dark:text-white leading-snug truncate">
+                <span className="hidden lg:inline">Portal · </span>
+                <span className="text-[#0F3D91] dark:text-[#C9A86A]">{planSpec.nome}</span>
               </p>
-              <p className="text-xs text-[#475569] dark:text-slate-400 leading-snug break-words">{client?.nomeCompleto || userProfile.nome}</p>
+              <p className="text-[11px] sm:text-xs text-[#475569] dark:text-slate-400 leading-snug truncate">
+                {client?.nomeCompleto || userProfile.nome}
+              </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="hidden md:flex items-center gap-1.5 lg:gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
@@ -1552,10 +1703,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               type="button"
               onClick={() => setNotifDrawerOpen(true)}
               aria-label="Abrir central de notificações do processo"
-              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
+              className="relative inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
             >
               <Bell className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              <span className="hidden sm:inline">Alertas</span>
+              <span>Alertas</span>
               {unreadNotifCount > 0 && (
                 <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded bg-[#A61C2B] text-white text-[10px] font-bold tabular-nums">
                   {unreadNotifCount}
@@ -1565,49 +1716,151 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
+              className="px-2.5 lg:px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
             >
-              Site público
+              <span className="lg:hidden">Site</span>
+              <span className="hidden lg:inline">Site público</span>
             </button>
             <button
               type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] hover:text-[#0B1628] dark:hover:text-white transition-colors whitespace-nowrap"
+              onClick={() => void handlePortalLogout()}
+              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] hover:text-[#0B1628] dark:hover:text-white transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sair
             </button>
           </div>
+
+          <div className="flex md:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setNotifDrawerOpen(true)}
+              aria-label="Abrir central de notificações do processo"
+              className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
+            >
+              <Bell className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#A61C2B] text-white text-[10px] font-bold tabular-nums">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
+            <div className="relative" ref={mobileUtilityRef}>
+              <button
+                type="button"
+                data-testid="mobile-portal-utility-btn"
+                onClick={() => setMobileUtilityOpen((prev) => !prev)}
+                aria-label="Menu de opções do portal"
+                aria-expanded={mobileUtilityOpen}
+                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {mobileUtilityOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-xl py-1.5 z-50"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      toggleTheme();
+                      setMobileUtilityOpen(false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5"
+                  >
+                    {isDark ? <Sun className="w-4 h-4 text-[#C9A86A]" /> : <Moon className="w-4 h-4" />}
+                    {isDark ? 'Usar tema claro' : 'Usar tema escuro'}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMobileUtilityOpen(false);
+                      onNavigate('/');
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30]"
+                  >
+                    Ir para o site público
+                  </button>
+                  <div className="my-1 border-t border-[#E5E7EB] dark:border-[#1E293B]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handlePortalLogout()}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Sair do portal
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Abas desktop/tablet */}
-        <nav className="hidden md:flex max-w-6xl mx-auto px-4 sm:px-6 items-center gap-1 overflow-x-auto border-t border-[#E5E7EB] dark:border-[#1E293B] no-print">
+        <nav className="hidden md:flex max-w-6xl mx-auto px-4 sm:px-6 items-center gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] no-print">
           {[
-            { id: 'processo', label: 'Meu Processo & Etapas' },
-            { id: 'documentos', label: 'Documentos & Prioridades' },
-            { id: 'biblioteca', label: 'Biblioteca Legal' },
-            ...(canAccessSimulator ? [{ id: 'simulador', label: 'Simulador SERMIG' }] : []),
-            { id: 'financeiro', label: 'Orçamentos & Financeiro' },
-            { id: 'suporte', label: 'Agendamento & Suporte' },
-            { id: 'dados', label: 'Meus Dados & LGPD' },
+            { id: 'processo', short: 'Processo', label: 'Meu Processo & Etapas' },
+            { id: 'documentos', short: 'Documentos', label: 'Documentos & Prioridades' },
+            { id: 'custos', short: 'Custos no Chile', label: 'Custos no Chile' },
+            { id: 'biblioteca', short: 'Biblioteca Legal', label: 'Biblioteca Legal' },
+            ...(canAccessSimulator ? [{ id: 'simulador', short: 'SERMIG', label: 'Simulador SERMIG' }] : []),
+            { id: 'financeiro', short: 'Financeiro', label: 'Orçamentos & Financeiro' },
+            { id: 'suporte', short: 'Suporte', label: 'Agendamento & Suporte' },
+            { id: 'dados', short: 'Dados', label: 'Meus Dados & LGPD' },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as PortalTab)}
-              className={`px-3.5 py-3 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+              aria-current={tab === item.id ? 'page' : undefined}
+              className={`px-2.5 lg:px-3.5 py-3 text-xs lg:text-sm font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                 tab === item.id
                   ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white font-semibold'
                   : 'border-transparent text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
               }`}
             >
-              {item.label}
+              <span className="lg:hidden">{item.short}</span>
+              <span className="hidden lg:inline">{item.label}</span>
             </button>
           ))}
         </nav>
+
+        {/* Sub-abas compactas no topo (Mobile < md) para áreas secundárias */}
+        <nav
+          aria-label="Áreas complementares do portal"
+          className="md:hidden flex items-center gap-1 px-3 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
+        >
+          {[
+            { id: 'biblioteca', label: 'Biblioteca Legal' },
+            ...(canAccessSimulator ? [{ id: 'simulador', label: 'SERMIG' }] : []),
+            { id: 'financeiro', label: 'Financeiro' },
+            { id: 'dados', label: 'Meus Dados' },
+          ].map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id as PortalTab)}
+                aria-current={active ? 'page' : undefined}
+                className={`min-h-[42px] px-3 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
+                    : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-8 space-y-6">
+      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] md:pb-8 space-y-6">
         <Suspense fallback={<SkeletonBlock rows={5} />}>
         {pushToast && (
           <div className="p-4 rounded-xl bg-slate-900 text-white border border-slate-700 flex items-start justify-between gap-3">
@@ -2591,6 +2844,17 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             )}
 
+            {/* ABA: SIMULADOR DE CUSTOS DE VIDA NO CHILE */}
+            {tab === 'custos' && (
+              <ChileCostOfLivingSimulator
+                userProfile={userProfile}
+                client={resolvedClient}
+                dependents={dependents}
+                leads={clientLeads}
+                empresa={empresa}
+              />
+            )}
+
             {/* ABA: BIBLIOTECA LEGAL */}
             {tab === 'biblioteca' && (
               <PortalBibliotecaLegal
@@ -3080,27 +3344,20 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         </Suspense>
       </main>
 
-      <footer className="bg-white dark:bg-[#0B1220] border-t border-[#E5E7EB] dark:border-[#1E293B] py-5 px-4 sm:px-6 text-xs text-[#475569] dark:text-slate-400 text-center mb-16 md:mb-0">
+      <footer className="bg-white dark:bg-[#0B1220] border-t border-[#E5E7EB] dark:border-[#1E293B] py-5 px-4 sm:px-6 text-xs text-[#475569] dark:text-slate-400 text-center mb-[calc(env(safe-area-inset-bottom)+3.75rem)] md:mb-0">
         {empresa.avisoLegal}
       </footer>
 
-      {/* Barra inferior mobile fixa com >=48px touch targets */}
+      {/* Barra inferior mobile fixa com 4 destinos principais (>=56px touch targets + safe-area) */}
       <nav
         aria-label="Navegação rápida do portal"
-        className={`md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid ${
-          canAccessSimulator ? 'grid-cols-7' : 'grid-cols-6'
-        } no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]`}
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-4 pb-[env(safe-area-inset-bottom)] no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]"
       >
         {[
           { id: 'processo', label: 'Processo', icon: <Briefcase className="w-4 h-4" /> },
           { id: 'documentos', label: 'Docs', icon: <FolderOpen className="w-4 h-4" /> },
-          { id: 'biblioteca', label: 'Normas', icon: <Scale className="w-4 h-4" /> },
-          ...(canAccessSimulator
-            ? [{ id: 'simulador', label: 'Simulador', icon: <Calculator className="w-4 h-4" /> }]
-            : []),
-          { id: 'financeiro', label: 'Financeiro', icon: <CreditCard className="w-4 h-4" /> },
+          { id: 'custos', label: 'Custos', icon: <Wallet className="w-4 h-4" /> },
           { id: 'suporte', label: 'Suporte', icon: <HelpCircle className="w-4 h-4" /> },
-          { id: 'dados', label: 'Dados', icon: <User className="w-4 h-4" /> },
         ].map((item) => {
           const active = tab === item.id;
           return (
@@ -3108,13 +3365,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as PortalTab)}
-              className={`relative min-h-[54px] min-w-0 px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+              aria-current={active ? 'page' : undefined}
+              className={`relative min-h-[56px] min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
                 active
                   ? 'text-[#0F3D91] dark:text-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
                   : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
-              {active && <span className="absolute top-0 inset-x-1.5 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
+              {active && <span className="absolute top-0 inset-x-2 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
               {item.icon}
               <span className="max-w-full truncate leading-tight">{item.label}</span>
             </button>

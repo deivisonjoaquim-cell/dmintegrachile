@@ -94,6 +94,7 @@ export function getAiEngineHealthStatus(): AiEngineHealthStatus {
       'norma',
       'norma-verificar',
       'parceiros-sinergia',
+      'faq',
     ],
   };
 }

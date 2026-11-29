@@ -38,6 +38,7 @@ export interface InstitutionalBrandMarkProps {
   tone?: 'auto' | 'light' | 'dark';
   size?: 'compact' | 'header' | 'footer';
   showSubtitle?: boolean;
+  compactMobileEmblemOnly?: boolean;
   className?: string;
 }
 
@@ -50,6 +51,7 @@ export const InstitutionalBrandMark: React.FC<InstitutionalBrandMarkProps> = ({
   tone = 'auto',
   size = 'header',
   showSubtitle = true,
+  compactMobileEmblemOnly = false,
   className = '',
 }) => {
   const isFooter = size === 'footer';
@@ -181,7 +183,7 @@ export const InstitutionalBrandMark: React.FC<InstitutionalBrandMarkProps> = ({
 
       <span aria-hidden="true" className={`hidden sm:inline-block ${dividerHeightClass} w-px shrink-0 ${dividerClass}`} />
 
-      <span className="inline-flex flex-col justify-center leading-none gap-[3px]">
+      <span className={`${compactMobileEmblemOnly ? 'hidden sm:inline-flex' : 'inline-flex'} flex-col justify-center leading-none gap-[3px]`}>
         <span className="inline-flex items-baseline gap-1.5 leading-none">
           <span className={`font-display font-extrabold tracking-[-0.03em] ${dmSizeClass} ${primaryTextClass}`}>
             D&amp;M
