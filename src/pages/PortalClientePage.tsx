@@ -480,6 +480,43 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     }
   };
 
+  const exportOfficialDocToPdf = useCallback(
+    async (gd: GeneratedDocument) => {
+      try {
+        const { exportGeneratedOfficialDocPdf } = await import('../components/pdf/ClientPortalPdfDocuments');
+        const fallbackName = client?.nomeCompleto || userProfile?.nome || 'Cliente';
+        const fallbackEmail = client?.email || userProfile?.email || '';
+        await exportGeneratedOfficialDocPdf({
+          empresa,
+          titulo: gd.titulo,
+          conteudo: gd.conteudoHtml,
+          codigoVerificacao: gd.codigoVerificacao || gd.id,
+          versao: gd.versao,
+          status: gd.status,
+          clienteNome: fallbackName,
+          assinaturaDataUrl: gd.assinaturaDataUrl,
+          assinaturaUrl: gd.assinaturaUrl,
+          assinadoEm: gd.assinadoEm,
+          assinaturaMetodo: gd.assinaturaMetodo,
+          assinadoPorNome: gd.assinadoPorNome || fallbackName,
+          assinadoPorEmail: gd.assinadoPorEmail || fallbackEmail,
+          assinadoPorDocumento:
+            gd.assinadoPorDocumento ||
+            client?.cpf ||
+            (typeof client?.passaporte?.numero === 'string' ? client.passaporte.numero : undefined),
+          assinaturaHashSha256: gd.assinaturaHashSha256,
+          confirmadoLeituraEm: gd.confirmadoLeituraEm,
+          canceladoMotivo: gd.canceladoEm ? gd.motivoCancelamento : undefined,
+        });
+      } catch (err) {
+        reportAppError(err, { source: 'pdf' });
+        const friendly = translateAppError(err, { source: 'pdf' });
+        setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+      }
+    },
+    [client, empresa, userProfile?.email, userProfile?.nome],
+  );
+
   if (portalStage === 'loading' || portalAccessLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F8FA] dark:bg-[#070B12]">
@@ -1375,39 +1412,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
     }
   };
-
-  const exportOfficialDocToPdf = useCallback(
-    async (gd: GeneratedDocument) => {
-      try {
-        const { exportGeneratedOfficialDocPdf } = await import('../components/pdf/ClientPortalPdfDocuments');
-        await exportGeneratedOfficialDocPdf({
-          empresa,
-          titulo: gd.titulo,
-          conteudo: gd.conteudoHtml,
-          codigoVerificacao: gd.codigoVerificacao || gd.id,
-          versao: gd.versao,
-          status: gd.status,
-          clienteNome: client?.nomeCompleto || userProfile.nome,
-          assinaturaDataUrl: gd.assinaturaDataUrl,
-          assinaturaUrl: gd.assinaturaUrl,
-          assinadoEm: gd.assinadoEm,
-          assinaturaMetodo: gd.assinaturaMetodo,
-          assinadoPorNome: gd.assinadoPorNome || client?.nomeCompleto || userProfile.nome,
-          assinadoPorEmail: gd.assinadoPorEmail || client?.email || userProfile.email,
-          assinadoPorDocumento:
-            gd.assinadoPorDocumento || client?.cpf || (typeof client?.passaporte?.numero === 'string' ? client.passaporte.numero : undefined),
-          assinaturaHashSha256: gd.assinaturaHashSha256,
-          confirmadoLeituraEm: gd.confirmadoLeituraEm,
-          canceladoMotivo: gd.canceladoEm ? gd.motivoCancelamento : undefined,
-        });
-      } catch (err) {
-        reportAppError(err, { source: 'pdf' });
-        const friendly = translateAppError(err, { source: 'pdf' });
-        setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-      }
-    },
-    [client, empresa, userProfile.email, userProfile.nome],
-  );
 
   const handleSignGenDocCanvas = async (
     gd: GeneratedDocument,

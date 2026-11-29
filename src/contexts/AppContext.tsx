@@ -871,10 +871,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     if (import.meta.env.DEV && isDevE2eActive()) {
+      const devProfile = getDevE2eAuthProfile();
       setFirebaseUser(createDevE2eFirebaseUser() as unknown as User);
-      setUserProfile(getDevE2eAuthProfile());
+      setUserProfile(devProfile);
       setAuthError(null);
       setAuthLoading(false);
+      if (devProfile?.role === 'cliente') {
+        void syncClientPortalState(devProfile);
+      }
       return subscribeDevE2eChanges(() => {
         void refreshPublicData();
       });
@@ -961,6 +965,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {
         // ignore
       }
+      clearAdminVerificationCache();
+      portalSyncSeqRef.current += 1;
+      lastSyncedPortalUidRef.current = null;
+      attemptedClientLinkKeysRef.current.clear();
+      setPortalClientIfChanged(null);
+      setPortalLeads([]);
+      setPortalLinkAttemptExhausted(false);
+      setPortalAccessLoading(false);
       setUserProfile(null);
       setFirebaseUser(null);
       return;

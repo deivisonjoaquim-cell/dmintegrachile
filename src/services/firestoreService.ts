@@ -2164,6 +2164,30 @@ export async function fetchClientPortalData(clientId: string): Promise<{
   generatedDocuments: GeneratedDocument[];
   leads: Lead[];
 }> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const ds = getDevE2eDataset();
+    const list = <T,>(key: string) =>
+      ((ds[key] || []) as (T & { clientId?: string })[]).filter(
+        (item) => !item.clientId || item.clientId === clientId,
+      ) as T[];
+    const client =
+      ((ds.clients || []) as Client[]).find((c) => c.id === clientId) ||
+      ((ds.clients || []) as Client[])[0] ||
+      null;
+    return {
+      client,
+      dependents: list<Dependent>('dependents'),
+      cases: list<Case>('cases'),
+      caseDocuments: list<CaseDocument>('caseDocuments'),
+      deadlines: list<Deadline>('deadlines'),
+      appointments: list<Appointment>('appointments'),
+      viabilityAssessments: list<ViabilityAssessment>('viabilityAssessments'),
+      budgets: list<Budget>('budgets'),
+      financialRecords: list<FinancialRecord>('financialRecords'),
+      generatedDocuments: list<GeneratedDocument>('generatedDocuments'),
+      leads: ((ds.leads || []) as Lead[]),
+    };
+  }
   const byClient = <T,>(col: string, extraWhere?: ReturnType<typeof where>) => {
     const constraints = [where('clientId', '==', clientId)];
     if (extraWhere) constraints.push(extraWhere);
@@ -2245,6 +2269,9 @@ export async function fetchClientPortalData(clientId: string): Promise<{
 }
 
 export async function fetchSignedInUserDiagnosticLeads(email?: string | null): Promise<Lead[]> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    return (getDevE2eDataset().leads || []) as Lead[];
+  }
   const rawEmail = (email || auth.currentUser?.email || '').trim();
   const lowerEmail = rawEmail.toLowerCase();
   if (!lowerEmail) return [];
@@ -2276,6 +2303,18 @@ export async function fetchSignedInClientRecord(
   email?: string | null,
   knownClientId?: string | null,
 ): Promise<Client | null> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const clients = (getDevE2eDataset().clients || []) as Client[];
+    return (
+      clients.find(
+        (c) =>
+          (knownClientId && c.id === knownClientId) ||
+          (email && c.email?.toLowerCase() === email.toLowerCase()),
+      ) ||
+      clients[0] ||
+      null
+    );
+  }
   const authEmail = (auth.currentUser?.email || '').trim();
   const rawEmail = (email || authEmail || '').trim();
   const lowerEmail = rawEmail.toLowerCase();

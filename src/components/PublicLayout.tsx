@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Globe, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -7,6 +7,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { buildWhatsAppUrl, formatDateBR, openExternalSafe } from '../utils/formatters';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
+import { LanguageFlagSelector } from './LanguageFlagSelector';
 
 interface PublicLayoutProps {
   currentPath: string;
@@ -106,7 +107,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-bg)] text-[var(--color-text)] transition-colors duration-200">
       <header className={headerClass}>
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 h-[66px] lg:h-[82px] flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-8 h-[66px] lg:h-[82px] flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
           {/* Zona 1: Marca Institucional de Alta Fidelidade */}
           <a
             href="#/"
@@ -166,8 +167,15 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             })}
           </nav>
 
-          {/* Zona 3: Alternador discreto de tema + 1 CTA Primário + Menu Mobile */}
-          <div className="flex items-center gap-3.5 shrink-0">
+          {/* Zona 3: Seleção de idioma com bandeiras + Alternador de tema + 1 CTA Primário + Menu Mobile */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <LanguageFlagSelector
+              locale={locale}
+              onChange={setLocale}
+              variant="header"
+              testId="header-language-selector"
+            />
+
             <button
               type="button"
               data-testid="navbar-theme-toggle"
@@ -248,36 +256,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
             <div className="pt-4 mt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Selecionar idioma do site"
-                  className="inline-flex items-center rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#151F32] p-0.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setLocale('pt-BR')}
-                    aria-pressed={locale === 'pt-BR'}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                      locale === 'pt-BR'
-                        ? 'bg-[#0B1628] dark:bg-white text-white dark:text-[#0B1628]'
-                        : 'text-[#4B5563] dark:text-slate-300'
-                    }`}
-                  >
-                    PT
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLocale('es-CL')}
-                    aria-pressed={locale === 'es-CL'}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                      locale === 'es-CL'
-                        ? 'bg-[#0B1628] dark:bg-white text-white dark:text-[#0B1628]'
-                        : 'text-[#4B5563] dark:text-slate-300'
-                    }`}
-                  >
-                    ES-CL
-                  </button>
-                </div>
+                <LanguageFlagSelector
+                  locale={locale}
+                  onChange={setLocale}
+                  variant="compact"
+                />
               </div>
 
               <a
@@ -410,37 +393,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               </div>
 
               <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
-                <div
-                  role="group"
-                  aria-label="Selecionar idioma do site"
-                  className="inline-flex items-center rounded-lg border border-white/12 bg-white/[0.04] p-0.5"
-                >
-                  <Globe className="w-3.5 h-3.5 text-slate-400 ml-2 mr-1 shrink-0" aria-hidden="true" />
-                  <button
-                    type="button"
-                    onClick={() => setLocale('pt-BR')}
-                    aria-pressed={locale === 'pt-BR'}
-                    className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                      locale === 'pt-BR'
-                        ? 'bg-white text-[#0B1628]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    PT-BR
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLocale('es-CL')}
-                    aria-pressed={locale === 'es-CL'}
-                    className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                      locale === 'es-CL'
-                        ? 'bg-white text-[#0B1628]'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    ES-CL
-                  </button>
-                </div>
+                <LanguageFlagSelector
+                  locale={locale}
+                  onChange={setLocale}
+                  variant="footer"
+                />
 
                 <button
                   type="button"

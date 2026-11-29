@@ -8,6 +8,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import type { CaseDocument, CommunicationLog } from '../../types/domain';
@@ -69,6 +70,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
   sharedMessages,
 }) => {
   const [open, setOpen] = useState(mode === 'embedded');
+  const [filtersOpen, setFiltersOpen] = useState(mode === 'embedded');
   const [internalMessages, setInternalMessages] = useState<CommunicationLog[]>([]);
   const [optimisticMessages, setOptimisticMessages] = useState<CommunicationLog[]>([]);
   const [topic, setTopic] = useState<PortalChatTopicId>('processo_visto');
@@ -133,6 +135,18 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       inputRef.current?.focus();
     }, 120);
   }, [externalOpenNonce, externalTopic, externalPrefillMessage, mode]);
+
+  // Permite fechar o chat flutuante com a tecla Escape
+  useEffect(() => {
+    if (mode !== 'floating' || !open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mode, open]);
 
   const unreadCount = useMemo(() => countUnreadChatForClient(messages), [messages]);
 
@@ -216,10 +230,32 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
     }
   };
 
+  const activeTopicLabel =
+    PORTAL_CHAT_TOPICS.find((t) => t.id === topic)?.label || 'Processo / Visto';
+
   const renderChatBody = () => (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      {/* Barra compacta no modo flutuante para alternar assunto/filtros sem inflar a altura */}
+      {mode === 'floating' && (
+        <div className="px-3.5 py-2 bg-[#F7F8FA] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11px] font-medium text-[#475569] dark:text-slate-300 truncate">
+            Assunto: <strong className="text-[#070E1C] dark:text-white">{activeTopicLabel}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#334155] dark:text-slate-200 hover:border-[#0F3D91] shrink-0"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            {filtersOpen ? 'Ocultar' : 'Assunto / Buscar'}
+          </button>
+        </div>
+      )}
+
       {/* Barra de Tópico + Documento + Busca no Histórico */}
-      <div className="px-4 py-3 bg-[#F7F8FA] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] space-y-2.5">
+      {(mode === 'embedded' || filtersOpen) && (
+      <div className="px-4 py-3 bg-[#F7F8FA] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] space-y-2.5 shrink-0">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400 mb-1">
@@ -304,12 +340,13 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Área de Histórico de Mensagens */}
       <div
         ref={listRef}
-        className={`flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-white dark:bg-[#0D1422] ${
-          mode === 'embedded' ? 'min-h-[280px] max-h-[420px]' : 'max-h-[340px] min-h-[240px]'
+        className={`flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3 bg-white dark:bg-[#0D1422] ${
+          mode === 'embedded' ? 'min-h-[280px] max-h-[420px]' : 'min-h-[120px]'
         }`}
       >
         {filteredMessages.length === 0 ? (
@@ -401,7 +438,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       </div>
 
       {/* Sugestões Rápidas de Consulta */}
-      <div className="px-4 py-2 bg-[#FAFBFD] dark:bg-[#0A1220] border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center gap-1.5 overflow-x-auto">
+      <div className="px-3.5 py-2 bg-[#FAFBFD] dark:bg-[#0A1220] border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center gap-1.5 overflow-x-auto shrink-0">
         {QUICK_CHAT_SUGGESTIONS.map((sug) => (
           <button
             key={sug.label}
@@ -419,7 +456,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="px-4 py-2.5 bg-red-50 dark:bg-red-950/50 border-t border-red-200 dark:border-red-800 text-[11px] text-red-800 dark:text-red-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 bg-red-50 dark:bg-red-950/50 border-t border-red-200 dark:border-red-800 text-[11px] text-red-800 dark:text-red-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="space-y-0.5 min-w-0 flex-1">
             <p className="font-semibold">{errorMsg}</p>
             {errorHint && <p className="text-red-700/90 dark:text-red-300/90">{errorHint}</p>}
@@ -437,7 +474,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       )}
 
       {justSentMsg && !errorMsg && (
-        <div className="px-4 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-t border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+        <div className="px-4 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-t border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 shrink-0">
           <ShieldCheck className="w-3.5 h-3.5" />
           Mensagem registrada no protocolo do seu processo.
         </div>
@@ -446,7 +483,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       {/* Formulário de Envio */}
       <form
         onSubmit={handleSend}
-        className="p-3 bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-end gap-2"
+        className="p-3 bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-end gap-2 shrink-0"
       >
         <textarea
           ref={inputRef}
@@ -514,12 +551,17 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
     );
   }
 
-  // Modo flutuante (botão discreto + gaveta acessível em qualquer aba do Portal)
+  // Modo flutuante (botão discreto + janela compacta que nunca cobre o topo, menus nem a barra inferior)
   return (
-    <div className="fixed bottom-5 right-5 z-40 no-print">
+    <div className="fixed bottom-20 right-3 sm:right-5 md:bottom-5 z-40 no-print">
       {open ? (
-        <div className="w-[min(410px,calc(100vw-2rem))] rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-[0_24px_60px_rgba(7,14,28,0.28)] flex flex-col overflow-hidden">
-          <div className="px-4 py-3.5 bg-[#070E1C] text-white flex items-center justify-between gap-2">
+        <div
+          data-testid="floating-quick-chat-panel"
+          role="dialog"
+          aria-label="Chat Rápido com Consultor"
+          className="w-[min(368px,calc(100vw-1.5rem))] max-h-[min(460px,calc(100dvh-10.5rem))] md:max-h-[min(500px,calc(100dvh-6.5rem))] rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-[0_20px_50px_rgba(7,14,28,0.28)] flex flex-col overflow-hidden"
+        >
+          <div className="px-3.5 py-3 bg-[#070E1C] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
                 <MessageCircle className="w-4 h-4 text-[#C9A86A]" />
@@ -537,9 +579,11 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Fechar Chat Rápido"
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+              title="Fechar Chat Rápido (Esc)"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/12 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
+              <span>Fechar</span>
             </button>
           </div>
           {renderChatBody()}
@@ -547,8 +591,9 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       ) : (
         <button
           type="button"
+          data-testid="floating-quick-chat-trigger"
           onClick={() => setOpen(true)}
-          className="relative inline-flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#070E1C] dark:bg-[#0F3D91] text-white text-xs font-bold shadow-[0_12px_32px_rgba(7,14,28,0.32)] hover:opacity-95 transition-opacity border border-white/15"
+          className="relative inline-flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#070E1C] dark:bg-[#0F3D91] text-white text-xs font-bold shadow-[0_12px_32px_rgba(7,14,28,0.32)] hover:opacity-95 transition-opacity border border-white/15 cursor-pointer"
         >
           <MessageCircle className="w-4 h-4 text-[#C9A86A]" />
           <span>Chat Rápido</span>
