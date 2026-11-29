@@ -496,9 +496,9 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
               void handleSend();
             }
           }}
-          placeholder="Escreva sua dúvida ao consultor (Enter para enviar)..."
+          placeholder="Escreva sua dúvida ao consultor..."
           maxLength={2000}
-          className="flex-1 resize-none px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#152238] focus:border-[#0F3D91] focus:outline-none"
+          className="flex-1 min-h-[44px] resize-none px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs leading-snug text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#152238] focus:border-[#0F3D91] focus:outline-none"
         />
         <button
           type="submit"

@@ -844,7 +844,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
           <nav
             aria-label="Navegação do diagnóstico gratuito"
-            className="max-w-5xl mx-auto px-3.5 sm:px-6 flex items-center gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
+            className="max-w-5xl mx-auto px-2 sm:px-6 flex items-stretch justify-between sm:justify-start gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
           >
             {(
               [
@@ -860,7 +860,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   type="button"
                   onClick={() => setPreContractTab(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`min-h-[42px] px-3.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                  className={`flex-1 sm:flex-initial min-h-[44px] px-2 sm:px-3.5 inline-flex items-center justify-center text-center text-[11px] min-[375px]:text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                     active
                       ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
                       : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
@@ -1801,15 +1801,15 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         </div>
 
         {/* Abas desktop/tablet */}
-        <nav className="hidden md:flex max-w-6xl mx-auto px-4 sm:px-6 items-center gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] no-print">
+        <nav className="hidden md:flex max-w-6xl mx-auto px-3 lg:px-6 items-center gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] no-print">
           {[
-            { id: 'processo', short: 'Processo', label: 'Meu Processo & Etapas' },
-            { id: 'documentos', short: 'Documentos', label: 'Documentos & Prioridades' },
+            { id: 'processo', short: 'Processo', label: 'Meu Processo' },
+            { id: 'documentos', short: 'Documentos', label: 'Documentos' },
             { id: 'custos', short: 'Custos no Chile', label: 'Custos no Chile' },
             { id: 'biblioteca', short: 'Biblioteca Legal', label: 'Biblioteca Legal' },
             ...(canAccessSimulator ? [{ id: 'simulador', short: 'SERMIG', label: 'Simulador SERMIG' }] : []),
-            { id: 'financeiro', short: 'Financeiro', label: 'Orçamentos & Financeiro' },
-            { id: 'suporte', short: 'Suporte', label: 'Agendamento & Suporte' },
+            { id: 'financeiro', short: 'Financeiro', label: 'Financeiro' },
+            { id: 'suporte', short: 'Suporte', label: 'Suporte & Agenda' },
             { id: 'dados', short: 'Dados', label: 'Meus Dados & LGPD' },
           ].map((item) => (
             <button
@@ -1817,14 +1817,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               type="button"
               onClick={() => setTab(item.id as PortalTab)}
               aria-current={tab === item.id ? 'page' : undefined}
-              className={`px-2.5 lg:px-3.5 py-3 text-xs lg:text-sm font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-2 lg:px-3 py-3 text-xs xl:text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                 tab === item.id
                   ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white font-semibold'
                   : 'border-transparent text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
               }`}
             >
-              <span className="lg:hidden">{item.short}</span>
-              <span className="hidden lg:inline">{item.label}</span>
+              <span className="xl:hidden">{item.short}</span>
+              <span className="hidden xl:inline">{item.label}</span>
             </button>
           ))}
         </nav>
@@ -1832,13 +1832,13 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         {/* Sub-abas compactas no topo (Mobile < md) para áreas secundárias */}
         <nav
           aria-label="Áreas complementares do portal"
-          className="md:hidden flex items-center gap-1 px-3 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
+          className="md:hidden grid grid-flow-col auto-cols-fr px-1.5 border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
         >
           {[
-            { id: 'biblioteca', label: 'Biblioteca Legal' },
-            ...(canAccessSimulator ? [{ id: 'simulador', label: 'SERMIG' }] : []),
-            { id: 'financeiro', label: 'Financeiro' },
-            { id: 'dados', label: 'Meus Dados' },
+            { id: 'biblioteca', label: 'Biblioteca Legal', ultraShort: 'Biblioteca' },
+            ...(canAccessSimulator ? [{ id: 'simulador', label: 'SERMIG', ultraShort: 'SERMIG' }] : []),
+            { id: 'financeiro', label: 'Financeiro', ultraShort: 'Financeiro' },
+            { id: 'dados', label: 'Meus Dados', ultraShort: 'Meus Dados' },
           ].map((item) => {
             const active = tab === item.id;
             return (
@@ -1847,20 +1847,21 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 type="button"
                 onClick={() => setTab(item.id as PortalTab)}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[42px] px-3 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[44px] min-w-0 px-1 inline-flex items-center justify-center text-center text-[11px] min-[375px]:text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
                   active
                     ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
                     : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                 }`}
               >
-                {item.label}
+                <span className="min-[410px]:hidden truncate">{item.ultraShort}</span>
+                <span className="hidden min-[410px]:inline truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] md:pb-8 space-y-6">
+      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-6">
         <Suspense fallback={<SkeletonBlock rows={5} />}>
         {pushToast && (
           <div className="p-4 rounded-xl bg-slate-900 text-white border border-slate-700 flex items-start justify-between gap-3">
@@ -3344,7 +3345,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         </Suspense>
       </main>
 
-      <footer className="bg-white dark:bg-[#0B1220] border-t border-[#E5E7EB] dark:border-[#1E293B] py-5 px-4 sm:px-6 text-xs text-[#475569] dark:text-slate-400 text-center mb-[calc(env(safe-area-inset-bottom)+3.75rem)] md:mb-0">
+      <footer className="bg-white dark:bg-[#0B1220] border-t border-[#E5E7EB] dark:border-[#1E293B] pt-5 pb-[calc(env(safe-area-inset-bottom)+5.25rem)] md:pb-5 px-4 sm:px-6 text-xs text-[#475569] dark:text-slate-400 text-center">
         {empresa.avisoLegal}
       </footer>
 
@@ -3354,10 +3355,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-4 pb-[env(safe-area-inset-bottom)] no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]"
       >
         {[
-          { id: 'processo', label: 'Processo', icon: <Briefcase className="w-4 h-4" /> },
-          { id: 'documentos', label: 'Docs', icon: <FolderOpen className="w-4 h-4" /> },
-          { id: 'custos', label: 'Custos', icon: <Wallet className="w-4 h-4" /> },
-          { id: 'suporte', label: 'Suporte', icon: <HelpCircle className="w-4 h-4" /> },
+          { id: 'processo', label: 'Processo', icon: <Briefcase className="w-4 h-4 shrink-0" /> },
+          { id: 'documentos', label: 'Docs', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
+          { id: 'custos', label: 'Custos', icon: <Wallet className="w-4 h-4 shrink-0" /> },
+          { id: 'suporte', label: 'Suporte', icon: <HelpCircle className="w-4 h-4 shrink-0" /> },
         ].map((item) => {
           const active = tab === item.id;
           return (
@@ -3366,15 +3367,15 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               type="button"
               onClick={() => setTab(item.id as PortalTab)}
               aria-current={active ? 'page' : undefined}
-              className={`relative min-h-[56px] min-w-0 px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${
+              className={`relative min-h-[58px] min-w-0 px-1 pt-1.5 pb-1 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
                 active
                   ? 'text-[#0F3D91] dark:text-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
                   : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
-              {active && <span className="absolute top-0 inset-x-2 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
+              {active && <span className="absolute top-0 inset-x-3 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
               {item.icon}
-              <span className="max-w-full truncate leading-tight">{item.label}</span>
+              <span className="max-w-full truncate leading-none">{item.label}</span>
             </button>
           );
         })}
