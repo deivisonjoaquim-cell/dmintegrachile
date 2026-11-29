@@ -21,6 +21,13 @@ import {
   verifyAndEnsureAdminAccess,
 } from './adminSecurityService';
 import {
+  devE2eDeleteDocument,
+  devE2eSaveDocument,
+  getDevE2eDataset,
+  isDevE2eActive,
+  subscribeDevE2eChanges,
+} from '../utils/devE2eBridge';
+import {
   BRAND_ASSETS,
   isLegacyOrBrokenBrandUrl,
   resolveOfficialBrandUrl,
@@ -295,6 +302,9 @@ export async function fetchSiteContentPublic(): Promise<SiteContent[]> {
 }
 
 export async function fetchAllSiteContentStaff(): Promise<SiteContent[]> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    return SEED_SITE_CONTENT;
+  }
   try {
     const snap = await getDocs(collection(db, 'siteContent'));
     if (snap.empty) return SEED_SITE_CONTENT;
@@ -377,6 +387,14 @@ export function subscribeActivePartnersStaffLive(
   onData: (partners: Partner[]) => void,
   onError?: (err: unknown) => void,
 ): () => void {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = (getDevE2eDataset().partners || []) as Partner[];
+      onData(filterActivePartners(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
   return onSnapshot(
     collection(db, 'partners'),
     (snap) => {
@@ -1215,6 +1233,11 @@ export async function saveDocumentAudited<T extends Record<string, unknown>>(
     updatedAt: new Date().toISOString(),
   });
 
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eSaveDocument(collectionName, id, normalized, isNew);
+    return;
+  }
+
   // For `cases`, legacy documents may contain `valorContrato`, which `firestore.rules` forbids.
   // Explicitly pass `deleteField()` on merge updates so Firestore purges any legacy key.
   const writePayload: Record<string, unknown> =
@@ -1324,6 +1347,10 @@ export async function deleteDocumentAudited(
   actorRole?: UserRole,
   antes?: unknown,
 ): Promise<void> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eDeleteDocument(collectionName, id);
+    return;
+  }
   const pathStr = `${collectionName}/${id}`;
   const performDelete = async () => {
     await deleteDoc(doc(db, collectionName, id));
@@ -1884,6 +1911,9 @@ export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, rol
   };
 
   await saveDocumentAudited('partners', partnerToSave.id, partnerToSave as unknown as Record<string, unknown>, isNew, role);
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    return;
+  }
   const pubRef = doc(db, 'partnersPublic', partnerToSave.id);
   if (isPartnerPubliclyVisible(partnerToSave)) {
     const pubPayload: PartnerPublic = sanitizeFirestoreData({
@@ -1959,6 +1989,33 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
   staffUsers: UserProfile[];
 }> {
   const canSeeFinance = role === 'admin' || role === 'consultor';
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const ds = getDevE2eDataset();
+    const list = <T,>(k: string): T[] => ((ds[k] || []) as T[]);
+    return {
+      leads: list<Lead>('leads'),
+      clients: list<Client>('clients'),
+      dependents: list<Dependent>('dependents'),
+      cases: list<Case>('cases'),
+      caseFinancials: canSeeFinance ? list<CaseFinancialSummary>('caseFinancials') : [],
+      caseDocuments: list<CaseDocument>('caseDocuments'),
+      tasks: list<Task>('tasks'),
+      deadlines: list<Deadline>('deadlines'),
+      appointments: list<Appointment>('appointments'),
+      communicationLogs: list<CommunicationLog>('communicationLogs'),
+      viabilityAssessments: list<ViabilityAssessment>('viabilityAssessments'),
+      budgets: canSeeFinance ? list<Budget>('budgets') : [],
+      financialRecords: canSeeFinance ? list<FinancialRecord>('financialRecords') : [],
+      partners: canSeeFinance ? filterActivePartners(list<Partner>('partners')) : [],
+      partnerProposals: canSeeFinance ? list<PartnerProposal>('partnerProposals') : [],
+      messageTemplates: list<MessageTemplate>('messageTemplates'),
+      documentTemplates: list<DocumentTemplate>('documentTemplates'),
+      generatedDocuments: list<GeneratedDocument>('generatedDocuments'),
+      auditLogs: list<AuditLog>('auditLogs'),
+      staffUsers: list<UserProfile>('users'),
+    };
+  }
 
   const safeList = async <T,>(col: string, qOverride?: ReturnType<typeof query>): Promise<T[]> => {
     try {
@@ -3173,6 +3230,11 @@ export async function deletePartnerAndPublicAudited(
   role: UserRole,
   proposals: PartnerProposal[] = [],
 ): Promise<void> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eDeleteDocument('partners', partner.id);
+    devE2eDeleteDocument('partnersPublic', partner.id);
+    return;
+  }
   const nowIso = new Date().toISOString();
   const linkedProposals = await fetchLinkedProposalsForPartner(partner.id, proposals);
   const cascadeUpdates = buildLinkedProposalUnlinkPatches(linkedProposals, partner, nowIso);

@@ -536,13 +536,20 @@
     },
     "MessageTemplate": {
       "title": "MessageTemplate",
-      "description": "Modelo de mensagem com variáveis dinâmicas.",
+      "description": "Modelo de mensagem e template de resposta rápida (snippet) com variáveis dinâmicas para WhatsApp, E-mail e Chat Portal.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "codigo": { "type": "string", "maxLength": 80 },
         "titulo": { "type": "string", "maxLength": 200 },
-        "canal": { "type": "string", "enum": ["WhatsApp", "E-mail", "Ambos"] },
-        "corpo": { "type": "string", "maxLength": 5000 }
+        "canal": { "type": "string", "enum": ["WhatsApp", "E-mail", "Chat Portal", "Ambos"] },
+        "categoria": { "type": "string", "maxLength": 60 },
+        "atalho": { "type": "string", "maxLength": 40 },
+        "favorito": { "type": "boolean" },
+        "corpo": { "type": "string", "maxLength": 5000 },
+        "criadoPorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["codigo", "titulo", "corpo"]
     },

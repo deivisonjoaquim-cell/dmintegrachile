@@ -967,12 +967,26 @@ export interface FinancialRecord {
   updatedAt?: string;
 }
 
+export type MessageTemplateCategory =
+  | 'Vistos & SERMIG'
+  | 'Documentos'
+  | 'Apostila & Tradução'
+  | 'RUT & Pós-Chegada'
+  | 'Prazos'
+  | 'Geral';
+
 export interface MessageTemplate {
   id: string;
   codigo: string;
   titulo: string;
-  canal: 'WhatsApp' | 'E-mail' | 'Ambos';
+  canal: 'WhatsApp' | 'E-mail' | 'Chat Portal' | 'Ambos';
+  categoria?: MessageTemplateCategory;
+  atalho?: string;
+  favorito?: boolean;
   corpo: string;
+  criadoPorUid?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DocumentTemplate {

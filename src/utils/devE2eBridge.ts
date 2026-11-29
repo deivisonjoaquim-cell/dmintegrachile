@@ -9,6 +9,7 @@ export interface DevE2eDataset {
 }
 
 const listeners = new Set<() => void>();
+let e2eHydrated = false;
 let e2eActive = false;
 let e2eProfile: UserProfile | null = null;
 const e2eDataset: DevE2eDataset = {
@@ -16,6 +17,28 @@ const e2eDataset: DevE2eDataset = {
   leads: [],
   communicationLogs: [],
 };
+
+function ensureDevE2eHydrated(): void {
+  if (!import.meta.env.DEV || e2eHydrated || typeof window === 'undefined') return;
+  e2eHydrated = true;
+  try {
+    const raw = window.sessionStorage.getItem('__DM_E2E_SESSION__');
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      profile?: UserProfile;
+      dataset?: Partial<DevE2eDataset>;
+    };
+    if (parsed?.profile) {
+      e2eActive = true;
+      e2eProfile = parsed.profile;
+      if (parsed.dataset) {
+        Object.assign(e2eDataset, parsed.dataset);
+      }
+    }
+  } catch {
+    // ignore invalid session payload
+  }
+}
 
 function notifyListeners(): void {
   listeners.forEach((fn) => {
@@ -29,10 +52,12 @@ function notifyListeners(): void {
 
 export function isDevE2eActive(): boolean {
   if (!import.meta.env.DEV) return false;
+  ensureDevE2eHydrated();
   return e2eActive;
 }
 
 export function getDevE2eAuthProfile(): UserProfile | null {
+  ensureDevE2eHydrated();
   return e2eActive ? e2eProfile : null;
 }
 

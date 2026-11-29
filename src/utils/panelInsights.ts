@@ -5,6 +5,7 @@ import type {
   Deadline,
   Lead,
   LegalSource,
+  Partner,
   Task,
   UserRole,
 } from '../types/domain';
@@ -276,13 +277,14 @@ export type CommandItemCategory =
   | 'Lead'
   | 'Tarefa'
   | 'Documento'
+  | 'Parceiro'
   | 'Base Legal'
   | 'Ferramenta';
 
 export type CommandItemAction =
   | { type: 'hub'; hubId: PanelHubDefinition['id'] }
   | { type: 'stage'; stage: OperationalWorkflowStage }
-  | { type: 'quick_create'; action: 'new_case' | 'new_client' | 'agenda' | 'contratos' | 'financeiro' }
+  | { type: 'quick_create'; action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro' }
   | { type: 'legacy'; section: 'assinaturas' | 'ferramentas' | 'legal' | 'clientes' | 'parceiros' | 'checklist' }
   | { type: 'case'; caseId: string }
   | { type: 'toggle_theme' }
@@ -309,6 +311,7 @@ export interface BuildCommandPaletteInput {
   tasks: Task[];
   docs: CaseDocument[];
   legalSources: LegalSource[];
+  partners?: Partner[];
   maxResults?: number;
 }
 
@@ -348,9 +351,17 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
             id: 'qa_partners',
             category: 'Ação Rápida' as const,
             title: 'Rede de Parceiros Curados',
-            subtitle: 'Gerenciar indicações de parceiros confiáveis',
-            keywords: 'parceiro parceiros indicacao imobiliaria rede',
+            subtitle: 'Gerenciar indicações, selos, RH e vitrine pública',
+            keywords: 'parceiro parceiros indicacao imobiliaria rh recrutamento rede',
             action: { type: 'legacy' as const, section: 'parceiros' as const },
+          },
+          {
+            id: 'qa_new_partner',
+            category: 'Ação Rápida' as const,
+            title: 'Cadastrar Novo Parceiro',
+            subtitle: 'Adicionar empresa de RH, imobiliária, contabilidade ou advogado',
+            keywords: 'novo parceiro cadastrar empresa rh imobiliaria contabilidade',
+            action: { type: 'quick_create' as const, action: 'new_partner' as const },
           },
         ]
       : []),
@@ -486,6 +497,25 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
         keywords: d.nomeDocumento,
         action: { type: 'case', caseId: d.caseId },
       });
+    }
+  }
+
+  if (canManageBusiness && Array.isArray(input.partners)) {
+    for (const p of input.partners) {
+      if (
+        normalizeSearchText(
+          `${p.nome} ${p.categoria} ${p.tipoParceiro || ''} ${p.pais} ${p.cidadeRegiao || ''} ${p.contato || ''} ${p.email || ''}`,
+        ).includes(q)
+      ) {
+        results.push({
+          id: `partner_${p.id}`,
+          category: 'Parceiro',
+          title: p.nome,
+          subtitle: `${p.tipoParceiro || p.categoria} · ${p.pais}${p.cidadeRegiao ? ` (${p.cidadeRegiao})` : ''} · ${p.statusHomologacao}`,
+          keywords: `${p.nome} ${p.categoria} ${p.tipoParceiro || ''}`,
+          action: { type: 'legacy', section: 'parceiros' },
+        });
+      }
     }
   }
 

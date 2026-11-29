@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Scale,
   Search,
+  Send,
   ShieldCheck,
   UserPlus,
   X,
@@ -32,11 +33,14 @@ import type {
   GeneratedDocument,
   Lead,
   LegalSource,
+  MessageTemplate,
   Task,
   UserProfile,
   UserRole,
   VisaRequirement,
 } from '../../types/domain';
+import { sendStaffDocumentChatReply } from '../../services/chatService';
+import { translateAppError } from '../../services/errorService';
 import { calcularTermometroDocumentos, calcularUrgencias } from '../../utils/caseMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../../utils/documentChat';
@@ -55,6 +59,7 @@ import {
   getExecutiveGreeting,
 } from '../../utils/panelInsights';
 import { computeDailyPrioritySummary, type LegacyPanelSection } from '../../utils/panelNavigation';
+import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
 
@@ -78,6 +83,7 @@ const ChartSkeletonFallback: React.FC = () => (
 interface PainelDashboardProps {
   role: UserRole;
   userName?: string;
+  userProfile?: UserProfile;
   empresa: EmpresaConfig;
   isDark?: boolean;
   leads: Lead[];
@@ -91,6 +97,7 @@ interface PainelDashboardProps {
   financialRecords: FinancialRecord[];
   generatedDocuments?: GeneratedDocument[];
   communicationLogs?: CommunicationLog[];
+  messageTemplates?: MessageTemplate[];
   legalSources?: LegalSource[];
   visaRequirements?: VisaRequirement[];
   staffUsers?: UserProfile[];
@@ -103,7 +110,8 @@ interface PainelDashboardProps {
   onOpenFunnelStage?: (stageId: MacroFunnelStageId) => void;
   onToggleTask?: (task: Task) => Promise<void>;
   onNavigateSection?: (section: LegacyPanelSection) => void;
-  onQuickCreate?: (action: 'new_case' | 'new_client' | 'agenda' | 'contratos' | 'financeiro') => void;
+  onQuickCreate?: (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => void;
+  onRefresh?: () => Promise<void>;
 }
 
 type DailyWorkTab = 'hoje' | 'documentos' | 'chat' | 'relatorio';
@@ -111,6 +119,7 @@ type DailyWorkTab = 'hoje' | 'documentos' | 'chat' | 'relatorio';
 export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   role,
   userName,
+  userProfile,
   empresa,
   isDark = false,
   leads,
@@ -124,6 +133,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   financialRecords,
   generatedDocuments = [],
   communicationLogs = [],
+  messageTemplates = [],
   legalSources = [],
   visaRequirements = [],
   staffUsers = [],
@@ -137,6 +147,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onToggleTask,
   onNavigateSection,
   onQuickCreate,
+  onRefresh,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
   const [filterOrigem, setFilterOrigem] = useState('Todas');
@@ -146,6 +157,11 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const [docSearch, setDocSearch] = useState('');
   const [briefingCopied, setBriefingCopied] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [replyingClientId, setReplyingClientId] = useState<string | null>(null);
+  const [inlineReplyMsg, setInlineReplyMsg] = useState('');
+  const [inlineReplySending, setInlineReplySending] = useState(false);
+  const [inlineReplyFeedback, setInlineReplyFeedback] = useState<string | null>(null);
+  const [inlineReplyError, setInlineReplyError] = useState<string | null>(null);
   const isAssistente = role === 'assistente';
 
   const nowDate = useMemo(() => new Date(), []);
@@ -1201,19 +1217,47 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           {/* ABA 3: DÚVIDAS DO PORTAL (CHAT) */}
           {workTab === 'chat' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     Conversas do Portal do Cliente
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Mensagens enviadas pelos clientes integradas ao histórico de cada processo
+                    Responda direto daqui usando templates rápidos (snippets) ou abra o processo completo
                   </p>
                 </div>
                 <span className="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
                   {unreadChatTotal > 0 ? `${unreadChatTotal} não lida(s)` : `${chatThreads.length} conversa(s)`}
                 </span>
               </div>
+
+              {inlineReplyFeedback && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
+                  <span>{inlineReplyFeedback}</span>
+                  <button
+                    type="button"
+                    onClick={() => setInlineReplyFeedback(null)}
+                    aria-label="Fechar aviso"
+                    className="text-emerald-700 dark:text-emerald-300"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {inlineReplyError && (
+                <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 text-xs text-[#C82333] dark:text-red-300 flex items-center justify-between gap-2">
+                  <span>{inlineReplyError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setInlineReplyError(null)}
+                    aria-label="Fechar erro"
+                    className="text-red-700 dark:text-red-300"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {chatThreads.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6]/70 dark:bg-[#11263D]/40 p-5 text-center space-y-2.5">
@@ -1230,64 +1274,189 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {chatThreads.map((thread) => (
-                    <div
-                      key={thread.clientId}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-slate-900 dark:text-slate-100">{thread.clientName}</span>
-                          <span className="text-slate-400">·</span>
-                          <span className="text-slate-600 dark:text-slate-300 truncate">{thread.caseTitle}</span>
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              thread.unreadCount > 0
-                                ? 'text-[#C82333]'
-                                : thread.awaitingReply
-                                  ? 'text-amber-700'
-                                  : 'text-[#1E7E34]'
-                            }`}
-                          >
-                            {thread.unreadCount > 0
-                              ? `· ${thread.unreadCount} nova(s)`
-                              : thread.awaitingReply
-                                ? '· Aguardando resposta'
-                                : '· Respondido'}
-                          </span>
+                  {chatThreads.map((thread) => {
+                    const isReplyingHere = replyingClientId === thread.clientId;
+                    const linkedCase = cases.find((c) => c.id === thread.caseId);
+                    const caseThreadLogs = communicationLogs.filter(
+                      (l) => l.canal === 'Chat Portal' && l.caseId === thread.caseId,
+                    );
+                    const nextCaseDeadline = deadlines.find(
+                      (dl) => dl.caseId === thread.caseId && !dl.concluido && dl.dataLimite,
+                    );
+
+                    return (
+                      <div key={thread.clientId} className="py-3 space-y-2.5 text-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{thread.clientName}</span>
+                              <span className="text-slate-400">·</span>
+                              <span className="text-slate-600 dark:text-slate-300 truncate">{thread.caseTitle}</span>
+                              <span
+                                className={`font-semibold tabular-nums ${
+                                  thread.unreadCount > 0
+                                    ? 'text-[#C82333] dark:text-red-400'
+                                    : thread.awaitingReply
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-[#1E7E34] dark:text-emerald-400'
+                                }`}
+                              >
+                                {thread.unreadCount > 0
+                                  ? `· ${thread.unreadCount} nova(s)`
+                                  : thread.awaitingReply
+                                    ? '· Aguardando resposta'
+                                    : '· Respondido'}
+                              </span>
+                            </div>
+                            {thread.lastMessage.documentNome && (
+                              <p className="text-[11px] font-semibold text-[var(--color-primary)] dark:text-sky-400">
+                                Doc: {thread.lastMessage.documentNome}
+                              </p>
+                            )}
+                            <p className="text-slate-700 dark:text-slate-300 line-clamp-2">{thread.lastMessage.mensagem}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {formatDateTimeBR(thread.lastMessage.createdAt)}
+                            </p>
+                          </div>
+                          <div className="shrink-0 flex flex-wrap items-center gap-1.5">
+                            {thread.caseId && userProfile && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isReplyingHere) {
+                                    setReplyingClientId(null);
+                                  } else {
+                                    setReplyingClientId(thread.clientId);
+                                    setInlineReplyMsg('');
+                                    setInlineReplyError(null);
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
+                                  isReplyingHere
+                                    ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#0F3D91]/10 dark:bg-[#0F3D91]/25 text-[#0F3D91] dark:text-[#93C5FD]'
+                                    : 'border-slate-300 dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#142942]'
+                                }`}
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                {isReplyingHere ? 'Fechar resposta' : 'Responder aqui'}
+                              </button>
+                            )}
+                            {thread.caseId ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenCase(thread.caseId, 'comunicacao')}
+                                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
+                                style={{ backgroundColor: 'var(--color-primary)' }}
+                              >
+                                Abrir no Caso
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onNavigateSection?.('clientes')}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                              >
+                                Abrir Cliente
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        {thread.lastMessage.documentNome && (
-                          <p className="text-[11px] font-semibold text-[var(--color-primary)] dark:text-sky-400">
-                            Doc: {thread.lastMessage.documentNome}
-                          </p>
-                        )}
-                        <p className="text-slate-700 dark:text-slate-300 line-clamp-2">{thread.lastMessage.mensagem}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          {formatDateTimeBR(thread.lastMessage.createdAt)}
-                        </p>
-                      </div>
-                      <div className="shrink-0">
-                        {thread.caseId ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenCase(thread.caseId, 'comunicacao')}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
-                            style={{ backgroundColor: 'var(--color-primary)' }}
+
+                        {isReplyingHere && thread.caseId && userProfile && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!inlineReplyMsg.trim() || inlineReplySending) return;
+                              setInlineReplySending(true);
+                              setInlineReplyError(null);
+                              setInlineReplyFeedback(null);
+                              try {
+                                await sendStaffDocumentChatReply({
+                                  clientId: thread.clientId,
+                                  caseId: thread.caseId,
+                                  remetenteUid: userProfile.uid,
+                                  autorNome: userProfile.nome || userProfile.email,
+                                  mensagem: inlineReplyMsg.trim(),
+                                  documentId: thread.lastMessage.documentId,
+                                  documentNome: thread.lastMessage.documentNome,
+                                  role,
+                                  existingCaseChatLogs: caseThreadLogs,
+                                  sendPushAlert: true,
+                                });
+                                setInlineReplyMsg('');
+                                setReplyingClientId(null);
+                                setInlineReplyFeedback(`Resposta enviada para ${thread.clientName} no Chat do Portal.`);
+                                if (onRefresh) await onRefresh();
+                              } catch (err) {
+                                const translated = translateAppError(err, {
+                                  source: 'painel-dashboard-chat',
+                                  path: 'communicationLogs',
+                                  operation: 'create',
+                                });
+                                setInlineReplyError(
+                                  translated.actionHint
+                                    ? `${translated.message} ${translated.actionHint}`
+                                    : translated.message,
+                                );
+                              } finally {
+                                setInlineReplySending(false);
+                              }
+                            }}
+                            className="p-3 rounded-xl bg-slate-50 dark:bg-[#0A1726] border border-slate-200 dark:border-[#1C324B] space-y-2.5"
                           >
-                            Responder no Caso
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => onNavigateSection?.('clientes')}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap"
-                          >
-                            Abrir Cliente
-                          </button>
+                            <ChatQuickSnippetsBar
+                              compact
+                              messageTemplates={messageTemplates}
+                              currentMessage={inlineReplyMsg}
+                              onChangeMessage={setInlineReplyMsg}
+                              role={role}
+                              actorUid={userProfile.uid}
+                              contextVars={{
+                                nomeCliente: thread.clientName,
+                                subcategoriaVisto: linkedCase?.subcategoriaIa || linkedCase?.titulo || '',
+                                documentoNome: thread.lastMessage.documentNome || '',
+                                prazoData: nextCaseDeadline?.dataLimite
+                                  ? formatDateBR(nextCaseDeadline.dataLimite)
+                                  : '',
+                              }}
+                              onTemplatesChanged={onRefresh}
+                            />
+                            <textarea
+                              required
+                              rows={3}
+                              value={inlineReplyMsg}
+                              onChange={(e) => setInlineReplyMsg(e.target.value)}
+                              placeholder={`Responder a ${thread.clientName} ou digite /atalho (ex.: /apostila, /sermig)...`}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1E31] text-slate-900 dark:text-slate-100 text-xs placeholder:text-slate-400"
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Envio direto com notificação no Portal do Cliente
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyingClientId(null)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-300"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={inlineReplySending || !inlineReplyMsg.trim()}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
+                                  style={{ backgroundColor: 'var(--color-primary)' }}
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  {inlineReplySending ? 'Enviando...' : 'Enviar resposta'}
+                                </button>
+                              </div>
+                            </div>
+                          </form>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

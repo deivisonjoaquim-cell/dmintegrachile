@@ -26,6 +26,7 @@ import { LegalBaseModal } from '../LegalBaseModal';
 import { ConfirmActionModal, UiButton } from '../ui/DesignSystem';
 import { ClientDossierModal } from './ClientDossierModal';
 import { ContractGeneratorModal } from './ContractGeneratorModal';
+import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import {
   clearAiDraftCache,
   compactCaseForAi,
@@ -4068,28 +4069,28 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {caseTab === 'comunicacao' && (
             <div className="space-y-5 pt-2">
               {/* Chat de Dúvidas sobre Documentos (Portal do Cliente) */}
-              <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+              <div className="p-4 rounded-xl bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1C324B] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <MessageCircle className="w-4 h-4 text-[var(--color-primary)]" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <MessageCircle className="w-4 h-4 text-[var(--color-primary)] dark:text-[#60A5FA]" />
                       Chat de Dúvidas sobre Documentos (Portal do Cliente)
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       As dúvidas enviadas pelo cliente no widget do Portal aparecem aqui em tempo real e ficam salvas no histórico do processo.
                     </p>
                   </div>
-                  <span className="text-xs font-semibold text-slate-600 tabular-nums">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                     {caseChatLogs.length} mensagem(ns)
                   </span>
                 </div>
 
                 {caseChatLogs.length === 0 ? (
-                  <p className="text-xs text-slate-500 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 p-3 rounded-lg bg-slate-50 dark:bg-[#0A1726] border border-slate-200 dark:border-[#1C324B]">
                     Nenhuma dúvida enviada pelo cliente neste processo pelo chat do Portal. Você também pode iniciar uma orientação rápida abaixo.
                   </p>
                 ) : (
-                  <div className="max-h-72 overflow-y-auto space-y-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="max-h-72 overflow-y-auto space-y-2.5 p-3 rounded-lg bg-slate-50 dark:bg-[#0A1726] border border-slate-200 dark:border-[#1C324B]">
                     {caseChatLogs.map((msg) => {
                       const isClientMsg = inferChatSenderRole(msg) === 'cliente';
                       return (
@@ -4097,12 +4098,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           key={msg.id}
                           className={`p-3 rounded-lg border text-xs space-y-1 ${
                             isClientMsg
-                              ? 'bg-amber-50/70 border-amber-200'
-                              : 'bg-white border-slate-200'
+                              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
+                              : 'bg-white dark:bg-[#0D1E31] border-slate-200 dark:border-[#1C324B]'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                            <span className="font-bold text-slate-900">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-bold text-slate-900 dark:text-slate-100">
                               {isClientMsg ? `Cliente · ${msg.autorNome || activeClient?.nomeCompleto || 'Cliente'}` : `Equipe · ${msg.autorNome}`}
                             </span>
                             <div className="flex items-center gap-2">
@@ -4117,7 +4118,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                       label: msg.assunto || 'Mensagem do chat',
                                     })
                                   }
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] hover:underline"
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
                                   aria-label="Excluir mensagem do chat"
                                 >
                                   <Trash2 className="w-3 h-3" />
@@ -4127,11 +4128,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             </div>
                           </div>
                           {msg.documentNome && (
-                            <p className="text-[11px] font-semibold text-[var(--color-primary)]">
+                            <p className="text-[11px] font-semibold text-[var(--color-primary)] dark:text-[#60A5FA]">
                               Doc: {msg.documentNome}
                             </p>
                           )}
-                          <p className="text-slate-800 whitespace-pre-wrap leading-relaxed">{msg.mensagem}</p>
+                          <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">{msg.mensagem}</p>
                         </div>
                       );
                     })}
@@ -4190,7 +4191,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       value={chatReplyDocId}
                       onChange={(e) => setChatReplyDocId(e.target.value)}
                       aria-label="Documento de referência da resposta"
-                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                      className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                     >
                       <option value="">Resposta geral (ou vincular documento...)</option>
                       {caseDocs.map((d) => (
@@ -4200,23 +4201,44 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         </option>
                       ))}
                     </select>
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={chatReplySendPush}
                         onChange={(e) => setChatReplySendPush(e.target.checked)}
-                        className="rounded border-slate-300"
+                        className="rounded border-slate-300 dark:border-[#24324A]"
                       />
                       <span>Alertar cliente via Push/Portal ao responder</span>
                     </label>
                   </div>
+
+                  <ChatQuickSnippetsBar
+                    messageTemplates={messageTemplates}
+                    currentMessage={chatReplyMsg}
+                    onChangeMessage={setChatReplyMsg}
+                    role={role}
+                    actorUid={userProfile.uid}
+                    contextVars={{
+                      nomeCliente: activeClient?.nomeCompleto || '',
+                      subcategoriaVisto: activeCase?.subcategoriaIa || activeCase?.titulo || '',
+                      documentoNome: caseDocs.find((d) => d.id === chatReplyDocId)?.nomeDocumento || '',
+                      prazoData: (() => {
+                        const nextDl = deadlines.find(
+                          (dl) => dl.caseId === activeCase?.id && !dl.concluido && dl.dataLimite,
+                        );
+                        return nextDl?.dataLimite ? formatDateBR(nextDl.dataLimite) : '';
+                      })(),
+                    }}
+                    onTemplatesChanged={onRefresh}
+                  />
+
                   <textarea
                     required
-                    rows={2}
+                    rows={3}
                     value={chatReplyMsg}
                     onChange={(e) => setChatReplyMsg(e.target.value)}
-                    placeholder="Escreva sua resposta para o cliente visualizar imediatamente no widget do Portal..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    placeholder="Escreva sua resposta ou digite /atalho (ex.: /apostila, /sermig, /rut) para inserir um template rápido..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
                   />
                   <button
                     type="submit"

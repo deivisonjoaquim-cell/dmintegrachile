@@ -260,6 +260,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     (role === 'admin' || role === 'consultor' || role === 'assistente');
   const canManagePartners = isStaff && (role === 'admin' || role === 'consultor');
 
+  const siteContentRef = useRef(siteContent);
+  siteContentRef.current = siteContent;
+  const hasLoadedWorkspaceRef = useRef(false);
+
   const loadWorkspace = useCallback(
     async (options?: { silent?: boolean }) => {
       if (authLoading) return;
@@ -267,26 +271,28 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setLoading(false);
         return;
       }
-      if (!options?.silent) {
+      const runSilent = Boolean(options?.silent || hasLoadedWorkspaceRef.current);
+      if (!runSilent) {
         setLoading(true);
       }
       try {
         const [ws, cms] = await Promise.all([
           fetchStaffWorkspaceData(userProfile.role),
-          fetchAllSiteContentStaff().catch(() => siteContent),
+          fetchAllSiteContentStaff().catch(() => siteContentRef.current),
         ]);
+        hasLoadedWorkspaceRef.current = true;
         setWorkspace(ws);
         setStaffSiteContent(cms);
         setLastSyncedAt(new Date());
       } catch (err) {
         reportAppError(err, { source: 'painel-workspace-load' });
       } finally {
-        if (!options?.silent) {
+        if (!runSilent) {
           setLoading(false);
         }
       }
     },
-    [authLoading, userProfile, isStaff, siteContent],
+    [authLoading, userProfile, isStaff],
   );
 
   useEffect(() => {
@@ -520,8 +526,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     setMobileMenuOpen(false);
   }, []);
 
+  const [requestedPartnerQuickCreateSeq, setRequestedPartnerQuickCreateSeq] = useState(0);
+
   const triggerQuickCreate = useCallback(
-    (action: 'new_case' | 'new_client' | 'agenda' | 'contratos' | 'financeiro') => {
+    (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => {
       setQuickCreateOpen(false);
       if (action === 'new_case') {
         setActiveHub('processos');
@@ -533,6 +541,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setProcessosTab('clientes');
         setSelectedCaseId(null);
         setRequestedQuickAction({ action: 'new_client', seq: Date.now() });
+      } else if (action === 'new_partner') {
+        setActiveHub('config');
+        setConfigTab('parceiros');
+        setSelectedCaseId(null);
+        setRequestedPartnerQuickCreateSeq(Date.now());
       } else {
         handleNavigateLegacySection(action);
       }
@@ -683,6 +696,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       tasks: effectiveWorkspace.tasks,
       docs: effectiveWorkspace.caseDocuments,
       legalSources,
+      partners: effectiveWorkspace.partners,
       maxResults: 14,
     });
   }, [effectiveWorkspace, globalQuery, role, isDark, visibleHubs, visibleWorkflowStages, legalSources]);
@@ -1216,13 +1230,22 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     Novo Processo
                   </button>
                   {(role === 'admin' || role === 'consultor') && (
-                    <button
-                      type="button"
-                      onClick={() => triggerQuickCreate('new_client')}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                    >
-                      Novo Cliente
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => triggerQuickCreate('new_client')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Novo Cliente
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerQuickCreate('new_partner')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Novo Parceiro
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -1536,7 +1559,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {loading || !effectiveWorkspace ? (
+          {!effectiveWorkspace ? (
             <SkeletonBlock rows={5} />
           ) : (
             <Suspense fallback={<SkeletonBlock rows={5} />}>
@@ -1545,6 +1568,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 <PainelDashboard
                   role={userProfile.role}
                   userName={userProfile.nome}
+                  userProfile={userProfile}
                   empresa={empresa}
                   isDark={isDark}
                   leads={effectiveWorkspace.leads}
@@ -1558,6 +1582,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   financialRecords={effectiveWorkspace.financialRecords}
                   generatedDocuments={effectiveWorkspace.generatedDocuments}
                   communicationLogs={effectiveWorkspace.communicationLogs}
+                  messageTemplates={effectiveWorkspace.messageTemplates}
                   legalSources={legalSources}
                   visaRequirements={visaRequirements}
                   staffUsers={effectiveWorkspace.staffUsers}
@@ -1571,6 +1596,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onToggleTask={handleQuickToggleTask}
                   onNavigateSection={handleNavigateLegacySection}
                   onQuickCreate={triggerQuickCreate}
+                  onRefresh={handleRefreshAll}
                 />
               )}
 
@@ -1794,6 +1820,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     cases={effectiveWorkspace.cases}
                     activeDiagnosticRules={activeDiagnosticRules}
                     documentTemplates={effectiveWorkspace.documentTemplates}
+                    requestedQuickCreatePartnerSeq={requestedPartnerQuickCreateSeq}
                     onRefresh={handleRefreshAll}
                     onRefreshPublic={refreshPublicData}
                     onOpenCase={handleOpenCase}

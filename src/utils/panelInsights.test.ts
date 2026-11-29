@@ -322,4 +322,44 @@ test('buildCommandPaletteItems exposes empty-query quick actions and respects RB
     visibleStages: getVisibleWorkflowStages('assistente'),
   });
   assert.equal(searchLegalAssistente.some((i) => i.category === 'Base Legal'), false);
+
+  const searchPartnerAdmin = buildCommandPaletteItems({
+    ...baseData,
+    partners: [
+      {
+        id: 'p_rh_1',
+        nome: 'Talento Andes RH',
+        tipoPessoa: 'Pessoa Jurídica',
+        categoria: 'Recrutamento / RH',
+        tipoParceiro: 'Recrutamento/RH',
+        pais: 'Chile',
+        cidadeRegiao: 'Santiago',
+        contato: 'Camila',
+        whatsapp: '+56911112222',
+        email: 'camila@talentoandes.cl',
+        siteInstagram: 'https://talentoandes.cl',
+        moedaNegociacao: 'CLP',
+        tabelaValoresComissao: '',
+        condicoesParceria: '',
+        recomendadoAosClientes: true,
+        avaliacao: 5,
+        statusHomologacao: 'Ativo/Indicado',
+        observacoes: '',
+      },
+    ],
+    query: 'Talento Andes',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+  });
+  assert.equal(searchPartnerAdmin.some((i) => i.id === 'partner_p_rh_1' && i.category === 'Parceiro'), true);
+
+  const searchNewPartnerAdmin = buildCommandPaletteItems({
+    ...baseData,
+    query: 'novo parceiro',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+  });
+  assert.equal(searchNewPartnerAdmin.some((i) => i.id === 'qa_new_partner'), true);
 });

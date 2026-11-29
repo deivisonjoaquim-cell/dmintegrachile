@@ -133,6 +133,7 @@ interface PainelParceirosLegalProps {
   cases?: Case[];
   activeDiagnosticRules?: DiagnosticRuleVersion;
   documentTemplates?: DocumentTemplate[];
+  requestedQuickCreatePartnerSeq?: number;
   onRefresh: () => Promise<void>;
   onRefreshPublic: () => Promise<void>;
   onOpenCase?: (caseId: string) => void;
@@ -165,6 +166,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   cases = [],
   activeDiagnosticRules,
   documentTemplates = [],
+  requestedQuickCreatePartnerSeq = 0,
   onRefresh,
   onRefreshPublic,
   onOpenCase,
@@ -173,6 +175,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   const [tab, setTab] = useState<TabKey>(sectionGroup === 'legal' ? 'legal' : 'parceiros');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const canDeletePartners = role === 'admin' || role === 'consultor';
 
   useEffect(() => {
     if (sectionGroup === 'parceiros') {
@@ -229,9 +232,14 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   const [partnerSortBy, setPartnerSortBy] = useState<PartnerAdminSortBy>('avaliacao');
   const [partnerViewMode, setPartnerViewMode] = useState<'cards' | 'tabela'>('cards');
   const [hideCommissions, setHideCommissions] = useState(false);
+  const [partnerIncompleteOnly, setPartnerIncompleteOnly] = useState(false);
+  const [selectedPartnerIds, setSelectedPartnerIds] = useState<string[]>([]);
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
+  const [bulkTipoTarget, setBulkTipoTarget] = useState<PartnerTipo>('Recrutamento/RH');
   const [quickTemplateOpen, setQuickTemplateOpen] = useState(false);
   const [copiedReferralId, setCopiedReferralId] = useState<string | null>(null);
   const [statusChangingPartnerId, setStatusChangingPartnerId] = useState<string | null>(null);
+  const [ratingChangingPartnerId, setRatingChangingPartnerId] = useState<string | null>(null);
   const [updatingProposalId, setUpdatingProposalId] = useState<string | null>(null);
   const [togglingPartnerId, setTogglingPartnerId] = useState<string | null>(null);
 
@@ -240,6 +248,28 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   const [savingPartner, setSavingPartner] = useState(false);
   const [validationMediaPartner, setValidationMediaPartner] = useState<Partner | null>(null);
   const [savingValidationMedia, setSavingValidationMedia] = useState(false);
+
+  useEffect(() => {
+    if (!requestedQuickCreatePartnerSeq) return;
+    setTab('parceiros');
+    setPartnerModal({
+      id: makeId('part'),
+      nome: '',
+      tipoPessoa: 'Pessoa Jurídica',
+      categoria: 'Recrutamento / RH',
+      tipoParceiro: 'Recrutamento/RH',
+      pais: 'Chile',
+      moedaNegociacao: 'BRL',
+      recomendadoAosClientes: true,
+      avaliacao: 5,
+      statusHomologacao: 'Ativo/Indicado',
+    });
+  }, [requestedQuickCreatePartnerSeq]);
+
+  useEffect(() => {
+    const validIds = new Set(partners.map((p) => p.id));
+    setSelectedPartnerIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [partners]);
 
   // Modal genérico de confirmação para exclusões e recusas
   const [confirmModal, setConfirmModal] = useState<{
@@ -495,6 +525,11 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     return map;
   }, [partners]);
 
+  const incompletePartnersCount = useMemo(
+    () => partners.filter((p) => evaluatePartnerCompleteness(p).scorePct < 80).length,
+    [partners],
+  );
+
   const filteredPanelPartners = useMemo(() => {
     const q = partnerSearch.trim().toLowerCase();
     const filtered = partners.filter((p) => {
@@ -505,6 +540,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
       const published = isPartnerPublishedPublicly(p);
       if (partnerVisibilityFilter === 'publicados' && !published) return false;
       if (partnerVisibilityFilter === 'ocultos' && published) return false;
+      if (partnerIncompleteOnly && evaluatePartnerCompleteness(p).scorePct >= 80) return false;
       if (!q) return true;
       const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
       return `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.tabelaValoresComissao} ${p.descricaoPublica} ${sealsText}`
@@ -520,8 +556,35 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     partnerCatFilter,
     partnerMacroFilter,
     partnerVisibilityFilter,
+    partnerIncompleteOnly,
     partnerSortBy,
   ]);
+
+  const selectedPartners = useMemo(
+    () => partners.filter((p) => selectedPartnerIds.includes(p.id)),
+    [partners, selectedPartnerIds],
+  );
+
+  const allFilteredSelected =
+    filteredPanelPartners.length > 0 &&
+    filteredPanelPartners.every((p) => selectedPartnerIds.includes(p.id));
+
+  const toggleSelectPartner = (partnerId: string) => {
+    setSelectedPartnerIds((prev) =>
+      prev.includes(partnerId) ? prev.filter((id) => id !== partnerId) : [...prev, partnerId],
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredPanelPartners.map((p) => p.id));
+      setSelectedPartnerIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+    } else {
+      const next = new Set(selectedPartnerIds);
+      for (const p of filteredPanelPartners) next.add(p.id);
+      setSelectedPartnerIds(Array.from(next));
+    }
+  };
 
   const handleTogglePartnerPublic = async (partner: Partner) => {
     if (togglingPartnerId) return;
@@ -595,6 +658,109 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     } finally {
       setStatusChangingPartnerId(null);
     }
+  };
+
+  const handleQuickRatingChange = async (partner: Partner, nextRating: number) => {
+    const normalized = Math.min(5, Math.max(1, Math.round(nextRating)));
+    if (ratingChangingPartnerId || Number(partner.avaliacao || 5) === normalized) return;
+    setRatingChangingPartnerId(partner.id);
+    setErrorMsg(null);
+    try {
+      await syncPartnerAndPublic({ ...partner, avaliacao: normalized }, false, role);
+      setFeedback(`Avaliação de "${partner.nome}" atualizada para ${normalized}.0/5.`);
+      await Promise.all([onRefresh(), onRefreshPublic()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível atualizar a avaliação.');
+    } finally {
+      setRatingChangingPartnerId(null);
+    }
+  };
+
+  const handleBulkTogglePublic = async (approve: boolean) => {
+    if (selectedPartners.length === 0 || bulkActionLoading) return;
+    setBulkActionLoading(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      for (const p of selectedPartners) {
+        const updated: Partner = approve
+          ? { ...p, statusHomologacao: 'Ativo/Indicado', recomendadoAosClientes: true }
+          : { ...p, statusHomologacao: 'Não Indicado/Suspenso', recomendadoAosClientes: false };
+        await syncPartnerAndPublic(updated, false, role);
+      }
+      setFeedback(
+        approve
+          ? `${selectedPartners.length} parceiro(s) aprovado(s) e publicado(s) na vitrine /parceiros.`
+          : `${selectedPartners.length} parceiro(s) desabilitado(s) e ocultado(s) de /parceiros.`,
+      );
+      setSelectedPartnerIds([]);
+      await Promise.all([onRefresh(), onRefreshPublic()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar parceiros em lote.');
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
+
+  const handleBulkChangeTipo = async (nextTipo: PartnerTipo) => {
+    if (selectedPartners.length === 0 || bulkActionLoading) return;
+    setBulkActionLoading(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      for (const p of selectedPartners) {
+        await syncPartnerAndPublic({ ...p, tipoParceiro: nextTipo }, false, role);
+      }
+      setFeedback(`Tipo alterado para "${nextTipo}" em ${selectedPartners.length} parceiro(s).`);
+      setSelectedPartnerIds([]);
+      await Promise.all([onRefresh(), onRefreshPublic()]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao alterar tipo dos parceiros selecionados.');
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
+
+  const handleExportSelectedCsv = () => {
+    if (selectedPartners.length === 0) return;
+    const csv = `\uFEFF${buildPartnersCsv(selectedPartners)}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `parceiros-selecionados-${toIsoDate(new Date())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setFeedback(`Planilha CSV exportada com ${selectedPartners.length} parceiro(s) selecionado(s).`);
+  };
+
+  const requestBulkDeletePartners = () => {
+    if (selectedPartners.length === 0) return;
+    const targets = [...selectedPartners];
+    setConfirmModal({
+      title: `Excluir ${targets.length} parceiro(s) selecionado(s)`,
+      description:
+        'Esta ação removerá definitivamente os parceiros selecionados do painel e da vitrine pública (/parceiros), com registro em trilha de auditoria.',
+      details: targets.slice(0, 6).map((p) => `${p.nome} (${resolvePartnerTipo(p)} · ${p.pais})`),
+      confirmLabel: `Excluir ${targets.length} parceiro(s)`,
+      tone: 'danger',
+      onConfirm: async () => {
+        setBulkActionLoading(true);
+        setErrorMsg(null);
+        try {
+          for (const target of targets) {
+            await deletePartnerAndPublicAudited(target, role);
+          }
+          setSelectedPartnerIds([]);
+          setFeedback(`${targets.length} parceiro(s) excluído(s) do painel e da vitrine pública.`);
+          await Promise.all([onRefresh(), onRefreshPublic()]);
+        } finally {
+          setBulkActionLoading(false);
+        }
+      },
+    });
   };
 
   const handleDuplicatePartner = (partner: Partner) => {
@@ -1998,6 +2164,18 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1E293B]">
               <div className="flex flex-wrap items-center gap-2">
+                {filteredPanelPartners.length > 0 && (
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={allFilteredSelected}
+                      onChange={toggleSelectAllFiltered}
+                      className="rounded border-slate-300 dark:border-slate-600"
+                    />
+                    <span>Selecionar todos</span>
+                  </label>
+                )}
+
                 <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
                   <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
                   <span className="sr-only">Ordenar parceiros por</span>
@@ -2013,6 +2191,20 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                     <option value="nome">Ordenar: Nome (A–Z)</option>
                   </select>
                 </label>
+
+                <button
+                  type="button"
+                  onClick={() => setPartnerIncompleteOnly((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
+                    partnerIncompleteOnly
+                      ? 'border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                      : 'border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+                  }`}
+                  title="Filtrar parceiros com ficha abaixo de 80% de preenchimento"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  Incompletos (&lt;80%) ({incompletePartnersCount})
+                </button>
 
                 <button
                   type="button"
@@ -2063,6 +2255,90 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
             </div>
           </div>
 
+          {/* Barra de Ações em Lote (quando há parceiros selecionados) */}
+          {selectedPartners.length > 0 && (
+            <div className="rounded-xl border border-[#0F3D91]/40 dark:border-[#60A5FA]/40 bg-[#F3F7FD] dark:bg-[#0D1E36] p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-[#0F3D91] dark:text-[#93C5FD] tabular-nums">
+                  {selectedPartners.length} parceiro(s) selecionado(s)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPartnerIds([])}
+                  className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+                >
+                  Limpar seleção
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={bulkActionLoading}
+                  onClick={() => void handleBulkTogglePublic(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#146B43] hover:bg-[#115a38] text-white font-semibold disabled:opacity-50 whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Aprovar na Vitrine
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkActionLoading}
+                  onClick={() => void handleBulkTogglePublic(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#0D1422] text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  Desabilitar
+                </button>
+
+                <div className="inline-flex items-center gap-1 bg-white dark:bg-[#0D1422] border border-slate-300 dark:border-[#24324A] rounded-lg px-1.5 py-0.5">
+                  <select
+                    aria-label="Novo tipo de parceiro em lote"
+                    value={bulkTipoTarget}
+                    onChange={(e) => setBulkTipoTarget(e.target.value as PartnerTipo)}
+                    className="bg-transparent text-xs text-slate-800 dark:text-slate-100 py-1 pr-1 outline-none"
+                  >
+                    {PARTNER_TIPOS.map((tipo) => (
+                      <option key={tipo} value={tipo}>
+                        {tipo}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={bulkActionLoading}
+                    onClick={() => void handleBulkChangeTipo(bulkTipoTarget)}
+                    className="px-2 py-1 rounded-md bg-slate-900 dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold disabled:opacity-50 whitespace-nowrap"
+                  >
+                    Alterar Tipo
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={bulkActionLoading}
+                  onClick={handleExportSelectedCsv}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+
+                {canDeletePartners && (
+                  <button
+                    type="button"
+                    disabled={bulkActionLoading}
+                    onClick={requestBulkDeletePartners}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-300 font-semibold hover:bg-red-100 dark:hover:bg-red-950/60 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Excluir ({selectedPartners.length})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {filteredPanelPartners.length === 0 ? (
             <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-10 text-center space-y-2">
               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -2080,6 +2356,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                     setPartnerCatFilter('Todas');
                     setPartnerMacroFilter('Todos');
                     setPartnerVisibilityFilter('Todos');
+                    setPartnerIncompleteOnly(false);
                   }}
                   className="text-xs font-semibold text-[var(--color-primary)] dark:text-[#60A5FA] hover:underline"
                 >
@@ -2094,7 +2371,16 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0B1220] text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4 font-semibold">Parceiro &amp; Tipo</th>
+                      <th className="py-3 pl-4 pr-2 w-8">
+                        <input
+                          type="checkbox"
+                          aria-label="Selecionar todos os parceiros filtrados"
+                          checked={allFilteredSelected}
+                          onChange={toggleSelectAllFiltered}
+                          className="rounded border-slate-300 dark:border-slate-600"
+                        />
+                      </th>
+                      <th className="py-3 px-3 font-semibold">Parceiro &amp; Tipo</th>
                       <th className="py-3 px-3 font-semibold">Localização</th>
                       <th className="py-3 px-3 font-semibold">Selos &amp; Foto</th>
                       <th className="py-3 px-3 font-semibold">Vitrine (1 Clique)</th>
@@ -2109,12 +2395,26 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                       const photo = resolvePartnerDisplayPhoto(p);
                       const seals = buildPartnerValidationSeals(p, 'pt-BR');
                       const tipo = resolvePartnerTipo(p);
+                      const isSelected = selectedPartnerIds.includes(p.id);
                       return (
                         <tr
                           key={p.id}
-                          className="hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60 transition-colors"
+                          className={`transition-colors ${
+                            isSelected
+                              ? 'bg-[#F3F7FD] dark:bg-[#0F2442]/60'
+                              : 'hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60'
+                          }`}
                         >
-                          <td className="py-3 px-4">
+                          <td className="py-3 pl-4 pr-2">
+                            <input
+                              type="checkbox"
+                              aria-label={`Selecionar parceiro ${p.nome}`}
+                              checked={isSelected}
+                              onChange={() => toggleSelectPartner(p.id)}
+                              className="rounded border-slate-300 dark:border-slate-600"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
                             <div className="flex items-center gap-2.5">
                               <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden shrink-0 bg-slate-900">
                                 <img
@@ -2209,9 +2509,9 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setPartnerModal(p)}
-                                className="px-2 py-1 rounded-md border border-slate-300 dark:border-[#24324A] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                                className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-[#24324A] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
                               >
-                                Editar
+                                Alterar
                               </button>
                               <button
                                 type="button"
@@ -2221,14 +2521,15 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                               >
                                 <CopyPlus className="w-3.5 h-3.5" />
                               </button>
-                              {role === 'admin' && (
+                              {canDeletePartners && (
                                 <button
                                   type="button"
                                   onClick={() => requestDeletePartner(p)}
                                   aria-label={`Excluir parceiro ${p.nome}`}
-                                  className="p-1.5 rounded-md border border-red-200 dark:border-red-900/70 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-200 dark:border-red-900/70 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Trash2 className="w-3 h-3" />
+                                  Excluir
                                 </button>
                               )}
                             </div>
@@ -2251,19 +2552,29 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 const tipo = resolvePartnerTipo(p);
                 const comp = evaluatePartnerCompleteness(p);
                 const isRh = isRecruitmentPartner(p);
+                const isSelected = selectedPartnerIds.includes(p.id);
 
                 return (
                   <div
                     key={p.id}
                     className={`bg-white dark:bg-[#0D1422] border rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors ${
-                      published
-                        ? 'border-slate-200 dark:border-[#1E293B]'
-                        : 'border-slate-200/80 dark:border-[#1E293B] bg-slate-50/40 dark:bg-[#0A111D]'
+                      isSelected
+                        ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#F8FAFE] dark:bg-[#0F213B]'
+                        : published
+                          ? 'border-slate-200 dark:border-[#1E293B]'
+                          : 'border-slate-200/80 dark:border-[#1E293B] bg-slate-50/40 dark:bg-[#0A111D]'
                     }`}
                   >
                     <div className="space-y-3">
-                      <div className="flex justify-between items-start gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar parceiro ${p.nome}`}
+                            checked={isSelected}
+                            onChange={() => toggleSelectPartner(p.id)}
+                            className="mt-1 rounded border-slate-300 dark:border-slate-600 shrink-0"
+                          />
                           <button
                             type="button"
                             onClick={() => setValidationMediaPartner(p)}
@@ -2286,8 +2597,8 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                             </span>
                           </button>
 
-                          <div className="min-w-0">
-                            <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span
                                 className={`font-bold ${
                                   isRh
@@ -2302,17 +2613,32 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                               <span aria-hidden="true">·</span>
                               <span>{p.pais}{p.cidadeRegiao ? ` (${p.cidadeRegiao})` : ''}</span>
                             </p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">{p.nome}</h3>
-                              <span className="inline-flex items-center gap-0.5 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+                            <div className="flex items-center justify-between gap-2 mt-1">
+                              <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug break-words min-w-0">
+                                {p.nome}
+                              </h3>
+                              <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 dark:border-[#24324A] bg-slate-50 dark:bg-[#0B1220] text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
                                 <Star className="w-3.5 h-3.5 fill-[#C8A236] text-[#C8A236]" />
-                                {Number(p.avaliacao || 5).toFixed(1)}
-                              </span>
+                                <span className="sr-only">Avaliação de {p.nome}</span>
+                                <select
+                                  aria-label={`Avaliação de ${p.nome}`}
+                                  disabled={ratingChangingPartnerId === p.id}
+                                  value={Math.min(5, Math.max(1, Math.round(Number(p.avaliacao || 5))))}
+                                  onChange={(e) => void handleQuickRatingChange(p, Number(e.target.value))}
+                                  className="bg-transparent text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 cursor-pointer outline-none"
+                                >
+                                  <option value={5}>5.0</option>
+                                  <option value={4}>4.0</option>
+                                  <option value={3}>3.0</option>
+                                  <option value={2}>2.0</option>
+                                  <option value={1}>1.0</option>
+                                </select>
+                              </label>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-[#1E293B]">
                           <button
                             type="button"
                             disabled={togglingPartnerId === p.id}
@@ -2335,32 +2661,35 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                                 : 'Aprovar na Vitrine'}
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => setPartnerModal(p)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicatePartner(p)}
-                            title="Duplicar parceiro"
-                            aria-label={`Duplicar parceiro ${p.nome}`}
-                            className="p-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#192842]"
-                          >
-                            <CopyPlus className="w-3.5 h-3.5" />
-                          </button>
-                          {role === 'admin' && (
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => requestDeletePartner(p)}
-                              aria-label={`Excluir parceiro ${p.nome}`}
-                              className="inline-flex items-center gap-1 p-1.5 rounded-lg border border-red-200 dark:border-red-900/70 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
+                              onClick={() => setPartnerModal(p)}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              Alterar
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicatePartner(p)}
+                              title="Duplicar parceiro"
+                              aria-label={`Duplicar parceiro ${p.nome}`}
+                              className="p-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                            >
+                              <CopyPlus className="w-3.5 h-3.5" />
+                            </button>
+                            {canDeletePartners && (
+                              <button
+                                type="button"
+                                onClick={() => requestDeletePartner(p)}
+                                aria-label={`Excluir parceiro ${p.nome}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/70 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Excluir
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -3205,26 +3534,26 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
 
       {/* Modal Parceiro Completo */}
       {partnerModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleSavePartner} className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-              <h2 className="text-lg font-bold text-slate-900">
-                {partners.some((p) => p.id === partnerModal.id) ? `Editar Parceiro: ${partnerModal.nome}` : 'Cadastro de Parceiro'}
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <form onSubmit={handleSavePartner} className="bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1C324B] rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-3 text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1C324B] pb-2">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                {partners.some((p) => p.id === partnerModal.id) ? `Alterar Parceiro: ${partnerModal.nome}` : 'Cadastro de Parceiro'}
               </h2>
-              <button type="button" onClick={() => setPartnerModal(null)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={() => setPartnerModal(null)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142942]">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Nome / Razão Social *</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome / Razão Social *</label>
                 <input
                   required
                   value={partnerModal.nome || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, nome: e.target.value })}
                   placeholder="Nome / Empresa"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -3240,7 +3569,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Categoria *</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria *</label>
                 <select
                   value={partnerModal.categoria || 'Outro'}
                   onChange={(e) => {
@@ -3251,7 +3580,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                       tipoParceiro: mapCategoryToPartnerTipo(nextCat),
                     });
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 >
                   {PARTNER_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -3261,7 +3590,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Tipo / Macro-Categoria (Filtro Admin)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo / Macro-Categoria (Filtro Admin)</label>
                 <select
                   value={
                     partnerModal.tipoParceiro ||
@@ -3273,7 +3602,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                       tipoParceiro: e.target.value as PartnerTipo,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 >
                   {PARTNER_TIPOS.map((tipo) => (
                     <option key={tipo} value={tipo}>
@@ -3283,22 +3612,22 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Tipo de Pessoa</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo de Pessoa</label>
                 <select
                   value={partnerModal.tipoPessoa || 'Pessoa Jurídica'}
                   onChange={(e) => setPartnerModal({ ...partnerModal, tipoPessoa: e.target.value as Partner['tipoPessoa'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Pessoa Jurídica">Pessoa Jurídica</option>
                   <option value="Pessoa Física">Pessoa Física</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">País</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">País</label>
                 <select
                   value={partnerModal.pais || 'Chile'}
                   onChange={(e) => setPartnerModal({ ...partnerModal, pais: e.target.value as Partner['pais'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Brasil">Brasil</option>
                   <option value="Chile">Chile</option>
@@ -3306,57 +3635,57 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Cidade / Região</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Cidade / Região</label>
                 <input
                   value={partnerModal.cidadeRegiao || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, cidadeRegiao: e.target.value })}
                   placeholder="Ex.: Santiago, São Paulo..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Pessoa de Contato</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Pessoa de Contato</label>
                 <input
                   value={partnerModal.contato || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, contato: e.target.value })}
                   placeholder="Nome do responsável"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">WhatsApp</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp</label>
                 <input
                   value={partnerModal.whatsapp || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, whatsapp: e.target.value })}
                   placeholder="+55 / +56 ..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">E-mail</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail</label>
                 <input
                   type="email"
                   value={partnerModal.email || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, email: e.target.value })}
                   placeholder="contato@parceiro.com"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Site ou Instagram</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Site ou Instagram</label>
                 <input
                   value={partnerModal.siteInstagram || ''}
                   onChange={(e) => setPartnerModal({ ...partnerModal, siteInstagram: e.target.value })}
                   placeholder="https://... ou @perfil"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Status de Homologação</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Status de Homologação</label>
                 <select
                   value={partnerModal.statusHomologacao || 'Ativo/Indicado'}
                   onChange={(e) => setPartnerModal({ ...partnerModal, statusHomologacao: e.target.value as Partner['statusHomologacao'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Ativo/Indicado">Ativo/Indicado</option>
                   <option value="Em Análise">Em Análise</option>
@@ -3364,12 +3693,12 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Moeda / Avaliação Interna</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Moeda / Avaliação Interna</label>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={partnerModal.moedaNegociacao || 'BRL'}
                     onChange={(e) => setPartnerModal({ ...partnerModal, moedaNegociacao: e.target.value as Partner['moedaNegociacao'] })}
-                    className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                   >
                     <option value="BRL">BRL</option>
                     <option value="CLP">CLP</option>
@@ -3378,7 +3707,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                   <select
                     value={Number(partnerModal.avaliacao || 5)}
                     onChange={(e) => setPartnerModal({ ...partnerModal, avaliacao: Number(e.target.value) })}
-                    className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
                   >
                     <option value={5}>5 estrelas</option>
                     <option value={4}>4 estrelas</option>
@@ -3395,30 +3724,30 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
               value={partnerModal.tabelaValoresComissao || ''}
               onChange={(e) => setPartnerModal({ ...partnerModal, tabelaValoresComissao: e.target.value })}
               placeholder="Tabela de valores e comissão (confidencial interno — nunca visível em /parceiros)"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 text-xs"
             />
             <textarea
               rows={2}
               value={partnerModal.condicoesParceria || ''}
               onChange={(e) => setPartnerModal({ ...partnerModal, condicoesParceria: e.target.value })}
               placeholder="Condições comerciais e prazos de atendimento"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 text-xs"
             />
             <textarea
               rows={2}
               value={partnerModal.descricaoPublica || ''}
               onChange={(e) => setPartnerModal({ ...partnerModal, descricaoPublica: e.target.value })}
               placeholder="Descrição pública exibida em /parceiros"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 text-xs"
             />
             <textarea
               rows={2}
               value={partnerModal.observacoes || ''}
               onChange={(e) => setPartnerModal({ ...partnerModal, observacoes: e.target.value })}
               placeholder="Observações internas / compliance"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 text-xs"
             />
-            <label className="inline-flex items-center gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
               <input
                 type="checkbox"
                 checked={Boolean(partnerModal.recomendadoAosClientes)}
@@ -3426,13 +3755,13 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
               />
               Recomendado aos clientes (publicar em /parceiros se Status for Ativo/Indicado)
             </label>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1C324B]">
               <div>
-                {role === 'admin' && partners.some((p) => p.id === partnerModal.id) && (
+                {canDeletePartners && partners.some((p) => p.id === partnerModal.id) && (
                   <button
                     type="button"
                     onClick={() => requestDeletePartner(partnerModal as Partner)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 text-xs font-semibold text-[#C82333] hover:bg-red-50"
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/70 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Excluir Parceiro
@@ -3440,7 +3769,11 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setPartnerModal(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPartnerModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142942]"
+                >
                   Cancelar
                 </button>
                 <button

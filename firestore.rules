@@ -709,9 +709,21 @@ service cloud.firestore {
 
     function isValidMessageTemplate(data) {
       return data.keys().hasAll(['codigo', 'titulo', 'corpo'])
+        && data.keys().hasOnly([
+          'id', 'codigo', 'titulo', 'canal', 'categoria', 'atalho',
+          'favorito', 'corpo', 'criadoPorUid', 'createdAt', 'updatedAt'
+        ])
+        && isOptString(data, 'id', 128)
         && isReqString(data, 'codigo', 1, 80)
         && isReqString(data, 'titulo', 1, 200)
-        && isReqString(data, 'corpo', 1, 5000);
+        && (!('canal' in data) || data.canal == null || data.canal in ['WhatsApp', 'E-mail', 'Chat Portal', 'Ambos'])
+        && isOptString(data, 'categoria', 60)
+        && isOptString(data, 'atalho', 40)
+        && isOptBool(data, 'favorito')
+        && isReqString(data, 'corpo', 1, 5000)
+        && isOptString(data, 'criadoPorUid', 128)
+        && isOptString(data, 'createdAt', 64)
+        && isOptString(data, 'updatedAt', 64);
     }
 
     function isValidDocumentTemplate(data) {
@@ -1416,9 +1428,9 @@ service cloud.firestore {
       allow get, list: if isStaff();
       allow create, update: if isValidId(templateId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && isValidMessageTemplate(incoming()))
+        (isStaff() && isValidMessageTemplate(incoming()))
       );
-      allow delete: if isAdminOrConsultor() && isValidId(templateId);
+      allow delete: if (isBootstrappedAdmin() || isAdminOrConsultor()) && isValidId(templateId);
     }
 
     match /documentTemplates/{templateId} {
