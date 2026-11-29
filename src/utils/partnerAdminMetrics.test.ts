@@ -21,6 +21,9 @@ const FULL_PARTNER: Partner = {
   email: 'contato@andesimoveis.cl',
   siteInstagram: 'https://andesimoveis.cl',
   logoUrl: 'https://example.com/logo.png',
+  fotoProfissionalUrl: 'https://example.com/foto-profissional.jpg',
+  tipoParceiro: 'Imobiliário',
+  selosValidacao: ['Selo Curadoria D&M', 'Atuação Local no Chile'],
   moedaNegociacao: 'CLP',
   tabelaValoresComissao: '15% sobre taxa de corretagem',
   condicoesParceria: 'Atendimento em português com contrato formal independente.',
@@ -30,6 +33,15 @@ const FULL_PARTNER: Partner = {
   statusHomologacao: 'Ativo/Indicado',
   observacoes: 'Parceiro homologado com avaliação positiva.',
   createdAt: '2026-04-01T00:00:00Z',
+};
+
+const HR_PARTNER: Partner = {
+  ...FULL_PARTNER,
+  id: 'p3',
+  nome: 'Andes Talent RH Chile',
+  categoria: 'Recrutamento / RH',
+  tipoParceiro: 'Recrutamento/RH',
+  selosValidacao: ['Selo Curadoria D&M', 'Recrutamento & RH Validado'],
 };
 
 const INCOMPLETE_PARTNER: Partner = {
@@ -64,14 +76,18 @@ test('evaluatePartnerCompleteness scores profile fields accurately', () => {
   assert.ok(partial.scorePct < 50);
   assert.equal(partial.readyToPublish, false);
   assert.ok(partial.missingLabels.includes('Descrição pública'));
+  assert.ok(partial.missingLabels.includes('Selos de validação'));
 });
 
 test('computePartnerEcosystemCoverage flags pillars with zero published partners', () => {
-  const cov = computePartnerEcosystemCoverage([FULL_PARTNER, INCOMPLETE_PARTNER]);
+  const cov = computePartnerEcosystemCoverage([FULL_PARTNER, INCOMPLETE_PARTNER, HR_PARTNER]);
   const imob = cov.find((c) => c.groupId === 'Imobiliario');
+  const rh = cov.find((c) => c.groupId === 'RH');
   const jur = cov.find((c) => c.groupId === 'Juridico');
   assert.equal(imob?.publishedCount, 1);
   assert.equal(imob?.hasGap, false);
+  assert.equal(rh?.publishedCount, 1);
+  assert.equal(rh?.hasGap, false);
   assert.equal(jur?.publishedCount, 0);
   assert.equal(jur?.hasGap, true);
 });
@@ -88,8 +104,15 @@ test('sortAdminPartners, referral message disclaimer, and CSV export behave dete
   assert.match(referral, /não garante moradia/i);
   assert.doesNotMatch(referral, /\bPDI\b/);
 
+  const hrReferral = buildClientPartnerReferralMessage(HR_PARTNER);
+  assert.match(hrReferral, /Visto e RUT/);
+  assert.match(hrReferral, /não garante colocação profissional/i);
+  assert.doesNotMatch(hrReferral, /\bPDI\b/);
+
   const csv = buildPartnersCsv([FULL_PARTNER, INCOMPLETE_PARTNER]);
-  assert.match(csv, /^Nome,Categoria,Pais/);
+  assert.match(csv, /^Nome,Tipo,Categoria,Pais/);
+  assert.match(csv, /Selos de Validacao/);
   assert.match(csv, /Andes Imóveis Santiago/);
+  assert.match(csv, /Selo Curadoria D&M \| Atuação Local no Chile/);
   assert.match(csv, /Publicado/);
 });

@@ -240,10 +240,20 @@ export type PartnerCategory =
   | 'Tradutor Juramentado'
   | 'Seguradora / Saúde'
   | 'Imobiliária'
+  | 'Recrutamento / RH'
   | 'Escola / Universidade'
   | 'Despachante'
   | 'Contabilidade / Abertura Empresa'
   | 'Outro';
+
+export type PartnerTipo =
+  | 'Imobiliário'
+  | 'Recrutamento/RH'
+  | 'Contabilidade'
+  | 'Jurídico'
+  | 'Documental'
+  | 'Saúde & Educação'
+  | 'Operacional';
 
 export interface PartnerProposal {
   id: string;
@@ -272,6 +282,7 @@ export interface Partner {
   id: string;
   nome: string;
   tipoPessoa: 'Pessoa Física' | 'Pessoa Jurídica';
+  tipoParceiro?: PartnerTipo;
   categoria: PartnerCategory;
   pais: 'Brasil' | 'Chile' | 'Ambos';
   cidadeRegiao: string;
@@ -280,6 +291,8 @@ export interface Partner {
   email: string;
   siteInstagram: string;
   logoUrl?: string;
+  fotoProfissionalUrl?: string;
+  selosValidacao?: string[];
   moedaNegociacao: CurrencyCode;
   tabelaValoresComissao: string;
   condicoesParceria: string;
@@ -297,12 +310,15 @@ export interface Partner {
 export interface PartnerPublic {
   id: string;
   nome: string;
+  tipoParceiro?: PartnerTipo;
   categoria: string;
   pais: string;
   cidadeRegiao: string;
   whatsapp: string;
   siteInstagram: string;
   logoUrl?: string;
+  fotoProfissionalUrl?: string;
+  selosValidacao?: string[];
   avaliacao: number;
   descricaoPublica: string;
   recomendadoAosClientes: boolean;

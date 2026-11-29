@@ -1,4 +1,5 @@
-import type { PartnerPublic } from '../types/domain';
+import type { Partner, PartnerPublic } from '../types/domain';
+import { isRecruitmentPartner, sanitizePartnerImageUrl } from './partnerHelpers';
 
 export interface CuratedTrustedPartnerProfile {
   id: string;
@@ -37,7 +38,68 @@ export const PARTNER_PORTRAIT_BY_SPECIALTY = {
   traducao: '/src/assets/images/partner_translator_legal_1795859849850.jpg',
   contabilidade: '/src/assets/images/partner_accountant_spa_1795859851403.jpg',
   advocacia: '/src/assets/images/partner_lawyer_binational_1795859853922.jpg',
+  cambio: '/src/assets/images/partner_fx_exchange_chile_1795862396281.jpg',
+  rh: '/src/assets/images/partners_executive_santiago_1795383896419.jpg',
 } as const;
+
+export interface PartnerStudioPortraitPreset {
+  id: string;
+  label: string;
+  categoryHint: string;
+  url: string;
+}
+
+export const PARTNER_STUDIO_PORTRAIT_PRESETS: readonly PartnerStudioPortraitPreset[] = [
+  {
+    id: 'studio_rh',
+    label: 'Recrutamento & RH Executivo',
+    categoryHint: 'Recrutamento / RH',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.rh,
+  },
+  {
+    id: 'studio_imob',
+    label: 'Corretor / Imobiliária Santiago',
+    categoryHint: 'Imobiliária',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.imobiliaria,
+  },
+  {
+    id: 'studio_adv',
+    label: 'Advocacia Binacional',
+    categoryHint: 'Escritório de Advocacia',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.advocacia,
+  },
+  {
+    id: 'studio_cont',
+    label: 'Contabilidade & SpA Chile',
+    categoryHint: 'Contabilidade / Abertura Empresa',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.contabilidade,
+  },
+  {
+    id: 'studio_trad',
+    label: 'Tradução & Documental',
+    categoryHint: 'Tradutor Juramentado',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.traducao,
+  },
+  {
+    id: 'studio_cambio',
+    label: 'Câmbio & Remessas',
+    categoryHint: 'Contabilidade / Abertura Empresa',
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.cambio,
+  },
+] as const;
+
+export const PRESET_VALIDATION_SEALS: readonly string[] = [
+  'Selo Curadoria D&M',
+  'Ponte de Indicação Direta',
+  'Atuação Local no Chile',
+  'Atuação Brasil–Chile',
+  'Atendimento em Português',
+  'Especialista em Recolocação CL',
+  'Histórico Comercial Verificado',
+  'Contratação 100% Direta',
+  'Registro Profissional Ativo',
+  'Pronto para Recém-Chegados',
+] as const;
 
 export const CURATED_TRUSTED_PARTNER_PROFILES: CuratedTrustedPartnerProfile[] = [
   {
@@ -180,6 +242,41 @@ export const CURATED_TRUSTED_PARTNER_PROFILES: CuratedTrustedPartnerProfile[] = 
     whatsappTopicPt: 'indicação de advogado parceiro para demandas contratuais ou imobiliárias',
     whatsappTopicEs: 'derivación a abogado aliado para contratos o asuntos patrimoniales',
   },
+  {
+    id: 'parceiro-rh-empregabilidade',
+    category: 'Recrutamento / RH',
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.rh,
+    portraitAltPt: 'Especialistas de recrutamento e recolocação profissional parceiros em Santiago do Chile',
+    portraitAltEs: 'Especialistas de reclutamiento y empleabilidad aliados en Santiago de Chile',
+    sealCodePt: 'Selo Curadoria D&M · RH & Carreira',
+    sealCodeEs: 'Sello Curaduría D&M · RR.HH. y Carrera',
+    kickerPt: 'Empregabilidade & Recolocação no Chile',
+    kickerEs: 'Empleabilidad y Recolocación en Chile',
+    titlePt: 'Consultorias de RH & Recrutamento Binacional',
+    titleEs: 'Consultoras de RR.HH. y Reclutamiento Binacional',
+    regionPt: 'Santiago, Regiões & Vagas Remotas',
+    regionEs: 'Santiago, Regiones y Vacantes Remotas',
+    summaryPt:
+      'Empresas de RH, headhunters e especialistas em carreira independentes para adaptação de currículo ao padrão chileno, preparo para entrevistas e conexão com vagas locais.',
+    summaryEs:
+      'Empresas de RR.HH., headhunters y especialistas de carrera independientes para adaptación de CV al estándar chileno, preparación de entrevistas y conexión con ofertas locales.',
+    bridgeNotePt:
+      'A D&M cuida exclusivamente do seu Visto e RUT (habilitação legal para trabalhar). Empregabilidade e processos seletivos são conduzidos de forma independente pelas empresas de RH parceiras, sem promessa de contratação garantida.',
+    bridgeNoteEs:
+      'D&M gestiona exclusivamente tu Visa y RUT (habilitación legal para trabajar). La empleabilidad y selección dependen de forma independiente de las empresas de RR.HH. aliadas, sin promesa de contratación garantizada.',
+    validationChecksPt: [
+      'Experiência com inserção de profissionais estrangeiros no Chile',
+      'Orientação prática para mercado local e entrevistas em espanhol',
+      'Vínculo e contratação 100% diretos com a consultoria de RH',
+    ],
+    validationChecksEs: [
+      'Experiencia en inserción de talento extranjero en Chile',
+      'Guía práctica para el mercado local y entrevistas laborales',
+      'Vínculo y contratación 100% directos con la consultora de RR.HH.',
+    ],
+    whatsappTopicPt: 'indicação de empresa de RH / recrutamento parceira no Chile',
+    whatsappTopicEs: 'derivación a empresa de RR.HH. / reclutamiento aliada en Chile',
+  },
 ];
 
 export const REFERRAL_BRIDGE_PILLARS: ReferralBridgePillar[] = [
@@ -194,21 +291,21 @@ export const REFERRAL_BRIDGE_PILLARS: ReferralBridgePillar[] = [
   },
   {
     num: '02',
-    titlePt: 'Moradia Não É Serviço Garantido',
-    titleEs: 'La Vivienda No Es Un Servicio Garantizado',
+    titlePt: 'Moradia e Emprego Não São Serviços Garantidos',
+    titleEs: 'Vivienda y Empleo No Son Servicios Garantizados',
     descPt:
-      'Não prometemos moradia garantida, aprovação automática de aluguel ou dispensa de fiador. O mercado locatício chileno possui regras próprias avaliadas por proprietários e corretoras locais.',
+      'Não prometemos moradia garantida nem contratação automática. Tanto o mercado imobiliário quanto processos seletivos no Chile seguem critérios próprios de proprietários e empregadores locais.',
     descEs:
-      'No prometemos vivienda garantizada ni aprobación automática de arriendo. El mercado inmobiliario chileno tiene criterios propios evaluados por propietarios y corredoras locales.',
+      'No prometemos vivienda garantizada ni contratación automática. Tanto el mercado inmobiliario como la selección laboral en Chile siguen criterios propios de propietarios y empleadores locales.',
   },
   {
     num: '03',
     titlePt: 'Apenas Ponte de Indicação Curada',
     titleEs: 'Solo Puente de Derivación Curada',
     descPt:
-      'Para proteger nossos clientes contra golpes ou improvisos, mantemos curadoria prévia de profissionais imobiliários, tradutores, contadores e advogados e atuamos somente como ponte de contato.',
+      'Para proteger nossos clientes contra golpes ou improvisos, mantemos curadoria prévia de imobiliárias, empresas de RH, tradutores, contadores e advogados e atuamos somente como ponte de contato.',
     descEs:
-      'Para proteger a nuestros clientes de estafas o improvisaciones, mantenemos curaduría previa de corredores, traductores, contadores y abogados y actuamos únicamente como puente de contacto.',
+      'Para proteger a nuestros clientes de estafas o improvisaciones, mantenemos curaduría previa de corredoras, empresas de RR.HH., traductores, contadores y abogados y actuamos únicamente como puente de contacto.',
   },
   {
     num: '04',
@@ -223,6 +320,8 @@ export const REFERRAL_BRIDGE_PILLARS: ReferralBridgePillar[] = [
 
 export function resolvePartnerPortrait(category: string): string {
   switch (category) {
+    case 'Recrutamento / RH':
+      return PARTNER_PORTRAIT_BY_SPECIALTY.rh;
     case 'Imobiliária':
       return PARTNER_PORTRAIT_BY_SPECIALTY.imobiliaria;
     case 'Tradutor Juramentado':
@@ -239,10 +338,41 @@ export function resolvePartnerPortrait(category: string): string {
   }
 }
 
+/**
+ * Resolves the authoritative public display photo for a partner:
+ * 1. Professional photo configured by the team (`fotoProfissionalUrl`)
+ * 2. Brand logo (`logoUrl`)
+ * 3. Category studio portrait fallback
+ */
+export function resolvePartnerDisplayPhoto(
+  partner: Pick<Partner | PartnerPublic, 'categoria' | 'fotoProfissionalUrl' | 'logoUrl'>,
+): { url: string; source: 'professional' | 'logo' | 'fallback' } {
+  const proPhoto = sanitizePartnerImageUrl(partner.fotoProfissionalUrl);
+  if (proPhoto) {
+    return { url: proPhoto, source: 'professional' };
+  }
+  const logo = sanitizePartnerImageUrl(partner.logoUrl);
+  if (logo) {
+    return { url: logo, source: 'logo' };
+  }
+  return { url: resolvePartnerPortrait(partner.categoria), source: 'fallback' };
+}
+
 export function buildPartnerValidationSeals(
-  partner: Pick<PartnerPublic, 'categoria' | 'pais' | 'avaliacao'>,
+  partner: Pick<PartnerPublic, 'categoria' | 'pais' | 'avaliacao' | 'selosValidacao'>,
   locale: 'pt-BR' | 'es-CL' = 'pt-BR',
 ): string[] {
+  const customSeals = Array.isArray(partner.selosValidacao)
+    ? partner.selosValidacao
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s) => s.length >= 2)
+        .slice(0, 6)
+    : [];
+
+  if (customSeals.length > 0) {
+    return customSeals;
+  }
+
   const isEs = locale === 'es-CL';
   const seals: string[] = [
     isEs ? 'Sello Curaduría D&M' : 'Selo Curadoria D&M',
@@ -256,4 +386,59 @@ export function buildPartnerValidationSeals(
     seals.push(isEs ? 'Soporte Documental Brasil' : 'Atuação no Brasil');
   }
   return seals;
+}
+
+export type RecruitmentFocusFilter =
+  | 'todos'
+  | 'chile'
+  | 'binacional'
+  | 'curriculo'
+  | 'ti_remoto'
+  | 'executivo';
+
+export function filterRecruitmentPartners(
+  partners: PartnerPublic[],
+  options: {
+    search?: string;
+    focus?: RecruitmentFocusFilter;
+  } = {},
+): PartnerPublic[] {
+  const q = (options.search || '').trim().toLowerCase();
+  const focus = options.focus || 'todos';
+
+  return partners
+    .filter((p) => isRecruitmentPartner(p))
+    .filter((p) => {
+      const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
+      const haystack = `${p.nome} ${p.cidadeRegiao} ${p.descricaoPublica} ${p.pais} ${sealsText}`.toLowerCase();
+
+      if (focus === 'chile' && p.pais !== 'Chile' && p.pais !== 'Ambos') return false;
+      if (focus === 'binacional' && p.pais !== 'Ambos') return false;
+      if (
+        focus === 'curriculo' &&
+        !/(curr[ií]cul|cv|entrevista|linkedin|recoloca|carreira|carera|empleabilidad)/i.test(haystack)
+      ) {
+        return false;
+      }
+      if (
+        focus === 'ti_remoto' &&
+        !/(ti\b|tech|tecnologia|remoto|remote|software|dados|engenharia|digital)/i.test(haystack)
+      ) {
+        return false;
+      }
+      if (
+        focus === 'executivo' &&
+        !/(executiv|headhunt|lideran|gest[aã]o|s[eê]nior|diretor|corporativ)/i.test(haystack)
+      ) {
+        return false;
+      }
+
+      if (q && !haystack.includes(q)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const diff = (b.avaliacao || 0) - (a.avaliacao || 0);
+      if (diff !== 0) return diff;
+      return a.nome.localeCompare(b.nome, 'pt-BR');
+    });
 }

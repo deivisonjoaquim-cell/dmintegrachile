@@ -16,9 +16,9 @@ test('DIRECT_IMMIGRATION_SCOPE_STEPS defines exclusive Visto and RUT scope witho
   assert.doesNotMatch(combined, /\bPDI\b/i);
 });
 
-test('OUTSOURCED_PARTNER_VERTICALS explicitly covers imobiliario, juridico and cambio with clear separation disclaimers', () => {
+test('OUTSOURCED_PARTNER_VERTICALS explicitly covers imobiliario, rh, juridico and cambio with clear separation disclaimers', () => {
   const ids = OUTSOURCED_PARTNER_VERTICALS.map((v) => v.id);
-  assert.deepEqual(ids, ['imobiliario', 'juridico', 'cambio']);
+  assert.deepEqual(ids, ['imobiliario', 'juridico', 'cambio', 'rh']);
 
   for (const vertical of OUTSOURCED_PARTNER_VERTICALS) {
     assert.ok(vertical.portraitUrl.startsWith('/src/assets/images/'));
@@ -32,10 +32,18 @@ test('OUTSOURCED_PARTNER_VERTICALS explicitly covers imobiliario, juridico and c
   const realEstate = OUTSOURCED_PARTNER_VERTICALS.find((v) => v.id === 'imobiliario');
   assert.ok(realEstate);
   assert.match(realEstate.disclaimerPt, /moradia não é um serviço garantido/i);
+
+  const hrVertical = OUTSOURCED_PARTNER_VERTICALS.find((v) => v.id === 'rh');
+  assert.ok(hrVertical);
+  assert.match(hrVertical.disclaimerPt, /não garante/i);
 });
 
 test('filterOutsourcedVerticals filters cleanly by vertical or returns all', () => {
-  assert.equal(filterOutsourcedVerticals('todos').length, 3);
+  assert.equal(filterOutsourcedVerticals('todos').length, 4);
+  assert.deepEqual(
+    filterOutsourcedVerticals('rh').map((v) => v.id),
+    ['rh'],
+  );
   assert.deepEqual(
     filterOutsourcedVerticals('cambio').map((v) => v.id),
     ['cambio'],

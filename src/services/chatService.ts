@@ -76,15 +76,24 @@ export function subscribeClientDocumentChat(
 
   let disposed = false;
   let retriedAfterSync = false;
+  let fellBackToUid = false;
   let activeUnsub: Unsubscribe | null = null;
 
-  const attachListener = () => {
+  const attachListener = (mode: 'clientId' | 'remetenteUid') => {
     if (disposed) return;
-    const q = query(
-      collection(db, 'communicationLogs'),
-      where('clientId', '==', clientId),
-      where('canal', '==', 'Chat Portal'),
-    );
+    const uid = auth.currentUser?.uid || '';
+    const q =
+      mode === 'remetenteUid' && uid
+        ? query(
+            collection(db, 'communicationLogs'),
+            where('remetenteUid', '==', uid),
+            where('canal', '==', 'Chat Portal'),
+          )
+        : query(
+            collection(db, 'communicationLogs'),
+            where('clientId', '==', clientId),
+            where('canal', '==', 'Chat Portal'),
+          );
     activeUnsub = onSnapshot(
       q,
       (snap) => {
@@ -101,9 +110,16 @@ export function subscribeClientDocumentChat(
           activeUnsub = null;
           void resyncPortalChatSession().finally(() => {
             if (!disposed) {
-              attachListener();
+              attachListener('clientId');
             }
           });
+          return;
+        }
+        if (!disposed && !fellBackToUid && mode === 'clientId' && isPermissionDeniedError(err) && auth.currentUser?.uid) {
+          fellBackToUid = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          attachListener('remetenteUid');
           return;
         }
         console.warn(
@@ -115,7 +131,7 @@ export function subscribeClientDocumentChat(
     );
   };
 
-  attachListener();
+  attachListener('clientId');
 
   return () => {
     disposed = true;
@@ -170,12 +186,17 @@ export async function sendClientDocumentQuestion(params: {
   documentNome?: string;
 }): Promise<CommunicationLog> {
   const id = makeId('chat');
+  const currentUser = auth.currentUser;
+  if (!currentUser && !(import.meta.env.DEV && isDevE2eActive())) {
+    throw new Error('Sua sessão Google expirou. Atualize a página ou entre novamente para enviar mensagens.');
+  }
   // Sempre prioriza o UID autenticado real do Firebase Auth para garantir conformidade estrita
   // com `incoming().remetenteUid == request.auth.uid` em firestore.rules.
-  const effectiveUid = (auth.currentUser?.uid || params.remetenteUid || '').trim();
+  const effectiveUid = (currentUser?.uid || params.remetenteUid || '').trim();
+  const effectiveClientId = (params.clientId || effectiveUid).trim();
   const payload = buildClientDocumentChatPayload({
     id,
-    clientId: params.clientId,
+    clientId: effectiveClientId,
     caseId: params.caseId,
     remetenteUid: effectiveUid,
     autorNome: params.autorNome,
@@ -194,7 +215,7 @@ export async function sendClientDocumentQuestion(params: {
   try {
     await setDoc(doc(db, 'communicationLogs', id), cleanPayload);
   } catch (err) {
-    if (isPermissionDeniedError(err) && auth.currentUser) {
+    if (isPermissionDeniedError(err) && currentUser) {
       try {
         await resyncPortalChatSession();
         await setDoc(doc(db, 'communicationLogs', id), cleanPayload);

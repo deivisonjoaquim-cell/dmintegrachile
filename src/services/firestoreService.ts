@@ -1856,11 +1856,23 @@ export async function saveEmpresaConfigAdmin(data: EmpresaConfig, antes: Empresa
 
 export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, role: UserRole): Promise<void> {
   const cleanLogoUrl = (partner.logoUrl || '').trim().slice(0, 800000);
+  const cleanFotoProfissionalUrl = (partner.fotoProfissionalUrl || '').trim().slice(0, 800000);
+  const cleanSelos = Array.isArray(partner.selosValidacao)
+    ? Array.from(
+        new Set(
+          partner.selosValidacao
+            .map((s) => (typeof s === 'string' ? s.trim().slice(0, 80) : ''))
+            .filter(Boolean),
+        ),
+      ).slice(0, 8)
+    : undefined;
   const nowIso = new Date().toISOString();
   const isMarkedDeleted = partner.deleted === true || Boolean(partner.deletedAt);
   const partnerToSave: Partner = {
     ...partner,
     logoUrl: cleanLogoUrl,
+    ...(cleanFotoProfissionalUrl ? { fotoProfissionalUrl: cleanFotoProfissionalUrl } : { fotoProfissionalUrl: '' }),
+    ...(cleanSelos ? { selosValidacao: cleanSelos } : {}),
     ...(isMarkedDeleted
       ? {
           deleted: true,
@@ -1877,12 +1889,15 @@ export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, rol
     const pubPayload: PartnerPublic = sanitizeFirestoreData({
       id: partnerToSave.id,
       nome: partnerToSave.nome,
+      ...(partnerToSave.tipoParceiro ? { tipoParceiro: partnerToSave.tipoParceiro } : {}),
       categoria: partnerToSave.categoria,
       pais: partnerToSave.pais,
       cidadeRegiao: partnerToSave.cidadeRegiao,
       whatsapp: partnerToSave.whatsapp,
       siteInstagram: partnerToSave.siteInstagram,
       logoUrl: cleanLogoUrl,
+      ...(cleanFotoProfissionalUrl ? { fotoProfissionalUrl: cleanFotoProfissionalUrl } : {}),
+      ...(cleanSelos && cleanSelos.length > 0 ? { selosValidacao: cleanSelos } : {}),
       avaliacao: partnerToSave.avaliacao,
       descricaoPublica: partnerToSave.descricaoPublica || partnerToSave.condicoesParceria || '',
       recomendadoAosClientes: true,

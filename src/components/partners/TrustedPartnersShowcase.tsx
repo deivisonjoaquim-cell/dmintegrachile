@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BadgeCheck,
+  Briefcase,
   Building2,
   FileCheck2,
   GraduationCap,
@@ -27,7 +28,7 @@ import {
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 import {
   buildPartnerValidationSeals,
-  resolvePartnerPortrait,
+  resolvePartnerDisplayPhoto,
 } from '../../utils/trustedPartnersShowcase';
 import { OptimizedImage } from '../OptimizedImage';
 import { CuratedPartnerNetwork } from './CuratedPartnerNetwork';
@@ -51,6 +52,8 @@ interface TrustedPartnersShowcaseProps {
 
 function getPartnerCategoryIcon(category: string) {
   switch (category) {
+    case 'Recrutamento / RH':
+      return Briefcase;
     case 'Escritório de Advocacia':
       return Scale;
     case 'Cartório / Apostilamento':
@@ -215,72 +218,90 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {visibleLivePartners.map((p) => {
+              const displayPhoto = resolvePartnerDisplayPhoto(p);
               const safeLogo = sanitizePartnerImageUrl(p.logoUrl);
               const CatIcon = getPartnerCategoryIcon(p.categoria);
               const seals = buildPartnerValidationSeals(p, locale);
-              const fallbackPortrait = resolvePartnerPortrait(p.categoria);
               return (
                 <article
                   key={p.id}
-                  className="group bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl p-6 flex flex-col justify-between gap-5 transition-all hover:shadow-[0_12px_32px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+                  className="group bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-[0_12px_32px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
                 >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-3 text-xs text-[#6B7280] dark:text-slate-400">
-                      <span className="truncate font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                        {translatePartnerCategory(p.categoria, locale)} · {translatePartnerCountry(p.pais, locale)}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#0B1628] dark:text-slate-200 tabular-nums shrink-0">
-                        <Star className="w-3.5 h-3.5 fill-[#B08D57] text-[#B08D57]" />
-                        {Number(p.avaliacao || 5).toFixed(1)}
-                      </span>
+                  <div>
+                    <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
+                      <OptimizedImage
+                        src={displayPhoto.url}
+                        alt={p.nome}
+                        sizes="(max-width: 768px) 100vw, 33vw"
+                        className={
+                          displayPhoto.source === 'logo'
+                            ? 'w-full h-full object-contain bg-white p-6'
+                            : 'w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]'
+                        }
+                      />
+                      {displayPhoto.source !== 'logo' && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
+                        />
+                      )}
+                      <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
+                          <BadgeCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{seals[0]}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
+                          <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
+                          {Number(p.avaliacao || 5).toFixed(1)}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-3.5">
-                      <div className="h-14 w-14 rounded-xl bg-[#F7F8FA] dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-center overflow-hidden shrink-0">
-                        {safeLogo ? (
-                          <OptimizedImage
-                            src={safeLogo}
-                            alt={p.nome}
-                            sizes="56px"
-                            containerClassName="relative w-full h-full flex items-center justify-center bg-white"
-                            className="max-w-full max-h-full object-contain p-1.5"
-                          />
-                        ) : (
-                          <OptimizedImage
-                            src={fallbackPortrait}
-                            alt={p.nome}
-                            sizes="56px"
-                            containerClassName="relative w-full h-full"
-                            className="w-full h-full object-cover object-top"
-                          />
+                    <div className="p-5 space-y-3.5">
+                      <div className="flex items-center gap-3">
+                        {safeLogo && displayPhoto.source !== 'logo' && (
+                          <div className="h-10 w-10 rounded-lg bg-white border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
+                            <OptimizedImage
+                              src={safeLogo}
+                              alt={p.nome}
+                              sizes="40px"
+                              containerClassName="relative w-full h-full flex items-center justify-center bg-white"
+                              className="max-w-full max-h-full object-contain p-1"
+                            />
+                          </div>
                         )}
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] truncate">
+                            {translatePartnerCategory(p.categoria, locale)} · {translatePartnerCountry(p.pais, locale)}
+                          </p>
+                          <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug line-clamp-2">
+                            {p.nome}
+                          </h4>
+                          <p className="text-xs text-[#6B7280] dark:text-slate-400 truncate mt-0.5 inline-flex items-center gap-1">
+                            <CatIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{p.cidadeRegiao}</span>
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug line-clamp-2">
-                          {p.nome}
-                        </h4>
-                        <p className="text-xs text-[#6B7280] dark:text-slate-400 truncate mt-0.5 inline-flex items-center gap-1">
-                          <CatIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{p.cidadeRegiao}</span>
-                        </p>
-                      </div>
-                    </div>
 
-                    <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-                      {p.descricaoPublica}
-                    </p>
+                      <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
+                        {p.descricaoPublica}
+                      </p>
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#8C6D14] dark:text-[#E5C77B]">
-                      <span className="inline-flex items-center gap-1">
-                        <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        {seals[0]}
-                      </span>
-                      <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
-                      <span className="text-[#6B7280] dark:text-slate-400">{seals[1]}</span>
+                      {seals.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-[#6B7280] dark:text-slate-400">
+                          {seals.slice(1, 3).map((seal) => (
+                            <span key={seal} className="inline-flex items-center gap-1">
+                              <BadgeCheck className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" aria-hidden="true" />
+                              <span>{seal}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3 text-xs">
+                  <div className="px-5 py-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3 text-xs">
                     {p.whatsapp ? (
                       <a
                         href={buildWhatsAppUrl(p.whatsapp, buildPartnerWaGreeting(p))}
@@ -327,8 +348,8 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
         <div className="space-y-1 max-w-2xl">
           <p className="text-sm font-bold text-[#0B1628] dark:text-white">
             {isEs
-              ? '¿Eres corredor inmobiliario, traductor, contador o abogado en Brasil o Chile?'
-              : 'É corretor imobiliário, tradutor, contador ou advogado no Brasil ou no Chile?'}
+              ? '¿Eres empresa de RR.HH., corredor inmobiliario, traductor, contador o abogado en Brasil o Chile?'
+              : 'É empresa de RH, corretor imobiliário, tradutor, contador ou advogado no Brasil ou no Chile?'}
           </p>
           <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300">
             {isEs

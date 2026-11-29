@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CaseDocument, CommunicationLog } from '../../types/domain';
+import { auth } from '../../firebase';
 import {
   markClientChatRepliesRead,
   resyncPortalChatSession,
@@ -69,6 +70,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
 }) => {
   const [open, setOpen] = useState(mode === 'embedded');
   const [internalMessages, setInternalMessages] = useState<CommunicationLog[]>([]);
+  const [optimisticMessages, setOptimisticMessages] = useState<CommunicationLog[]>([]);
   const [topic, setTopic] = useState<PortalChatTopicId>('processo_visto');
   const [selectedDocId, setSelectedDocId] = useState<string>('');
   const [draft, setDraft] = useState('');
@@ -82,21 +84,44 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const messages = sharedMessages ?? internalMessages;
+  const serverMessages = sharedMessages ?? internalMessages;
+
+  // Mescla mensagens confirmadas pelo servidor com envios recém-criados localmente (sem duplicar IDs)
+  const messages = useMemo(() => {
+    if (optimisticMessages.length === 0) return serverMessages;
+    const serverIds = new Set(serverMessages.map((m) => m.id));
+    const pending = optimisticMessages.filter((m) => !serverIds.has(m.id));
+    if (pending.length === 0) return serverMessages;
+    return [...serverMessages, ...pending].sort((a, b) =>
+      (a.createdAt || '').localeCompare(b.createdAt || ''),
+    );
+  }, [serverMessages, optimisticMessages]);
+
+  // Limpa mensagens otimistas assim que o snapshot em tempo real já contiver seus IDs
+  useEffect(() => {
+    if (optimisticMessages.length === 0) return;
+    const serverIds = new Set(serverMessages.map((m) => m.id));
+    if (optimisticMessages.some((m) => serverIds.has(m.id))) {
+      setOptimisticMessages((prev) => prev.filter((m) => !serverIds.has(m.id)));
+    }
+  }, [serverMessages, optimisticMessages]);
+
+  const effectiveUid = (auth.currentUser?.uid || remetenteUid || '').trim();
+  const effectiveClientId = (clientId || effectiveUid).trim();
 
   // Assina em tempo real no Firestore apenas quando o pai não forneceu `sharedMessages`
   useEffect(() => {
     if (sharedMessages !== undefined) return;
-    if (!clientId) return;
+    if (!effectiveClientId) return;
     const unsub = subscribeClientDocumentChat(
-      clientId,
+      effectiveClientId,
       (list) => setInternalMessages(list),
       () => {
-        // Silencioso; Firestore pode estar sincronizando
+        // Silencioso; fallback remetenteUid já é tratado no chatService
       },
     );
     return () => unsub();
-  }, [clientId, sharedMessages]);
+  }, [effectiveClientId, sharedMessages]);
 
   // Abertura programática com contexto (ex.: clique em "Chat Rápido" dentro do monitor de prazos)
   useEffect(() => {
@@ -149,16 +174,17 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
     setErrorHint(null);
     try {
       const assunto = buildPortalChatSubject(topic, selectedDoc?.nomeDocumento);
-      await sendClientDocumentQuestion({
-        clientId,
+      const sent = await sendClientDocumentQuestion({
+        clientId: effectiveClientId,
         caseId,
-        remetenteUid,
-        autorNome,
+        remetenteUid: effectiveUid,
+        autorNome: autorNome || auth.currentUser?.displayName || auth.currentUser?.email || 'Cliente',
         mensagem: text,
         assunto,
         documentId: selectedDoc?.id,
         documentNome: selectedDoc?.nomeDocumento,
       });
+      setOptimisticMessages((prev) => [...prev, sent]);
       setDraft('');
       setJustSentMsg(true);
       window.setTimeout(() => setJustSentMsg(false), 2400);

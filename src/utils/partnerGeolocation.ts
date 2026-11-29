@@ -97,6 +97,14 @@ export const PARTNER_PIN_STYLES: Record<PartnerMacroGroupId, PartnerPinVisualSty
     badgeLabelPt: 'Imobiliário',
     badgeLabelEs: 'Inmobiliario',
   },
+  RH: {
+    macroGroup: 'RH',
+    bgHex: '#0F3D91',
+    borderHex: '#E5C76B',
+    textHex: '#FFFFFF',
+    badgeLabelPt: 'RH & Emprego',
+    badgeLabelEs: 'RR.HH. y Empleo',
+  },
   Juridico: {
     macroGroup: 'Juridico',
     bgHex: '#0B1F33',
@@ -143,6 +151,8 @@ export function classifyPartnerMacroCategory(category: string): PartnerMacroGrou
   switch (category) {
     case 'Imobiliária':
       return 'Imobiliario';
+    case 'Recrutamento / RH':
+      return 'RH';
     case 'Escritório de Advocacia':
       return 'Juridico';
     case 'Contabilidade / Abertura Empresa':

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   BadgeCheck,
+  Briefcase,
   Building2,
   Check,
   Landmark,
@@ -33,6 +34,8 @@ function getVerticalIcon(id: OutsourcedPartnerVerticalId) {
   switch (id) {
     case 'imobiliario':
       return Building2;
+    case 'rh':
+      return Briefcase;
     case 'juridico':
       return Scale;
     case 'cambio':
@@ -58,6 +61,7 @@ export const CuratedPartnerNetwork: React.FC<CuratedPartnerNetworkProps> = ({
         ? `Todos los tercerizados (${OUTSOURCED_PARTNER_VERTICALS.length})`
         : `Todos os terceirizados (${OUTSOURCED_PARTNER_VERTICALS.length})`,
     },
+    { id: 'rh', label: isEs ? 'RR.HH. / Empleo' : 'RH & Recrutamento' },
     { id: 'imobiliario', label: isEs ? 'Inmobiliario' : 'Imobiliário' },
     { id: 'juridico', label: isEs ? 'Jurídico' : 'Jurídico' },
     { id: 'cambio', label: isEs ? 'Cambio' : 'Câmbio' },
@@ -172,8 +176,8 @@ export const CuratedPartnerNetwork: React.FC<CuratedPartnerNetworkProps> = ({
             </p>
             <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0B1628] dark:text-white text-balance">
               {isEs
-                ? 'Frentes externas con contratación directa: Inmobiliario, Jurídico y Cambio'
-                : 'Frentes externas com contratação direta: Imobiliário, Jurídico e Câmbio'}
+                ? 'Frentes externas con contratación directa: Inmobiliario, RR.HH., Jurídico y Cambio'
+                : 'Frentes externas com contratação direta: Imobiliário, RH, Jurídico e Câmbio'}
             </h3>
             <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
               {isEs
@@ -220,8 +224,8 @@ export const CuratedPartnerNetwork: React.FC<CuratedPartnerNetworkProps> = ({
             visibleVerticals.length === 1
               ? 'max-w-xl'
               : compact
-                ? 'md:grid-cols-3'
-                : 'md:grid-cols-2 lg:grid-cols-3'
+                ? 'md:grid-cols-2 lg:grid-cols-4'
+                : 'md:grid-cols-2'
           }`}
         >
           {visibleVerticals.map((vertical) => {

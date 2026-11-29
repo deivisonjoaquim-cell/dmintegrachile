@@ -2,8 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpDown,
+  Award,
+  BadgeCheck,
   Bookmark,
   BookOpen,
+  Briefcase,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -23,6 +27,7 @@ import {
   List,
   MessageCircle,
   Plus,
+  Power,
   RefreshCw,
   RotateCcw,
   Search,
@@ -39,6 +44,7 @@ import { LegalBaseModal } from '../LegalBaseModal';
 import { OptimizedImage } from '../OptimizedImage';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
+import { PartnerValidationMediaModal } from './PartnerValidationMediaModal';
 import {
   checkSermigOfficialLinksLive,
   type SermigBatchCheckResponse,
@@ -66,6 +72,7 @@ import type {
   Partner,
   PartnerCategory,
   PartnerProposal,
+  PartnerTipo,
   Task,
   UserProfile,
   UserRole,
@@ -78,12 +85,20 @@ import {
   computePartnerNetworkMetrics,
   extractPartnerWebsiteFromMessage,
   isPartnerPublishedPublicly,
+  isRecruitmentPartner,
+  mapCategoryToPartnerTipo,
   matchesPartnerMacroGroup,
   normalizePartnerExternalUrl,
   PARTNER_CATEGORIES,
+  PARTNER_TIPOS,
+  resolvePartnerTipo,
   sanitizePartnerImageUrl,
   type PartnerMacroGroupId,
 } from '../../utils/partnerHelpers';
+import {
+  buildPartnerValidationSeals,
+  resolvePartnerDisplayPhoto,
+} from '../../utils/trustedPartnersShowcase';
 import {
   buildClientPartnerReferralMessage,
   buildPartnersCsv,
@@ -155,13 +170,13 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   onOpenCase,
   sectionGroup = 'todos',
 }) => {
-  const [tab, setTab] = useState<TabKey>(sectionGroup === 'legal' ? 'legal' : 'propostas');
+  const [tab, setTab] = useState<TabKey>(sectionGroup === 'legal' ? 'legal' : 'parceiros');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (sectionGroup === 'parceiros') {
-      setTab((prev) => (prev === 'legal' || prev === 'vistos' ? 'propostas' : prev));
+      setTab((prev) => (prev === 'legal' || prev === 'vistos' ? 'parceiros' : prev));
     } else if (sectionGroup === 'legal') {
       setTab((prev) => (prev === 'propostas' || prev === 'parceiros' ? 'legal' : prev));
     }
@@ -208,6 +223,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   const [partnerSearch, setPartnerSearch] = useState('');
   const [partnerPaisFilter, setPartnerPaisFilter] = useState<'Todos' | 'Brasil' | 'Chile' | 'Ambos'>('Todos');
   const [partnerCatFilter, setPartnerCatFilter] = useState<string>('Todas');
+  const [partnerTipoFilter, setPartnerTipoFilter] = useState<'Todos' | PartnerTipo>('Todos');
   const [partnerMacroFilter, setPartnerMacroFilter] = useState<'Todos' | PartnerMacroGroupId>('Todos');
   const [partnerVisibilityFilter, setPartnerVisibilityFilter] = useState<'Todos' | 'publicados' | 'ocultos'>('Todos');
   const [partnerSortBy, setPartnerSortBy] = useState<PartnerAdminSortBy>('avaliacao');
@@ -219,9 +235,11 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
   const [updatingProposalId, setUpdatingProposalId] = useState<string | null>(null);
   const [togglingPartnerId, setTogglingPartnerId] = useState<string | null>(null);
 
-  // Novo / Edição Parceiro
+  // Novo / Edição Parceiro & Modal Selos/Foto
   const [partnerModal, setPartnerModal] = useState<Partial<Partner> | null>(null);
   const [savingPartner, setSavingPartner] = useState(false);
+  const [validationMediaPartner, setValidationMediaPartner] = useState<Partner | null>(null);
+  const [savingValidationMedia, setSavingValidationMedia] = useState(false);
 
   // Modal genérico de confirmação para exclusões e recusas
   const [confirmModal, setConfirmModal] = useState<{
@@ -465,17 +483,31 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     return Math.round(sum / partners.length);
   }, [partners]);
 
+  const partnerTipoCounts = useMemo(() => {
+    const map = new Map<'Todos' | PartnerTipo, number>();
+    map.set('Todos', partners.length);
+    for (const tipo of PARTNER_TIPOS) {
+      map.set(
+        tipo,
+        partners.filter((p) => resolvePartnerTipo(p) === tipo).length,
+      );
+    }
+    return map;
+  }, [partners]);
+
   const filteredPanelPartners = useMemo(() => {
     const q = partnerSearch.trim().toLowerCase();
     const filtered = partners.filter((p) => {
       if (partnerPaisFilter !== 'Todos' && p.pais !== partnerPaisFilter) return false;
+      if (partnerTipoFilter !== 'Todos' && resolvePartnerTipo(p) !== partnerTipoFilter) return false;
       if (partnerCatFilter !== 'Todas' && p.categoria !== partnerCatFilter) return false;
       if (partnerMacroFilter !== 'Todos' && !matchesPartnerMacroGroup(p.categoria, partnerMacroFilter)) return false;
       const published = isPartnerPublishedPublicly(p);
       if (partnerVisibilityFilter === 'publicados' && !published) return false;
       if (partnerVisibilityFilter === 'ocultos' && published) return false;
       if (!q) return true;
-      return `${p.nome} ${p.categoria} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.tabelaValoresComissao} ${p.descricaoPublica}`
+      const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
+      return `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.tabelaValoresComissao} ${p.descricaoPublica} ${sealsText}`
         .toLowerCase()
         .includes(q);
     });
@@ -484,6 +516,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     partners,
     partnerSearch,
     partnerPaisFilter,
+    partnerTipoFilter,
     partnerCatFilter,
     partnerMacroFilter,
     partnerVisibilityFilter,
@@ -498,19 +531,40 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     try {
       const currentlyPublished = isPartnerPublishedPublicly(partner);
       const updated: Partner = currentlyPublished
-        ? { ...partner, recomendadoAosClientes: false }
-        : { ...partner, recomendadoAosClientes: true, statusHomologacao: 'Ativo/Indicado' };
+        ? { ...partner, statusHomologacao: 'Não Indicado/Suspenso', recomendadoAosClientes: false }
+        : { ...partner, statusHomologacao: 'Ativo/Indicado', recomendadoAosClientes: true };
       await syncPartnerAndPublic(updated, false, role);
       setFeedback(
         currentlyPublished
-          ? `Parceiro "${partner.nome}" ocultado da vitrine pública (/parceiros).`
-          : `Parceiro "${partner.nome}" publicado na vitrine pública (/parceiros).`,
+          ? `Parceiro "${partner.nome}" desabilitado e removido da página pública (/parceiros).`
+          : `Parceiro "${partner.nome}" aprovado e publicado imediatamente em /parceiros.`,
       );
       await Promise.all([onRefresh(), onRefreshPublic()]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível alterar a visibilidade do parceiro.');
     } finally {
       setTogglingPartnerId(null);
+    }
+  };
+
+  const handleSaveValidationMedia = async (
+    updated: Partner,
+    options: { approveAndPublish?: boolean },
+  ) => {
+    setSavingValidationMedia(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      await syncPartnerAndPublic(updated, false, role);
+      setValidationMediaPartner(null);
+      setFeedback(
+        options.approveAndPublish
+          ? `Selos, foto profissional e aprovação pública salvos para "${updated.nome}" (/parceiros atualizado).`
+          : `Selos de validação e foto profissional de "${updated.nome}" atualizados com sucesso.`,
+      );
+      await Promise.all([onRefresh(), onRefreshPublic()]);
+    } finally {
+      setSavingValidationMedia(false);
     }
   };
 
@@ -598,11 +652,13 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
       nome: '',
       tipoPessoa: 'Pessoa Jurídica',
       categoria: tpl.categoria,
+      tipoParceiro: tpl.tipoParceiro,
       pais: tpl.pais,
       cidadeRegiao: tpl.cidadeRegiao,
       moedaNegociacao: tpl.moedaNegociacao,
       descricaoPublica: tpl.descricaoPublica,
       condicoesParceria: tpl.condicoesParceria,
+      selosValidacao: tpl.selosValidacao,
       recomendadoAosClientes: true,
       avaliacao: 5,
       statusHomologacao: 'Ativo/Indicado',
@@ -714,6 +770,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
         nome: String(prop.nome_empresa || '').slice(0, 200),
         tipoPessoa: 'Pessoa Jurídica',
         categoria: prop.categoria,
+        tipoParceiro: mapCategoryToPartnerTipo(prop.categoria),
         pais: prop.pais,
         cidadeRegiao: prop.cidade,
         contato: prop.responsavel,
@@ -721,6 +778,11 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
         email: prop.email,
         siteInstagram: extractedSite.slice(0, 300),
         logoUrl: (prop.logoUrl || '').trim().slice(0, 800000),
+        fotoProfissionalUrl: '',
+        selosValidacao: buildPartnerValidationSeals(
+          { categoria: prop.categoria, pais: prop.pais, avaliacao: 5 },
+          'pt-BR',
+        ),
         moedaNegociacao: prop.moeda,
         tabelaValoresComissao: String(prop.proposta || '').slice(0, 2000),
         condicoesParceria: String(cleanedMessage || prop.proposta || '').slice(0, 2000),
@@ -789,11 +851,13 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
     setErrorMsg(null);
     try {
       const isNew = !partners.some((p) => p.id === partnerModal.id);
+      const resolvedCategory = (partnerModal.categoria || 'Outro') as PartnerCategory;
       const full: Partner = {
         id: partnerModal.id || makeId('part'),
         nome: (partnerModal.nome || '').trim().slice(0, 200),
         tipoPessoa: partnerModal.tipoPessoa || 'Pessoa Jurídica',
-        categoria: (partnerModal.categoria || 'Outro') as PartnerCategory,
+        categoria: resolvedCategory,
+        tipoParceiro: partnerModal.tipoParceiro || mapCategoryToPartnerTipo(resolvedCategory),
         pais: (partnerModal.pais || 'Chile') as Partner['pais'],
         cidadeRegiao: (partnerModal.cidadeRegiao || '').trim(),
         contato: (partnerModal.contato || '').trim(),
@@ -801,6 +865,10 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
         email: (partnerModal.email || '').trim(),
         siteInstagram: (partnerModal.siteInstagram || '').trim(),
         logoUrl: (partnerModal.logoUrl || '').trim().slice(0, 800000),
+        fotoProfissionalUrl: (partnerModal.fotoProfissionalUrl || '').trim().slice(0, 800000),
+        selosValidacao: Array.isArray(partnerModal.selosValidacao)
+          ? partnerModal.selosValidacao.slice(0, 6)
+          : [],
         moedaNegociacao: partnerModal.moedaNegociacao || 'BRL',
         tabelaValoresComissao: (partnerModal.tabelaValoresComissao || '').slice(0, 2000),
         condicoesParceria: (partnerModal.condicoesParceria || '').slice(0, 2000),
@@ -1775,6 +1843,62 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
       {/* PARCEIROS */}
       {tab === 'parceiros' && (
         <div className="space-y-4">
+          {/* Barra Rápida de Tipo / Categoria (destaque para Recrutamento/RH, Imobiliário, Contabilidade, etc.) */}
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  Gestão por Tipo de Parceiro &amp; Controle da Vitrine Pública (/parceiros)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Aprove ou desabilite parceiros em 1 clique e edite selos de validação e fotos profissionais diretamente abaixo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const rhTpl = PARTNER_QUICK_TEMPLATES.find((t) => t.id === 'tpl_rh_cl');
+                  if (rhTpl) handleCreateFromQuickTemplate(rhTpl);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <Briefcase className="w-3.5 h-3.5 text-[#E5C77B]" />
+                + Cadastrar Empresa de RH
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['Todos', ...PARTNER_TIPOS] as const).map((tipo) => {
+                const count = partnerTipoCounts.get(tipo) || 0;
+                const active = partnerTipoFilter === tipo;
+                const isRh = tipo === 'Recrutamento/RH';
+                return (
+                  <button
+                    key={tipo}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setPartnerTipoFilter(tipo);
+                      setPartnerMacroFilter('Todos');
+                      setPartnerCatFilter('Todas');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
+                      active
+                        ? 'bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#070E1C] dark:border-[#E5C77B]'
+                        : isRh
+                          ? 'bg-[#0F3D91]/8 dark:bg-[#0F3D91]/20 border-[#0F3D91]/40 dark:border-[#60A5FA]/40 text-[#0F3D91] dark:text-[#93C5FD] hover:bg-[#0F3D91]/15'
+                          : 'bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 hover:border-slate-400'
+                    }`}
+                  >
+                    {isRh && <Briefcase className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{tipo === 'Todos' ? 'Todos os Tipos' : tipo}</span>
+                    <span className="font-mono text-[11px] opacity-80">({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Cobertura por Ecossistema — Interativa com detecção de lacunas */}
           <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1791,7 +1915,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {ecosystemCoverage.map((pillar) => {
                 const isSelected = partnerMacroFilter === pillar.groupId;
                 return (
@@ -1803,7 +1927,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                         prev === pillar.groupId ? 'Todos' : pillar.groupId,
                       )
                     }
-                    className={`text-left p-3 rounded-lg border transition-colors ${
+                    className={`text-left p-2.5 rounded-lg border transition-colors ${
                       isSelected
                         ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#0F3D91]/5 dark:bg-[#0F3D91]/20'
                         : pillar.hasGap
@@ -1811,17 +1935,14 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                           : 'border-slate-200 dark:border-[#1E293B] bg-slate-50/60 dark:bg-[#0B1220] hover:border-slate-300 dark:hover:border-slate-600'
                     }`}
                   >
-                    <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    <p className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
                       {pillar.label}
                     </p>
-                    <p className="text-[11px] font-mono tabular-nums mt-1 text-slate-600 dark:text-slate-300">
+                    <p className="text-[11px] font-mono tabular-nums mt-0.5 text-slate-600 dark:text-slate-300">
                       <strong className={pillar.hasGap ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
                         {pillar.publishedCount}
                       </strong>{' '}
-                      pub. · {pillar.totalCount} total
-                    </p>
-                    <p className={`text-[10px] mt-0.5 font-medium ${pillar.hasGap ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                      {pillar.hasGap ? 'Lacuna — cadastrar' : 'Pilar coberto'}
+                      pub. · {pillar.totalCount}
                     </p>
                   </button>
                 );
@@ -1838,7 +1959,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                   type="text"
                   value={partnerSearch}
                   onChange={(e) => setPartnerSearch(e.target.value)}
-                  placeholder="Buscar parceiro por nome, cidade, contato, descrição ou comissão..."
+                  placeholder="Buscar parceiro por nome, tipo, selo, cidade, contato ou comissão..."
                   className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-white text-xs placeholder:text-slate-400"
                 />
               </div>
@@ -1870,8 +1991,8 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
               >
                 <option value="Todos">Vitrine: Todos</option>
-                <option value="publicados">Publicados em /parceiros</option>
-                <option value="ocultos">Ocultos / Em análise</option>
+                <option value="publicados">Aprovados (/parceiros)</option>
+                <option value="ocultos">Desabilitados / Em análise</option>
               </select>
             </div>
 
@@ -1886,7 +2007,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                     className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
                   >
                     <option value="avaliacao">Ordenar: Melhor avaliação</option>
-                    <option value="publicados">Ordenar: Publicados primeiro</option>
+                    <option value="publicados">Ordenar: Aprovados primeiro</option>
                     <option value="completude">Ordenar: Maior completude</option>
                     <option value="recentes">Ordenar: Atualizados recentemente</option>
                     <option value="nome">Ordenar: Nome (A–Z)</option>
@@ -1955,6 +2076,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                   onClick={() => {
                     setPartnerSearch('');
                     setPartnerPaisFilter('Todos');
+                    setPartnerTipoFilter('Todos');
                     setPartnerCatFilter('Todas');
                     setPartnerMacroFilter('Todos');
                     setPartnerVisibilityFilter('Todos');
@@ -1972,12 +2094,11 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0B1220] text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      <th className="py-3 px-4 font-semibold">Parceiro &amp; Categoria</th>
+                      <th className="py-3 px-4 font-semibold">Parceiro &amp; Tipo</th>
                       <th className="py-3 px-3 font-semibold">Localização</th>
-                      <th className="py-3 px-3 font-semibold">Status</th>
-                      <th className="py-3 px-3 font-semibold">Vitrine</th>
+                      <th className="py-3 px-3 font-semibold">Selos &amp; Foto</th>
+                      <th className="py-3 px-3 font-semibold">Vitrine (1 Clique)</th>
                       <th className="py-3 px-3 font-semibold">Perfil</th>
-                      <th className="py-3 px-3 font-semibold">Nota</th>
                       <th className="py-3 px-4 font-semibold text-right">Ações</th>
                     </tr>
                   </thead>
@@ -1985,17 +2106,34 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                     {filteredPanelPartners.map((p) => {
                       const published = isPartnerPublishedPublicly(p);
                       const comp = evaluatePartnerCompleteness(p);
+                      const photo = resolvePartnerDisplayPhoto(p);
+                      const seals = buildPartnerValidationSeals(p, 'pt-BR');
+                      const tipo = resolvePartnerTipo(p);
                       return (
                         <tr
                           key={p.id}
                           className="hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60 transition-colors"
                         >
                           <td className="py-3 px-4">
-                            <p className="font-bold text-slate-900 dark:text-white">{p.nome}</p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {p.categoria}
-                              {p.contato ? ` · ${p.contato}` : ''}
-                            </p>
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-9 h-9 rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden shrink-0 bg-slate-900">
+                                <img
+                                  src={photo.url}
+                                  alt={p.nome}
+                                  className={
+                                    photo.source === 'logo'
+                                      ? 'w-full h-full object-contain bg-white p-1'
+                                      : 'w-full h-full object-cover object-top'
+                                  }
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 dark:text-white truncate">{p.nome}</p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  <strong className="text-[#0F3D91] dark:text-[#60A5FA]">{tipo}</strong> · {p.categoria}
+                                </p>
+                              </div>
+                            </div>
                           </td>
                           <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
                             {p.pais}
@@ -2006,44 +2144,37 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                             ) : null}
                           </td>
                           <td className="py-3 px-3">
-                            <select
-                              aria-label={`Status de ${p.nome}`}
-                              disabled={statusChangingPartnerId === p.id}
-                              value={p.statusHomologacao}
-                              onChange={(e) =>
-                                void handleQuickStatusChange(
-                                  p,
-                                  e.target.value as Partner['statusHomologacao'],
-                                )
-                              }
-                              className="px-2 py-1 rounded-md border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-[11px] font-semibold text-slate-800 dark:text-slate-100"
+                            <button
+                              type="button"
+                              onClick={() => setValidationMediaPartner(p)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#C9A86A]/60 bg-amber-50/60 dark:bg-amber-950/30 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70 dark:hover:bg-amber-950/50 whitespace-nowrap"
                             >
-                              <option value="Ativo/Indicado">Ativo/Indicado</option>
-                              <option value="Em Análise">Em Análise</option>
-                              <option value="Não Indicado/Suspenso">Não Indicado/Suspenso</option>
-                            </select>
+                              <Camera className="w-3 h-3" />
+                              {seals.length} selo(s) · Editar
+                            </button>
                           </td>
                           <td className="py-3 px-3">
                             <button
                               type="button"
                               disabled={togglingPartnerId === p.id}
                               onClick={() => void handleTogglePartnerPublic(p)}
-                              className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
                                 published
-                                  ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
-                                  : 'border-slate-300 dark:border-[#24324A] bg-slate-50 dark:bg-[#0B1220] text-slate-600 dark:text-slate-400'
+                                  ? 'border-red-300 dark:border-red-800/80 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/50'
+                                  : 'border-emerald-300 dark:border-emerald-700 bg-[#146B43] text-white hover:bg-[#115a38]'
                               }`}
                             >
+                              {published ? <Power className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
                               {togglingPartnerId === p.id
-                                ? '...'
+                                ? 'Salvando...'
                                 : published
-                                  ? 'Publicado'
-                                  : 'Oculto'}
+                                  ? 'Desabilitar'
+                                  : 'Aprovar'}
                             </button>
                           </td>
                           <td className="py-3 px-3 font-mono tabular-nums">
                             <div className="flex items-center gap-2">
-                              <div className="w-14 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
                                     comp.scorePct >= 80
@@ -2059,9 +2190,6 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                                 {comp.scorePct}%
                               </span>
                             </div>
-                          </td>
-                          <td className="py-3 px-3 font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                            ★ {Number(p.avaliacao || 5).toFixed(1)}
                           </td>
                           <td className="py-3 px-4 text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">
@@ -2118,32 +2246,60 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
               {filteredPanelPartners.map((p) => {
                 const published = isPartnerPublishedPublicly(p);
                 const safeExternal = normalizePartnerExternalUrl(p.siteInstagram);
-                const safeLogo = sanitizePartnerImageUrl(p.logoUrl);
+                const displayPhoto = resolvePartnerDisplayPhoto(p);
+                const seals = buildPartnerValidationSeals(p, 'pt-BR');
+                const tipo = resolvePartnerTipo(p);
                 const comp = evaluatePartnerCompleteness(p);
+                const isRh = isRecruitmentPartner(p);
 
                 return (
                   <div
                     key={p.id}
-                    className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-5 flex flex-col justify-between gap-4"
+                    className={`bg-white dark:bg-[#0D1422] border rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                      published
+                        ? 'border-slate-200 dark:border-[#1E293B]'
+                        : 'border-slate-200/80 dark:border-[#1E293B] bg-slate-50/40 dark:bg-[#0A111D]'
+                    }`}
                   >
                     <div className="space-y-3">
                       <div className="flex justify-between items-start gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          {safeLogo && (
-                            <div className="w-12 h-12 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white flex items-center justify-center overflow-hidden shrink-0">
-                              <OptimizedImage
-                                src={safeLogo}
-                                alt={p.nome}
-                                sizes="48px"
-                                containerClassName="relative w-full h-full flex items-center justify-center bg-white"
-                                className="max-w-full max-h-full object-contain p-1"
-                              />
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setValidationMediaPartner(p)}
+                            title="Clique para trocar foto profissional ou selos"
+                            className="relative group w-14 h-14 rounded-xl border border-slate-200 dark:border-[#24324A] bg-slate-900 flex items-center justify-center overflow-hidden shrink-0"
+                          >
+                            <OptimizedImage
+                              src={displayPhoto.url}
+                              alt={p.nome}
+                              sizes="56px"
+                              containerClassName="relative w-full h-full flex items-center justify-center"
+                              className={
+                                displayPhoto.source === 'logo'
+                                  ? 'max-w-full max-h-full object-contain bg-white p-1.5'
+                                  : 'w-full h-full object-cover object-top'
+                              }
+                            />
+                            <span className="absolute inset-0 bg-[#070E1C]/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                              <Camera className="w-4 h-4" />
+                            </span>
+                          </button>
+
                           <div className="min-w-0">
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                              <span className="font-semibold text-[#8C6D14] dark:text-[#C9A86A]">{p.categoria}</span>
-                              <span aria-hidden="true"> · </span>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`font-bold ${
+                                  isRh
+                                    ? 'text-[#0F3D91] dark:text-[#60A5FA]'
+                                    : 'text-[#8C6D14] dark:text-[#C9A86A]'
+                                }`}
+                              >
+                                {tipo}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{p.categoria}</span>
+                              <span aria-hidden="true">·</span>
                               <span>{p.pais}{p.cidadeRegiao ? ` (${p.cidadeRegiao})` : ''}</span>
                             </p>
                             <div className="flex items-center gap-2 mt-0.5">
@@ -2157,22 +2313,28 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                          <select
-                            aria-label={`Status de homologação de ${p.nome}`}
-                            disabled={statusChangingPartnerId === p.id}
-                            value={p.statusHomologacao}
-                            onChange={(e) =>
-                              void handleQuickStatusChange(
-                                p,
-                                e.target.value as Partner['statusHomologacao'],
-                              )
-                            }
-                            className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-slate-50 dark:bg-[#0B1220] text-[11px] font-semibold text-slate-800 dark:text-slate-100"
+                          <button
+                            type="button"
+                            disabled={togglingPartnerId === p.id}
+                            onClick={() => void handleTogglePartnerPublic(p)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50 ${
+                              published
+                                ? 'border border-red-300 dark:border-red-800/80 bg-red-50 dark:bg-red-950/30 text-red-800 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/50'
+                                : 'bg-[#146B43] hover:bg-[#115a38] text-white'
+                            }`}
                           >
-                            <option value="Ativo/Indicado">Ativo/Indicado</option>
-                            <option value="Em Análise">Em Análise</option>
-                            <option value="Não Indicado/Suspenso">Não Indicado/Suspenso</option>
-                          </select>
+                            {published ? (
+                              <Power className="w-3.5 h-3.5" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            {togglingPartnerId === p.id
+                              ? 'Atualizando...'
+                              : published
+                                ? 'Desabilitar'
+                                : 'Aprovar na Vitrine'}
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => setPartnerModal(p)}
@@ -2200,6 +2362,31 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                             </button>
                           )}
                         </div>
+                      </div>
+
+                      {/* Selos de Validação configurados + atalho direto para o Modal */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#FAFBFD] dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E293B]">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B]">
+                          {seals.slice(0, 3).map((seal) => (
+                            <span key={seal} className="inline-flex items-center gap-1">
+                              <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>{seal}</span>
+                            </span>
+                          ))}
+                          {seals.length > 3 && (
+                            <span className="text-slate-500 dark:text-slate-400 font-mono">
+                              +{seals.length - 3}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setValidationMediaPartner(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#C9A86A]/70 bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1628] dark:text-[#E5C77B] hover:border-[#0F3D91] dark:hover:border-[#E5C77B] whitespace-nowrap shrink-0"
+                        >
+                          <Award className="w-3.5 h-3.5 text-[#C9A86A]" />
+                          Selos &amp; Foto
+                        </button>
                       </div>
 
                       {/* Indicador de completude da ficha */}
@@ -2267,8 +2454,8 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
 
                     <div className="pt-3 border-t border-slate-100 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex flex-wrap items-center gap-3">
-                        <span className={published ? 'font-semibold text-[#146B43] dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}>
-                          Vitrine: {published ? 'Publicado' : 'Oculto'}
+                        <span className={published ? 'font-semibold text-[#146B43] dark:text-emerald-400' : 'font-semibold text-slate-500 dark:text-slate-400'}>
+                          Vitrine: {published ? 'Ativo em /parceiros' : `Desabilitado (${p.statusHomologacao})`}
                         </span>
                         {p.whatsapp && (
                           <a
@@ -2295,6 +2482,23 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          aria-label={`Status de homologação de ${p.nome}`}
+                          disabled={statusChangingPartnerId === p.id}
+                          value={p.statusHomologacao}
+                          onChange={(e) =>
+                            void handleQuickStatusChange(
+                              p,
+                              e.target.value as Partner['statusHomologacao'],
+                            )
+                          }
+                          className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-slate-50 dark:bg-[#0B1220] text-[11px] font-semibold text-slate-800 dark:text-slate-100"
+                        >
+                          <option value="Ativo/Indicado">Ativo/Indicado</option>
+                          <option value="Em Análise">Em Análise</option>
+                          <option value="Não Indicado/Suspenso">Não Indicado/Suspenso</option>
+                        </select>
+
                         <button
                           type="button"
                           onClick={() => void handleCopyReferralMessage(p)}
@@ -2312,23 +2516,6 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                               Indicar a Cliente
                             </>
                           )}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={togglingPartnerId === p.id}
-                          onClick={() => void handleTogglePartnerPublic(p)}
-                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 ${
-                            published
-                              ? 'border-slate-300 dark:border-[#24324A] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]'
-                              : 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
-                          }`}
-                        >
-                          {togglingPartnerId === p.id
-                            ? 'Atualizando...'
-                            : published
-                              ? 'Ocultar da vitrine'
-                              : 'Publicar em /parceiros'}
                         </button>
                       </div>
                     </div>
@@ -3053,15 +3240,44 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Categoria</label>
+                <label className="block font-semibold text-slate-700 mb-1">Categoria *</label>
                 <select
                   value={partnerModal.categoria || 'Outro'}
-                  onChange={(e) => setPartnerModal({ ...partnerModal, categoria: e.target.value as PartnerCategory })}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as PartnerCategory;
+                    setPartnerModal({
+                      ...partnerModal,
+                      categoria: nextCat,
+                      tipoParceiro: mapCategoryToPartnerTipo(nextCat),
+                    });
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
                 >
                   {PARTNER_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Tipo / Macro-Categoria (Filtro Admin)</label>
+                <select
+                  value={
+                    partnerModal.tipoParceiro ||
+                    mapCategoryToPartnerTipo(partnerModal.categoria || 'Outro')
+                  }
+                  onChange={(e) =>
+                    setPartnerModal({
+                      ...partnerModal,
+                      tipoParceiro: e.target.value as PartnerTipo,
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                >
+                  {PARTNER_TIPOS.map((tipo) => (
+                    <option key={tipo} value={tipo}>
+                      {tipo}
                     </option>
                   ))}
                 </select>
@@ -3668,6 +3884,17 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {validationMediaPartner && (
+        <PartnerValidationMediaModal
+          partner={validationMediaPartner}
+          role={role}
+          actorEmail={userProfile.email}
+          saving={savingValidationMedia}
+          onClose={() => setValidationMediaPartner(null)}
+          onSave={handleSaveValidationMedia}
+        />
       )}
 
       <LegalBaseModal

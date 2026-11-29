@@ -1,4 +1,4 @@
-export type OutsourcedPartnerVerticalId = 'imobiliario' | 'juridico' | 'cambio';
+export type OutsourcedPartnerVerticalId = 'imobiliario' | 'rh' | 'juridico' | 'cambio';
 export type OutsourcedPartnerFilter = 'todos' | OutsourcedPartnerVerticalId;
 
 export interface DirectImmigrationScopeStep {
@@ -185,6 +185,45 @@ export const OUTSOURCED_PARTNER_VERTICALS: OutsourcedPartnerVertical[] = [
       'D&M no realiza intermediación financiera ni recibe fondos de cambio. Toda operación ocurre directamente entre el cliente y la institución autorizada.',
     whatsappTopicPt: 'indicação de parceiro independente de câmbio e remessas BRL–CLP',
     whatsappTopicEs: 'derivación a aliado independiente de cambio y remesas BRL–CLP',
+  },
+  {
+    id: 'rh',
+    macroGroupLink: 'Recrutamento / RH',
+    portraitUrl: '/src/assets/images/partners_executive_santiago_1795383896419.jpg',
+    portraitAltPt: 'Consultoria de RH e recrutamento parceira independente em Santiago do Chile',
+    portraitAltEs: 'Consultora de RR.HH. y reclutamiento aliada independiente en Santiago de Chile',
+    categoryLabelPt: 'Serviço Terceirizado · Recrutamento & RH',
+    categoryLabelEs: 'Servicio Tercerizado · Reclutamiento y RR.HH.',
+    sealPt: 'Curadoria D&M · RH & Empregabilidade',
+    sealEs: 'Curaduría D&M · RR.HH. y Empleabilidad',
+    titlePt: 'Empresas de RH, Headhunters & Empregabilidade',
+    titleEs: 'Empresas de RR.HH., Headhunters y Empleabilidad',
+    regionPt: 'Santiago, Regiões & Vagas Híbridas / Remotas',
+    regionEs: 'Santiago, Regiones y Vacantes Híbridas / Remotas',
+    summaryPt:
+      'Consultorias de RH e especialistas em recolocação independentes indicados para adaptar currículo ao padrão chileno, preparar entrevistas e conectar profissionais com visto regularizado ao mercado local.',
+    summaryEs:
+      'Consultoras de RR.HH. y especialistas en empleabilidad independientes recomendados para adaptar CV al estándar chileno, preparar entrevistas y conectar talento con visa vigente al mercado local.',
+    dmRolePt: 'Apenas ponte curada de indicação',
+    dmRoleEs: 'Solo puente curado de derivación',
+    partnerExecutionPt: 'Seleção, mentoria e recolocação diretas com o RH parceiro',
+    partnerExecutionEs: 'Selección, mentoría y recolocación directas con RR.HH.',
+    deliverablesPt: [
+      'Adequação de currículo (CV) e LinkedIn para o mercado chileno',
+      'Conexão com processos seletivos compatíveis após visto/RUT',
+      'Contratação e honorários 100% diretos com a empresa de RH',
+    ],
+    deliverablesEs: [
+      'Adecuación de CV y LinkedIn para el mercado laboral chileno',
+      'Conexión con procesos de selección tras regularización de visa/RUT',
+      'Contratación y honorarios 100% directos con la empresa de RR.HH.',
+    ],
+    disclaimerPt:
+      'A D&M Integra Chile atua exclusivamente na assessoria migratória (Visto e RUT) e não garante emprego. A recolocação depende dos critérios das empresas contratantes e dos especialistas de RH independentes.',
+    disclaimerEs:
+      'D&M Integra Chile actúa exclusivamente en asesoría migratoria (Visa y RUT) y no garantiza empleo. La contratación depende de empleadores y consultoras de RR.HH. independientes.',
+    whatsappTopicPt: 'indicação de empresa de RH / recrutamento independente no Chile',
+    whatsappTopicEs: 'derivación a empresa de RR.HH. / reclutamiento independiente en Chile',
   },
 ];
 

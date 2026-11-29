@@ -1,4 +1,4 @@
-import type { Partner, PartnerCategory, PartnerProposal, PartnerPublic } from '../types/domain';
+import type { Partner, PartnerCategory, PartnerProposal, PartnerPublic, PartnerTipo } from '../types/domain';
 
 export const PARTNER_CATEGORIES: readonly PartnerCategory[] = [
   'Escritório de Advocacia',
@@ -6,14 +6,67 @@ export const PARTNER_CATEGORIES: readonly PartnerCategory[] = [
   'Tradutor Juramentado',
   'Seguradora / Saúde',
   'Imobiliária',
+  'Recrutamento / RH',
   'Escola / Universidade',
   'Despachante',
   'Contabilidade / Abertura Empresa',
   'Outro',
 ] as const;
 
+export const PARTNER_TIPOS: readonly PartnerTipo[] = [
+  'Recrutamento/RH',
+  'Imobiliário',
+  'Contabilidade',
+  'Jurídico',
+  'Documental',
+  'Saúde & Educação',
+  'Operacional',
+] as const;
+
+export function mapCategoryToPartnerTipo(category: string): PartnerTipo {
+  switch (category) {
+    case 'Recrutamento / RH':
+      return 'Recrutamento/RH';
+    case 'Imobiliária':
+      return 'Imobiliário';
+    case 'Contabilidade / Abertura Empresa':
+      return 'Contabilidade';
+    case 'Escritório de Advocacia':
+      return 'Jurídico';
+    case 'Cartório / Apostilamento':
+    case 'Tradutor Juramentado':
+      return 'Documental';
+    case 'Seguradora / Saúde':
+    case 'Escola / Universidade':
+      return 'Saúde & Educação';
+    case 'Despachante':
+    case 'Outro':
+    default:
+      return 'Operacional';
+  }
+}
+
+export function resolvePartnerTipo(
+  partner: Pick<Partner | PartnerPublic, 'categoria' | 'tipoParceiro'>,
+): PartnerTipo {
+  if (partner.tipoParceiro && (PARTNER_TIPOS as readonly string[]).includes(partner.tipoParceiro)) {
+    return partner.tipoParceiro;
+  }
+  return mapCategoryToPartnerTipo(partner.categoria);
+}
+
+export function isRecruitmentPartner(
+  partner: Pick<Partner | PartnerPublic, 'categoria' | 'tipoParceiro'>,
+): boolean {
+  return (
+    partner.categoria === 'Recrutamento / RH' ||
+    resolvePartnerTipo(partner) === 'Recrutamento/RH'
+  );
+}
+
 export type PartnerMacroGroupId =
   | 'Todos'
+  | 'RH'
   | 'Juridico'
   | 'Imobiliario'
   | 'Financeiro'
@@ -34,6 +87,12 @@ export const PARTNER_MACRO_GROUPS: readonly PartnerMacroGroup[] = [
     labelPt: 'Todas as áreas',
     labelEs: 'Todas las áreas',
     categories: PARTNER_CATEGORIES,
+  },
+  {
+    id: 'RH',
+    labelPt: 'Recrutamento / RH',
+    labelEs: 'Reclutamiento / RR.HH.',
+    categories: ['Recrutamento / RH'],
   },
   {
     id: 'Juridico',
@@ -98,6 +157,7 @@ const CATEGORY_ES_CL_MAP: Record<string, string> = {
   'Tradutor Juramentado': 'Traductor Oficial',
   'Seguradora / Saúde': 'Seguros / Salud',
   Imobiliária: 'Corretaje Inmobiliario',
+  'Recrutamento / RH': 'Reclutamiento / RR.HH.',
   'Escola / Universidade': 'Colegios / Universidades',
   Despachante: 'Gestoría Documental',
   'Contabilidade / Abertura Empresa': 'Contabilidad / Creación de Empresas',
@@ -232,7 +292,8 @@ export function filterAndSortPublicPartners(
     }
 
     if (q) {
-      const haystack = `${p.nome} ${p.categoria} ${p.cidadeRegiao} ${p.descricaoPublica} ${p.pais}`.toLowerCase();
+      const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
+      const haystack = `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.cidadeRegiao} ${p.descricaoPublica} ${p.pais} ${sealsText}`.toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;

@@ -3,6 +3,7 @@ import { MotionConfig } from 'motion/react';
 import {
   ArrowRight,
   BadgeCheck,
+  Briefcase,
   Building2,
   Check,
   CheckCircle2,
@@ -50,6 +51,7 @@ import {
   computePartnerNetworkMetrics,
   filterAndSortPublicPartners,
   formatPhoneByCountry,
+  isRecruitmentPartner,
   matchesPartnerMacroGroup,
   normalizePartnerExternalUrl,
   PARTNER_CATEGORIES,
@@ -61,6 +63,12 @@ import {
   type PartnerMacroGroupId,
   type PublicPartnerSort,
 } from '../utils/partnerHelpers';
+import {
+  buildPartnerValidationSeals,
+  filterRecruitmentPartners,
+  resolvePartnerDisplayPhoto,
+  type RecruitmentFocusFilter,
+} from '../utils/trustedPartnersShowcase';
 
 const HERO_PARTNERS_IMAGE = '/src/assets/images/partners_executive_santiago_1795383896419.jpg';
 
@@ -141,6 +149,15 @@ const HIGH_DEMAND_AREAS: DemandAreaConfig[] = [
     stageEs: 'Educación · Familia',
   },
   {
+    category: 'Recrutamento / RH',
+    defaultPais: 'Chile',
+    defaultMoeda: 'CLP',
+    demandPt: 'Consultorias de RH e headhunters independentes para adaptação de currículo, entrevistas e recolocação profissional no Chile.',
+    demandEs: 'Consultoras de RR.HH. y headhunters independientes para adaptación de CV, entrevistas y empleabilidad en Chile.',
+    stagePt: 'Empregabilidade · RH',
+    stageEs: 'Empleabilidad · RR.HH.',
+  },
+  {
     category: 'Despachante',
     defaultPais: 'Ambos',
     defaultMoeda: 'CLP',
@@ -153,6 +170,8 @@ const HIGH_DEMAND_AREAS: DemandAreaConfig[] = [
 
 function getCategoryIcon(category: string) {
   switch (category) {
+    case 'Recrutamento / RH':
+      return Briefcase;
     case 'Escritório de Advocacia':
       return Scale;
     case 'Cartório / Apostilamento':
@@ -185,6 +204,8 @@ export const ParceirosPage: React.FC = () => {
   const [filterCat, setFilterCat] = useState('Todas');
   const [filterMacroGroup, setFilterMacroGroup] = useState<PartnerMacroGroupId>('Todos');
   const [sortBy, setSortBy] = useState<PublicPartnerSort>('avaliacao');
+  const [rhSearch, setRhSearch] = useState('');
+  const [rhFocus, setRhFocus] = useState<RecruitmentFocusFilter>('todos');
   const [selectedPartner, setSelectedPartner] = useState<PartnerPublic | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [synergyResult, setSynergyResult] = useState<PartnerSynergyResult | null>(null);
@@ -292,6 +313,16 @@ export const ParceirosPage: React.FC = () => {
     const present = new Set(partnersPublic.map((p) => p.categoria));
     return PARTNER_CATEGORIES.filter((c) => present.has(c));
   }, [partnersPublic]);
+
+  const allRhPartners = useMemo(
+    () => partnersPublic.filter((p) => isRecruitmentPartner(p)),
+    [partnersPublic],
+  );
+
+  const filteredRhPartners = useMemo(
+    () => filterRecruitmentPartners(partnersPublic, { search: rhSearch, focus: rhFocus }),
+    [partnersPublic, rhSearch, rhFocus],
+  );
 
   const filteredPartners = useMemo(
     () =>
@@ -492,31 +523,31 @@ export const ParceirosPage: React.FC = () => {
           </div>
 
           <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-16 pb-14 lg:pt-24 lg:pb-16 space-y-12">
-            <div className="max-w-3xl space-y-5">
+            <div className="max-w-5xl space-y-5">
               <div className="flex items-center gap-3">
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#C9A86A]">
                   {isEs ? 'Aliados de Confianza · Puente Transparente' : 'Parceiros de Confiança · Ponte de Indicação Curada'}
                 </p>
               </div>
-              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-white text-balance">
+              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-white text-balance max-w-3xl">
                 {isEs
                   ? 'Actuamos exclusivamente en inmigración; conectamos con aliados inmobiliarios y especialistas de confianza'
                   : 'Assessoria exclusiva em imigração (Visto e RUT) e ponte curada para parceiros de confiança'}
               </h1>
               <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl">
                 {isEs
-                  ? 'La vivienda no es un servicio garantizado por D&M Integra Chile. Actuamos únicamente como puente transparente de indicación hacia corredores inmobiliarios, traductores jurados, contadores y abogados independientes validados.'
-                  : 'A moradia não é um serviço garantido pela D&M Integra Chile. Atuamos exclusivamente na regularização migratória e servimos apenas como ponte de indicação curada para corretores imobiliários, tradutores, contadores e advogados de confiança.'}
+                  ? 'Ni la vivienda ni el empleo son servicios garantizados por D&M Integra Chile. Actuamos únicamente como puente transparente hacia corredores inmobiliarios, empresas de RR.HH., traductores jurados, contadores y abogados independientes validados.'
+                  : 'Moradia e emprego não são serviços garantidos pela D&M Integra Chile. Atuamos exclusivamente na regularização migratória e servimos apenas como ponte de indicação curada para corretores imobiliários, empresas de RH, tradutores, contadores e advogados de confiança.'}
               </p>
-              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveTab('diretorio');
                     scrollToSection('diretorio-parceiros');
                   }}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-sm font-semibold transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-sm font-semibold transition-colors whitespace-nowrap"
                 >
                   {isEs ? 'Explorar directorio de aliados' : 'Explorar parceiros indicados'}
                   <ArrowRight className="w-4 h-4" />
@@ -525,9 +556,20 @@ export const ParceirosPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setActiveTab('diretorio');
+                    scrollToSection('empresas-rh-empregabilidade');
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-[#E5C77B]/45 bg-[#E5C77B]/10 text-[#F4DDA0] hover:bg-[#E5C77B]/20 text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <Briefcase className="w-4 h-4 text-[#E5C77B]" />
+                  {isEs ? 'Empresas de RR.HH. y Empleo' : 'Empresas de RH & Emprego'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('diretorio');
                     scrollToSection('mapa-parceiros');
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/25 bg-white/[0.04] text-white hover:bg-white/10 text-sm font-medium transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-white/25 bg-white/[0.04] text-white hover:bg-white/10 text-sm font-medium transition-colors whitespace-nowrap"
                 >
                   <MapPin className="w-4 h-4 text-[#E5C77B]" />
                   {isEs ? 'Ver mapa en Chile' : 'Ver no mapa do Chile'}
@@ -538,7 +580,7 @@ export const ParceirosPage: React.FC = () => {
                     setActiveTab('seja_parceiro');
                     scrollToSection('seja-parceiro-form');
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/15 text-slate-200 hover:text-white hover:border-white/35 text-sm font-medium transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-white/15 text-slate-200 hover:text-white hover:border-white/35 text-sm font-medium transition-colors whitespace-nowrap"
                 >
                   {isEs ? 'Quiero ser aliado B2B' : 'Quero ser parceiro'}
                 </button>
@@ -562,7 +604,9 @@ export const ParceirosPage: React.FC = () => {
               </div>
               <div>
                 <p className="font-mono text-2xl sm:text-3xl font-semibold text-white tabular-nums">
-                  {metrics.totalPartners > 0 ? `${metrics.uniqueCategories}/8` : '8 Áreas'}
+                  {metrics.totalPartners > 0
+                    ? `${metrics.uniqueCategories}/${PARTNER_CATEGORIES.length}`
+                    : `${PARTNER_CATEGORIES.length} Áreas`}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
                   {metrics.totalPartners > 0
@@ -570,8 +614,8 @@ export const ParceirosPage: React.FC = () => {
                       ? 'Especialidades cubiertas'
                       : 'Especialidades atendidas'
                     : isEs
-                      ? 'Vivienda, traducción, legal y más'
-                      : 'Imóveis, tradução, jurídico e mais'}
+                      ? 'Vivienda, RR.HH., traducción, legal y más'
+                      : 'Imóveis, RH, tradução, jurídico e mais'}
                 </p>
               </div>
               <div>
@@ -718,6 +762,299 @@ export const ParceirosPage: React.FC = () => {
                 />
               </div>
 
+              {/* SEÇÃO DEDICADA: EMPRESAS DE RH & EMPREGABILIDADE NO CHILE */}
+              <section
+                id="empresas-rh-empregabilidade"
+                data-testid="hr-partners-section"
+                className="scroll-mt-32 rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] overflow-hidden"
+              >
+                <div className="p-6 sm:p-8 bg-[#070E1C] text-white border-b border-white/10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                  <div className="space-y-3 max-w-3xl">
+                    <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
+                      <Briefcase className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isEs
+                          ? 'Complemento de Empleabilidad · Red de Empresas de RR.HH.'
+                          : 'Complemento de Empregabilidade · Rede de Empresas de RH'}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight text-balance">
+                      {isEs
+                        ? 'Especialistas en Reclutamiento y Colocación Profesional en Chile'
+                        : 'Empresas de RH & Especialistas em Colocação Profissional no Chile'}
+                    </h2>
+                    <p className="text-sm text-slate-300 leading-relaxed">
+                      {isEs
+                        ? 'Mientras D&M Integra Chile gestiona tu Visa (SERMIG) y tu Cédula (RUT) para habilitarte legalmente, estas empresas de RR.HH. independientes complementan tu llegada con adaptación de CV, entrevistas y conexión con vacantes locales.'
+                        : 'Enquanto a D&M Integra Chile cuida exclusivamente do seu Visto (SERMIG) e RUT para habilitar você legalmente, estas empresas de RH independentes complementam sua mudança com adequação de currículo, preparo para entrevistas e busca por vagas.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <span className="font-mono text-xs text-slate-300 tabular-nums">
+                      {allRhPartners.length > 0
+                        ? isEs
+                          ? `${allRhPartners.length} consultora(s) de RR.HH. activa(s)`
+                          : `${allRhPartners.length} empresa(s) de RH ativa(s)`
+                        : isEs
+                          ? 'Curaduría directa bajo demanda'
+                          : 'Indicação curada sob demanda'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rhArea = HIGH_DEMAND_AREAS.find((a) => a.category === 'Recrutamento / RH');
+                        if (rhArea) handleApplyForArea(rhArea);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      {isEs ? 'Registrar consultora de RR.HH.' : 'Sou empresa de RH · Quero participar'}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filtros rápidos de busca para especialistas em colocação profissional */}
+                <div className="p-5 sm:p-6 bg-[#FAFBFD] dark:bg-[#0A111E] border-b border-[#E5E7EB] dark:border-[#1E293B] space-y-4">
+                  <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="search"
+                        value={rhSearch}
+                        onChange={(e) => setRhSearch(e.target.value)}
+                        aria-label={
+                          isEs
+                            ? 'Buscar empresa de RR.HH. por especialidad, ciudad o foco'
+                            : 'Buscar empresa de RH por especialidade, cidade ou área'
+                        }
+                        placeholder={
+                          isEs
+                            ? 'Buscar por especialidad (TI, finanzas, CV, entrevistas, Santiago, remoto)...'
+                            : 'Buscar especialista de RH (TI, engenharia, currículo, entrevistas, Santiago, remoto)...'
+                        }
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-sm text-[#0B1628] dark:text-white focus:border-[#0F3D91] focus:outline-none"
+                      />
+                    </div>
+                    {(rhSearch.trim() !== '' || rhFocus !== 'todos') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRhSearch('');
+                          setRhFocus('todos');
+                        }}
+                        className="px-3.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-white dark:hover:bg-[#152036] whitespace-nowrap"
+                      >
+                        {isEs ? 'Limpiar búsqueda' : 'Limpar filtros'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label={isEs ? 'Filtros rápidos de empleabilidad' : 'Filtros rápidos de empregabilidade'}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    {(
+                      [
+                        { id: 'todos', pt: 'Todas as Empresas de RH', es: 'Todas las Consultoras' },
+                        { id: 'chile', pt: 'Atuação no Chile', es: 'Operación en Chile' },
+                        { id: 'binacional', pt: 'Brasil & Chile', es: 'Brasil y Chile' },
+                        { id: 'curriculo', pt: 'Currículo & Entrevistas', es: 'CV y Entrevistas' },
+                        { id: 'ti_remoto', pt: 'TI & Trabalho Remoto', es: 'TI y Trabajo Remoto' },
+                        { id: 'executivo', pt: 'Headhunting Executivo', es: 'Headhunting Ejecutivo' },
+                      ] as const
+                    ).map((chip) => {
+                      const active = rhFocus === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setRhFocus(chip.id)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#070E1C] dark:border-[#E5C77B]'
+                              : 'bg-white dark:bg-[#111C30] text-[#374151] dark:text-slate-300 border-[#D1D5DB] dark:border-[#24324A] hover:border-[#0F3D91]'
+                          }`}
+                        >
+                          {isEs ? chip.es : chip.pt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Resultados das Empresas de RH */}
+                <div className="p-6 sm:p-8 space-y-6">
+                  {filteredRhPartners.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {filteredRhPartners.map((partner) => {
+                        const displayPhoto = resolvePartnerDisplayPhoto(partner);
+                        const seals = buildPartnerValidationSeals(partner, locale);
+                        return (
+                          <article
+                            key={partner.id}
+                            className="bg-[#FAFBFD] dark:bg-[#0A111E] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/60 dark:hover:border-[#60A5FA]/60 rounded-xl overflow-hidden flex flex-col justify-between transition-all"
+                          >
+                            <div>
+                              <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
+                                <OptimizedImage
+                                  src={displayPhoto.url}
+                                  alt={partner.nome}
+                                  sizes="(max-width: 768px) 100vw, 33vw"
+                                  className={
+                                    displayPhoto.source === 'logo'
+                                      ? 'w-full h-full object-contain bg-white p-6'
+                                      : 'w-full h-full object-cover object-top'
+                                  }
+                                />
+                                {displayPhoto.source !== 'logo' && (
+                                  <div
+                                    aria-hidden="true"
+                                    className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
+                                  />
+                                )}
+                                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
+                                    <BadgeCheck className="w-3 h-3 shrink-0" />
+                                    <span className="truncate">{seals[0]}</span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
+                                    <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
+                                    {Number(partner.avaliacao || 5).toFixed(1)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="p-5 space-y-3">
+                                <div>
+                                  <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                                    {translatePartnerCategory(partner.categoria, locale)} · {translatePartnerCountry(partner.pais, locale)}
+                                  </p>
+                                  <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white mt-0.5">
+                                    {partner.nome}
+                                  </h3>
+                                  {partner.cidadeRegiao && (
+                                    <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5 inline-flex items-center gap-1">
+                                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                                      {partner.cidadeRegiao}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
+                                  {partner.descricaoPublica}
+                                </p>
+
+                                {seals.length > 1 && (
+                                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#6B7280] dark:text-slate-400">
+                                    {seals.slice(1, 3).map((seal) => (
+                                      <span key={seal} className="inline-flex items-center gap-1">
+                                        <BadgeCheck className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C77B]" />
+                                        {seal}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="px-5 py-3.5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2 text-xs">
+                              {partner.whatsapp ? (
+                                <a
+                                  href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 font-semibold text-[#047857] dark:text-emerald-400 hover:underline whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  {isEs ? 'Contactar RR.HH.' : 'Falar com RH'}
+                                </a>
+                              ) : (
+                                <span className="text-[#6B7280] dark:text-slate-400">
+                                  {isEs ? 'Indicación directa' : 'Indicação direta'}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPartner(partner)}
+                                className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                              >
+                                {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#24324A] bg-[#FAFBFD] dark:bg-[#0A111E] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                      <div className="space-y-2 max-w-2xl">
+                        <p className="text-sm font-bold text-[#0B1628] dark:text-white">
+                          {allRhPartners.length === 0
+                            ? isEs
+                              ? 'Solicita derivación personalizada a consultoras de RR.HH. en Chile'
+                              : 'Solicite indicação curada de empresas de RH e recolocação no Chile'
+                            : isEs
+                              ? 'Ninguna consultora de RR.HH. coincide con el filtro actual.'
+                              : 'Nenhuma empresa de RH encontrada para o filtro atual.'}
+                        </p>
+                        <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                          {allRhPartners.length === 0
+                            ? isEs
+                              ? 'Nuestra red de empleabilidad está en homologación activa. Si ya estás tramitando tu Visa y RUT con nosotros, pídenos por WhatsApp el contacto de especialistas en CV chileno, LinkedIn y procesos selectivos.'
+                              : 'Nossa rede de empregabilidade passa por homologação contínua pela equipe. Se você já está organizando seu Visto e RUT, solicite nossa ponte de indicação com especialistas em currículo chileno, entrevistas e recolocação.'
+                            : isEs
+                              ? 'Limpia el filtro o prueba otro término de búsqueda para ver todas las empresas de RR.HH. disponibles.'
+                              : 'Limpe o filtro rápido ou ajuste o termo de busca para visualizar todas as empresas de RH cadastradas.'}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        {allRhPartners.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRhSearch('');
+                              setRhFocus('todos');
+                            }}
+                            className="px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-white text-white dark:text-[#070E1C] text-xs font-semibold"
+                          >
+                            {isEs ? 'Ver todas las empresas de RR.HH.' : 'Mostrar todas as empresas de RH'}
+                          </button>
+                        ) : (
+                          <a
+                            href={buildWhatsAppUrl(
+                              empresa.whatsapp,
+                              isEs
+                                ? '¡Hola! Quisiera solicitar indicación de empresas de RR.HH. y empleabilidad aliadas en Chile como complemento a mi proceso de Visa y RUT.'
+                                : 'Olá! Gostaria de solicitar indicação de empresas de RH e recolocação profissional parceiras no Chile como complemento ao meu processo de Visto e RUT.',
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            {isEs ? 'Solicitar indicación de RR.HH.' : 'Pedir indicação de RH via WhatsApp'}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Aviso claro de separação de escopo */}
+                  <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-start gap-2.5 text-xs text-[#4B5563] dark:text-slate-400">
+                    <ShieldCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      {isEs
+                        ? 'Transparencia de alcance: D&M Integra Chile actúa exclusivamente en inmigración (Visa SERMIG y RUT) y no garantiza empleo ni contratación automática. Las consultoras de RR.HH. operan de forma independiente con contratación directa.'
+                        : 'Transparência de escopo: a D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e não garante emprego ou aprovação em processos seletivos. As empresas de RH são parceiras independentes com contratação direta.'}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
               {/* Clean Filter & Directory Section (shown when active catalog partners exist) */}
               {partnersPublic.length > 0 && (
               <section className="scroll-mt-32 space-y-8">
@@ -826,31 +1163,73 @@ export const ParceirosPage: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {filteredPartners.map((partner) => {
                       const CatIcon = getCategoryIcon(partner.categoria);
+                      const displayPhoto = resolvePartnerDisplayPhoto(partner);
                       const safeLogo = sanitizePartnerImageUrl(partner.logoUrl);
+                      const seals = buildPartnerValidationSeals(partner, locale);
                       const fav = isFavorite(partner.id);
                       const synergy = synergyByPartnerId.get(partner.id);
 
                       return (
                         <article
                           key={partner.id}
-                          className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl p-6 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_32px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
+                          className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-[0_12px_32px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
                         >
-                          <div className="space-y-4">
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-3.5 min-w-0">
-                                <div className="w-12 h-12 rounded-lg bg-[#F7F8FA] dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-center overflow-hidden shrink-0">
-                                  {safeLogo ? (
+                          <div>
+                            <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
+                              <OptimizedImage
+                                src={displayPhoto.url}
+                                alt={partner.nome}
+                                sizes="(max-width: 768px) 100vw, 33vw"
+                                className={
+                                  displayPhoto.source === 'logo'
+                                    ? 'w-full h-full object-contain bg-white p-6'
+                                    : 'w-full h-full object-cover object-top'
+                                }
+                              />
+                              {displayPhoto.source !== 'logo' && (
+                                <div
+                                  aria-hidden="true"
+                                  className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => toggleFavorite(partner.id)}
+                                aria-label={fav ? `Remover ${partner.nome} dos salvos` : `Salvar ${partner.nome}`}
+                                className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-[#070E1C]/75 text-white hover:text-[#FCA5A5] transition-colors"
+                              >
+                                <Heart className={`w-4 h-4 ${fav ? 'fill-[#EF4444] text-[#EF4444]' : ''}`} />
+                              </button>
+                              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
+                                  <BadgeCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                  <span className="truncate">{seals[0]}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
+                                  <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
+                                  {Number(partner.avaliacao || 5).toFixed(1)}
+                                  {synergy ? ` · IA ${synergy.score}%` : ''}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="p-5 space-y-3.5">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {safeLogo && displayPhoto.source !== 'logo' ? (
+                                  <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
                                     <OptimizedImage
                                       src={safeLogo}
                                       alt={partner.nome}
-                                      sizes="48px"
+                                      sizes="40px"
                                       containerClassName="relative w-full h-full flex items-center justify-center bg-white"
                                       className="max-w-full max-h-full object-contain p-1"
                                     />
-                                  ) : (
-                                    <CatIcon className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                                  )}
-                                </div>
+                                  </div>
+                                ) : (
+                                  <div className="w-10 h-10 rounded-lg bg-[#F7F8FA] dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-center shrink-0">
+                                    <CatIcon className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+                                  </div>
+                                )}
                                 <div className="min-w-0">
                                   <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] truncate">
                                     {translatePartnerCategory(partner.categoria, locale)} · {translatePartnerCountry(partner.pais, locale)}
@@ -861,43 +1240,29 @@ export const ParceirosPage: React.FC = () => {
                                 </div>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => toggleFavorite(partner.id)}
-                                aria-label={fav ? `Remover ${partner.nome} dos salvos` : `Salvar ${partner.nome}`}
-                                className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#B91C1C] transition-colors shrink-0"
-                              >
-                                <Heart className={`w-4 h-4 ${fav ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`} />
-                              </button>
-                            </div>
+                              <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
+                                {partner.descricaoPublica}
+                              </p>
 
-                            <div className="flex items-center gap-2 text-[11px] font-mono font-semibold text-[#0F3D91] dark:text-[#C9A86A]">
-                              <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span>
-                                {isEs
-                                  ? 'Sello Curaduría D&M · Indicación Independiente'
-                                  : 'Selo Curadoria D&M · Indicação Independente'}
-                              </span>
-                            </div>
+                              {seals.length > 1 && (
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-[#6B7280] dark:text-slate-400">
+                                  {seals.slice(1, 3).map((seal) => (
+                                    <span key={seal} className="inline-flex items-center gap-1">
+                                      <BadgeCheck className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
+                                      <span>{seal}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
 
-                            <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-                              {partner.descricaoPublica}
-                            </p>
-
-                            <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-slate-400">
-                              <span className="inline-flex items-center gap-1.5 truncate">
+                              <div className="flex items-center gap-1.5 text-xs text-[#6B7280] dark:text-slate-400">
                                 <MapPin className="w-3.5 h-3.5 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
                                 <span className="truncate">{partner.cidadeRegiao}</span>
-                              </span>
-                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#0B1628] dark:text-slate-200 tabular-nums shrink-0">
-                                <Star className="w-3.5 h-3.5 fill-[#B08D57] text-[#B08D57]" />
-                                {Number(partner.avaliacao || 5).toFixed(1)}
-                                {synergy ? ` · IA ${synergy.score}%` : ''}
-                              </span>
+                              </div>
                             </div>
                           </div>
 
-                          <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3 text-xs">
+                          <div className="px-5 py-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3 text-xs">
                             {partner.whatsapp ? (
                               <a
                                 href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
@@ -1333,72 +1698,115 @@ export const ParceirosPage: React.FC = () => {
             }}
           >
             <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
-              <div className="bg-[#0B1628] text-white p-6 flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3.5 min-w-0">
-                  {(() => {
-                    const modalLogo = sanitizePartnerImageUrl(selectedPartner.logoUrl);
-                    const ModalCatIcon = getCategoryIcon(selectedPartner.categoria);
-                    return (
-                      <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
-                        {modalLogo ? (
-                          <OptimizedImage
-                            src={modalLogo}
-                            alt={selectedPartner.nome}
-                            sizes="48px"
-                            containerClassName="relative w-full h-full flex items-center justify-center bg-white"
-                            className="max-w-full max-h-full object-contain p-1"
-                          />
-                        ) : (
-                          <ModalCatIcon className="w-5 h-5 text-[#E5C77B]" />
-                        )}
+              {(() => {
+                const modalPhoto = resolvePartnerDisplayPhoto(selectedPartner);
+                const modalLogo = sanitizePartnerImageUrl(selectedPartner.logoUrl);
+                const ModalCatIcon = getCategoryIcon(selectedPartner.categoria);
+                const modalSeals = buildPartnerValidationSeals(selectedPartner, locale);
+                return (
+                  <>
+                    {modalPhoto.source !== 'logo' && (
+                      <div className="relative h-44 w-full bg-[#070E1C] overflow-hidden">
+                        <OptimizedImage
+                          src={modalPhoto.url}
+                          alt={selectedPartner.nome}
+                          sizes="520px"
+                          className="w-full h-full object-cover object-top"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-gradient-to-t from-[#0B1628] via-[#0B1628]/25 to-transparent"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPartner(null)}
+                          aria-label="Fechar detalhes"
+                          className="absolute top-3 right-3 p-1.5 rounded-lg bg-[#070E1C]/80 text-slate-200 hover:text-white transition-colors"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
                       </div>
-                    );
-                  })()}
-                  <div className="min-w-0">
-                    <p className="text-xs font-mono font-semibold text-[#C9A86A]">
-                      {translatePartnerCategory(selectedPartner.categoria, locale)} · {translatePartnerCountry(selectedPartner.pais, locale)}
-                    </p>
-                    <h3 className="font-display text-xl font-bold text-white mt-1 leading-snug">
-                      {selectedPartner.nome}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-1.5">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-[#C9A86A]" />
-                        {selectedPartner.cidadeRegiao}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-white">
-                        <Star className="w-3.5 h-3.5 fill-[#C9A86A] text-[#C9A86A]" />
-                        {Number(selectedPartner.avaliacao || 5).toFixed(1)}/5
-                      </span>
+                    )}
+                    <div className="bg-[#0B1628] text-white p-6 flex items-start justify-between gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+                          {modalLogo ? (
+                            <OptimizedImage
+                              src={modalLogo}
+                              alt={selectedPartner.nome}
+                              sizes="48px"
+                              containerClassName="relative w-full h-full flex items-center justify-center bg-white"
+                              className="max-w-full max-h-full object-contain p-1"
+                            />
+                          ) : (
+                            <ModalCatIcon className="w-5 h-5 text-[#E5C77B]" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-mono font-semibold text-[#C9A86A]">
+                            {translatePartnerCategory(selectedPartner.categoria, locale)} · {translatePartnerCountry(selectedPartner.pais, locale)}
+                          </p>
+                          <h3 className="font-display text-xl font-bold text-white mt-1 leading-snug">
+                            {selectedPartner.nome}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 mt-1.5">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-[#C9A86A]" />
+                              {selectedPartner.cidadeRegiao}
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-white">
+                              <Star className="w-3.5 h-3.5 fill-[#C9A86A] text-[#C9A86A]" />
+                              {Number(selectedPartner.avaliacao || 5).toFixed(1)}/5
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      {modalPhoto.source === 'logo' && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPartner(null)}
+                          aria-label="Fechar detalhes"
+                          className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPartner(null)}
-                  aria-label="Fechar detalhes"
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
 
-              <div className="p-6 space-y-5 text-sm">
-                <p className="text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                  {selectedPartner.descricaoPublica}
-                </p>
+                    <div className="p-6 space-y-5 text-sm">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+                        {modalSeals.map((seal) => (
+                          <span
+                            key={seal}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#8C6D14] dark:text-[#E5C77B]"
+                          >
+                            <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                            {seal}
+                          </span>
+                        ))}
+                      </div>
 
-                <div className="rounded-xl bg-[#F7F8FA] dark:bg-[#111A2B] border border-[#E5E7EB] dark:border-[#1E293B] p-4 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>{isEs ? 'DERIVACIÓN TRANSPARENTE' : 'INDICAÇÃO TRANSPARENTE'}</span>
-                  </div>
-                  <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                    {isEs
-                      ? 'Este especialista opera de forma independiente. D&M Integra Chile realiza la recomendación y tú contratas directamente sin obligación.'
-                      : 'Este profissional ou empresa atua de forma independente. A D&M realiza a indicação qualificada e você negocia e contrata diretamente.'}
-                  </p>
-                </div>
+                      <p className="text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                        {selectedPartner.descricaoPublica}
+                      </p>
+
+                      <div className="rounded-xl bg-[#F7F8FA] dark:bg-[#111A2B] border border-[#E5E7EB] dark:border-[#1E293B] p-4 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{isEs ? 'DERIVACIÓN TRANSPARENTE' : 'INDICAÇÃO TRANSPARENTE'}</span>
+                        </div>
+                        <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                          {isEs
+                            ? 'Este especialista opera de forma independiente. D&M Integra Chile realiza la recomendación y tú contratas directamente sin obligación.'
+                            : 'Este profissional ou empresa atua de forma independente. A D&M realiza a indicação qualificada e você negocia e contrata diretamente.'}
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
+              <div className="px-6 pb-6">
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   {selectedPartner.whatsapp && (

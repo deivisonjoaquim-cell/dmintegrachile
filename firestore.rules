@@ -21,6 +21,10 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isAuthenticatedUser() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
     function isSignedIn() {
       return request.auth != null
         && 'email_verified' in request.auth.token
@@ -135,6 +139,23 @@ service cloud.firestore {
         && isValidId(clientId)
         && exists(/databases/$(database)/documents/clients/$(clientId))
         && isOwnedUnlockedClientDoc(get(/databases/$(database)/documents/clients/$(clientId)).data);
+    }
+
+    function isOwnedClientRecord(clientId) {
+      return isAuthenticatedUser()
+        && clientId is string
+        && isValidId(clientId)
+        && (
+          clientId == request.auth.uid ||
+          (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
+          (exists(/databases/$(database)/documents/clients/$(clientId))
+            && (
+              ('userId' in get(/databases/$(database)/documents/clients/$(clientId)).data
+                && get(/databases/$(database)/documents/clients/$(clientId)).data.userId == request.auth.uid) ||
+              ('email' in get(/databases/$(database)/documents/clients/$(clientId)).data
+                && matchesSignedInEmail(get(/databases/$(database)/documents/clients/$(clientId)).data.email))
+            ))
+        );
     }
 
     function hasUnlockedClientPortalForId(cid) {
@@ -414,14 +435,27 @@ service cloud.firestore {
         && (!('honeypot' in data) || data.honeypot == '');
     }
 
+    function isValidPartnerSeals(data) {
+      return !('selosValidacao' in data)
+        || data.selosValidacao == null
+        || (
+          data.selosValidacao is list
+          && data.selosValidacao.size() <= 8
+          && (data.selosValidacao.size() == 0 || (data.selosValidacao[0] is string && data.selosValidacao[0].size() <= 80))
+        );
+    }
+
     function isValidPartner(data) {
       return data.keys().hasAll(['nome', 'categoria', 'pais', 'recomendadoAosClientes', 'statusHomologacao'])
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'categoria', 1, 100)
+        && isOptString(data, 'tipoParceiro', 60)
         && isReqString(data, 'pais', 1, 60)
         && data.recomendadoAosClientes is bool
         && data.statusHomologacao in ['Ativo/Indicado', 'Em Análise', 'Não Indicado/Suspenso']
         && isOptString(data, 'logoUrl', 800000)
+        && isOptString(data, 'fotoProfissionalUrl', 800000)
+        && isValidPartnerSeals(data)
         && isOptString(data, 'tabelaValoresComissao', 2000)
         && isOptString(data, 'condicoesParceria', 2000)
         && isOptString(data, 'observacoes', 3000)
@@ -431,11 +465,19 @@ service cloud.firestore {
 
     function isValidPartnerPublic(data) {
       return data.keys().hasAll(['nome', 'categoria', 'pais', 'recomendadoAosClientes', 'statusHomologacao'])
-        && data.keys().hasOnly(['id', 'nome', 'categoria', 'pais', 'cidadeRegiao', 'whatsapp', 'siteInstagram', 'logoUrl', 'avaliacao', 'descricaoPublica', 'recomendadoAosClientes', 'statusHomologacao', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'nome', 'tipoParceiro', 'categoria', 'pais', 'cidadeRegiao',
+          'whatsapp', 'siteInstagram', 'logoUrl', 'fotoProfissionalUrl',
+          'selosValidacao', 'avaliacao', 'descricaoPublica',
+          'recomendadoAosClientes', 'statusHomologacao', 'updatedAt'
+        ])
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'categoria', 1, 100)
+        && isOptString(data, 'tipoParceiro', 60)
         && isReqString(data, 'pais', 1, 60)
         && isOptString(data, 'logoUrl', 800000)
+        && isOptString(data, 'fotoProfissionalUrl', 800000)
+        && isValidPartnerSeals(data)
         && data.recomendadoAosClientes is bool
         && data.statusHomologacao == 'Ativo/Indicado';
     }
@@ -1265,22 +1307,30 @@ service cloud.firestore {
     match /communicationLogs/{logId} {
       allow get: if isValidId(logId) && (
         isStaff() ||
-        ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'canal' in existing() && existing().canal == 'Chat Portal') ||
-        (isSignedIn() && 'canal' in existing() && existing().canal == 'Chat Portal' && 'remetenteUid' in existing() && existing().remetenteUid == request.auth.uid)
+        (isAuthenticatedUser()
+          && 'canal' in existing()
+          && existing().canal == 'Chat Portal'
+          && (
+            ('remetenteUid' in existing() && existing().remetenteUid == request.auth.uid) ||
+            ('clientId' in existing() && existing().clientId == request.auth.uid) ||
+            ('clientId' in existing() && (isAuthorizedClientFor(existing().clientId) || isOwnedClientRecord(existing().clientId)))
+          ))
       );
       allow list: if isStaff()
         || (isCliente() && existing().clientId == userClientId() && existing().canal == 'Chat Portal')
-        || (isSignedIn() && existing().canal == 'Chat Portal' && existing().remetenteUid == request.auth.uid);
+        || (isAuthenticatedUser() && hasUserDoc() && 'clientId' in userDoc() && existing().clientId == userDoc().clientId && existing().canal == 'Chat Portal')
+        || (isAuthenticatedUser() && existing().clientId == request.auth.uid && existing().canal == 'Chat Portal')
+        || (isAuthenticatedUser() && existing().canal == 'Chat Portal' && existing().remetenteUid == request.auth.uid);
       allow create: if isValidId(logId) && (
         isBootstrappedAdmin() ||
         (isValidCommunicationLog(incoming()) && (
           isStaff() ||
-          ('clientId' in incoming()
-            && isAuthorizedClientFor(incoming().clientId)
-            && incoming().id == logId
+          (isAuthenticatedUser()
             && incoming().canal == 'Chat Portal'
             && incoming().origem == 'cliente'
             && incoming().remetenteUid == request.auth.uid
+            && (!('id' in incoming()) || incoming().id == logId)
+            && isReqString(incoming(), 'clientId', 1, 128)
             && isReqString(incoming(), 'mensagem', 1, 5000)
             && isReqString(incoming(), 'createdAt', 10, 64)
             && (!('lidaPelaEquipe' in incoming()) || incoming().lidaPelaEquipe == false))
@@ -1295,10 +1345,14 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['lidaPelaEquipe', 'updatedAt'])
           && isOptBool(incoming(), 'lidaPelaEquipe')
           && isOptString(incoming(), 'updatedAt', 64)) ||
-        ('clientId' in existing()
-          && isAuthorizedClientFor(existing().clientId)
+        (isAuthenticatedUser()
           && 'canal' in existing()
           && existing().canal == 'Chat Portal'
+          && (
+            ('remetenteUid' in existing() && existing().remetenteUid == request.auth.uid) ||
+            ('clientId' in existing() && existing().clientId == request.auth.uid) ||
+            ('clientId' in existing() && (isAuthorizedClientFor(existing().clientId) || isOwnedClientRecord(existing().clientId)))
+          )
           && incoming().diff(existing()).affectedKeys().hasOnly(['lidaPeloCliente', 'updatedAt'])
           && isOptBool(incoming(), 'lidaPeloCliente')
           && isOptString(incoming(), 'updatedAt', 64))
