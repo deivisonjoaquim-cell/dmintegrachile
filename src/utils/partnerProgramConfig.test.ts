@@ -26,28 +26,40 @@ test('resolveDemandAreaFromParam matches exact and partial specialty names safel
   assert.equal(resolveDemandAreaFromParam('inexistente'), null);
 });
 
-test('resolvePartnerQueryIntent redirects legacy seja-parceiro query to dedicated B2B route', () => {
-  const intent = resolvePartnerQueryIntent('?secao=seja-parceiro&area=Imobili%C3%A1ria');
-  assert.equal(intent.redirectToB2B, true);
-  assert.equal(intent.targetArea, 'Imobiliária');
+test('resolvePartnerQueryIntent opens candidatura tab for seja-parceiro query, aba=candidatura, or defaultMainTab', () => {
+  const legacyIntent = resolvePartnerQueryIntent('?secao=seja-parceiro&area=Imobili%C3%A1ria');
+  assert.equal(legacyIntent.mainTab, 'candidatura');
+  assert.equal(legacyIntent.targetArea, 'Imobiliária');
+  assert.equal(legacyIntent.scrollTargetId, 'seja-parceiro-form');
+
+  const tabIntent = resolvePartnerQueryIntent('?aba=candidatura');
+  assert.equal(tabIntent.mainTab, 'candidatura');
+  assert.equal(tabIntent.targetArea, null);
+
+  const routeDefaultIntent = resolvePartnerQueryIntent('', '', 'candidatura');
+  assert.equal(routeDefaultIntent.mainTab, 'candidatura');
 });
 
-test('resolvePartnerQueryIntent maps client directory deep links cleanly', () => {
+test('resolvePartnerQueryIntent maps credenciados sub-views and filters cleanly', () => {
+  const defaultIntent = resolvePartnerQueryIntent('');
+  assert.equal(defaultIntent.mainTab, 'credenciados');
+  assert.equal(defaultIntent.subTab, 'diretorio');
+
   const macroIntent = resolvePartnerQueryIntent('?macro=RH');
-  assert.equal(macroIntent.redirectToB2B, false);
-  assert.equal(macroIntent.initialTab, 'diretorio');
+  assert.equal(macroIntent.mainTab, 'credenciados');
+  assert.equal(macroIntent.subTab, 'diretorio');
   assert.equal(macroIntent.macroGroup, 'RH');
-  assert.equal(macroIntent.scrollTargetId, 'ecossistema-parceiros');
+  assert.equal(macroIntent.scrollTargetId, 'parceiros-conteudo');
 
   const rhIntent = resolvePartnerQueryIntent('?secao=rh');
-  assert.equal(rhIntent.redirectToB2B, false);
-  assert.equal(rhIntent.initialTab, 'rh');
+  assert.equal(rhIntent.mainTab, 'credenciados');
+  assert.equal(rhIntent.subTab, 'rh');
 
   const sinergyIntent = resolvePartnerQueryIntent('?secao=sinergia');
-  assert.equal(sinergyIntent.redirectToB2B, false);
-  assert.equal(sinergyIntent.initialTab, 'sinergia');
+  assert.equal(sinergyIntent.mainTab, 'credenciados');
+  assert.equal(sinergyIntent.subTab, 'sinergia');
 
   const mapIntent = resolvePartnerQueryIntent('', '#mapa-parceiros');
-  assert.equal(mapIntent.redirectToB2B, false);
+  assert.equal(mapIntent.mainTab, 'credenciados');
   assert.equal(mapIntent.scrollTargetId, 'mapa-parceiros');
 });

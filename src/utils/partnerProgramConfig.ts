@@ -1,6 +1,9 @@
 import type { CurrencyCode, PartnerCategory } from '../types/domain';
 import { PARTNER_MACRO_GROUPS, type PartnerMacroGroupId } from './partnerHelpers';
 
+export type PartnerMainTab = 'credenciados' | 'candidatura';
+export type ClientDirectorySubTab = 'diretorio' | 'rh' | 'sinergia';
+
 export interface DemandAreaConfig {
   category: PartnerCategory;
   defaultPais: 'Brasil' | 'Chile' | 'Ambos';
@@ -135,79 +138,87 @@ export function resolveDemandAreaFromParam(rawArea: string | null | undefined): 
 }
 
 export interface PartnerQueryIntent {
-  redirectToB2B: boolean;
+  mainTab: PartnerMainTab;
   targetArea: PartnerCategory | null;
-  initialTab: 'diretorio' | 'rh' | 'sinergia';
+  subTab: ClientDirectorySubTab;
   macroGroup: PartnerMacroGroupId | null;
   scrollTargetId: string | null;
 }
 
 /**
- * Resolves deep-link query params & hash fragments on /parceiros so legacy
- * B2B links (`?secao=seja-parceiro`) forward smoothly to /seja-parceiro while
- * client filters (`?macro=`, `?secao=rh`, `?secao=sinergia`, `?secao=mapa`)
- * land on the exact client section.
+ * Resolves deep-link query params & hash fragments into the appropriate
+ * primary tab (`credenciados` vs `candidatura`) and inner section/filters.
  */
-export function resolvePartnerQueryIntent(search: string, hash = ''): PartnerQueryIntent {
+export function resolvePartnerQueryIntent(
+  search: string,
+  hash = '',
+  defaultMainTab: PartnerMainTab = 'credenciados',
+): PartnerQueryIntent {
   const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
   const secao = params.get('secao');
+  const aba = params.get('aba');
   const macroParam = params.get('macro');
   const areaParam = resolveDemandAreaFromParam(params.get('area'));
 
-  if (secao === 'seja-parceiro') {
+  if (
+    defaultMainTab === 'candidatura' ||
+    secao === 'seja-parceiro' ||
+    aba === 'candidatura' ||
+    hash === '#seja-parceiro-form'
+  ) {
     return {
-      redirectToB2B: true,
+      mainTab: 'candidatura',
       targetArea: areaParam?.category || null,
-      initialTab: 'diretorio',
+      subTab: 'diretorio',
       macroGroup: null,
-      scrollTargetId: null,
+      scrollTargetId: areaParam || secao === 'seja-parceiro' ? 'seja-parceiro-form' : null,
     };
   }
 
   if (macroParam && PARTNER_MACRO_GROUPS.some((g) => g.id === macroParam)) {
     return {
-      redirectToB2B: false,
+      mainTab: 'credenciados',
       targetArea: null,
-      initialTab: 'diretorio',
+      subTab: 'diretorio',
       macroGroup: macroParam as PartnerMacroGroupId,
-      scrollTargetId: 'ecossistema-parceiros',
+      scrollTargetId: 'parceiros-conteudo',
     };
   }
 
   if (secao === 'rh') {
     return {
-      redirectToB2B: false,
+      mainTab: 'credenciados',
       targetArea: null,
-      initialTab: 'rh',
+      subTab: 'rh',
       macroGroup: null,
-      scrollTargetId: 'ecossistema-parceiros',
+      scrollTargetId: 'parceiros-conteudo',
     };
   }
 
   if (secao === 'sinergia') {
     return {
-      redirectToB2B: false,
+      mainTab: 'credenciados',
       targetArea: null,
-      initialTab: 'sinergia',
+      subTab: 'sinergia',
       macroGroup: null,
-      scrollTargetId: 'ecossistema-parceiros',
+      scrollTargetId: 'parceiros-conteudo',
     };
   }
 
   if (secao === 'mapa' || hash === '#mapa-parceiros') {
     return {
-      redirectToB2B: false,
+      mainTab: 'credenciados',
       targetArea: null,
-      initialTab: 'diretorio',
+      subTab: 'diretorio',
       macroGroup: null,
       scrollTargetId: 'mapa-parceiros',
     };
   }
 
   return {
-    redirectToB2B: false,
+    mainTab: 'credenciados',
     targetArea: null,
-    initialTab: 'diretorio',
+    subTab: 'diretorio',
     macroGroup: null,
     scrollTargetId: null,
   };

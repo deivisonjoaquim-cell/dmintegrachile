@@ -75,8 +75,8 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'D&M Integra Chile – Relocation & Assessoria',
   '/quem-somos': 'Quem Somos | D&M Integra Chile – Relocation & Assessoria',
-  '/parceiros': 'Rede de Parceiros para Clientes | D&M Integra Chile – Relocation & Assessoria',
-  '/seja-parceiro': 'Seja Parceiro (B2B) | D&M Integra Chile – Relocation & Assessoria',
+  '/parceiros': 'Parceiros | D&M Integra Chile – Relocation & Assessoria',
+  '/seja-parceiro': 'Formulário de Candidatura B2B | D&M Integra Chile – Relocation & Assessoria',
   '/diagnostico': 'Diagnóstico Migratório Gratuito | D&M Integra Chile',
   '/acompanhar': 'Acompanhar Meu Processo | D&M Integra Chile',
   '/entrar-equipe': 'Área da Equipe | D&M Integra Chile',
