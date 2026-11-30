@@ -220,7 +220,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [lawOpen, setLawOpen] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-  const [pdfBusy, setPdfBusy] = useState<'diagnostico' | 'progresso' | 'preview' | null>(null);
+  const [pdfBusy, setPdfBusy] = useState<'diagnostico' | 'resumo_consolidado' | 'progresso' | 'preview' | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{ title: string; filename: string; blobUrl: string } | null>(null);
   const [viewingGenDoc, setViewingGenDoc] = useState<GeneratedDocument | null>(null);
   const [signingGenDoc, setSigningGenDoc] = useState<GeneratedDocument | null>(null);
@@ -686,6 +686,34 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       }
     };
 
+    const handleExportFreeConsolidatedDiagnosticPdf = async () => {
+      if (pdfBusy) return;
+      setPdfBusy('resumo_consolidado');
+      setFeedbackMsg(null);
+      try {
+        const freeInput = buildFreeDossierInput();
+        const { exportConsolidatedDiagnosticPdf } = await importModuleWithRetry(
+          () => import('../components/pdf/ConsolidatedDiagnosticPdfDocument'),
+        );
+        const filename = await exportConsolidatedDiagnosticPdf({
+          empresa,
+          userProfile,
+          client: portalClient,
+          lead: freePrimaryLead,
+          result: 'result' in freeInput ? freeInput.result : null,
+          basicSummary: freeInput.summary || basicSummary,
+        });
+        setFeedbackMsg(`Resumo consolidado do diagnóstico exportado em PDF (${filename}).`);
+      } catch (err) {
+        reportAppError(err, { source: 'pdf' });
+        setFeedbackMsg(
+          err instanceof Error ? err.message : 'Não foi possível gerar o PDF consolidado do diagnóstico migratório.',
+        );
+      } finally {
+        setPdfBusy(null);
+      }
+    };
+
     const handlePreviewFreeDossierPdf = async () => {
       if (pdfBusy) return;
       setPdfBusy('preview');
@@ -914,6 +942,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!basicSummary && (
+                <button
+                  type="button"
+                  data-testid="portal-consolidated-diagnostic-pdf-btn"
+                  disabled={pdfBusy !== null}
+                  onClick={() => void handleExportFreeConsolidatedDiagnosticPdf()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-bold hover:opacity-95 whitespace-nowrap transition-opacity disabled:opacity-50"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Baixar Resumo do Diagnóstico (PDF)'}
+                </button>
+              )}
               <a
                 href={buildWhatsAppUrl(
                   empresa.whatsapp,
@@ -981,11 +1021,21 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
+                    data-testid="portal-consolidated-diagnostic-pdf-btn"
+                    disabled={pdfBusy !== null}
+                    onClick={() => void handleExportFreeConsolidatedDiagnosticPdf()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#C9A86A] dark:hover:bg-[#d6b67a] text-white dark:text-[#070E1C] text-xs font-bold whitespace-nowrap transition-colors disabled:opacity-50"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Baixar Resumo Consolidado (PDF)'}
+                  </button>
+                  <button
+                    type="button"
                     disabled={pdfBusy !== null}
                     onClick={() => void handleExportFreeDossierPdf()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-bold hover:opacity-95 whitespace-nowrap disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#111C30] border border-transparent dark:border-[#24324A] text-white text-xs font-bold hover:opacity-95 whitespace-nowrap disabled:opacity-50"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
                     {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Gerar Dossiê de Imigração (PDF)'}
                   </button>
                   <button
@@ -1348,6 +1398,38 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       setFeedbackMsg(`Dossiê de Imigração exportado em PDF (${filename}).`);
     } catch (err) {
       setFeedbackMsg(err instanceof Error ? err.message : 'Não foi possível gerar o PDF do Dossiê de Imigração.');
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
+  const handleExportConsolidatedDiagnosticPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy('resumo_consolidado');
+    setFeedbackMsg(null);
+    try {
+      const portalInput = buildPortalClientDiagnosticPdfInput();
+      const { exportConsolidatedDiagnosticPdf } = await importModuleWithRetry(
+        () => import('../components/pdf/ConsolidatedDiagnosticPdfDocument'),
+      );
+      const filename = await exportConsolidatedDiagnosticPdf({
+        empresa,
+        userProfile,
+        client,
+        dependents,
+        activeCase,
+        lead: primaryLead,
+        result: 'result' in portalInput ? portalInput.result : null,
+        basicSummary: portalInput.summary || null,
+        assessments: releasedAssessments,
+        docs: activeDocs,
+      });
+      setFeedbackMsg(`Resumo consolidado do diagnóstico exportado em PDF (${filename}).`);
+    } catch (err) {
+      reportAppError(err, { source: 'pdf' });
+      setFeedbackMsg(
+        err instanceof Error ? err.message : 'Não foi possível gerar o resumo consolidado do diagnóstico em PDF.',
+      );
     } finally {
       setPdfBusy(null);
     }
@@ -1946,11 +2028,21 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         <div className="flex flex-wrap items-center gap-2 no-print">
                           <button
                             type="button"
+                            data-testid="portal-consolidated-diagnostic-pdf-btn"
                             disabled={pdfBusy !== null}
-                            onClick={() => void handleExportDiagnosticoPdf()}
+                            onClick={() => void handleExportConsolidatedDiagnosticPdf()}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                           >
-                            <FileText className="w-3.5 h-3.5" />
+                            <Download className="w-3.5 h-3.5" />
+                            {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo do Diagnóstico (PDF)'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pdfBusy !== null}
+                            onClick={() => void handleExportDiagnosticoPdf()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
                             {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Dossiê de Imigração (PDF)'}
                           </button>
                           <button
@@ -2307,6 +2399,15 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       <button
                         type="button"
                         disabled={pdfBusy !== null}
+                        onClick={() => void handleExportConsolidatedDiagnosticPdf()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#C9A86A] dark:hover:bg-[#d6b67a] text-xs font-semibold text-white dark:text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo Consolidado (PDF)'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfBusy !== null}
                         onClick={() => void handlePreviewPdf('diagnostico')}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B] whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
@@ -2317,9 +2418,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         type="button"
                         disabled={pdfBusy !== null}
                         onClick={() => void handleExportDiagnosticoPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#111C30] border border-transparent dark:border-[#24324A] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
-                        <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
+                        <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
                         {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Baixar Dossiê de Imigração (PDF)'}
                       </button>
                     </div>

@@ -16,13 +16,20 @@ import {
   resolveExplainerVideos,
 } from './explainerVideos';
 
-test('default catalog ships Episode 01 with attached founder video and poster', () => {
-  assert.ok(DEFAULT_EXPLAINER_VIDEOS.length >= 5);
+test('default catalog ships Episode 01 published with reference video and Episodes 02-05 as roteiro_pronto', () => {
+  assert.equal(DEFAULT_EXPLAINER_VIDEOS.length, 5);
   const ep1 = DEFAULT_EXPLAINER_VIDEOS[0];
   assert.equal(ep1.videoUrl, MASTER_REFERENCE_VIDEO_URL);
   assert.equal(ep1.posterUrl, MASTER_REFERENCE_POSTER_URL);
   assert.equal(hasPlayableVideo(ep1), true);
   assert.equal(ep1.status, 'publicado');
+
+  for (const ep of DEFAULT_EXPLAINER_VIDEOS.slice(1)) {
+    assert.equal(ep.status, 'roteiro_pronto');
+    assert.equal(ep.videoUrl, '');
+    assert.equal(hasPlayableVideo(ep), false);
+    assert.equal(isSafeExplainerMediaUrl(ep.posterUrl), true);
+  }
 });
 
 test('media URL validator blocks unsafe protocols and path traversal', () => {
