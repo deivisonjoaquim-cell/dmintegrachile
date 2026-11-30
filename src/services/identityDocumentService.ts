@@ -21,6 +21,7 @@ import {
   validateIdentityDocumentPayload,
 } from '../utils/identityDocumentScan';
 import { makeId } from './firestoreService';
+import { getDevE2eDataset, isDevE2eActive, subscribeDevE2eChanges } from '../utils/devE2eBridge';
 
 export interface SaveUserIdentityDocumentInput {
   docType: IdentityDocumentType;
@@ -59,6 +60,12 @@ function getIdentityCollectionPath(uid: string): string {
  */
 export async function listUserIdentityDocuments(uid: string): Promise<UserIdentityDocument[]> {
   if (!uid) return [];
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const items = ((getDevE2eDataset().identityDocuments || []) as UserIdentityDocument[]).filter(
+      (d) => d.ownerUid === uid,
+    );
+    return sortIdentityDocsNewestFirst(items);
+  }
   const colPath = getIdentityCollectionPath(uid);
   try {
     const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid));
@@ -84,6 +91,16 @@ export function subscribeUserIdentityDocuments(
   if (!uid) {
     onData([]);
     return () => undefined;
+  }
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const items = ((getDevE2eDataset().identityDocuments || []) as UserIdentityDocument[]).filter(
+        (d) => d.ownerUid === uid,
+      );
+      onData(sortIdentityDocsNewestFirst(items));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
   }
   const colPath = getIdentityCollectionPath(uid);
   const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid));

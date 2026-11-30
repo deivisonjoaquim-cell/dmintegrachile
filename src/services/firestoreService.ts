@@ -460,6 +460,55 @@ export function subscribePartnerProposalsStaffLive(
   );
 }
 
+/**
+ * Escuta em tempo real a coleção `caseDocuments` filtrada por `clientId` no Firestore,
+ * permitindo que o sistema de Alertas Críticos no topo do Portal do Cliente detecte
+ * automaticamente documentos vencidos ou prestes a expirar assim que houver alteração.
+ */
+export function subscribeClientCaseDocumentsLive(
+  clientId: string,
+  onData: (docs: CaseDocument[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!clientId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortDocs = (items: CaseDocument[]): CaseDocument[] =>
+    [...items].sort((a, b) => (a.ordemEmissao || 0) - (b.ordemEmissao || 0));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().caseDocuments || []) as CaseDocument[]).filter(
+        (d) => d.clientId === clientId,
+      );
+      onData(sortDocs(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(
+        (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
+      );
+      onData(sortDocs(items));
+    },
+    (err) => {
+      reportAppError(err, {
+        source: 'live-client-case-documents',
+        path: 'caseDocuments',
+        operation: OperationType.LIST,
+      });
+      onError?.(err);
+    },
+  );
+}
+
 export async function fetchVisaCatalogPublic(): Promise<{
   categories: VisaCategory[];
   requirements: VisaRequirement[];

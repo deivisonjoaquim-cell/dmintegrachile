@@ -42,6 +42,7 @@ import {
 import { CentralAlertasDocumentos } from '../components/portal/CentralAlertasDocumentos';
 import { ClientActionCenterCard } from '../components/portal/ClientActionCenterCard';
 import { ClientDeadlineMonitor } from '../components/portal/ClientDeadlineMonitor';
+import { CriticalDocumentAlertsBanner } from '../components/portal/CriticalDocumentAlertsBanner';
 import { DocumentChatWidget } from '../components/portal/DocumentChatWidget';
 import { ImmigrationJourneyStepper } from '../components/portal/ImmigrationJourneyStepper';
 import { ProcessTimeline } from '../components/portal/ProcessTimeline';
@@ -50,10 +51,16 @@ import { SecureDocumentUploadSection } from '../components/portal/SecureDocument
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
 import { SkeletonBlock, UiButton } from '../components/ui/DesignSystem';
+import {
+  buildCriticalAlertAutoNotification,
+  buildCriticalDocumentAlerts,
+  type CriticalDocumentAlertItem,
+} from '../utils/criticalDocumentAlerts';
 import { buildImmigrationDossierHighlights } from '../utils/immigrationDossierModel';
 import { getSignatureDocTypeMeta, summarizeClientSignatureQueue } from '../utils/multiDocumentPackage';
 import { importModuleWithRetry, lazyWithRetry } from '../utils/dynamicImportRecovery';
 import { subscribeClientDocumentChat } from '../services/chatService';
+import { subscribeUserIdentityDocuments } from '../services/identityDocumentService';
 import type { PortalChatTopicId } from '../utils/documentChat';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -63,6 +70,9 @@ const CalendlyModal = lazyWithRetry(() =>
 );
 const DiagnosticRadarChart = lazyWithRetry(() =>
   import('../components/diagnostic/DiagnosticRadarChart').then((m) => ({ default: m.DiagnosticRadarChart })),
+);
+const ProcessEvolutionChart = lazyWithRetry(() =>
+  import('../components/portal/ProcessEvolutionChart').then((m) => ({ default: m.ProcessEvolutionChart })),
 );
 const LegalBaseModal = lazyWithRetry(() =>
   import('../components/LegalBaseModal').then((m) => ({ default: m.LegalBaseModal })),
@@ -93,6 +103,7 @@ import {
   fetchClientPortalData,
   makeId,
   saveDocumentAudited,
+  subscribeClientCaseDocumentsLive,
   updateClientPortalDocAudited,
   uploadFileToServer,
 } from '../services/firestoreService';
@@ -139,6 +150,7 @@ import type {
   GeneratedDocument,
   Lead,
   PushNotificationPreferences,
+  UserIdentityDocument,
   ViabilityAssessment,
 } from '../types/domain';
 import {
@@ -208,6 +220,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [dependents, setDependents] = useState<Dependent[]>([]);
   const [cases, setCases] = useState<Case[]>([]);
   const [docs, setDocs] = useState<CaseDocument[]>([]);
+  const [identityDocs, setIdentityDocs] = useState<UserIdentityDocument[]>([]);
+  const [docsLiveSynced, setDocsLiveSynced] = useState(false);
+  const [identityDocsLiveSynced, setIdentityDocsLiveSynced] = useState(false);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [assessments, setAssessments] = useState<ViabilityAssessment[]>([]);
@@ -215,6 +230,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [financials, setFinancials] = useState<FinancialRecord[]>([]);
   const [genDocs, setGenDocs] = useState<GeneratedDocument[]>([]);
   const [clientLeads, setClientLeads] = useState<Lead[]>([]);
+  const lastAutoCriticalNotifKeyRef = useRef<string | null>(null);
 
   const [calendlyOpen, setCalendlyOpen] = useState(false);
   const [lawOpen, setLawOpen] = useState(false);
@@ -239,7 +255,12 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [pushPrefsBusy, setPushPrefsBusy] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [testNotifBusy, setTestNotifBusy] = useState(false);
-  const [pushToast, setPushToast] = useState<{ title: string; body: string; tab?: PortalTab } | null>(null);
+  const [pushToast, setPushToast] = useState<{
+    title: string;
+    body: string;
+    tab?: PortalTab;
+    kind?: 'process' | 'critical_doc';
+  } | null>(null);
 
   const pushActiveRef = useRef(false);
   const pushPrefsRef = useRef<PushNotificationPreferences>({ ...DEFAULT_PUSH_PREFERENCES });
@@ -405,6 +426,115 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   useEffect(() => {
     void loadPortal();
   }, [loadPortal]);
+
+  // Monitoramento em tempo real dos documentos do processo no Firestore para Alertas Críticos
+  useEffect(() => {
+    if (portalStage !== 'contratado' || !effectiveClientId) {
+      setDocsLiveSynced(false);
+      return;
+    }
+    const unsub = subscribeClientCaseDocumentsLive(
+      effectiveClientId,
+      (liveDocs) => {
+        setDocs(liveDocs);
+        setDocsLiveSynced(true);
+      },
+      () => {
+        setDocsLiveSynced(false);
+      },
+    );
+    return () => unsub();
+  }, [portalStage, effectiveClientId]);
+
+  // Monitoramento em tempo real dos documentos de identidade digitalizados (/users/{uid}/identityDocuments)
+  useEffect(() => {
+    if (!userProfile?.uid) {
+      setIdentityDocs([]);
+      setIdentityDocsLiveSynced(false);
+      return;
+    }
+    const unsub = subscribeUserIdentityDocuments(
+      userProfile.uid,
+      (liveIdentityDocs) => {
+        setIdentityDocs(liveIdentityDocs);
+        setIdentityDocsLiveSynced(true);
+      },
+      () => {
+        setIdentityDocsLiveSynced(false);
+      },
+    );
+    return () => unsub();
+  }, [userProfile?.uid]);
+
+  const criticalDocumentAlertsSnapshot = useMemo(() => {
+    const currentCase = cases[0] || null;
+    const scopedCaseDocs =
+      portalStage === 'contratado'
+        ? currentCase
+          ? (() => {
+              const byCase = docs.filter((d) => d.caseId === currentCase.id);
+              return byCase.length > 0 ? byCase : docs;
+            })()
+          : docs
+        : [];
+    return buildCriticalDocumentAlerts({
+      docs: scopedCaseDocs,
+      identityDocs,
+      client: client || portalClient,
+      dependents,
+      visaRequirements,
+    });
+  }, [portalStage, cases, docs, identityDocs, client, portalClient, dependents, visaRequirements]);
+
+  // Disparo automático de notificação quando um documento no Firestore estiver vencido ou prestes a expirar
+  useEffect(() => {
+    if (!criticalDocumentAlertsSnapshot.hasAlerts) return;
+    if (!docsLiveSynced && !identityDocsLiveSynced && docs.length === 0 && identityDocs.length === 0) return;
+
+    const autoNotif = buildCriticalAlertAutoNotification(criticalDocumentAlertsSnapshot);
+    if (!autoNotif) return;
+
+    if (lastAutoCriticalNotifKeyRef.current === autoNotif.key) return;
+    const storageKey = `__DM_CRITICAL_DOC_ALERT_${userProfile?.uid || 'anon'}__`;
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage.getItem(storageKey) === autoNotif.key) {
+        lastAutoCriticalNotifKeyRef.current = autoNotif.key;
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(storageKey, autoNotif.key);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    lastAutoCriticalNotifKeyRef.current = autoNotif.key;
+    setPushToast({
+      title: autoNotif.title,
+      body: autoNotif.body,
+      tab: 'documentos',
+      kind: 'critical_doc',
+    });
+
+    if (
+      pushActiveRef.current &&
+      shouldDeliverNotificationForPreferences('documento', pushPrefsRef.current)
+    ) {
+      void showBrowserProcessNotification({
+        id: autoNotif.key,
+        title: autoNotif.title,
+        body: autoNotif.body,
+        url: '/portal?tab=documentos',
+      });
+    }
+  }, [
+    criticalDocumentAlertsSnapshot,
+    docsLiveSynced,
+    identityDocsLiveSynced,
+    docs.length,
+    identityDocs.length,
+    userProfile?.uid,
+  ]);
 
   useEffect(() => {
     if (portalStage !== 'contratado' || !effectiveClientId || !userProfile?.uid) return;
@@ -903,6 +1033,13 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
         <main className="flex-1 max-w-5xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
           <Suspense fallback={<SkeletonBlock rows={4} />}>
+          {criticalDocumentAlertsSnapshot.hasAlerts && (
+            <CriticalDocumentAlertsBanner
+              snapshot={criticalDocumentAlertsSnapshot}
+              isLiveSynced={identityDocsLiveSynced}
+              onUpdateDocument={() => setPreContractTab('resumo')}
+            />
+          )}
           {feedbackMsg && (
             <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-950 dark:text-emerald-200 flex items-center justify-between gap-2">
               <span>{feedbackMsg}</span>
@@ -1945,12 +2082,61 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
       <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-6">
         <Suspense fallback={<SkeletonBlock rows={5} />}>
+        {criticalDocumentAlertsSnapshot.hasAlerts && (
+          <CriticalDocumentAlertsBanner
+            snapshot={criticalDocumentAlertsSnapshot}
+            isLiveSynced={docsLiveSynced || identityDocsLiveSynced}
+            onUpdateDocument={(item: CriticalDocumentAlertItem) => {
+              if (item.recommendedAction === 'update_profile_passport') {
+                setTab('dados');
+              } else {
+                setTab('documentos');
+              }
+            }}
+            onOpenAlertCenter={() => {
+              setTab('processo');
+              window.setTimeout(() => {
+                document
+                  .getElementById('portal-central-alertas')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            }}
+            onAskConsultant={(item: CriticalDocumentAlertItem) => {
+              setQuickChatIntent({
+                nonce: Date.now(),
+                topic: 'prazos',
+                prefillMessage: `Olá! Recebi um alerta crítico no Portal sobre "${item.titulo}" (${item.countdownLabel}, validade ${item.dataValidadeBR}). Como devo proceder para atualizar?`,
+              });
+            }}
+          />
+        )}
+
         {pushToast && (
-          <div className="p-4 rounded-xl bg-slate-900 text-white border border-slate-700 flex items-start justify-between gap-3">
+          <div
+            role="status"
+            aria-live="polite"
+            className={`p-4 rounded-xl text-white border flex items-start justify-between gap-3 ${
+              pushToast.kind === 'critical_doc'
+                ? 'bg-[#1D1016] border-red-800/80'
+                : 'bg-slate-900 border-slate-700'
+            }`}
+          >
             <div className="flex items-start gap-3 min-w-0">
-              <BellRing className="w-5 h-5 text-[var(--color-accent)] shrink-0 mt-0.5" />
+              {pushToast.kind === 'critical_doc' ? (
+                <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+              ) : (
+                <BellRing className="w-5 h-5 text-[var(--color-accent)] shrink-0 mt-0.5" />
+              )}
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Nova atualização do processo</p>
+                <p
+                  className={`text-xs font-bold uppercase tracking-wider ${
+                    pushToast.kind === 'critical_doc' ? 'text-red-300' : 'text-slate-300'
+                  }`}
+                >
+                  {pushToast.kind === 'critical_doc'
+                    ? 'Alerta automático de validade · Firestore'
+                    : 'Nova atualização do processo'}
+                </p>
                 <p className="text-sm font-semibold mt-0.5">{pushToast.title}</p>
                 <p className="text-xs text-slate-200 mt-0.5">{pushToast.body}</p>
               </div>
@@ -1965,13 +2151,13 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   }}
                   className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
-                  Abrir aba
+                  {pushToast.kind === 'critical_doc' ? 'Ir para Documentos' : 'Abrir aba'}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setPushToast(null)}
-                className="p-1 rounded hover:bg-slate-800 text-slate-300 shrink-0"
+                className="p-1 rounded hover:bg-white/10 text-slate-300 shrink-0"
                 aria-label="Fechar aviso"
               >
                 <X className="w-4 h-4" />
@@ -2000,9 +2186,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               <div className="space-y-6">
                 {/* 1. Cabeçalho Executivo do Processo + Prontidão Documental */}
                 <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden shadow-[0_6px_24px_rgba(7,14,28,0.06)]">
-                  <div className="bg-[#070E1C] text-white px-5 sm:px-7 py-6 border-b border-[#1E293B]">
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                      <div className="space-y-1.5 min-w-0">
+                  <div className="bg-[#070E1C] text-white px-5 sm:px-7 py-6 border-b border-[#1E293B] space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1.5 min-w-0 flex-1">
                         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C9A86A]">
                           {planSpec.nome}
                           {activeCase
@@ -2011,60 +2197,59 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                               : ` · ${activeCase.tipoServico} · SERMIG: ${activeCase.statusSermig}`
                             : ' · Processo em estruturação'}
                         </p>
-                        <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight">
+                        <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight break-words">
                           {activeCase?.titulo || 'Acompanhamento de Residência no Chile'}
                         </h1>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4 shrink-0">
-                        <div className="text-left sm:text-right pr-2 sm:border-r sm:border-white/15 sm:pr-4">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                            Prontidão Documental
-                          </p>
-                          <p className="text-3xl font-bold font-mono tabular-nums text-[#C9A86A]">
-                            {thermo.notaGeral}%
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 no-print">
-                          <button
-                            type="button"
-                            data-testid="portal-consolidated-diagnostic-pdf-btn"
-                            disabled={pdfBusy !== null}
-                            onClick={() => void handleExportConsolidatedDiagnosticPdf()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo do Diagnóstico (PDF)'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pdfBusy !== null}
-                            onClick={() => void handleExportDiagnosticoPdf()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                          >
-                            <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
-                            {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Dossiê de Imigração (PDF)'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pdfBusy !== null}
-                            onClick={() => void handleExportProgressoPdf()}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                          >
-                            <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
-                            {pdfBusy === 'progresso' ? 'Gerando PDF...' : 'Relatório de Progresso'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pdfBusy !== null}
-                            onClick={() => void handlePreviewPdf('progresso')}
-                            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border border-white/20 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            {pdfBusy === 'preview' ? 'Preparando...' : 'Pré-visualizar'}
-                          </button>
-                        </div>
+                      <div className="text-left sm:text-right shrink-0 sm:pl-5 sm:border-l sm:border-white/15">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                          Prontidão Documental
+                        </p>
+                        <p className="text-3xl font-bold font-mono tabular-nums text-[#C9A86A]">
+                          {thermo.notaGeral}%
+                        </p>
                       </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 no-print">
+                      <button
+                        type="button"
+                        data-testid="portal-consolidated-diagnostic-pdf-btn"
+                        disabled={pdfBusy !== null}
+                        onClick={() => void handleExportConsolidatedDiagnosticPdf()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo do Diagnóstico (PDF)'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfBusy !== null}
+                        onClick={() => void handleExportDiagnosticoPdf()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
+                        {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Dossiê de Imigração (PDF)'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfBusy !== null}
+                        onClick={() => void handleExportProgressoPdf()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
+                        {pdfBusy === 'progresso' ? 'Gerando PDF...' : 'Relatório de Progresso'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfBusy !== null}
+                        onClick={() => void handlePreviewPdf('progresso')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/20 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        {pdfBusy === 'preview' ? 'Preparando...' : 'Pré-visualizar'}
+                      </button>
                     </div>
 
                     {/* Barra de Prontidão Documental Integrada */}
@@ -2328,8 +2513,23 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </div>
                 </div>
 
+                {/* Evolução do Progresso do Processo Migratório ao Longo do Tempo (Recharts) */}
+                <Suspense fallback={<SkeletonBlock rows={4} />}>
+                  <ProcessEvolutionChart
+                    activeCase={activeCase}
+                    docs={activeDocs}
+                    assessments={assessments}
+                    lead={primaryLead}
+                    deadlines={deadlines}
+                    modality={paidModality}
+                    currentReadinessPct={thermo.notaGeral}
+                    onGoToDocuments={() => setTab('documentos')}
+                  />
+                </Suspense>
+
                 {/* Central de Alertas — Consolidação Visual de Prazos (Verde / Amarelo / Vermelho) */}
                 {client && (
+                  <div id="portal-central-alertas">
                   <CentralAlertasDocumentos
                     client={client}
                     dependents={dependents}
@@ -2353,6 +2553,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       })
                     }
                   />
+                  </div>
                 )}
 
                 {/* Monitoramento Proativo de Prazos & Alertas Automáticos SMTP (X dias antes) */}
