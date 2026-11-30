@@ -114,8 +114,8 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
   const resolvedSubtitle =
     subtitle ||
     (isEs
-      ? 'D&M Integra Chile se dedica exclusivamente a la asesoría de inmigración (Visa SERMIG y RUT). La vivienda no es un servicio garantizado: actuamos solo como puente transparente hacia aliados inmobiliarios y especialistas de confianza.'
-      : 'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT). A moradia não é um serviço garantido — atuamos apenas como ponte de indicação curada para parceiros imobiliários e especialistas de confiança.');
+      ? 'D&M Integra Chile se dedica exclusivamente a la asesoría de inmigración (Visa SERMIG y RUT) y actúa como puente transparente hacia aliados inmobiliarios y especialistas de confianza.'
+      : 'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e especialistas de confiança.');
 
   const innerContent = (
     <div data-testid="trusted-partners-showcase" className="space-y-12">

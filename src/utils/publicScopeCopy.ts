@@ -20,11 +20,11 @@ const EXACT_LEGACY_SCOPE_MAP: Record<string, string> = {
   'Assessoria exclusiva de imigração para o Chile: seu visto, PDI e RUT com segurança jurídica.':
     'Assessoria exclusiva de imigração para o Chile: seu visto e RUT com segurança jurídica.',
   'Do planejamento documental no Brasil (Vistos, PDI e RUT) à assinatura do seu contrato de arriendo sem fiador local: conduzimos cada etapa da sua mudança com rigor técnico e acolhimento.':
-    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT. A moradia não é um serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.',
   'Da análise de elegibilidade pelo Acordo Mercosul e pela legislação chilena (Ley Nº 21.325) até a emissão da sua Cédula de Identidade chilena e adaptação completa no país.':
-    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT. A moradia não é um serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.',
   'Da análise de elegibilidade pelo Acordo Mercosul e pela Lei 21.325 até a emissão da sua Cédula de Identidade chilena e adaptação completa no país.':
-    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT. A moradia não é um serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.',
   'Protegemos sua família contra golpes, exigências inesperadas no SERMIG e contratos abusivos — com acompanhamento transparente do Brasil até você receber as chaves no Chile.':
     'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.',
   'Conduzimos cada fase com conferência documental criteriosa, controle rigoroso de prazos e acompanhamento transparente pelo Portal do Cliente.':
@@ -40,11 +40,11 @@ const EXACT_LEGACY_SCOPE_MAP: Record<string, string> = {
   'Atuação exclusiva em imigração: do visto no Brasil ao registro na PDI e emissão do RUT':
     'Atuação exclusiva em imigração: do visto no Brasil à emissão do RUT',
   'Cuidamos de toda a sua jornada migratória — do visto no Brasil ao registro na PDI e emissão do RUT — e conectamos você a parceiros indicados para as demais necessidades no Chile.':
-    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT). Moradia não é serviço garantido — conectamos você a parceiros imobiliários e especialistas de confiança.',
+    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
   'Cuidamos da burocracia migratória e da sua instalação no Chile para você chegar com tudo legalizado, moradia segura e zero sustos.':
-    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT). Moradia não é serviço garantido — conectamos você a parceiros imobiliários e especialistas de confiança.',
+    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
   'Assessoria estruturada para profissionais, empreendedores, aposentados, estudantes e famílias brasileiras.':
-    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT). Moradia não é serviço garantido — conectamos você a parceiros imobiliários e especialistas de confiança.',
+    'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
   'Chegada Segura, RUT e Moradia Sem Fiador Local':
     'Estampado Electrónico, Emissão do RUT e Ponte de Indicação',
   'Relocation e Integração Pós-Chegada':
@@ -54,11 +54,11 @@ const EXACT_LEGACY_SCOPE_MAP: Record<string, string> = {
   'Estampado Electrónico, Registro PDI, RUT e Ponte de Indicação':
     'Estampado Electrónico, Emissão do RUT e Ponte de Indicação',
   'Acompanhamos sua chegada na PDI, emissão da Cédula (RUT), ClaveÚnica, conta bancária e a negociação segura do seu contrato de arriendo em UF sem avalista chileno.':
-    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT). Moradia não é serviço garantido: oferecemos indicação curada de parceiros imobiliários e especialistas independentes.',
+    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.',
   'Suporte completo no Estampado Electrónico, registro na PDI, Cédula de Identidade no Registro Civil, ClaveÚnica, RUT, abertura de conta bancária e busca de moradia.':
-    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT). Moradia não é serviço garantido: oferecemos indicação curada de parceiros imobiliários e especialistas independentes.',
+    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.',
   'Orientamos o Estampado Electrónico, o registro obrigatório na PDI e a emissão da Cédula (RUT). Para moradia, contabilidade, traduções ou saúde, indicamos profissionais parceiros independentes.':
-    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT). Moradia não é serviço garantido: oferecemos indicação curada de parceiros imobiliários e especialistas independentes.',
+    'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.',
 
   // Diferenciais
   'Acompanhe cada etapa pelo Portal do Cliente e conte com corretores, cartórios e tradutores validados pela D&M para fugir de golpes e contratos abusivos.':
@@ -80,23 +80,23 @@ const EXACT_LEGACY_SCOPE_MAP: Record<string, string> = {
 
   // Quem somos
   'A D&M Integra Chile nasceu para proteger brasileiros do medo de cair em golpes, travar na burocracia do SERMIG ou não conseguir alugar um imóvel no Chile. Unimos precisão jurídica na legislação chilena a um atendimento próximo, transparente e 100% em português.':
-    'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico. Moradia não é um serviço garantido: oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.',
+    'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.',
   'Especialização e Escopo de Atuação':
     'Atuação Exclusiva em Assessoria de Imigração',
   'Com base e atendimento no Brasil, prestamos assessoria completa e fundamentada na legislação migratória vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar e Relocation em qualquer região do Chile.\nAtuação pautada pela análise criteriosa de requisitos, preparação documental prévia à mudança e mitigação de riscos administrativos.':
-    'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nA moradia não é um serviço garantido pela D&M Integra Chile: atuamos apenas como ponte de indicação curada para parceiros imobiliários, tradutores, contadores e advogados independentes de confiança.',
+    'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções, contabilidade e apoio jurídico complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
 
   // Parceiros
   'Rede de Parceiros Homologados: profissionais testados e validados pela D&M para você não correr riscos com contratos, traduções ou imóveis no Chile.':
-    'Atuamos exclusivamente na assessoria de imigração (Visto e RUT). Moradia não é serviço garantido — servimos apenas como ponte de indicação curada para parceiros imobiliários e especialistas independentes.',
+    'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.',
   'Corretores preparados para arriendo em UF sem avalista local, tradutores juramentados, cartórios e contadores selecionados a dedo para proteger seu patrimônio.':
     'Profissionais independentes validados pela curadoria D&M para apoiar você em imóveis, traduções juramentadas, contabilidade SpA e contratos — sempre com contratação direta e transparente.',
 
   // Rodapé
   'Acompanhamento jurídico e humano para brasileiros que querem viver no Chile com segurança, moradia certa e zero dor de cabeça burocrática.':
-    'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT). Moradia não é um serviço garantido — oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
   'Assessoria migratória especializada do Brasil ao Chile — conduzindo seu Visto (SERMIG), registro na PDI e emissão do RUT, com indicação de parceiros qualificados para outras situações.':
-    'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT). Moradia não é um serviço garantido — oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
 };
 
 /**
@@ -172,6 +172,18 @@ export function normalizePublicScopeText(text: string | undefined): string {
 
   if (hasLegacyPdiReference(out)) {
     out = stripPdiReferences(out);
+  }
+
+  // Strip any previously persisted "A moradia não é um serviço garantido" disclaimer
+  if (/(?:a\s+)?moradia\s+n[aã]o\s+[eé]\s+(?:um\s+)?servi[cç]o\s+garantido/i.test(out)) {
+    out = out
+      .replace(
+        /(?:a\s+)?moradia\s+n[aã]o\s+[eé]\s+(?:um\s+)?servi[cç]o\s+garantido(?:\s+pela\s+D&M(?:\s+Integra\s+Chile)?)?\s*[—–:;-]\s*/gi,
+        '',
+      )
+      .replace(/\.\s*(?:a\s+)?moradia\s+n[aã]o\s+[eé]\s+(?:um\s+)?servi[cç]o\s+garantido[^.\n]*\.?/gi, '.')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   }
 
   return out;

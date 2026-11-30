@@ -327,7 +327,7 @@ export function renderTemplateForClient(params: {
     }
     if (incluirTaxasTerceiros) {
       extras.push(
-        `CLÁUSULA ADICIONAL – TAXAS OFICIAIS E TERCEIROS\nTaxas governamentais do SERMIG, Registro Civil (Cédula / RUT), Apostila de Haia (CNJ) e traduções juramentadas correm por conta direta do CONTRATANTE. Moradia não é serviço garantido; eventuais indicações de parceiros imobiliários ou especialistas são independentes.`,
+        `CLÁUSULA ADICIONAL – TAXAS OFICIAIS E TERCEIROS\nTaxas governamentais do SERMIG, Registro Civil (Cédula / RUT), Apostila de Haia (CNJ) e traduções juramentadas correm por conta direta do CONTRATANTE. Eventuais indicações de parceiros imobiliários ou especialistas referem-se a prestadores independentes contratados diretamente pelo CONTRATANTE.`,
       );
     }
     filled = insertContractClausesBeforeClosing(filled, extras);

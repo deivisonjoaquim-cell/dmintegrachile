@@ -105,8 +105,8 @@ export const CuratedPartnerNetwork: React.FC<CuratedPartnerNetworkProps> = ({
             </p>
             <p className="text-xs text-slate-300 leading-relaxed">
               {isEs
-                ? 'No somos inmobiliaria, estudio jurídico general ni casa de cambio. La vivienda no es un servicio garantizado: para inmobiliario, jurídico y cambio actuamos únicamente como puente curado hacia socios independientes.'
-                : 'Não somos imobiliária, escritório jurídico generalista nem corretora de câmbio. Moradia não é serviço garantido: para imobiliário, jurídico e câmbio atuamos apenas como ponte curada para parceiros independentes.'}
+                ? 'No somos inmobiliaria, estudio jurídico general ni casa de cambio: para inmobiliario, jurídico y cambio actuamos como puente curado hacia socios independientes.'
+                : 'Não somos imobiliária, escritório jurídico generalista nem corretora de câmbio: para imobiliário, jurídico e câmbio atuamos como ponte curada para parceiros independentes.'}
             </p>
           </div>
         </div>

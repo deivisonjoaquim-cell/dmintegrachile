@@ -87,7 +87,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
     mostrarBotaoWhatsappFlutuante: true,
     mostrarBarraCtaMobile: true,
     rodapeSubtitulo:
-      'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT). Moradia não é um serviço garantido — oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.',
+      'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
     rodapeCopyright: 'Todos os direitos reservados.',
     linksNavegacao: [
       { path: '/', label: 'Início', visivel: true },
@@ -139,7 +139,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   retencaoDadosDias: 1825,
   seoTituloPadrao: 'D&M Integra Chile – Assessoria Exclusiva de Imigração Brasil–Chile (Visto e RUT)',
   seoDescricaoPadrao:
-    'Atuamos exclusivamente na assessoria de imigração para o Chile (Visto SERMIG e RUT). Moradia não é serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.',
+    'Atuamos exclusivamente na assessoria de imigração para o Chile (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
   depoimentosAutorizados: [],
   quemSomosMarcoHistorico: [
     {
@@ -166,7 +166,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     secao: 'hero',
     titulo: 'Assessoria exclusiva de imigração para o Chile: seu visto e RUT com segurança jurídica.',
     subtitulo:
-      'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT. A moradia não é um serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.',
+      'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.',
     conteudoHtml:
       'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.',
     imagemUrl: '/src/assets/images/hero_santiago_twilight_1795635432589.jpg',
@@ -187,7 +187,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     secao: 'servicos',
     titulo: 'Atuação exclusiva em imigração: do visto no Brasil à emissão do RUT',
     subtitulo:
-      'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT). Moradia não é serviço garantido — conectamos você a parceiros imobiliários e especialistas de confiança.',
+      'Nosso serviço contratado é 100% dedicado à assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
     conteudoHtml: '',
     imagemUrl: '/src/assets/images/consultancy_atelier_desk_1795635434902.jpg',
     ordem: 2,
@@ -216,7 +216,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
           numero: '04',
           titulo: 'Estampado Electrónico, Emissão do RUT e Ponte de Indicação',
           descricao:
-            'Orientamos o Estampado Electrónico e a emissão da Cédula (RUT). Moradia não é serviço garantido: oferecemos indicação curada de parceiros imobiliários e especialistas independentes.',
+            'Orientamos o Estampado Electrónico e a emissão da Cédula (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.',
         },
       ],
     },
@@ -297,7 +297,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     subtitulo:
       'Sabemos que mudar de país envolve sonhos, filhos, carreira e patrimônio. Por isso, conduzimos cada etapa migratória com transparência e proximidade.',
     conteudoHtml:
-      'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico. Moradia não é um serviço garantido: para imóveis e demandas complementares, oferecemos indicação curada de parceiros de confiança.',
+      'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.',
     imagemUrl: '/src/assets/images/founder_executive_portrait_1795718964136.jpg',
     ordem: 5,
     ativo: true,
@@ -308,7 +308,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
         'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação penal, conformidade normativa e análise processual.',
       experienciaTitulo: 'Atuação Exclusiva em Assessoria de Imigração',
       experiencia:
-        'Atuamos exclusivamente na assessoria de imigração fundamentada na legislação chilena vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT) em qualquer região do Chile.\nA moradia não é um serviço garantido pela D&M Integra Chile: atuamos apenas como ponte de indicação curada para parceiros imobiliários, tradutores, cartórios, contadores e advogados independentes.',
+        'Atuamos exclusivamente na assessoria de imigração fundamentada na legislação chilena vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT) em qualquer região do Chile.\nPara imóveis, traduções, cartórios, contabilidade e advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes.',
       missao: 'Transformar a regularização migratória em uma travessia segura, ética e transparente — exclusivamente dedicada ao seu visto e RUT no Chile.',
       credenciais: 'Atuação alinhada à legislação chilena (Ley Nº 21.325 e Decreto Nº 177/2022), ao Acordo de Residência Mercosul e à legislação brasileira (LGPD – Lei Nº 13.709/2018).',
     },
@@ -318,7 +318,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     secao: 'parceiros',
     titulo: 'Parceiros de Confiança',
     subtitulo:
-      'Atuamos exclusivamente na assessoria de imigração (Visto e RUT). Moradia não é serviço garantido — servimos apenas como ponte de indicação curada para parceiros imobiliários e especialistas independentes.',
+      'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.',
     conteudoHtml:
       'Profissionais validados pela nossa curadoria para apoiar você em imóveis, traduções juramentadas, contabilidade SpA e contratos — sempre com contratação direta, transparente e independente.',
     imagemUrl: '',

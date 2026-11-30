@@ -1,12 +1,15 @@
-import type { Partner, PartnerCategory, PartnerTipo } from '../types/domain';
+import type { Partner, PartnerCategory, PartnerProposal, PartnerTipo } from '../types/domain';
 import {
+  extractPartnerWebsiteFromMessage,
   isPartnerPublishedPublicly,
   isRecruitmentPartner,
+  mapCategoryToPartnerTipo,
   matchesPartnerMacroGroup,
   PARTNER_MACRO_GROUPS,
   resolvePartnerTipo,
   type PartnerMacroGroupId,
 } from './partnerHelpers';
+import { buildPartnerValidationSeals } from './trustedPartnersShowcase';
 
 export type PartnerAdminSortBy = 'avaliacao' | 'recentes' | 'nome' | 'publicados' | 'completude';
 
@@ -112,10 +115,10 @@ export function buildClientPartnerReferralMessage(partner: Partner, empresaName 
 
   const scopeDisclaimer =
     partner.categoria === 'Imobiliária'
-      ? 'Lembrando com total transparência que a D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto e RUT) e não garante moradia — atuamos apenas como ponte de indicação para profissionais independentes de confiança.'
+      ? 'A D&M Integra Chile atua na assessoria de imigração (Visto e RUT) e conecta você diretamente a parceiros imobiliários independentes de confiança, com negociação e contratação diretas.'
       : isRecruitmentPartner(partner)
-        ? 'Lembrando com total transparência que a D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto e RUT) e não garante colocação profissional — fazemos a ponte com empresas de RH independentes para apoiar sua empregabilidade no Chile.'
-        : 'Lembrando com total transparência que a D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto e RUT); esta é uma indicação curada de profissional independente parceiro.';
+        ? 'A D&M Integra Chile atua na assessoria de imigração (Visto e RUT) e faz a ponte com empresas de RH independentes para apoiar sua recolocação no Chile.'
+        : 'A D&M Integra Chile atua na assessoria de imigração (Visto e RUT); esta é uma indicação curada de profissional independente parceiro.';
 
   return (
     `Indicação de Parceiro Verificado — ${empresaName}\n\n` +
@@ -260,3 +263,159 @@ export function buildPartnersCsv(partners: Partner[]): string {
 
   return [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
 }
+
+export interface ProposalPipelineCounts {
+  total: number;
+  Nova: number;
+  'Em Análise': number;
+  Aprovada: number;
+  Recusada: number;
+  openCount: number;
+  conversionRatePct: number;
+}
+
+export const PROPOSAL_PIPELINE_ORDER: readonly PartnerProposal['status'][] = [
+  'Nova',
+  'Em Análise',
+  'Aprovada',
+  'Recusada',
+] as const;
+
+export function computeProposalPipelineCounts(
+  proposals: Array<Pick<PartnerProposal, 'status'>>,
+): ProposalPipelineCounts {
+  const counts: ProposalPipelineCounts = {
+    total: proposals.length,
+    Nova: 0,
+    'Em Análise': 0,
+    Aprovada: 0,
+    Recusada: 0,
+    openCount: 0,
+    conversionRatePct: 0,
+  };
+
+  for (const prop of proposals) {
+    if (prop.status === 'Nova') counts.Nova++;
+    else if (prop.status === 'Em Análise') counts['Em Análise']++;
+    else if (prop.status === 'Aprovada') counts.Aprovada++;
+    else if (prop.status === 'Recusada') counts.Recusada++;
+  }
+
+  counts.openCount = counts.Nova + counts['Em Análise'];
+  const decided = counts.Aprovada + counts.Recusada;
+  counts.conversionRatePct = decided > 0 ? Math.round((counts.Aprovada / decided) * 100) : 0;
+
+  return counts;
+}
+
+export interface AdminProposalFilters {
+  search: string;
+  status: 'Todas' | PartnerProposal['status'];
+  pais?: 'Todos' | 'Brasil' | 'Chile' | 'Ambos';
+}
+
+export function filterAdminProposals(
+  proposals: PartnerProposal[],
+  filters: AdminProposalFilters,
+): PartnerProposal[] {
+  const q = filters.search.trim().toLowerCase();
+  const filtered = proposals.filter((p) => {
+    if (filters.status !== 'Todas' && p.status !== filters.status) return false;
+    if (filters.pais && filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
+    if (!q) return true;
+    const haystack = `${p.nome_empresa} ${p.responsavel} ${p.categoria} ${p.pais} ${p.cidade} ${p.email} ${p.proposta} ${p.mensagem}`.toLowerCase();
+    return haystack.includes(q);
+  });
+
+  return [...filtered].sort((a, b) => {
+    const rank = (st: PartnerProposal['status']) =>
+      st === 'Nova' ? 0 : st === 'Em Análise' ? 1 : st === 'Aprovada' ? 2 : 3;
+    const rankDiff = rank(a.status) - rank(b.status);
+    if (rankDiff !== 0) return rankDiff;
+    return (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
+}
+
+export function buildPartnerDraftFromProposal(
+  prop: PartnerProposal,
+  partnerId: string,
+): Partner {
+  const { siteInstagram: extractedSite, cleanedMessage } = extractPartnerWebsiteFromMessage(prop.mensagem);
+  return {
+    id: partnerId,
+    nome: String(prop.nome_empresa || '').slice(0, 200),
+    tipoPessoa: 'Pessoa Jurídica',
+    categoria: prop.categoria,
+    tipoParceiro: mapCategoryToPartnerTipo(prop.categoria),
+    pais: prop.pais,
+    cidadeRegiao: prop.cidade || '',
+    contato: prop.responsavel || '',
+    whatsapp: String(prop.whatsapp || '').slice(0, 40),
+    email: prop.email || '',
+    siteInstagram: extractedSite.slice(0, 300),
+    logoUrl: (prop.logoUrl || '').trim().slice(0, 800000),
+    fotoProfissionalUrl: '',
+    selosValidacao: buildPartnerValidationSeals(
+      { categoria: prop.categoria, pais: prop.pais, avaliacao: 5 },
+      'pt-BR',
+    ),
+    moedaNegociacao: prop.moeda,
+    tabelaValoresComissao: String(prop.proposta || '').slice(0, 2000),
+    condicoesParceria: String(cleanedMessage || prop.proposta || '').slice(0, 2000),
+    recomendadoAosClientes: true,
+    avaliacao: 5,
+    statusHomologacao: 'Ativo/Indicado',
+    descricaoPublica: String(prop.textoIndicacao || cleanedMessage || prop.proposta || '').slice(0, 1000),
+    observacoes: String(prop.observacoesInternas || prop.parecerIa || 'Convertido a partir de proposta recebida no site.').slice(0, 3000),
+  };
+}
+
+export function buildEcosystemGapDraft(
+  groupId: Exclude<PartnerMacroGroupId, 'Todos'>,
+  partnerId: string,
+): Partial<Partner> {
+  const tplMatch = PARTNER_QUICK_TEMPLATES.find((tpl) => {
+    if (groupId === 'RH') return tpl.id === 'tpl_rh_cl';
+    if (groupId === 'Imobiliario') return tpl.id === 'tpl_imobiliaria_cl';
+    if (groupId === 'Juridico') return tpl.id === 'tpl_juridico_cl';
+    if (groupId === 'Documental') return tpl.id === 'tpl_tradutor_br';
+    if (groupId === 'Financeiro') return tpl.id === 'tpl_contabil_cl';
+    return false;
+  });
+
+  if (tplMatch) {
+    return {
+      id: partnerId,
+      nome: '',
+      tipoPessoa: 'Pessoa Jurídica',
+      categoria: tplMatch.categoria,
+      tipoParceiro: tplMatch.tipoParceiro,
+      pais: tplMatch.pais,
+      cidadeRegiao: tplMatch.cidadeRegiao,
+      moedaNegociacao: tplMatch.moedaNegociacao,
+      descricaoPublica: tplMatch.descricaoPublica,
+      condicoesParceria: tplMatch.condicoesParceria,
+      selosValidacao: tplMatch.selosValidacao,
+      recomendadoAosClientes: true,
+      avaliacao: 5,
+      statusHomologacao: 'Ativo/Indicado',
+    };
+  }
+
+  const group = PARTNER_MACRO_GROUPS.find((g) => g.id === groupId);
+  const categoria: PartnerCategory = group?.categories[0] || 'Outro';
+  return {
+    id: partnerId,
+    nome: '',
+    tipoPessoa: 'Pessoa Jurídica',
+    categoria,
+    tipoParceiro: mapCategoryToPartnerTipo(categoria),
+    pais: 'Chile',
+    cidadeRegiao: 'Santiago, Chile',
+    moedaNegociacao: 'CLP',
+    recomendadoAosClientes: true,
+    avaliacao: 5,
+    statusHomologacao: 'Ativo/Indicado',
+  };
+}
+

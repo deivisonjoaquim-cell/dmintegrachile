@@ -121,9 +121,9 @@ export const CURATED_TRUSTED_PARTNER_PROFILES: CuratedTrustedPartnerProfile[] = 
     summaryEs:
       'Profesionales independientes del mercado inmobiliario chileno recomendados para orientar búsqueda de vivienda, visitas y requisitos locales.',
     bridgeNotePt:
-      'A moradia não é um serviço garantido pela D&M: atuamos exclusivamente como ponte de indicação, com contratação direta entre cliente e corretor.',
+      'Atuamos como ponte de indicação direta para parceiros imobiliários independentes, com análise, visitas e contratação conduzidas diretamente entre cliente e corretor.',
     bridgeNoteEs:
-      'La vivienda no es un servicio garantizado por D&M: actuamos solo como puente de derivación, con contratación directa entre cliente y corredor.',
+      'Actuamos como puente de derivación directa hacia aliados inmobiliarios independientes, con búsqueda, visitas y contratación directa entre cliente y corredor.',
     validationChecksPt: [
       'Histórico e ética comercial verificados',
       'Experiência real com recém-chegados brasileiros',
@@ -291,12 +291,12 @@ export const REFERRAL_BRIDGE_PILLARS: ReferralBridgePillar[] = [
   },
   {
     num: '02',
-    titlePt: 'Moradia e Emprego Não São Serviços Garantidos',
-    titleEs: 'Vivienda y Empleo No Son Servicios Garantizados',
+    titlePt: 'Serviços Complementares Independentes',
+    titleEs: 'Servicios Complementarios Independientes',
     descPt:
-      'Não prometemos moradia garantida nem contratação automática. Tanto o mercado imobiliário quanto processos seletivos no Chile seguem critérios próprios de proprietários e empregadores locais.',
+      'Imobiliárias, consultorias de RH, tradutores, contadores e advogados atuam com total independência técnica e comercial, seguindo critérios próprios de atendimento e contratação.',
     descEs:
-      'No prometemos vivienda garantizada ni contratación automática. Tanto el mercado inmobiliario como la selección laboral en Chile siguen criterios propios de propietarios y empleadores locales.',
+      'Inmobiliarias, consultoras de RR.HH., traductores, contadores y abogados actúan con total independencia técnica y comercial, siguiendo sus propios criterios de atención y contratación.',
   },
   {
     num: '03',

@@ -23,21 +23,23 @@ test('CURATED_TRUSTED_PARTNER_PROFILES provides 5 validated editorial profiles i
   }
   const realEstate = CURATED_TRUSTED_PARTNER_PROFILES[0];
   assert.equal(realEstate.category, 'Imobiliária');
-  assert.ok(realEstate.bridgeNotePt.toLowerCase().includes('moradia não é um serviço garantido'));
+  assert.equal(realEstate.bridgeNotePt.toLowerCase().includes('moradia não é um serviço garantido'), false);
+  assert.ok(realEstate.bridgeNotePt.toLowerCase().includes('ponte de indicação'));
 
   const hrProfile = CURATED_TRUSTED_PARTNER_PROFILES.find((p) => p.category === 'Recrutamento / RH');
   assert.ok(hrProfile, 'Expected curated HR profile');
   assert.equal(hrProfile.bridgeNotePt.toLowerCase().includes('emprego garantido'), false);
 });
 
-test('REFERRAL_BRIDGE_PILLARS covers exclusive immigration scope, non-guaranteed housing and employment, bridge model, and direct contracting', () => {
+test('REFERRAL_BRIDGE_PILLARS covers exclusive immigration scope, independent complementary services, bridge model, and direct contracting', () => {
   assert.equal(REFERRAL_BRIDGE_PILLARS.length, 4);
   const combined = REFERRAL_BRIDGE_PILLARS.map((p) => `${p.titlePt} ${p.descPt}`).join(' ').toLowerCase();
   assert.ok(combined.includes('exclusivamente'));
   assert.ok(combined.includes('visto'));
   assert.ok(combined.includes('rut'));
   assert.equal(combined.includes('pdi'), false);
-  assert.ok(combined.includes('moradia e emprego não são'));
+  assert.equal(combined.includes('moradia não é um serviço garantido'), false);
+  assert.ok(combined.includes('serviços complementares independentes'));
   assert.ok(combined.includes('ponte de'));
 });
 

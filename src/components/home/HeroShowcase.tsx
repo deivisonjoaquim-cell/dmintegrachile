@@ -197,11 +197,11 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   <Handshake className="w-4 h-4 text-[#60A5FA] shrink-0 mt-0.5" aria-hidden="true" />
                   <p className="text-xs text-slate-300 leading-relaxed">
                     <strong className="text-white">
-                      {isEs ? 'La vivienda no es un servicio garantizado:' : 'Moradia não é um serviço garantido:'}
+                      {isEs ? 'Red de aliados independientes:' : 'Rede de parceiros independentes:'}
                     </strong>{' '}
                     {isEs
-                      ? 'actuamos exclusivamente en inmigración (Visa y RUT) y ofrecemos derivación curada a aliados inmobiliarios de confianza.'
-                      : 'atuamos exclusivamente na assessoria de imigração (Visto e RUT) e oferecemos indicação curada de parceiros imobiliários de confiança.'}
+                      ? 'actuamos exclusivamente en inmigración (Visa y RUT) y ofrecemos derivación curada a aliados inmobiliarios y especialistas de confianza.'
+                      : 'atuamos exclusivamente na assessoria de imigração (Visto e RUT) e oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.'}
                   </p>
                 </div>
                 <button

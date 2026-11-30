@@ -31,7 +31,8 @@ test('OUTSOURCED_PARTNER_VERTICALS explicitly covers imobiliario, rh, juridico a
 
   const realEstate = OUTSOURCED_PARTNER_VERTICALS.find((v) => v.id === 'imobiliario');
   assert.ok(realEstate);
-  assert.match(realEstate.disclaimerPt, /moradia não é um serviço garantido/i);
+  assert.doesNotMatch(realEstate.disclaimerPt, /moradia não é um serviço garantido/i);
+  assert.match(realEstate.disclaimerPt, /corretoras locais/i);
 
   const hrVertical = OUTSOURCED_PARTNER_VERTICALS.find((v) => v.id === 'rh');
   assert.ok(hrVertical);

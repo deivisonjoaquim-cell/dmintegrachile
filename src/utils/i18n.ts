@@ -247,10 +247,10 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       linkedinLabel: 'Conectar no LinkedIn',
       lastLegalReview: 'Base normativa revisada em:',
       defaultSubtitle:
-        'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT). Moradia não é serviço garantido — oferecemos indicação curada de parceiros imobiliários de confiança.',
+        'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
       defaultCopyright: 'Todos os direitos reservados.',
       defaultLegalNotice:
-        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT). Moradia não é um serviço garantido: para imóveis e demandas complementares, atuamos apenas como ponte de indicação curada para profissionais parceiros independentes.',
+        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e profissionais independentes.',
     },
     mobileBar: {
       diagnosticCta: 'Iniciar Diagnóstico Gratuito',
@@ -261,7 +261,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     seo: {
       homeTitle: (brand) => `${brand} — Assessoria Exclusiva de Imigração (Visto e RUT)`,
       homeDescription:
-        'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT). Moradia não é serviço garantido — oferecemos indicação curada de parceiros imobiliários de confiança no Chile.',
+        'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
       legalModalTitle: 'Leis do Chile e Acordo Mercosul — explicados sem juridiquês',
     },
     hero: {
@@ -540,7 +540,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       quemSomosCta: 'Conhecer nossa história e como trabalhamos',
       partnersFallbackTitle: 'Parceiros de Confiança',
       partnersFallbackSubtitle:
-        'Atuamos exclusivamente na assessoria de imigração (Visto e RUT). Moradia não é um serviço garantido — servimos apenas como ponte de indicação curada para parceiros imobiliários e especialistas independentes.',
+        'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.',
       partnersDefaultCta: 'Conhecer Parceiros de Confiança',
       contatoKicker: 'Converse Sem Compromisso',
       contatoDefaultCta: 'Iniciar Diagnóstico Gratuito',
@@ -572,10 +572,10 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       linkedinLabel: 'LinkedIn',
       lastLegalReview: 'Última revisión normativa registrada:',
       defaultSubtitle:
-        'Actuación exclusiva en asesoría de inmigración Brasil–Chile (Visa SERMIG y emisión de RUT). La vivienda no es un servicio garantizado: ofrecemos indicación curada a aliados inmobiliarios de confianza.',
+        'Actuación exclusiva en asesoría de inmigración Brasil–Chile (Visa SERMIG y emisión de RUT), conectando a nuestros clientes con aliados inmobiliarios y especialistas independientes de confianza.',
       defaultCopyright: 'Todos los derechos reservados.',
       defaultLegalNotice:
-        'D&M Integra Chile actúa exclusivamente en asesoría de inmigración (Visa SERMIG y RUT). La vivienda no es un servicio garantizado: actuamos únicamente como puente transparente de indicación hacia aliados inmobiliarios y especialistas independientes.',
+        'D&M Integra Chile actúa exclusivamente en asesoría de inmigración (Visa SERMIG y RUT), ofreciendo indicación curada y transparente hacia aliados inmobiliarios y especialistas independientes.',
     },
     mobileBar: {
       diagnosticCta: 'Diagnóstico Inteligente',
@@ -585,7 +585,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     seo: {
       homeTitle: (brand) => `${brand} — Asesoría Exclusiva de Inmigración (Visa y RUT)`,
       homeDescription:
-        'Actuamos exclusivamente en asesoría migratoria (Visa SERMIG y RUT). La vivienda no es un servicio garantizado; ofrecemos indicación curada de aliados inmobiliarios de confianza.',
+        'Actuamos exclusivamente en asesoría migratoria (Visa SERMIG y RUT), conectando a nuestros clientes con aliados inmobiliarios y especialistas independientes de confianza.',
       legalModalTitle: 'Legislación Chilena, Brasileña y Acuerdo Mercosur — en lenguaje claro',
     },
     hero: {
@@ -863,7 +863,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       quemSomosCta: 'Conocer trayectoria y credenciales',
       partnersFallbackTitle: 'Aliados de Confianza',
       partnersFallbackSubtitle:
-        'Actuamos exclusivamente en inmigración (Visa y RUT). La vivienda no es un servicio garantizado: actuamos solo como puente de indicación curada hacia aliados inmobiliarios y especialistas independientes.',
+        'Actuamos exclusivamente en inmigración (Visa y RUT), ofreciendo indicación curada y transparente hacia aliados inmobiliarios y especialistas independientes.',
       partnersDefaultCta: 'Conocer Aliados de Confianza',
       contatoKicker: 'Siguiente Paso',
       contatoDefaultCta: 'Iniciar Diagnóstico Ahora',

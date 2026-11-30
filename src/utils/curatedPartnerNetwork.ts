@@ -102,9 +102,9 @@ export const OUTSOURCED_PARTNER_VERTICALS: OutsourcedPartnerVertical[] = [
       'Propuesta, comisión y contrato 100% directos con el corredor',
     ],
     disclaimerPt:
-      'Moradia não é um serviço garantido pela D&M Integra Chile. A aprovação locatícia depende exclusivamente de proprietários e corretoras locais.',
+      'Atuação independente de imobiliárias e corretores parceiros; análise documental, condições e aprovação locatícia ocorrem diretamente com proprietários e corretoras locais.',
     disclaimerEs:
-      'La vivienda no es un servicio garantizado por D&M Integra Chile. La aprobación de arriendo depende exclusivamente de propietarios y corredoras locales.',
+      'Actuación independiente de inmobiliarias y corredores aliados; la evaluación, condiciones y aprobación de arriendo se gestionan directamente con propietarios y corredoras locales.',
     whatsappTopicPt: 'indicação de parceiro imobiliário independente no Chile',
     whatsappTopicEs: 'derivación a un aliado inmobiliario independiente en Chile',
   },

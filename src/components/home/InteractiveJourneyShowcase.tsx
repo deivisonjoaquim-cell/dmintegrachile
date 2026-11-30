@@ -213,8 +213,8 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
               </p>
               <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
                 {isEs
-                  ? 'Actuamos exclusivamente en asesoría migratoria (Visa SERMIG y RUT). La vivienda no es un servicio garantizado: ofrecemos indicación curada a aliados inmobiliarios de confianza.'
-                  : 'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT). A moradia não é um serviço garantido — oferecemos indicação curada de parceiros imobiliários de confiança.'}
+                  ? 'Actuamos exclusivamente en asesoría migratoria (Visa SERMIG y RUT) y ofrecemos indicación curada a aliados inmobiliarios y especialistas de confianza.'
+                  : 'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.'}
               </p>
             </div>
           </div>

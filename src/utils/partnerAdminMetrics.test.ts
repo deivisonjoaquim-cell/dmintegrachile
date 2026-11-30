@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Partner } from '../types/domain';
+import type { Partner, PartnerProposal } from '../types/domain';
 import {
   buildClientPartnerReferralMessage,
+  buildEcosystemGapDraft,
+  buildPartnerDraftFromProposal,
   buildPartnersCsv,
   computePartnerEcosystemCoverage,
+  computeProposalPipelineCounts,
   evaluatePartnerCompleteness,
+  filterAdminProposals,
   sortAdminPartners,
 } from './partnerAdminMetrics';
 
@@ -101,12 +105,13 @@ test('sortAdminPartners, referral message disclaimer, and CSV export behave dete
 
   const referral = buildClientPartnerReferralMessage(FULL_PARTNER);
   assert.match(referral, /Visto e RUT/);
-  assert.match(referral, /não garante moradia/i);
+  assert.match(referral, /parceiros imobiliários independentes/i);
+  assert.doesNotMatch(referral, /moradia não é um serviço garantido|não garante moradia/i);
   assert.doesNotMatch(referral, /\bPDI\b/);
 
   const hrReferral = buildClientPartnerReferralMessage(HR_PARTNER);
   assert.match(hrReferral, /Visto e RUT/);
-  assert.match(hrReferral, /não garante colocação profissional/i);
+  assert.match(hrReferral, /empresas de RH independentes/i);
   assert.doesNotMatch(hrReferral, /\bPDI\b/);
 
   const csv = buildPartnersCsv([FULL_PARTNER, INCOMPLETE_PARTNER]);
@@ -115,4 +120,89 @@ test('sortAdminPartners, referral message disclaimer, and CSV export behave dete
   assert.match(csv, /Andes Imóveis Santiago/);
   assert.match(csv, /Selo Curadoria D&M \| Atuação Local no Chile/);
   assert.match(csv, /Publicado/);
+});
+
+test('computeProposalPipelineCounts and filterAdminProposals prioritize open intake', () => {
+  const sample: PartnerProposal[] = [
+    {
+      id: 'pr1',
+      nome_empresa: 'Cordillera Reloc',
+      categoria: 'Imobiliária',
+      pais: 'Chile',
+      cidade: 'Santiago',
+      responsavel: 'Camila',
+      whatsapp: '+56912345678',
+      email: 'camila@cordillera.cl',
+      moeda: 'CLP',
+      proposta: '10% de comissão sobre honorários',
+      mensagem: 'Site/Instagram: https://cordillera.cl\nAtuamos em Las Condes.',
+      status: 'Aprovada',
+      createdAt: '2026-10-01T10:00:00Z',
+    },
+    {
+      id: 'pr2',
+      nome_empresa: 'TalentSul RH',
+      categoria: 'Recrutamento / RH',
+      pais: 'Ambos',
+      cidade: 'São Paulo e Santiago',
+      responsavel: 'Bruno',
+      whatsapp: '+5511999990000',
+      email: 'bruno@talentsul.com',
+      moeda: 'BRL',
+      proposta: '15% recolocação executiva',
+      mensagem: 'Site/Instagram: @talentsul\nFoco em TI e engenharia.',
+      status: 'Nova',
+      createdAt: '2026-11-20T10:00:00Z',
+    },
+    {
+      id: 'pr3',
+      nome_empresa: 'LexAndes Advogados',
+      categoria: 'Escritório de Advocacia',
+      pais: 'Chile',
+      cidade: 'Providencia',
+      responsavel: 'Paula',
+      whatsapp: '+56988887777',
+      email: 'paula@lexandes.cl',
+      moeda: 'USD',
+      proposta: 'Consulta inicial bonificada',
+      mensagem: 'Direito societário.',
+      status: 'Recusada',
+      createdAt: '2026-11-10T10:00:00Z',
+    },
+  ];
+
+  const counts = computeProposalPipelineCounts(sample);
+  assert.equal(counts.total, 3);
+  assert.equal(counts.Nova, 1);
+  assert.equal(counts.Aprovada, 1);
+  assert.equal(counts.Recusada, 1);
+  assert.equal(counts.openCount, 1);
+  assert.equal(counts.conversionRatePct, 50);
+
+  const sortedAll = filterAdminProposals(sample, { search: '', status: 'Todas' });
+  assert.equal(sortedAll[0].id, 'pr2');
+  assert.equal(sortedAll[1].id, 'pr1');
+
+  const filteredChile = filterAdminProposals(sample, { search: 'cordillera', status: 'Todas', pais: 'Chile' });
+  assert.equal(filteredChile.length, 1);
+  assert.equal(filteredChile[0].id, 'pr1');
+
+  const draft = buildPartnerDraftFromProposal(sample[1], 'part_test_1');
+  assert.equal(draft.id, 'part_test_1');
+  assert.equal(draft.nome, 'TalentSul RH');
+  assert.equal(draft.tipoParceiro, 'Recrutamento/RH');
+  assert.equal(draft.siteInstagram, 'https://instagram.com/talentsul');
+  assert.match(draft.condicoesParceria, /Foco em TI e engenharia/);
+  assert.equal(draft.statusHomologacao, 'Ativo/Indicado');
+});
+
+test('buildEcosystemGapDraft returns prefilled template for covered or fallback pillar gaps', () => {
+  const rhDraft = buildEcosystemGapDraft('RH', 'part_rh_1');
+  assert.equal(rhDraft.categoria, 'Recrutamento / RH');
+  assert.equal(rhDraft.tipoParceiro, 'Recrutamento/RH');
+  assert.equal(rhDraft.pais, 'Chile');
+
+  const healthDraft = buildEcosystemGapDraft('SaudeEducacao', 'part_saude_1');
+  assert.equal(healthDraft.categoria, 'Seguradora / Saúde');
+  assert.equal(healthDraft.tipoParceiro, 'Saúde & Educação');
 });

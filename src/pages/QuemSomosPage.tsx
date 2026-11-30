@@ -53,7 +53,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
 
   const experienciaLines = translateText(
     meta.experiencia ||
-      'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nA moradia não é um serviço garantido pela D&M Integra Chile: para imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos apenas como ponte de indicação curada para parceiros independentes de confiança.',
+      'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
   )
     .split('\n')
     .map((line) => line.trim())
@@ -240,9 +240,9 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
 
                 <div className="pt-5 border-t border-white/10 space-y-1.5">
                   <p className="font-mono text-[11px] text-[#C9A86A]">02. Ponte de Indicação Transparente</p>
-                  <p className="text-sm font-semibold text-white">Moradia Não é Garantida — Indicamos Parceiros de Confiança</p>
+                  <p className="text-sm font-semibold text-white">Indicamos Parceiros Independentes de Confiança</p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Não garantimos moradia nem intermediamos contratos de aluguel. Oferecemos indicação curada de parceiros imobiliários, tradutores, contadores e advogados independentes de confiança.
+                    Para imóveis, traduções juramentadas, contabilidade e advocacia complementar, oferecemos indicação curada de parceiros independentes de confiança, com contratação direta.
                   </p>
                   <button
                     type="button"

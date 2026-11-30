@@ -71,3 +71,11 @@ test('falls back to regex sanitization for partially edited legacy copy', () => 
   assert.match(sanitized, /visto e RUT/i);
   assert.match(sanitized, /parceiros imobiliários/i);
 });
+
+test('strips previously persisted housing non-guarantee disclaimer cleanly', () => {
+  const persisted =
+    'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT. A moradia não é um serviço garantido; oferecemos indicação curada de parceiros imobiliários de confiança.';
+  const cleaned = normalizePublicScopeText(persisted);
+  assert.doesNotMatch(cleaned, /moradia não é um serviço garantido/i);
+  assert.match(cleaned, /parceiros imobiliários/i);
+});
