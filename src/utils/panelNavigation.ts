@@ -15,13 +15,14 @@ import { countUnreadChatForStaff } from './documentChat';
 import { toIsoDate } from './formatters';
 
 /**
- * Nova arquitetura simplificada do Painel da Equipe:
- * Reduz 15 itens fragmentados na barra lateral para 6 hubs orientados ao fluxo real de trabalho.
+ * Arquitetura orientada ao fluxo real da consultoria D&M Integra Chile:
+ * Visão Geral (Hoje + Funil Kanban) · Fluxo Operacional Cadenciado (Etapas 1 → 6) · Base & Sistema.
  */
 export type PanelHubId = 'hoje' | 'funil' | 'leads' | 'processos' | 'agenda' | 'financeiro' | 'simulador' | 'config';
 
 export type ProcessosSubTab = 'casos' | 'clientes' | 'checklist' | 'dossies';
-export type FinanceiroSubTab = 'financeiro' | 'assinaturas' | 'contratos';
+export type DocumentacaoSubTab = 'checklist' | 'dossies';
+export type FinanceiroSubTab = 'financeiro' | 'contratos' | 'assinaturas';
 export type ConfigSubTab =
   | 'ferramentas'
   | 'legal'
@@ -66,19 +67,31 @@ export interface PanelSubTabDefinition<T extends string> {
   roles: UserRole[];
 }
 
+/**
+ * Etapas canônicas do Fluxo Operacional da Consultoria (em ordem cronológica real):
+ * 1. Triagem & Leads (Diagnóstico)
+ * 2. Comercial & Contratos (Orçamentos, Contratos A4, Assinaturas e Caixa)
+ * 3. Clientes & Portal (Cadastro CRM, Dependentes e Liberação do Portal)
+ * 4. Documentação & Dossiê (Checklist por Visto, Validades 60d e Pacote PDF)
+ * 5. Processos & SERMIG (Ficha do Caso, Parecer IA, Protocolo, Estampado e RUT)
+ * 6. Prazos & Agenda (SLA Legal SERMIG, Tarefas Diárias e Reuniões)
+ */
 export type OperationalStageId =
   | 'etapa_1_leads'
-  | 'etapa_2_clientes'
-  | 'etapa_3_casos'
+  | 'etapa_2_comercial'
+  | 'etapa_3_clientes'
   | 'etapa_4_documentos'
-  | 'etapa_5_agenda'
-  | 'etapa_6_financeiro';
+  | 'etapa_5_processos'
+  | 'etapa_6_prazos';
 
 export interface OperationalWorkflowStage {
   id: OperationalStageId;
   stepNumber: number;
   label: string;
   shortLabel: string;
+  phaseLabel: string;
+  objective: string;
+  handoffCriteria: string;
   description: string;
   hub: PanelHubId;
   processosTab?: ProcessosSubTab;
@@ -88,7 +101,8 @@ export interface OperationalWorkflowStage {
 
 /**
  * Fluxo Operacional Sequencial do Painel da Equipe (Etapas 1 a 6):
- * Ordena todas as telas operacionais exatamente na sequência prática de trabalho da consultoria.
+ * Ordena todas as telas operacionais exatamente na cadência real de trabalho da consultoria:
+ * Captação → Fechamento Comercial → Onboarding & Portal → Documentação & Dossiê → Protocolo SERMIG → Prazos & Pós-Protocolo.
  */
 export const OPERATIONAL_WORKFLOW_STAGES: OperationalWorkflowStage[] = [
   {
@@ -96,58 +110,76 @@ export const OPERATIONAL_WORKFLOW_STAGES: OperationalWorkflowStage[] = [
     stepNumber: 1,
     label: 'Triagem & Leads',
     shortLabel: 'Leads',
+    phaseLabel: 'Captação & Diagnóstico',
+    objective: 'Qualificar diagnósticos recebidos, validar enquadramento migratório e conduzir o primeiro contato.',
+    handoffCriteria: 'Lead qualificado pronto para envio de orçamento oficial e formalização.',
     description: 'Diagnósticos recebidos, qualificação comercial e primeiro contato',
     hub: 'leads',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
-    id: 'etapa_2_clientes',
+    id: 'etapa_2_comercial',
     stepNumber: 2,
+    label: 'Comercial & Contratos',
+    shortLabel: 'Comercial',
+    phaseLabel: 'Proposta, Contrato & Caixa',
+    objective: 'Enviar orçamento estruturado, gerar contrato A4, monitorar assinatura digital e confirmar honorários.',
+    handoffCriteria: 'Proposta aprovada, contrato assinado e entrada financeira confirmada.',
+    description: 'Orçamentos comerciais, contratos oficiais A4, status de assinaturas e caixa',
+    hub: 'financeiro',
+    financeiroTab: 'financeiro',
+    roles: ['admin', 'consultor'],
+  },
+  {
+    id: 'etapa_3_clientes',
+    stepNumber: 3,
     label: 'Clientes & Portal',
     shortLabel: 'Clientes',
-    description: 'Cadastro CRM, dependentes, modalidade e liberação do Portal do Cliente',
+    phaseLabel: 'Onboarding & Acesso',
+    objective: 'Completar ficha CRM do titular e dependentes, definir modalidade e liberar o Portal do Cliente.',
+    handoffCriteria: 'Cadastro completo, dependentes vinculados e acesso ao Portal liberado.',
+    description: 'Cadastro CRM, dependentes, modalidade contratada e liberação do Portal do Cliente',
     hub: 'processos',
     processosTab: 'clientes',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
-    id: 'etapa_3_casos',
-    stepNumber: 3,
-    label: 'Casos & Parecer IA',
-    shortLabel: 'Casos',
-    description: 'Ficha do processo, parecer técnico com IA e protocolo SERMIG',
-    hub: 'processos',
-    processosTab: 'casos',
-    roles: ['admin', 'consultor', 'assistente'],
-  },
-  {
     id: 'etapa_4_documentos',
     stepNumber: 4,
-    label: 'Documentos & Dossiê',
+    label: 'Documentação & Dossiê',
     shortLabel: 'Documentos',
-    description: 'Conferência documental, validades de 60 dias e pacotes PDF SERMIG',
+    phaseLabel: 'Conferência & Montagem PDF',
+    objective: 'Conferir checklist por visto, controlar validades de 60 dias, apostila/tradução e consolidar o dossiê PDF.',
+    handoffCriteria: 'Termômetro documental pronto para protocolo e pacote PDF conferido.',
+    description: 'Checklist por visto, conferência documental, validades de 60 dias e dossiês PDF SERMIG',
     hub: 'processos',
     processosTab: 'checklist',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
-    id: 'etapa_5_agenda',
+    id: 'etapa_5_processos',
     stepNumber: 5,
-    label: 'Agenda & Prazos',
-    shortLabel: 'Prazos',
-    description: 'Prazos legais SERMIG, tarefas diárias e reuniões com clientes',
-    hub: 'agenda',
+    label: 'Processos & SERMIG',
+    shortLabel: 'Processos',
+    phaseLabel: 'Protocolo & Trâmite',
+    objective: 'Emitir parecer técnico com IA, protocolar no SERMIG, responder requerimentos e acompanhar até Estampado e RUT.',
+    handoffCriteria: 'Protocolo registrado no SERMIG com prazos legais ativos na agenda.',
+    description: 'Ficha do processo, parecer técnico com IA, protocolo SERMIG, Estampado e Cédula/RUT',
+    hub: 'processos',
+    processosTab: 'casos',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
-    id: 'etapa_6_financeiro',
+    id: 'etapa_6_prazos',
     stepNumber: 6,
-    label: 'Financeiro & Contratos',
-    shortLabel: 'Financeiro',
-    description: 'Orçamentos, parcelas, recibos e contratos oficiais A4',
-    hub: 'financeiro',
-    financeiroTab: 'financeiro',
-    roles: ['admin', 'consultor'],
+    label: 'Prazos & Agenda',
+    shortLabel: 'Prazos',
+    phaseLabel: 'SLA Legal & Reuniões',
+    objective: 'Controlar prazos críticos (entrada 90d, prorrogação, >180d), reuniões com clientes e tarefas diárias.',
+    handoffCriteria: 'Prazos legais cumpridos e acompanhamento contínuo até o encerramento do processo.',
+    description: 'Prazos legais SERMIG, tarefas diárias da equipe e agenda de reuniões',
+    hub: 'agenda',
+    roles: ['admin', 'consultor', 'assistente'],
   },
 ];
 
@@ -156,43 +188,43 @@ export const PANEL_HUBS: PanelHubDefinition[] = [
     id: 'hoje',
     label: 'Hoje',
     shortLabel: 'Hoje',
-    description: 'Central diária com urgências, tarefas, conferência documental e funil de 5 marcos',
+    description: 'Central diária com prioridades, cadência das 6 etapas, urgências e conferência rápida',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'funil',
     label: 'Funil Kanban',
     shortLabel: 'Funil',
-    description: 'Quadro visual em 5 etapas (Diagnóstico até Finalização) com progresso de cada cliente',
+    description: 'Quadro visual em 5 marcos (Diagnóstico até Finalização) com progresso de cada cliente',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'leads',
-    label: 'Leads',
+    label: 'Triagem & Leads',
     shortLabel: 'Leads',
-    description: 'Triagem comercial, diagnósticos e propostas (Etapas 1 e 2)',
-    roles: ['admin', 'consultor', 'assistente'],
-  },
-  {
-    id: 'processos',
-    label: 'Processos',
-    shortLabel: 'Processos',
-    description: 'Funil de casos, clientes, checklists por visto e dossiês (Etapas 3 a 5)',
-    roles: ['admin', 'consultor', 'assistente'],
-  },
-  {
-    id: 'agenda',
-    label: 'Agenda',
-    shortLabel: 'Agenda',
-    description: 'Tarefas, prazos legais SERMIG e reuniões',
+    description: 'Etapa 1 — Diagnósticos recebidos, qualificação comercial e primeiro contato',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'financeiro',
-    label: 'Financeiro',
-    shortLabel: 'Financeiro',
-    description: 'Orçamentos, lançamentos, contratos e recibos oficiais',
+    label: 'Comercial & Contratos',
+    shortLabel: 'Comercial',
+    description: 'Etapa 2 — Orçamentos, contratos oficiais A4, assinaturas e controle financeiro',
     roles: ['admin', 'consultor'],
+  },
+  {
+    id: 'processos',
+    label: 'Operação & Processos',
+    shortLabel: 'Processos',
+    description: 'Etapas 3 a 5 — Clientes & Portal, Documentação & Dossiê e Processos SERMIG',
+    roles: ['admin', 'consultor', 'assistente'],
+  },
+  {
+    id: 'agenda',
+    label: 'Prazos & Agenda',
+    shortLabel: 'Agenda',
+    description: 'Etapa 6 — Prazos legais SERMIG, tarefas diárias e reuniões',
+    roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'simulador',
@@ -212,48 +244,67 @@ export const PANEL_HUBS: PanelHubDefinition[] = [
 
 export const PROCESSOS_SUBTABS: PanelSubTabDefinition<ProcessosSubTab>[] = [
   {
-    id: 'casos',
-    label: 'Funil de Casos',
-    description: 'Kanban de 5 marcos e gestão completa de processos',
-    roles: ['admin', 'consultor', 'assistente'],
-  },
-  {
     id: 'clientes',
-    label: 'Clientes',
-    description: 'Cadastro CRM, dependentes e liberação de portal',
+    label: 'Clientes & Portal',
+    description: 'Cadastro CRM, dependentes e liberação do Portal do Cliente',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'checklist',
     label: 'Checklist por Visto',
-    description: 'Conferência documental por categoria migratória',
+    description: 'Conferência documental e validades de 60 dias por categoria migratória',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
     id: 'dossies',
     label: 'Dossiês & PDFs',
-    description: 'Exportação consolidada e pacotes SERMIG',
+    description: 'Exportação consolidada e pacotes PDF prontos para protocolo SERMIG',
+    roles: ['admin', 'consultor', 'assistente'],
+  },
+  {
+    id: 'casos',
+    label: 'Processos & SERMIG',
+    description: 'Gestão de processos ativos, parecer técnico IA e protocolo SERMIG',
     roles: ['admin', 'consultor', 'assistente'],
   },
 ];
 
+export const DOCUMENTACAO_SUBTABS: PanelSubTabDefinition<DocumentacaoSubTab>[] = [
+  {
+    id: 'checklist',
+    label: 'Checklist por Visto',
+    description: 'Conferência documental, validades de 60 dias, apostila e tradução',
+    roles: ['admin', 'consultor', 'assistente'],
+  },
+  {
+    id: 'dossies',
+    label: 'Dossiês & PDFs',
+    description: 'Montagem e exportação consolidada de pacotes PDF para protocolo SERMIG',
+    roles: ['admin', 'consultor', 'assistente'],
+  },
+];
+
+/**
+ * Ordem cronológica comercial correta:
+ * 1. Orçamentos & Caixa → 2. Contratos & Recibos → 3. Status de Assinaturas
+ */
 export const FINANCEIRO_SUBTABS: PanelSubTabDefinition<FinanceiroSubTab>[] = [
   {
     id: 'financeiro',
     label: 'Orçamentos & Caixa',
-    description: 'Propostas comerciais, parcelas e inadimplência',
-    roles: ['admin', 'consultor'],
-  },
-  {
-    id: 'assinaturas',
-    label: 'Status de Assinaturas',
-    description: 'Monitoramento de contratos pendentes, assinados e última interação',
+    description: 'Propostas comerciais, parcelas, recebimentos e inadimplência',
     roles: ['admin', 'consultor'],
   },
   {
     id: 'contratos',
     label: 'Contratos & Recibos',
-    description: 'Geração de documentos oficiais e PDF A4 multipáginas',
+    description: 'Emissão de contratos oficiais A4, procurações e recibos',
+    roles: ['admin', 'consultor'],
+  },
+  {
+    id: 'assinaturas',
+    label: 'Status de Assinaturas',
+    description: 'Monitoramento de contratos enviados, pendentes e assinados pelo cliente',
     roles: ['admin', 'consultor'],
   },
 ];
@@ -274,7 +325,7 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
   {
     id: 'parceiros',
     label: 'Parceiros',
-    description: 'Rede de parceiros e propostas recebidas',
+    description: 'Rede de parceiros credenciados e propostas B2B recebidas',
     roles: ['admin', 'consultor'],
   },
   {
@@ -307,6 +358,11 @@ export function getVisibleProcessosSubTabs(role?: UserRole): PanelSubTabDefiniti
   return PROCESSOS_SUBTABS.filter((tab) => tab.roles.includes(role));
 }
 
+export function getVisibleDocumentacaoSubTabs(role?: UserRole): PanelSubTabDefinition<DocumentacaoSubTab>[] {
+  if (!role) return [];
+  return DOCUMENTACAO_SUBTABS.filter((tab) => tab.roles.includes(role));
+}
+
 export function getVisibleFinanceiroSubTabs(role?: UserRole): PanelSubTabDefinition<FinanceiroSubTab>[] {
   if (!role) return [];
   return FINANCEIRO_SUBTABS.filter((tab) => tab.roles.includes(role));
@@ -327,13 +383,13 @@ export function resolveActiveWorkflowStage(
   processosTab: ProcessosSubTab,
 ): OperationalStageId | null {
   if (activeHub === 'leads') return 'etapa_1_leads';
+  if (activeHub === 'financeiro') return 'etapa_2_comercial';
   if (activeHub === 'processos') {
-    if (processosTab === 'clientes') return 'etapa_2_clientes';
-    if (processosTab === 'casos') return 'etapa_3_casos';
+    if (processosTab === 'clientes') return 'etapa_3_clientes';
+    if (processosTab === 'casos') return 'etapa_5_processos';
     return 'etapa_4_documentos';
   }
-  if (activeHub === 'agenda') return 'etapa_5_agenda';
-  if (activeHub === 'financeiro') return 'etapa_6_financeiro';
+  if (activeHub === 'agenda') return 'etapa_6_prazos';
   return null;
 }
 
@@ -345,7 +401,7 @@ export interface ResolvedPanelRoute {
 }
 
 /**
- * Converte qualquer seção legada (15 rotas antigas) na rota estruturada dos 6 novos hubs,
+ * Converte qualquer seção legada (rotas antigas) na rota estruturada do painel,
  * respeitando estritamente o RBAC do papel autenticado.
  */
 export function resolveLegacyPanelRoute(

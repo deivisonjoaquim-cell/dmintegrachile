@@ -4,6 +4,7 @@ import type { Case, CaseDocument, Client, CommunicationLog, Deadline, Lead, Task
 import {
   computeDailyPrioritySummary,
   getVisibleConfigSubTabs,
+  getVisibleDocumentacaoSubTabs,
   getVisibleFinanceiroSubTabs,
   getVisiblePanelHubs,
   getVisibleProcessosSubTabs,
@@ -36,15 +37,15 @@ const baseCase: Case = {
   createdAt: '2026-10-02T10:00:00.000Z',
 };
 
-describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () => {
-  it('exposes streamlined hubs including Funil Kanban and Simulador SERMIG for staff and hides financeiro for assistente', () => {
+describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
+  it('exposes streamlined hubs in operational order and hides financeiro for assistente', () => {
     assert.deepEqual(
       getVisiblePanelHubs('admin').map((h) => h.id),
-      ['hoje', 'funil', 'leads', 'processos', 'agenda', 'financeiro', 'simulador', 'config'],
+      ['hoje', 'funil', 'leads', 'financeiro', 'processos', 'agenda', 'simulador', 'config'],
     );
     assert.deepEqual(
       getVisiblePanelHubs('consultor').map((h) => h.id),
-      ['hoje', 'funil', 'leads', 'processos', 'agenda', 'financeiro', 'simulador', 'config'],
+      ['hoje', 'funil', 'leads', 'financeiro', 'processos', 'agenda', 'simulador', 'config'],
     );
     assert.deepEqual(
       getVisiblePanelHubs('assistente').map((h) => h.id),
@@ -54,7 +55,7 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
     assert.deepEqual(resolveLegacyPanelRoute('simulador', 'admin'), { hub: 'simulador' });
   });
 
-  it('orders operational workflow stages 1 to 6 sequentially and enforces RBAC on Stage 6 (Financeiro)', () => {
+  it('orders operational workflow stages 1 to 6 in chronological consultancy cadence and enforces RBAC on Stage 2 (Comercial)', () => {
     const adminStages = getVisibleWorkflowStages('admin');
     assert.deepEqual(
       adminStages.map((s) => s.stepNumber),
@@ -64,36 +65,47 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
       adminStages.map((s) => s.id),
       [
         'etapa_1_leads',
-        'etapa_2_clientes',
-        'etapa_3_casos',
+        'etapa_2_comercial',
+        'etapa_3_clientes',
         'etapa_4_documentos',
-        'etapa_5_agenda',
-        'etapa_6_financeiro',
+        'etapa_5_processos',
+        'etapa_6_prazos',
       ],
     );
 
     const assistenteStages = getVisibleWorkflowStages('assistente');
     assert.deepEqual(
-      assistenteStages.map((s) => s.stepNumber),
-      [1, 2, 3, 4, 5],
+      assistenteStages.map((s) => s.id),
+      [
+        'etapa_1_leads',
+        'etapa_3_clientes',
+        'etapa_4_documentos',
+        'etapa_5_processos',
+        'etapa_6_prazos',
+      ],
     );
 
     assert.equal(resolveActiveWorkflowStage('leads', 'casos'), 'etapa_1_leads');
-    assert.equal(resolveActiveWorkflowStage('processos', 'clientes'), 'etapa_2_clientes');
-    assert.equal(resolveActiveWorkflowStage('processos', 'casos'), 'etapa_3_casos');
+    assert.equal(resolveActiveWorkflowStage('financeiro', 'casos'), 'etapa_2_comercial');
+    assert.equal(resolveActiveWorkflowStage('processos', 'clientes'), 'etapa_3_clientes');
     assert.equal(resolveActiveWorkflowStage('processos', 'checklist'), 'etapa_4_documentos');
     assert.equal(resolveActiveWorkflowStage('processos', 'dossies'), 'etapa_4_documentos');
-    assert.equal(resolveActiveWorkflowStage('agenda', 'casos'), 'etapa_5_agenda');
-    assert.equal(resolveActiveWorkflowStage('financeiro', 'casos'), 'etapa_6_financeiro');
+    assert.equal(resolveActiveWorkflowStage('processos', 'casos'), 'etapa_5_processos');
+    assert.equal(resolveActiveWorkflowStage('agenda', 'casos'), 'etapa_6_prazos');
     assert.equal(resolveActiveWorkflowStage('hoje', 'casos'), null);
   });
 
-  it('enforces RBAC cleanly across Processos, Financeiro and Config sub-tabs', () => {
+  it('enforces chronological sub-tabs across Documentação, Financeiro and Config with RBAC', () => {
     assert.equal(getVisibleProcessosSubTabs('assistente').length, 4);
+    assert.deepEqual(
+      getVisibleDocumentacaoSubTabs('assistente').map((t) => t.id),
+      ['checklist', 'dossies'],
+    );
     assert.equal(getVisibleFinanceiroSubTabs('assistente').length, 0);
+    // Chronological order: Orçamentos & Caixa -> Contratos & Recibos -> Status de Assinaturas
     assert.deepEqual(
       getVisibleFinanceiroSubTabs('consultor').map((t) => t.id),
-      ['financeiro', 'assinaturas', 'contratos'],
+      ['financeiro', 'contratos', 'assinaturas'],
     );
 
     assert.deepEqual(
@@ -127,6 +139,10 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
     assert.deepEqual(resolveLegacyPanelRoute('contratos', 'consultor'), {
       hub: 'financeiro',
       financeiroTab: 'contratos',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('assinaturas', 'consultor'), {
+      hub: 'financeiro',
+      financeiroTab: 'assinaturas',
     });
     // Assistente blocked from financeiro & admin routes
     assert.deepEqual(resolveLegacyPanelRoute('financeiro', 'assistente'), { hub: 'hoje' });
@@ -210,7 +226,6 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
       createdAt: '2026-11-18T08:00:00.000Z',
     };
 
-    // 1. Critical urgency wins
     const s1 = computeDailyPrioritySummary({
       role: 'admin',
       leads: [newLead],
@@ -227,7 +242,6 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
     assert.equal(s1.recommendedAction.tone, 'critical');
     assert.ok(s1.criticalUrgenciesCount >= 1);
 
-    // 2. Without critical urgency, unread chat wins
     const s2 = computeDailyPrioritySummary({
       role: 'admin',
       leads: [newLead],
@@ -244,7 +258,6 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
     assert.equal(s2.recommendedAction.tone, 'warning');
     assert.match(s2.recommendedAction.label, /dúvida/i);
 
-    // 3. Without chat, docs to review wins
     const s3 = computeDailyPrioritySummary({
       role: 'admin',
       leads: [newLead],
@@ -260,7 +273,6 @@ describe('panelNavigation — Simplified 6-Hub Panel Architecture & RBAC', () =>
     });
     assert.equal(s3.recommendedAction.target, 'checklist');
 
-    // 4. Clean state shows calm status
     const s4 = computeDailyPrioritySummary({
       role: 'admin',
       leads: [],

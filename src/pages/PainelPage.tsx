@@ -98,9 +98,9 @@ import {
 } from '../utils/panelInsights';
 import {
   getVisibleConfigSubTabs,
+  getVisibleDocumentacaoSubTabs,
   getVisibleFinanceiroSubTabs,
   getVisiblePanelHubs,
-  getVisibleProcessosSubTabs,
   getVisibleWorkflowStages,
   resolveActiveWorkflowStage,
   resolveLegacyPanelRoute,
@@ -112,6 +112,11 @@ import {
   type PanelHubId,
   type ProcessosSubTab,
 } from '../utils/panelNavigation';
+import {
+  buildStageBreadcrumb,
+  computeStageCadenceSnapshot,
+} from '../utils/panelWorkflowCadence';
+import { PanelStageCadenceBar } from '../components/painel/PanelStageCadenceBar';
 
 type PanelTheme = 'light' | 'dark';
 const PANEL_THEME_STORAGE_KEY = 'dm_painel_theme';
@@ -558,7 +563,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const visibleHubs = useMemo(() => getVisiblePanelHubs(role), [role]);
   const visibleWorkflowStages = useMemo(() => getVisibleWorkflowStages(role), [role]);
-  const visibleProcessosTabs = useMemo(() => getVisibleProcessosSubTabs(role), [role]);
+  const visibleDocumentacaoTabs = useMemo(() => getVisibleDocumentacaoSubTabs(role), [role]);
   const visibleFinanceiroTabs = useMemo(() => getVisibleFinanceiroSubTabs(role), [role]);
   const visibleConfigTabs = useMemo(() => getVisibleConfigSubTabs(role), [role]);
   const activeStageId = useMemo(
@@ -667,22 +672,31 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     };
   }, [effectiveWorkspace, legalSources, empresa.diasAlertaRevisaoLegal, role, unreadChatCount]);
 
-  const stageBadges: Record<OperationalStageId, number> = {
-    etapa_1_leads: hubBadges.leads,
-    etapa_2_clientes: hubBadges.clientes,
-    etapa_3_casos: hubBadges.processos,
-    etapa_4_documentos: hubBadges.docsToCheck > 0 ? hubBadges.docsToCheck : hubBadges.checklist,
-    etapa_5_agenda: hubBadges.agenda,
-    etapa_6_financeiro: hubBadges.financeiro,
-  };
+  const stageCadence = useMemo(
+    () =>
+      computeStageCadenceSnapshot({
+        role,
+        leads: effectiveWorkspace?.leads || [],
+        budgets: effectiveWorkspace?.budgets || [],
+        financialRecords: effectiveWorkspace?.financialRecords || [],
+        generatedDocuments: effectiveWorkspace?.generatedDocuments || [],
+        clients: effectiveWorkspace?.clients || [],
+        cases: effectiveWorkspace?.cases || [],
+        docs: effectiveWorkspace?.caseDocuments || [],
+        deadlines: effectiveWorkspace?.deadlines || [],
+        tasks: effectiveWorkspace?.tasks || [],
+        appointments: effectiveWorkspace?.appointments || [],
+      }),
+    [role, effectiveWorkspace],
+  );
 
   const STAGE_ICONS: Record<OperationalStageId, React.ReactNode> = {
     etapa_1_leads: <UserCheck className="w-4 h-4 shrink-0" />,
-    etapa_2_clientes: <Users className="w-4 h-4 shrink-0" />,
-    etapa_3_casos: <Briefcase className="w-4 h-4 shrink-0" />,
+    etapa_2_comercial: <DollarSign className="w-4 h-4 shrink-0" />,
+    etapa_3_clientes: <Users className="w-4 h-4 shrink-0" />,
     etapa_4_documentos: <CheckSquare className="w-4 h-4 shrink-0" />,
-    etapa_5_agenda: <CalendarClock className="w-4 h-4 shrink-0" />,
-    etapa_6_financeiro: <DollarSign className="w-4 h-4 shrink-0" />,
+    etapa_5_processos: <Briefcase className="w-4 h-4 shrink-0" />,
+    etapa_6_prazos: <CalendarClock className="w-4 h-4 shrink-0" />,
   };
 
   const commandItems = useMemo<CommandPaletteItem[]>(() => {
@@ -825,14 +839,22 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     : null;
   const activeLogoUrl = panelTheme === 'dark' && empresa.logoDarkUrl ? empresa.logoDarkUrl : empresa.logoUrl;
 
+  const activeStageItem = activeStageId ? stageCadence.byStageId[activeStageId] || null : null;
   const activeSubTabLabel =
-    activeHub === 'processos'
-      ? visibleProcessosTabs.find((t) => t.id === processosTab)?.label
+    activeStageId === 'etapa_4_documentos'
+      ? visibleDocumentacaoTabs.find((t) => t.id === processosTab)?.label ?? null
       : activeHub === 'financeiro'
-        ? visibleFinanceiroTabs.find((t) => t.id === financeiroTab)?.label
+        ? visibleFinanceiroTabs.find((t) => t.id === financeiroTab)?.label ?? null
         : activeHub === 'config'
-          ? visibleConfigTabs.find((t) => t.id === configTab)?.label
+          ? visibleConfigTabs.find((t) => t.id === configTab)?.label ?? null
           : null;
+  const breadcrumb = buildStageBreadcrumb({
+    activeHub,
+    activeHubLabel: activeHubMeta?.label || 'Hoje',
+    activeStageItem,
+    activeSubTabLabel,
+    activeCaseTitle: activeCaseTitle ?? null,
+  });
 
   return (
     <div className={`min-h-screen flex overflow-x-clip bg-[var(--color-bg)] text-[#0B1F33] dark:text-slate-100 transition-colors ${panelThemeClass}`}>
@@ -925,55 +947,72 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               })}
           </div>
 
-          {/* Bloco 2: Fluxo Operacional em Ordem de Etapas (1 a 6) */}
+          {/* Bloco 2: Fluxo Operacional em Ordem Cronológica de Etapas (1 a N) */}
           <div className="pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
             {!sidebarCollapsed && (
-              <p className="px-3 pb-1 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
-                Fluxo por Etapas
-              </p>
+              <div className="px-3 pb-1 flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
+                  Fluxo por Etapas
+                </p>
+                <span className="font-mono text-[10px] font-semibold text-[#8C6D14]/80 dark:text-slate-400 tabular-nums">
+                  1 → {stageCadence.stages.length}
+                </span>
+              </div>
             )}
-            {visibleWorkflowStages.map((stage) => {
-              const isActive = activeStageId === stage.id;
-              const badge = stageBadges[stage.id];
-              return (
-                <button
-                  key={stage.id}
-                  type="button"
-                  title={`Etapa ${stage.stepNumber}: ${stage.label} — ${stage.description}`}
-                  onClick={() => handleSelectWorkflowStage(stage)}
-                  className={`w-full flex items-center ${
-                    sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
-                  } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                      : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                  }`}
-                  style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
-                        isActive
-                          ? 'bg-[#E5C76B] text-[#0B1523]'
-                          : 'bg-[#FAF9F6] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B]'
-                      }`}
-                    >
-                      {stage.stepNumber}
+            <div className="relative space-y-1">
+              {!sidebarCollapsed && stageCadence.stages.length > 1 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-[19px] top-4 bottom-4 w-px bg-[#E5DFD2] dark:bg-[#1C324B]"
+                />
+              )}
+              {stageCadence.stages.map((item) => {
+                const { stage, displayStep, volumeCount, tone, statusSummary } = item;
+                const isActive = activeStageId === stage.id;
+                const countColor = isActive
+                  ? 'text-[#E5C76B]'
+                  : tone === 'critical'
+                    ? 'text-[#C82333] dark:text-red-400'
+                    : tone === 'warning'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-[#8C6D14] dark:text-slate-400';
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    aria-current={isActive ? 'step' : undefined}
+                    title={`Etapa ${displayStep}: ${stage.label} — ${statusSummary}`}
+                    onClick={() => handleSelectWorkflowStage(stage)}
+                    className={`relative z-10 w-full flex items-center ${
+                      sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
+                    } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                      isActive
+                        ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                        : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                    }`}
+                    style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
+                          isActive
+                            ? 'bg-[#E5C76B] text-[#0B1523]'
+                            : 'bg-white dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B]'
+                        }`}
+                      >
+                        {displayStep}
+                      </span>
+                      {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.label}</span>}
                     </span>
-                    {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.label}</span>}
-                  </span>
-                  {!sidebarCollapsed && badge > 0 && (
-                    <span
-                      className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                        isActive ? 'text-[#E5C76B]' : 'text-[#8C6D14] dark:text-slate-400'
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                    {!sidebarCollapsed && volumeCount > 0 && (
+                      <span className={`font-mono text-xs font-bold tabular-nums shrink-0 ${countColor}`}>
+                        {volumeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Bloco 3: Base & Sistema */}
@@ -1117,38 +1156,48 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={() => handleSelectHub('hoje')}
-                className="hover:text-[#0B1F33] dark:hover:text-slate-100 font-medium whitespace-nowrap shrink-0"
+                className="hidden sm:inline hover:text-[#0B1F33] dark:hover:text-slate-100 font-medium whitespace-nowrap shrink-0"
               >
                 Painel
               </button>
-              <span aria-hidden="true" className="shrink-0">/</span>
+              <span aria-hidden="true" className="hidden sm:inline shrink-0">/</span>
               <button
                 type="button"
                 onClick={() => {
                   setSelectedCaseId(null);
-                  handleSelectHub(activeHub);
+                  if (activeStageItem) {
+                    handleSelectWorkflowStage(activeStageItem.stage);
+                  } else {
+                    handleSelectHub(activeHub);
+                  }
                 }}
                 className={`truncate whitespace-nowrap ${
-                  !activeSubTabLabel && !activeCaseTitle
+                  !breadcrumb.subLabel && !breadcrumb.caseLabel
                     ? 'font-bold text-[#0B1F33] dark:text-slate-100'
                     : 'hover:text-[#0B1F33] dark:hover:text-slate-100'
                 }`}
               >
-                {activeHubMeta?.label || 'Hoje'}
+                {breadcrumb.sectionLabel}
               </button>
-              {activeSubTabLabel && !activeCaseTitle && (
+              {breadcrumb.subLabel && !breadcrumb.caseLabel && (
                 <>
                   <span aria-hidden="true" className="shrink-0">/</span>
-                  <span className="font-bold text-[#0B1F33] dark:text-slate-100 truncate whitespace-nowrap">
-                    {activeSubTabLabel}
+                  <span
+                    className="font-bold text-[#0B1F33] dark:text-slate-100 truncate whitespace-nowrap"
+                    title={breadcrumb.subLabel}
+                  >
+                    {breadcrumb.subLabel}
                   </span>
                 </>
               )}
-              {activeCaseTitle && (
+              {breadcrumb.caseLabel && (
                 <>
                   <span aria-hidden="true" className="shrink-0">/</span>
-                  <span className="font-bold text-[#8C6D14] dark:text-[#E5C76B] truncate min-w-0" title={activeCaseTitle}>
-                    {activeCaseTitle}
+                  <span
+                    className="font-bold text-[#8C6D14] dark:text-[#E5C76B] truncate min-w-0"
+                    title={breadcrumb.caseLabel}
+                  >
+                    {breadcrumb.caseLabel}
                   </span>
                 </>
               )}
@@ -1224,32 +1273,58 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 <span>Novo</span>
               </button>
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-1.5 w-56 bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl shadow-xl p-1.5 z-40 text-xs">
+                <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl shadow-xl p-1.5 z-40 text-xs">
+                  {(role === 'admin' || role === 'consultor') && (
+                    <>
+                      <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
+                        Comercial &amp; Contratos
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => triggerQuickCreate('financeiro')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Orçamento / Lançamento
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerQuickCreate('contratos')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Contrato / Recibo PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickCreateOpen(false);
+                          handleNavigateLegacySection('assinaturas');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Status de Assinaturas
+                      </button>
+                      <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
+                    </>
+                  )}
+                  <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
+                    Operação Migratória
+                  </p>
+                  {(role === 'admin' || role === 'consultor') && (
+                    <button
+                      type="button"
+                      onClick={() => triggerQuickCreate('new_client')}
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                    >
+                      Novo Cliente &amp; Portal
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => triggerQuickCreate('new_case')}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                   >
-                    Novo Processo
+                    Novo Processo SERMIG
                   </button>
-                  {(role === 'admin' || role === 'consultor') && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => triggerQuickCreate('new_client')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Novo Cliente
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerQuickCreate('new_partner')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Novo Parceiro
-                      </button>
-                    </>
-                  )}
                   <button
                     type="button"
                     onClick={() => triggerQuickCreate('agenda')}
@@ -1262,27 +1337,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                       <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
                       <button
                         type="button"
-                        onClick={() => {
-                          setQuickCreateOpen(false);
-                          handleNavigateLegacySection('assinaturas');
-                        }}
+                        onClick={() => triggerQuickCreate('new_partner')}
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                       >
-                        Status de Assinaturas
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerQuickCreate('contratos')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Contrato / Recibo PDF
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerQuickCreate('financeiro')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Orçamento / Lançamento
+                        Novo Parceiro Credenciado
                       </button>
                     </>
                   )}
@@ -1330,11 +1388,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
             <div className="space-y-1">
               <p className="px-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                Fluxo Operacional (Etapas 1 → {visibleWorkflowStages.length})
+                Fluxo Operacional (Etapas 1 → {stageCadence.stages.length})
               </p>
-              {visibleWorkflowStages.map((stage) => {
+              {stageCadence.stages.map(({ stage, displayStep, volumeCount }) => {
                 const active = activeStageId === stage.id;
-                const badge = stageBadges[stage.id];
                 return (
                   <button
                     key={stage.id}
@@ -1348,11 +1405,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     style={active ? { backgroundColor: 'var(--color-primary)' } : undefined}
                   >
                     <span className="flex items-center gap-2.5 truncate">
-                      <span className="font-mono text-[11px] font-bold opacity-85">0{stage.stepNumber}</span>
+                      <span className="font-mono text-[11px] font-bold opacity-85 tabular-nums">0{displayStep}</span>
                       {STAGE_ICONS[stage.id]}
                       <span className="truncate">{stage.label}</span>
                     </span>
-                    {badge > 0 && <span className="font-mono tabular-nums opacity-90">{badge}</span>}
+                    {volumeCount > 0 && <span className="font-mono tabular-nums opacity-90">{volumeCount}</span>}
                   </button>
                 );
               })}
@@ -1418,78 +1475,22 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Régua Horizontal Prática (Mobile/Tablet): no desktop a sidebar já exibe as etapas 1 → 6 sem duplicação */}
-          {activeHub !== 'config' && !selectedCaseId && (
-            <section
-              aria-label="Fluxo operacional por etapas"
-              className="lg:hidden bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-2 no-print"
-            >
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {visibleWorkflowStages.map((stage, idx) => {
-                  const isActive = activeStageId === stage.id;
-                  const count = stageBadges[stage.id];
-                  return (
-                    <React.Fragment key={stage.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectWorkflowStage(stage)}
-                        title={stage.description}
-                        className={`flex-1 min-w-[140px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
-                          isActive
-                            ? 'bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] border-[#0B1F33] dark:border-[#C8A236]'
-                            : 'bg-[#FAF9F6] dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-200 border-[#E5DFD2] dark:border-[#1C324B] hover:border-[#C8A236]/70'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                              isActive
-                                ? 'text-[#E5C76B] dark:text-[#0B1523]'
-                                : 'text-[#8C6D14] dark:text-[#E5C76B]'
-                            }`}
-                          >
-                            0{stage.stepNumber}
-                          </span>
-                          <span className="text-xs font-semibold truncate whitespace-nowrap">
-                            {stage.label}
-                          </span>
-                        </div>
-                        <span
-                          className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                            isActive
-                              ? 'text-[#E5C76B] dark:text-[#0B1523]'
-                              : 'text-[#4A5A6D] dark:text-slate-400'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                      {idx < visibleWorkflowStages.length - 1 && (
-                        <ChevronRight
-                          className="w-3.5 h-3.5 text-[#C5BCB0] dark:text-[#2A4666] shrink-0 hidden xl:block"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            </section>
+          {/* Barra de Cadência Operacional (Etapas 1 → N) com objetivo da etapa e transição Anterior / Próxima */}
+          {activeStageId && !selectedCaseId && (
+            <PanelStageCadenceBar
+              cadence={stageCadence}
+              activeStageId={activeStageId}
+              onSelectStage={handleSelectWorkflowStage}
+              onOpenSimulator={() => handleSelectHub('simulador')}
+            />
           )}
 
-          {/* Barra de Sub-Abas Contextuais (Processos / Financeiro / Config) */}
-          {activeHub === 'processos' && !selectedCaseId && (
+          {/* Barra de Sub-Abas Contextuais Focada: Etapa 4 (Documentação & Dossiê) exibe apenas Checklist e Dossiês */}
+          {activeStageId === 'etapa_4_documentos' && !selectedCaseId && visibleDocumentacaoTabs.length > 1 && (
             <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] w-fit max-w-full no-print">
-              {visibleProcessosTabs.map((tab) => {
+              {visibleDocumentacaoTabs.map((tab) => {
                 const active = processosTab === tab.id;
-                const count =
-                  tab.id === 'casos'
-                    ? hubBadges.processos
-                    : tab.id === 'checklist'
-                      ? hubBadges.checklist
-                      : tab.id === 'dossies'
-                        ? hubBadges.docsToCheck
-                        : undefined;
+                const count = tab.id === 'checklist' ? hubBadges.checklist : hubBadges.docsToCheck;
                 return (
                   <button
                     key={tab.id}
@@ -1502,7 +1503,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     }`}
                   >
                     {tab.label}
-                    {count !== undefined && count > 0 ? ` (${count})` : ''}
+                    {count > 0 ? ` (${count})` : ''}
                   </button>
                 );
               })}
@@ -1600,6 +1601,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onNavigateSection={handleNavigateLegacySection}
                   onQuickCreate={triggerQuickCreate}
                   onRefresh={handleRefreshAll}
+                  stageCadence={stageCadence}
+                  onSelectWorkflowStage={handleSelectWorkflowStage}
                 />
               )}
 
