@@ -18,6 +18,7 @@ interface PublicLayoutProps {
 const DEFAULT_NAV_LINKS = [
   { path: '/', label: 'Início', visivel: true },
   { path: '/quem-somos', label: 'Quem Somos', visivel: true },
+  { path: '/videos', label: 'Vídeos', visivel: true },
   { path: '/parceiros', label: 'Parceiros', visivel: true },
   { path: '/diagnostico', label: 'Diagnóstico', visivel: true },
   { path: '/acompanhar', label: 'Portal do Cliente', visivel: true },
@@ -35,7 +36,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   );
 
   const lc = empresa.layoutConfig || {};
-  const allNavItems = (lc.linksNavegacao && lc.linksNavegacao.length > 0 ? lc.linksNavegacao : DEFAULT_NAV_LINKS)
+  const rawNavItems =
+    lc.linksNavegacao && lc.linksNavegacao.length > 0 ? [...lc.linksNavegacao] : [...DEFAULT_NAV_LINKS];
+  if (!rawNavItems.some((item) => item.path === '/videos')) {
+    const quemSomosIdx = rawNavItems.findIndex((item) => item.path === '/quem-somos');
+    const insertAt = quemSomosIdx >= 0 ? quemSomosIdx + 1 : 1;
+    rawNavItems.splice(insertAt, 0, { path: '/videos', label: 'Vídeos', visivel: true });
+  }
+  const allNavItems = rawNavItems
     .filter((item) => item.visivel !== false)
     .map((item) => ({
       ...item,

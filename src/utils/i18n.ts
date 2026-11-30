@@ -232,6 +232,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     nav: {
       '/': 'Início',
       '/quem-somos': 'Quem Somos',
+      '/videos': 'Vídeos',
       '/parceiros': 'Parceiros',
       '/seja-parceiro': 'Seja Parceiro (B2B)',
       '/diagnostico': 'Diagnóstico',
@@ -557,6 +558,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     nav: {
       '/': 'Inicio',
       '/quem-somos': 'Quiénes Somos',
+      '/videos': 'Videos',
       '/parceiros': 'Red de Aliados',
       '/seja-parceiro': 'Sé Aliado (B2B)',
       '/diagnostico': 'Diagnóstico',

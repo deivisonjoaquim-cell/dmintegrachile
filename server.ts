@@ -56,6 +56,12 @@ import {
   MAX_TESTIMONIAL_VIDEO_BYTES,
   saveValidatedTestimonialVideo,
 } from './server/testimonialVideoService.ts';
+import {
+  deleteValidatedExplainerVideo,
+  isAllowedExplainerVideoMime,
+  MAX_EXPLAINER_VIDEO_BYTES,
+  saveValidatedExplainerVideo,
+} from './server/explainerVideoService.ts';
 import type { CommunicationLog } from './src/types/domain.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
@@ -389,6 +395,18 @@ const uploadTestimonialVideo = multer({
   fileFilter: (_req, file, cb) => {
     if (!isAllowedTestimonialVideoMime(file.mimetype)) {
       cb(new Error('Formato de vídeo inválido. Use WebM ou MP4 de até 8 MB.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const uploadExplainerVideo = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_EXPLAINER_VIDEO_BYTES },
+  fileFilter: (_req, file, cb) => {
+    if (!isAllowedExplainerVideoMime(file.mimetype)) {
+      cb(new Error('Formato de vídeo inválido. Envie MP4, WebM ou MOV de até 25 MB.'));
       return;
     }
     cb(null, true);
@@ -1135,6 +1153,70 @@ app.post('/api/testimonials/upload-video', testimonialVideoRateLimit, (req: Requ
     });
   });
 });
+
+// -----------------------------------------------------------------------------
+// 7d. /api/explainer-videos/upload — Upload autenticado de vídeos explicativos (Admin/Consultor)
+// -----------------------------------------------------------------------------
+app.post(
+  '/api/explainer-videos/upload',
+  requireAuth,
+  requireRole(['admin', 'consultor']),
+  (req: AuthedRequest, res: Response) => {
+    uploadExplainerVideo.single('video')(req, res, (err: unknown) => {
+      if (err) {
+        const msg = err instanceof Error ? err.message : 'Falha ao enviar o vídeo explicativo.';
+        const statusCode = msg.toLowerCase().includes('large') ? 413 : 400;
+        res.status(statusCode).json({ error: msg });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: 'Nenhum arquivo de vídeo enviado.' });
+        return;
+      }
+
+      const saved = saveValidatedExplainerVideo({
+        buffer: req.file.buffer,
+        declaredMime: req.file.mimetype,
+        uploadDir: UPLOAD_DIR,
+      });
+
+      if (!saved.ok) {
+        res.status(saved.statusCode).json({ error: saved.error });
+        return;
+      }
+
+      res.status(201).json({
+        url: saved.url,
+        filename: saved.filename,
+        mimeType: saved.mimeType,
+        size: saved.size,
+      });
+    });
+  },
+);
+
+app.delete(
+  '/api/explainer-videos/:filename',
+  requireAuth,
+  requireRole(['admin', 'consultor']),
+  (req: AuthedRequest, res: Response) => {
+    try {
+      const deleted = deleteValidatedExplainerVideo({
+        filename: req.params.filename || '',
+        uploadDir: UPLOAD_DIR,
+      });
+      if (!deleted) {
+        res.status(404).json({ error: 'Vídeo não encontrado.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Nome de arquivo de vídeo inválido.',
+      });
+    }
+  },
+);
 
 // -----------------------------------------------------------------------------
 // 8. /api/legal/sermig-check — Verificação HTTP ao vivo dos portais oficiais SERMIG / BCN / Gov

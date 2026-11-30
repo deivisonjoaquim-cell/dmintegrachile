@@ -13,6 +13,7 @@ import { lazyWithRetry } from './utils/dynamicImportRecovery';
 import { routeLoaders } from './utils/routePrefetch';
 
 const QuemSomosPage = lazyWithRetry(() => routeLoaders['/quem-somos']().then((m) => ({ default: m.QuemSomosPage })));
+const VideosPage = lazyWithRetry(() => routeLoaders['/videos']().then((m) => ({ default: m.VideosPage })));
 const ParceirosPage = lazyWithRetry(() => routeLoaders['/parceiros']().then((m) => ({ default: m.ParceirosPage })));
 const SejaParceiroPage = lazyWithRetry(() => routeLoaders['/seja-parceiro']().then((m) => ({ default: m.SejaParceiroPage })));
 const DiagnosticoPage = lazyWithRetry(() => routeLoaders['/diagnostico']().then((m) => ({ default: m.DiagnosticoPage })));
@@ -75,6 +76,7 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'D&M Integra Chile – Relocation & Assessoria',
   '/quem-somos': 'Quem Somos | D&M Integra Chile – Relocation & Assessoria',
+  '/videos': 'Guias em Vídeo | D&M Integra Chile – Relocation & Assessoria',
   '/parceiros': 'Parceiros | D&M Integra Chile – Relocation & Assessoria',
   '/seja-parceiro': 'Formulário de Candidatura B2B | D&M Integra Chile – Relocation & Assessoria',
   '/diagnostico': 'Diagnóstico Migratório Gratuito | D&M Integra Chile',
@@ -145,6 +147,9 @@ function RouterView() {
   switch (currentPath) {
     case '/quem-somos':
       pageNode = <QuemSomosPage onNavigate={navigate} />;
+      break;
+    case '/videos':
+      pageNode = <VideosPage onNavigate={navigate} />;
       break;
     case '/parceiros':
       pageNode = <ParceirosPage onNavigate={navigate} />;

@@ -168,6 +168,7 @@ export type SiteSectionKey =
   | 'como_funciona'
   | 'quem_somos'
   | 'parceiros'
+  | 'videos'
   | 'depoimentos'
   | 'faq'
   | 'contato'

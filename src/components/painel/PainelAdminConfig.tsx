@@ -82,6 +82,7 @@ import { HomeSectionsView } from '../HomeSectionsView';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
 import { PainelBackupsAutomation } from './PainelBackupsAutomation';
+import { PainelVideosStudio } from './PainelVideosStudio';
 
 interface PainelAdminConfigProps {
   role: UserRole;
@@ -99,7 +100,7 @@ interface PainelAdminConfigProps {
   sectionGroup?: 'site' | 'regras' | 'governanca' | 'todos';
 }
 
-type AdminTab = 'aparencia' | 'cms' | 'bancario' | 'equipe' | 'backups' | 'auditoria' | 'regras' | 'testes';
+type AdminTab = 'aparencia' | 'cms' | 'videos' | 'bancario' | 'equipe' | 'backups' | 'auditoria' | 'regras' | 'testes';
 
 interface ThemePreset {
   id: string;
@@ -467,7 +468,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   useEffect(() => {
     if (effectiveRole !== 'admin') return;
     if (sectionGroup === 'site') {
-      setTab((prev) => (prev === 'aparencia' || prev === 'cms' ? prev : 'aparencia'));
+      setTab((prev) => (prev === 'aparencia' || prev === 'cms' || prev === 'videos' ? prev : 'aparencia'));
     } else if (sectionGroup === 'regras') {
       setTab((prev) => (prev === 'regras' || prev === 'testes' ? prev : 'regras'));
       if (!rulesLoaded) {
@@ -926,6 +927,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             ? [
                 { id: 'aparencia', label: 'Identidade, Logos & Layout' },
                 { id: 'cms', label: `Studio do Site (${siteDraft.length})` },
+                { id: 'videos', label: 'Vídeos Explicativos' },
               ]
             : []),
           ...(sectionGroup === 'todos' || sectionGroup === 'regras'
@@ -970,6 +972,15 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A61C2B] font-medium flex flex-wrap items-center justify-between gap-3">
           <span className="leading-relaxed">{errorMsg}</span>
         </div>
+      )}
+
+      {tab === 'videos' && (
+        <PainelVideosStudio
+          siteContent={siteContent}
+          userProfile={userProfile}
+          onRefresh={onRefresh}
+          onRefreshPublic={onRefreshPublic}
+        />
       )}
 
       {/* IDENTIDADE, LOGOS & LAYOUT */}

@@ -24,6 +24,7 @@ import { HeroShowcase } from './home/HeroShowcase';
 import { InteractiveJourneyShowcase } from './home/InteractiveJourneyShowcase';
 import { RouteComparatorCard } from './home/RouteComparatorCard';
 import { SermigSimulatorShowcase } from './home/SermigSimulatorShowcase';
+import { HomeVideoGuidesShowcase } from './home/HomeVideoGuidesShowcase';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
@@ -76,6 +77,11 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
   const hasExplicitPartnersSection = useMemo(
     () => siteContent.some((s) => s.secao === 'parceiros'),
+    [siteContent],
+  );
+
+  const hasExplicitVideosSection = useMemo(
+    () => siteContent.some((s) => s.secao === 'videos' && s.ativo),
     [siteContent],
   );
 
@@ -726,6 +732,18 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       return renderPartnersGrid(sec, sec.id);
     }
 
+    if (key === 'videos') {
+      return (
+        <HomeVideoGuidesShowcase
+          key={sec.id}
+          siteContent={siteContent}
+          whatsapp={empresa.whatsapp}
+          sectionPad={sectionPad}
+          onNavigate={navigateAction}
+        />
+      );
+    }
+
     if (key === 'depoimentos') {
       if (authorizedTestimonials.length === 0) return null;
       return (
@@ -774,10 +792,18 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       const perguntas = (meta.perguntas as { pergunta: string; resposta: string }[] | undefined) || [];
       if (perguntas.length === 0) return null;
       return (
-        <section
-          key={sec.id}
-          className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B]`}
-        >
+        <React.Fragment key={sec.id}>
+          {!hasExplicitVideosSection && (
+            <HomeVideoGuidesShowcase
+              siteContent={siteContent}
+              whatsapp={empresa.whatsapp}
+              sectionPad={sectionPad}
+              onNavigate={navigateAction}
+            />
+          )}
+          <section
+            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B]`}
+          >
           <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">
               {Boolean(meta.eyebrow) && (
@@ -836,6 +862,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
             </div>
           </div>
         </section>
+        </React.Fragment>
       );
     }
 
