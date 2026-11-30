@@ -212,41 +212,65 @@ function normalizeEmpresaConfig(data: Partial<EmpresaConfig>): EmpresaConfig {
   return sanitizeFirestoreData(normalized);
 }
 
-function getUpgradedDocumentTemplateHtml(tpl: Partial<DocumentTemplate>): string | null {
+function getUpgradedDocumentTemplate(tpl: Partial<DocumentTemplate>): Partial<DocumentTemplate> | null {
   const html = typeof tpl.conteudoHtml === 'string' ? tpl.conteudoHtml : '';
   if (!html) return null;
 
-  const seedMatch = (id: string) => SEED_DOCUMENT_TEMPLATES.find((s) => s.id === id)?.conteudoHtml || null;
+  const seedMatch = (id: string) => SEED_DOCUMENT_TEMPLATES.find((s) => s.id === id) || null;
+  const legacyMarkersById: Record<string, string[]> = {
+    doc_contrato: [
+      'inscrita sob CNPJ/RUT {{empresa_doc}}',
+      'Nota interna de conformidade: Revisar com advogado antes do uso.',
+      'CLÁUSULA 7ª – DA ASSINATURA ELETRÔNICA E DO FORO',
+    ],
+    doc_recibo: ['CNPJ/RUT: {{empresa_doc}}', 'RECIBO DE PAGAMENTO\n\nRecebemos de {{cliente_nome}}, inscrito(a)'],
+    doc_orcamento: ['ORÇAMENTO DE ASSESSORIA MIGRATÓRIA\n\nCliente: {{cliente_nome}}'],
+    doc_relacao_priorizada: ['RELAÇÃO PRIORIZADA DE EMISSÃO DOCUMENTAL\n\nTitular: {{cliente_nome}}\nProcesso:'],
+    doc_termo_sermig: ['TERMO DE CIÊNCIA OPERACIONAL – SERMIG CHILE\n\nEu, {{cliente_nome}}'],
+    doc_carta_apresentacao: ['Presentación de antecedentes de {{cliente_nome}}, nacionalidad brasileña'],
+    doc_aditivo: [
+      'CONTRATADA {{empresa_nome}} acordam',
+      'TERMO ADITIVO AO CONTRATO DE CONSULTORIA MIGRATÓRIA\n\nPelo presente instrumento, CONTRATANTE',
+    ],
+    doc_procuracao_simples: [
+      'autorizo {{empresa_nome}} ({{empresa_responsavel}})',
+      'AUTORIZAÇÃO OPERACIONAL DE ACOMPANHAMENTO ADMINISTRATIVO\n\nEu, {{cliente_nome}}',
+    ],
+    doc_declaracao_residencia: ['DECLARACIÓN SIMPLE DE APOYO / RESIDENCIA EN CHILE\n\nYo, [preencher'],
+    doc_termo_lgpd: [
+      'Controlador: {{empresa_nome}} ({{empresa_doc}})',
+      'TERMO DE CONSENTIMENTO LGPD – LEI Nº 13.709/2018\n\nTitular: {{cliente_nome}}',
+    ],
+    doc_encerramento: ['TERMO DE ENCERRAMENTO DE ASSESSORIA E QUITAÇÃO\n\nDeclaramos concluída'],
+    doc_notificacao_pendencia: ['NOTIFICAÇÃO DE PENDÊNCIA DOCUMENTAL\n\nPrezado(a) {{cliente_nome}}'],
+    doc_checklist_personalizado: ['CHECKLIST PERSONALIZADO – {{objeto_servico}}\n\nCliente: {{cliente_nome}}'],
+  };
 
-  if (
-    (tpl.id === 'doc_contrato' || tpl.codigo === 'contrato_consultoria') &&
-    (html.includes('inscrita sob CNPJ/RUT {{empresa_doc}}') ||
-      html.includes('Nota interna de conformidade: Revisar com advogado antes do uso.'))
-  ) {
-    return seedMatch('doc_contrato');
-  }
-  if ((tpl.id === 'doc_recibo' || tpl.codigo === 'recibo_oficial') && html.includes('CNPJ/RUT: {{empresa_doc}}')) {
-    return seedMatch('doc_recibo');
-  }
-  if ((tpl.id === 'doc_aditivo' || tpl.codigo === 'aditivo_contratual') && html.includes('CONTRATADA {{empresa_nome}} acordam')) {
-    return seedMatch('doc_aditivo');
-  }
-  if (
-    (tpl.id === 'doc_procuracao_simples' || tpl.codigo === 'procuracao_autorizacao') &&
-    html.includes('autorizo {{empresa_nome}} ({{empresa_responsavel}})')
-  ) {
-    return seedMatch('doc_procuracao_simples');
-  }
-  if ((tpl.id === 'doc_termo_lgpd' || tpl.codigo === 'termo_lgpd') && html.includes('Controlador: {{empresa_nome}} ({{empresa_doc}})')) {
-    return seedMatch('doc_termo_lgpd');
+  for (const seed of SEED_DOCUMENT_TEMPLATES) {
+    if (tpl.id === seed.id || tpl.codigo === seed.codigo) {
+      const markers = legacyMarkersById[seed.id] || [];
+      if (markers.some((m) => html.includes(m)) && tpl.versaoModelo !== '2.0') {
+        const matched = seedMatch(seed.id);
+        if (matched) {
+          return {
+            titulo: matched.titulo,
+            conteudoHtml: matched.conteudoHtml,
+            notaInterna: matched.notaInterna,
+            requerAssinaturaDiretor: matched.requerAssinaturaDiretor ?? true,
+            versaoModelo: matched.versaoModelo || '2.0',
+          };
+        }
+      }
+      break;
+    }
   }
   return null;
 }
 
 function normalizeDocumentTemplates(rows: DocumentTemplate[]): DocumentTemplate[] {
   return rows.map((row) => {
-    const upgraded = getUpgradedDocumentTemplateHtml(row);
-    return upgraded ? { ...row, conteudoHtml: upgraded } : row;
+    const upgraded = getUpgradedDocumentTemplate(row);
+    return upgraded ? { ...row, ...upgraded } : row;
   });
 }
 
@@ -764,14 +788,17 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
       const tplsToUpgrade = docTplSnap.docs
         .map((d) => ({
           id: d.id,
-          upgradedHtml: getUpgradedDocumentTemplateHtml({ id: d.id, ...(d.data() as Partial<DocumentTemplate>) }),
+          upgraded: getUpgradedDocumentTemplate({ id: d.id, ...(d.data() as Partial<DocumentTemplate>) }),
         }))
-        .filter((item): item is { id: string; upgradedHtml: string } => Boolean(item.upgradedHtml));
+        .filter((item): item is { id: string; upgraded: DocumentTemplate } => Boolean(item.upgraded));
       if (tplsToUpgrade.length > 0) {
         await Promise.all(
           tplsToUpgrade.map((item) =>
             updateDoc(doc(db, 'documentTemplates', item.id), {
-              conteudoHtml: item.upgradedHtml,
+              titulo: item.upgraded.titulo,
+              conteudoHtml: item.upgraded.conteudoHtml,
+              requerAssinaturaDiretor: item.upgraded.requerAssinaturaDiretor ?? true,
+              versaoModelo: item.upgraded.versaoModelo || '2.0',
             }),
           ),
         );

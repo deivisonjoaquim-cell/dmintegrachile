@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONTRATO_TEMPLATE } from '../data/seeds';
+import { DEFAULT_CONTRATO_TEMPLATE, SEED_DOCUMENT_TEMPLATES } from '../data/seeds';
 import {
   insertContractClausesBeforeClosing,
   parseContractDocumentLayout,
@@ -48,4 +48,18 @@ test('parseContractDocumentLayout structures parties, clauses, closing date and 
   const allClauseText = parsed.clauses.flatMap((c) => [c.heading, ...c.paragraphs]).join('\n');
   assert.doesNotMatch(allClauseText, /Nota interna de conformidade/i);
   assert.doesNotMatch(allClauseText, /________/);
+});
+
+test('all 13 upgraded SEED_DOCUMENT_TEMPLATES parse cleanly with structured title, parties, clauses, and requerAssinaturaDiretor', () => {
+  assert.equal(SEED_DOCUMENT_TEMPLATES.length, 13);
+
+  for (const tpl of SEED_DOCUMENT_TEMPLATES) {
+    assert.equal(tpl.requerAssinaturaDiretor, true, `${tpl.id} should require director signature`);
+    assert.equal(tpl.versaoModelo, '2.0', `${tpl.id} should be upgraded to v2.0`);
+    const sampleText = tpl.conteudoHtml.replace(/\{\{[^}]+\}\}/g, 'Valor Exemplo');
+    const parsed = parseContractDocumentLayout(sampleText);
+    assert.ok(parsed.title.length >= 5, `${tpl.id} must have a structured title`);
+    assert.ok(parsed.clauses.length >= 2, `${tpl.id} must have at least 2 structured clauses`);
+    assert.ok(parsed.parties.length >= 1, `${tpl.id} must have structured party qualification`);
+  }
 });

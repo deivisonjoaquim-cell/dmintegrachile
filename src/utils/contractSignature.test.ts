@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildDirectorSignatureRecord,
   buildSignatureCertificateSummary,
   computeDocumentContentHash,
+  doesDocumentRequireDirectorSignature,
   formatSignatureHashShort,
   getSignatureMethodLabel,
   MAX_SIGNATURE_DATA_URL_LENGTH,
+  resolveDirectorIdentity,
   TYPED_SIGNATURE_STYLES,
   validateAndNormalizeSignatureDataUrl,
   validateSignerIdentity,
 } from './contractSignature';
+import { DEFAULT_EMPRESA_CONFIG } from '../data/seeds';
 
 test('computeDocumentContentHash produces deterministic 64-char SHA-256 hex sensitive to content changes', async () => {
   const hashA = await computeDocumentContentHash({
@@ -132,4 +136,72 @@ test('validateAndNormalizeSignatureDataUrl accepts valid PNG/WebP/JPEG base64 an
   const resBig = validateAndNormalizeSignatureDataUrl(oversized);
   assert.equal(resBig.valid, false);
   assert.match(resBig.error || '', /grande demais/i);
+});
+
+test('Technical Director countersignature builds dedicated SHA-256 record and bilateral certificate summary', async () => {
+  assert.equal(doesDocumentRequireDirectorSignature('contrato'), true);
+  assert.equal(doesDocumentRequireDirectorSignature('recibo'), true);
+  assert.equal(doesDocumentRequireDirectorSignature('procuracao'), true);
+
+  const validSig = `data:image/png;base64,${'A'.repeat(120)}`;
+  const empresaWithDir = {
+    ...DEFAULT_EMPRESA_CONFIG,
+    diretorTecnicoNome: 'Deivison Joaquim',
+    diretorTecnicoCargo: 'Diretor Técnico',
+    diretorTecnicoDocumento: '111.222.333-44',
+    diretorTecnicoEmail: 'deivisonjoaquim@gmail.com',
+    diretorTecnicoAssinaturaDataUrl: validSig,
+    diretorTecnicoAssinaturaMetodo: 'desenhada' as const,
+  };
+
+  const identity = resolveDirectorIdentity(empresaWithDir);
+  assert.equal(identity.isConfigured, true);
+  assert.equal(identity.nome, 'Deivison Joaquim');
+  assert.equal(identity.cargo, 'Diretor Técnico');
+
+  const dirRecord = await buildDirectorSignatureRecord({
+    doc: {
+      id: 'gdoc_bilat_1',
+      titulo: 'Contrato de Assessoria Migratória',
+      conteudoHtml: 'CLÁUSULA 1ª – DO OBJETO\nAssessoria integral.',
+      versao: 1,
+      codigoVerificacao: 'DOC-2026-BILAT',
+    },
+    directorNome: identity.nome,
+    directorCargo: identity.cargo,
+    directorEmail: identity.email,
+    directorDocumento: identity.documento,
+    signatureDataUrl: identity.signatureDataUrl,
+    method: identity.signatureMethod,
+    nowIso: '2026-11-30T14:00:00.000Z',
+  });
+
+  assert.ok(dirRecord);
+  assert.equal(dirRecord.requerAssinaturaDiretor, true);
+  assert.equal(dirRecord.diretorAssinadoPorNome, 'Deivison Joaquim');
+  assert.equal(dirRecord.diretorAssinadoPorCargo, 'Diretor Técnico');
+  assert.equal(dirRecord.diretorAssinaturaHashSha256.length, 64);
+
+  const cert = buildSignatureCertificateSummary(
+    {
+      id: 'gdoc_bilat_1',
+      tipo: 'contrato',
+      codigoVerificacao: 'DOC-2026-BILAT',
+      assinaturaDataUrl: validSig,
+      assinadoEm: '2026-11-30T15:00:00.000Z',
+      assinaturaMetodo: 'desenhada',
+      assinadoPorNome: 'Ana Paula Souza',
+      assinaturaHashSha256: 'deadbeef0123456789abcdef0123456789abcdef0123456789abcdef01234567',
+      ...dirRecord,
+    },
+    { nome: 'Ana Paula Souza', email: 'ana@example.com' },
+    empresaWithDir,
+  );
+
+  assert.equal(cert.hasSignature, true);
+  assert.equal(cert.hasDirectorSignature, true);
+  assert.equal(cert.isFullySigned, true);
+  assert.equal(cert.directorName, 'Deivison Joaquim');
+  assert.equal(cert.directorRole, 'Diretor Técnico');
+  assert.ok(cert.directorHashShort.length > 10);
 });

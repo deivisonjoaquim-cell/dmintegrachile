@@ -13,6 +13,7 @@ import {
   Layout,
   Monitor,
   Palette,
+  PenTool,
   Play,
   Plus,
   RotateCcw,
@@ -83,6 +84,8 @@ import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
 import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
+import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
+import { resolveDirectorIdentity } from '../../utils/contractSignature';
 
 interface PainelAdminConfigProps {
   role: UserRole;
@@ -261,6 +264,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
   // Empresa & Aparência
   const [cfg, setCfg] = useState<EmpresaConfig>(empresa);
+  const [directorSigModalOpen, setDirectorSigModalOpen] = useState(false);
 
   // Bancário (admin only)
   const [bancario, setBancario] = useState<BancarioConfig | null>(null);
@@ -1442,6 +1446,103 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 />
               </div>
             </div>
+
+            {/* Assinatura Oficial do Diretor Técnico (Bilateral em Contratos, Recibos e PDFs) */}
+            {(() => {
+              const dir = resolveDirectorIdentity(cfg);
+              return (
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                        <PenTool className="w-4 h-4 text-[#0F3D91]" />
+                        Assinatura Oficial do Diretor Técnico (Contratos, Recibos &amp; Laudos PDF)
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Configure sua assinatura institucional para constar automaticamente nos contratos bilaterais, procurações, termos e dossiês PDF.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDirectorSigModalOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] text-white text-xs font-semibold hover:opacity-95 whitespace-nowrap shrink-0"
+                    >
+                      <PenTool className="w-3.5 h-3.5 text-[#E5C76B]" />
+                      {dir.isConfigured ? 'Editar Assinatura do Diretor' : 'Configurar Assinatura do Diretor'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nome do Diretor Técnico</label>
+                        <input
+                          value={cfg.diretorTecnicoNome ?? cfg.responsavel_tecnico ?? ''}
+                          onChange={(e) => setCfg({ ...cfg, diretorTecnicoNome: e.target.value })}
+                          placeholder="Deivison Joaquim"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cargo Oficial</label>
+                        <input
+                          value={cfg.diretorTecnicoCargo ?? 'Diretor Técnico'}
+                          onChange={(e) => setCfg({ ...cfg, diretorTecnicoCargo: e.target.value })}
+                          placeholder="Diretor Técnico"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">CPF / RUN / Registro (opcional)</label>
+                        <input
+                          value={cfg.diretorTecnicoDocumento ?? ''}
+                          onChange={(e) => setCfg({ ...cfg, diretorTecnicoDocumento: e.target.value })}
+                          placeholder="000.000.000-00"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">E-mail de Auditoria</label>
+                        <input
+                          value={cfg.diretorTecnicoEmail ?? cfg.email ?? ''}
+                          onChange={(e) => setCfg({ ...cfg, diretorTecnicoEmail: e.target.value })}
+                          placeholder="deivisonjoaquim@gmail.com"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-5 bg-white border border-slate-200 rounded-lg p-3 text-center">
+                      {dir.signatureDataUrl ? (
+                        <>
+                          <img
+                            src={dir.signatureDataUrl}
+                            alt={`Assinatura oficial de ${dir.nome}`}
+                            className="h-14 mx-auto object-contain"
+                          />
+                          <div className="border-t border-slate-300 mt-1.5 pt-1">
+                            <p className="text-xs font-bold text-slate-900">{dir.nome}</p>
+                            <p className="text-[10px] font-semibold text-[#8C6D14]">{dir.cargo}</p>
+                            {dir.atualizadaEm && (
+                              <p className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                Atualizada em {formatDateTimeBR(dir.atualizadaEm)}
+                              </p>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="py-3 space-y-1">
+                          <p className="text-xs font-semibold text-amber-800">Assinatura ainda não cadastrada</p>
+                          <p className="text-[11px] text-slate-500">
+                            Clique em &ldquo;Configurar Assinatura do Diretor&rdquo; para desenhar ou gerar sua assinatura tipográfica.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-200">
               <div>
@@ -3875,6 +3976,18 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           }
         }}
         onClose={() => setAdminDeleteTarget(null)}
+      />
+
+      <DirectorSignatureModal
+        open={directorSigModalOpen}
+        onClose={() => setDirectorSigModalOpen(false)}
+        empresa={cfg}
+        persistImmediately
+        onSaved={async (nextEmpresa) => {
+          setCfg(nextEmpresa);
+          setFeedback('Assinatura oficial do Diretor Técnico salva no Firestore e pronta para todos os contratos e PDFs.');
+          await Promise.all([onRefresh(), onRefreshPublic()]);
+        }}
       />
     </div>
   );

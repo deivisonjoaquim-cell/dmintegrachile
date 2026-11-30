@@ -664,6 +664,15 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             client?.cpf ||
             (typeof client?.passaporte?.numero === 'string' ? client.passaporte.numero : undefined),
           assinaturaHashSha256: gd.assinaturaHashSha256,
+          requerAssinaturaDiretor: gd.requerAssinaturaDiretor,
+          diretorAssinaturaDataUrl: gd.diretorAssinaturaDataUrl,
+          diretorAssinadoEm: gd.diretorAssinadoEm,
+          diretorAssinaturaMetodo: gd.diretorAssinaturaMetodo,
+          diretorAssinadoPorNome: gd.diretorAssinadoPorNome,
+          diretorAssinadoPorCargo: gd.diretorAssinadoPorCargo,
+          diretorAssinadoPorEmail: gd.diretorAssinadoPorEmail,
+          diretorAssinadoPorDocumento: gd.diretorAssinadoPorDocumento,
+          diretorAssinaturaHashSha256: gd.diretorAssinaturaHashSha256,
           confirmadoLeituraEm: gd.confirmadoLeituraEm,
           canceladoMotivo: gd.canceladoEm ? gd.motivoCancelamento : undefined,
         });
@@ -2839,9 +2848,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                               )}
                               {gd.assinadoEm && (
                                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                  Assinado em {formatDateTimeBR(gd.assinadoEm)}
+                                  Assinado pelo titular em {formatDateTimeBR(gd.assinadoEm)}
                                   {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
                                   {hashShort ? ` · SHA-256 ${hashShort}` : ''}
+                                </p>
+                              )}
+                              {gd.diretorAssinadoEm && (
+                                <p className="text-[11px] text-[#0F3D91] dark:text-[#60A5FA] font-medium tabular-nums">
+                                  Assinado por {gd.diretorAssinadoPorNome || empresa.diretorTecnicoNome || empresa.responsavel_tecnico} ({gd.diretorAssinadoPorCargo || empresa.diretorTecnicoCargo || 'Diretor Técnico'}) em {formatDateTimeBR(gd.diretorAssinadoEm)}
                                 </p>
                               )}
                             </div>
@@ -3061,9 +3075,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                 )}
                                 {gd.assinadoEm && (
                                   <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                    Assinado em {formatDateTimeBR(gd.assinadoEm)}
+                                    Assinado pelo titular em {formatDateTimeBR(gd.assinadoEm)}
                                     {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
                                     {hashShort ? ` · SHA-256 ${hashShort}` : ''}
+                                  </p>
+                                )}
+                                {gd.diretorAssinadoEm && (
+                                  <p className="text-[11px] text-[#0F3D91] dark:text-[#60A5FA] font-medium tabular-nums">
+                                    Assinado por {gd.diretorAssinadoPorNome || empresa.diretorTecnicoNome || empresa.responsavel_tecnico} ({gd.diretorAssinadoPorCargo || empresa.diretorTecnicoCargo || 'Diretor Técnico'}) em {formatDateTimeBR(gd.diretorAssinadoEm)}
                                   </p>
                                 )}
                               </div>

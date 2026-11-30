@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import { PIPELINE_STAGES } from '../../data/seeds';
 import type { Case, CaseDocument, Client, EmpresaConfig, Task } from '../../types/domain';
 import type { TaskProgressOverview } from '../../utils/taskProgressMetrics';
+import { resolveDirectorIdentity } from '../../utils/contractSignature';
 import { resolvePdfLogoDataUrl } from './ClientPortalPdfDocuments';
 import {
   buildVisualProgressPdfModel,
@@ -576,8 +577,11 @@ const ResumoProcessoSinglePageView: React.FC<{
   model: VisualProgressPdfModel;
   page: VisualPdfPagePlan;
   overview: TaskProgressOverview;
+  empresa: EmpresaConfig;
   logoDataUrl?: string;
-}> = ({ model, page, overview, logoDataUrl }) => {
+}> = ({ model, page, overview, empresa, logoDataUrl }) => {
+  const director = resolveDirectorIdentity(empresa);
+  const isLastPage = page.pageNumber === page.totalPages;
   return (
     <div style={{ fontFamily: FONT_STACK, color: '#0F172A', backgroundColor: '#FFFFFF' }}>
       <div
@@ -760,6 +764,60 @@ const ResumoProcessoSinglePageView: React.FC<{
                 )}
               </div>
             )}
+            {/* Assinatura e Validação da Direção Técnica na última página */}
+            {isLastPage && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  border: '1px solid #E2D6B5',
+                  borderRadius: '8px',
+                  backgroundColor: '#FAF8F3',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '16px',
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: '8px',
+                      fontWeight: 800,
+                      letterSpacing: '0.08em',
+                      textTransform: 'uppercase',
+                      color: '#8C6D14',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Validação e Assinatura da Direção Técnica
+                  </div>
+                  {director.signatureDataUrl ? (
+                    <img
+                      src={director.signatureDataUrl}
+                      alt={`Assinatura do ${director.cargo}`}
+                      style={{ height: '30px', maxWidth: '150px', objectFit: 'contain', marginBottom: '4px', display: 'block' }}
+                    />
+                  ) : (
+                    <div style={{ fontSize: '13px', fontStyle: 'italic', color: model.primaryColor, marginBottom: '4px' }}>
+                      {director.nome}
+                    </div>
+                  )}
+                  <div style={{ borderTop: '1px solid #CBD5E1', paddingTop: '4px', maxWidth: '280px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 700, color: '#0F172A' }}>{director.nome}</div>
+                    <div style={{ fontSize: '8.5px', color: '#475569' }}>
+                      {director.cargo} · {model.brandName}
+                      {director.documento ? ` · Doc. ${director.documento}` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', fontSize: '8.5px', color: '#475569', flexShrink: 0 }}>
+                  <div style={{ fontWeight: 700, color: model.primaryColor }}>Emissão Auditada</div>
+                  <div style={{ marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>{model.generatedAt}</div>
+                  <div style={{ marginTop: '2px', color: '#64748B' }}>Visto (SERMIG) &amp; RUT</div>
+                </div>
+              </div>
+            )}
           </div>
 
           <PageFooter model={model} page={page} />
@@ -851,6 +909,7 @@ export async function exportResumoProcessoVisualPdf(input: ExportVisualResumoPdf
           model={model}
           page={pagePlan}
           overview={input.overview}
+          empresa={input.empresa}
           logoDataUrl={logoDataUrl}
         />,
       );

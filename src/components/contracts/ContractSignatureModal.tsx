@@ -428,6 +428,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
 
               <SignatureCertificateCard
                 doc={completedDoc}
+                empresa={empresa}
                 fallbackSigner={{
                   nome: signerName,
                   email: defaultSignerEmail,

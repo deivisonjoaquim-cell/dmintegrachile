@@ -1,4 +1,4 @@
-import type { GeneratedDocument, GeneratedDocumentSignatureMethod } from '../types/domain';
+import type { EmpresaConfig, GeneratedDocument, GeneratedDocumentSignatureMethod, UserProfile } from '../types/domain';
 
 export type TypedSignatureStyleId = 'classica' | 'editorial' | 'executiva';
 
@@ -310,6 +310,135 @@ export function renderTypedSignatureToDataUrl(
   return canvas.toDataURL('image/png');
 }
 
+export const DIRECTOR_SIGNATURE_REQUIRED_TYPES = new Set([
+  'contrato',
+  'recibo',
+  'orcamento',
+  'aditivo',
+  'procuracao',
+  'termo_ciencia',
+  'termo_lgpd',
+  'termo_encerramento',
+  'declaracao_residencia',
+  'carta_apresentacao',
+  'relacao_priorizada',
+  'notificacao_pendencia',
+  'checklist_personalizado',
+  'documento_personalizado',
+]);
+
+export function doesDocumentRequireDirectorSignature(
+  tipo?: string | null,
+  explicitFlag?: boolean,
+): boolean {
+  if (typeof explicitFlag === 'boolean') return explicitFlag;
+  const normalized = (tipo || '').trim().toLowerCase();
+  if (!normalized) return true;
+  if (DIRECTOR_SIGNATURE_REQUIRED_TYPES.has(normalized)) return true;
+  if (/contrato|recibo|aditivo|termo|procura|or[çc]amento|declara|carta|notifica|checklist/i.test(normalized)) {
+    return true;
+  }
+  return true;
+}
+
+export interface DirectorTechnicalIdentity {
+  nome: string;
+  cargo: string;
+  documento: string;
+  email: string;
+  signatureDataUrl: string;
+  signatureMethod: 'desenhada' | 'tipografica';
+  atualizadaEm?: string;
+  isConfigured: boolean;
+}
+
+export function resolveDirectorIdentity(
+  empresa?: Partial<EmpresaConfig> | null,
+  fallbackUser?: Pick<UserProfile, 'nome' | 'email'> | null,
+): DirectorTechnicalIdentity {
+  const rawResp = (empresa?.responsavel_tecnico || '').trim();
+  const parsedFromResp = rawResp.split(/[—–-]/)[0]?.trim() || '';
+  const nome =
+    (empresa?.diretorTecnicoNome || '').trim() ||
+    (parsedFromResp && !/titular\s*\/\s*respons[áa]vel/i.test(parsedFromResp) ? parsedFromResp : '') ||
+    (fallbackUser?.nome || '').trim() ||
+    'Diretor Técnico';
+  const cargo = (empresa?.diretorTecnicoCargo || '').trim() || 'Diretor Técnico';
+  const documento = (empresa?.diretorTecnicoDocumento || '').trim();
+  const email = (empresa?.diretorTecnicoEmail || empresa?.email || fallbackUser?.email || '').trim();
+  const signatureDataUrl = (empresa?.diretorTecnicoAssinaturaDataUrl || '').trim();
+  const signatureMethod: 'desenhada' | 'tipografica' =
+    empresa?.diretorTecnicoAssinaturaMetodo === 'tipografica' ? 'tipografica' : 'desenhada';
+
+  return {
+    nome,
+    cargo,
+    documento,
+    email,
+    signatureDataUrl,
+    signatureMethod,
+    atualizadaEm: empresa?.diretorTecnicoAssinaturaAtualizadaEm,
+    isConfigured: Boolean(signatureDataUrl),
+  };
+}
+
+export interface DirectorSignatureRecord {
+  requerAssinaturaDiretor: true;
+  diretorAssinaturaDataUrl: string;
+  diretorAssinadoEm: string;
+  diretorAssinaturaMetodo: GeneratedDocumentSignatureMethod;
+  diretorAssinadoPorNome: string;
+  diretorAssinadoPorCargo: string;
+  diretorAssinadoPorEmail?: string;
+  diretorAssinadoPorDocumento?: string;
+  diretorAssinaturaHashSha256: string;
+}
+
+/**
+ * Monta o pacote criptográfico SHA-256 de assinatura do Diretor Técnico para persistir no GeneratedDocument.
+ */
+export async function buildDirectorSignatureRecord(params: {
+  doc: Pick<GeneratedDocument, 'id' | 'titulo' | 'conteudoHtml' | 'versao' | 'codigoVerificacao'>;
+  directorNome: string;
+  directorCargo?: string;
+  directorEmail?: string;
+  directorDocumento?: string;
+  signatureDataUrl: string;
+  method?: GeneratedDocumentSignatureMethod;
+  nowIso?: string;
+}): Promise<DirectorSignatureRecord> {
+  const validated = validateAndNormalizeSignatureDataUrl(params.signatureDataUrl);
+  if (!validated.valid) {
+    throw new Error(validated.error || 'Assinatura do Diretor Técnico inválida.');
+  }
+  const nowIso = params.nowIso || new Date().toISOString();
+  const nome = params.directorNome.trim().slice(0, 200) || 'Diretor Técnico';
+  const cargo = (params.directorCargo || 'Diretor Técnico').trim().slice(0, 120) || 'Diretor Técnico';
+  const email = (params.directorEmail || '').trim().toLowerCase().slice(0, 200);
+  const documento = (params.directorDocumento || '').trim().slice(0, 80);
+
+  const hash = await computeDocumentContentHash({
+    docId: `${params.doc.id || 'doc'}::DIRECTOR::${nome}::${cargo}::${nowIso}`,
+    versao: params.doc.versao ?? 1,
+    codigoVerificacao: params.doc.codigoVerificacao,
+    titulo: params.doc.titulo,
+    conteudoHtml: params.doc.conteudoHtml,
+  });
+
+  const record: DirectorSignatureRecord = {
+    requerAssinaturaDiretor: true,
+    diretorAssinaturaDataUrl: validated.dataUrl,
+    diretorAssinadoEm: nowIso,
+    diretorAssinaturaMetodo: params.method || 'desenhada',
+    diretorAssinadoPorNome: nome,
+    diretorAssinadoPorCargo: cargo,
+    diretorAssinaturaHashSha256: hash,
+  };
+  if (email) record.diretorAssinadoPorEmail = email;
+  if (documento) record.diretorAssinadoPorDocumento = documento;
+  return record;
+}
+
 export interface SignatureCertificateSummary {
   hasSignature: boolean;
   signerName: string;
@@ -324,11 +453,25 @@ export interface SignatureCertificateSummary {
   confirmedReadBy: string;
   signatureImageUrl: string;
   signedFileUrl: string;
+  // Bilateral Technical Director countersignature fields
+  requiresDirectorSignature: boolean;
+  hasDirectorSignature: boolean;
+  isFullySigned: boolean;
+  directorName: string;
+  directorRole: string;
+  directorEmail: string;
+  directorDocument: string;
+  directorSignedAtIso: string;
+  directorMethodLabel: string;
+  directorHashFull: string;
+  directorHashShort: string;
+  directorSignatureImageUrl: string;
 }
 
 export function buildSignatureCertificateSummary(
   doc: Partial<GeneratedDocument>,
   fallbackSigner?: { nome?: string; email?: string; documento?: string },
+  fallbackDirector?: Partial<DirectorTechnicalIdentity>,
 ): SignatureCertificateSummary {
   const signatureImageUrl = (doc.assinaturaDataUrl || '').trim();
   const signedFileUrl = (doc.assinaturaUrl || '').trim();
@@ -347,6 +490,15 @@ export function buildSignatureCertificateSummary(
 
   const hashFull = (doc.assinaturaHashSha256 || '').trim();
 
+  const requiresDirectorSignature = doesDocumentRequireDirectorSignature(
+    doc.tipo,
+    doc.requerAssinaturaDiretor,
+  );
+  const directorSignatureImageUrl = (doc.diretorAssinaturaDataUrl || '').trim();
+  const directorSignedAtIso = (doc.diretorAssinadoEm || '').trim();
+  const hasDirectorSignature = Boolean(directorSignatureImageUrl || directorSignedAtIso);
+  const directorHashFull = (doc.diretorAssinaturaHashSha256 || '').trim();
+
   return {
     hasSignature,
     signerName: (doc.assinadoPorNome || fallbackSigner?.nome || '').trim(),
@@ -361,5 +513,19 @@ export function buildSignatureCertificateSummary(
     confirmedReadBy: (doc.confirmadoLeituraPor || '').trim(),
     signatureImageUrl,
     signedFileUrl,
+    requiresDirectorSignature,
+    hasDirectorSignature,
+    isFullySigned: hasSignature && (!requiresDirectorSignature || hasDirectorSignature),
+    directorName: (doc.diretorAssinadoPorNome || fallbackDirector?.nome || '').trim(),
+    directorRole: (doc.diretorAssinadoPorCargo || fallbackDirector?.cargo || 'Diretor Técnico').trim(),
+    directorEmail: (doc.diretorAssinadoPorEmail || fallbackDirector?.email || '').trim(),
+    directorDocument: (doc.diretorAssinadoPorDocumento || fallbackDirector?.documento || '').trim(),
+    directorSignedAtIso,
+    directorMethodLabel: getSignatureMethodLabel(
+      doc.diretorAssinaturaMetodo || (directorSignatureImageUrl ? 'desenhada' : undefined),
+    ),
+    directorHashFull,
+    directorHashShort: formatSignatureHashShort(directorHashFull),
+    directorSignatureImageUrl,
   };
 }

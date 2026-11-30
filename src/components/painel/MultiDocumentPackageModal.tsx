@@ -8,8 +8,10 @@ import {
   FileText,
   Layers,
   MessageCircle,
+  PenTool,
   Plus,
   Send,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ import type {
 } from '../../types/domain';
 import { buildWhatsAppUrl, openExternalSafe } from '../../utils/formatters';
 import {
+  applyDirectorCountersignToBatch,
   buildMultiDocumentBatchRecords,
   buildMultiDocumentWhatsAppNotice,
   findUnresolvedPlaceholders,
@@ -41,6 +44,8 @@ import {
   SIGNATURE_PACKAGE_PRESETS,
   type PackageDraftItem,
 } from '../../utils/multiDocumentPackage';
+import { resolveDirectorIdentity } from '../../utils/contractSignature';
+import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { normalizePaidModality } from '../../utils/portalAccess';
 
 export interface MultiDocumentPackageModalProps {
@@ -57,6 +62,7 @@ export interface MultiDocumentPackageModalProps {
   initialClientId?: string;
   initialCaseId?: string;
   onRefresh: () => Promise<void>;
+  onRefreshPublic?: () => Promise<void>;
   onLogWhatsApp: (
     clientId: string | undefined,
     caseId: string | undefined,
@@ -92,6 +98,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
   initialClientId,
   initialCaseId,
   onRefresh,
+  onRefreshPublic,
   onLogWhatsApp,
 }) => {
   const isAssistente = role === 'assistente';
@@ -103,6 +110,10 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
         : SEED_DOCUMENT_TEMPLATES;
     return isAssistente ? merged.filter((t) => !FINANCIAL_TYPES.has(t.tipo)) : merged;
   }, [documentTemplates, isAssistente]);
+
+  const [localEmpresaOverride, setLocalEmpresaOverride] = useState<EmpresaConfig | null>(null);
+  const effectiveEmpresa = localEmpresaOverride || empresa;
+  const directorIdentity = useMemo(() => resolveDirectorIdentity(effectiveEmpresa), [effectiveEmpresa]);
 
   const [clientId, setClientId] = useState<string>(initialClientId || clients[0]?.id || '');
   const [caseId, setCaseId] = useState<string>(initialCaseId || '');
@@ -116,6 +127,8 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
   );
   const [liberadoAoCliente, setLiberadoAoCliente] = useState<boolean>(true);
   const [unlockPortalIfBlocked, setUnlockPortalIfBlocked] = useState<boolean>(true);
+  const [autoSignDirector, setAutoSignDirector] = useState<boolean>(true);
+  const [directorModalOpen, setDirectorModalOpen] = useState(false);
 
   const [draftItems, setDraftItems] = useState<PackageDraftItem[]>([]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -157,7 +170,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
     const reciboNum = `REC-${new Date().getFullYear()}-${String(existingReceiptCount + receiptOrdinal).padStart(3, '0')}`;
     const rendered = renderTemplateForClient({
       template: tpl,
-      empresa,
+      empresa: effectiveEmpresa,
       client: targetClient,
       caseItem: targetCase,
       dependents: dependents.filter((d) => d.clientId === targetClient.id),
@@ -354,7 +367,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
 
     setSaving(true);
     try {
-      const records = buildMultiDocumentBatchRecords({
+      const baseRecords = buildMultiDocumentBatchRecords({
         items: draftItems,
         clientId: selectedClient.id,
         caseId: selectedCase?.id,
@@ -362,6 +375,18 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
         liberadoAoCliente,
         idFactory: makeId,
       });
+
+      const records =
+        autoSignDirector && directorIdentity.isConfigured
+          ? await applyDirectorCountersignToBatch(baseRecords, {
+              directorNome: directorIdentity.nome,
+              directorCargo: directorIdentity.cargo,
+              directorEmail: directorIdentity.email,
+              directorDocumento: directorIdentity.documento,
+              signatureDataUrl: directorIdentity.signatureDataUrl,
+              method: directorIdentity.signatureMethod,
+            })
+          : baseRecords;
 
       for (const rec of records) {
         await saveDocumentAudited(
@@ -836,36 +861,69 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                 </div>
               </div>
 
-              {/* Opções de liberação */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-[#070E1C] dark:text-slate-200 font-medium">
-                    <input
-                      type="checkbox"
-                      checked={liberadoAoCliente}
-                      onChange={(e) => setLiberadoAoCliente(e.target.checked)}
-                      className="rounded border-slate-300"
-                    />
-                    Liberar imediatamente no Portal do Cliente para assinatura e aprovação
-                  </label>
-                  {selectedClient && !selectedClient.portalLiberado && liberadoAoCliente && (
-                    <label className="inline-flex items-center gap-2 cursor-pointer text-amber-800 dark:text-amber-300 font-medium">
+              {/* Opções de liberação e assinatura do Diretor Técnico */}
+              <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
+                  {directorIdentity.isConfigured ? (
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[#070E1C] dark:text-slate-100 font-semibold">
                       <input
                         type="checkbox"
-                        checked={unlockPortalIfBlocked}
-                        onChange={(e) => setUnlockPortalIfBlocked(e.target.checked)}
-                        className="rounded border-amber-400"
+                        checked={autoSignDirector}
+                        onChange={(e) => setAutoSignDirector(e.target.checked)}
+                        className="rounded border-slate-300"
                       />
-                      Liberar acesso ao Portal para {selectedClient.nomeCompleto.split(' ')[0]} automaticamente
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Assinar todos os documentos do pacote automaticamente como {directorIdentity.cargo} ({directorIdentity.nome})
+                      </span>
                     </label>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                      <span className="text-amber-800 dark:text-amber-300 font-medium">
+                        Assinatura do Diretor Técnico ainda não configurada. Configure agora para enviar o pacote já assinado por você.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDirectorModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                      >
+                        <PenTool className="w-3 h-3 text-[#E5C76B]" />
+                        Configurar Assinatura do Diretor
+                      </button>
+                    </div>
                   )}
                 </div>
 
-                {clientDependents.length > 0 && (
-                  <span className="text-[11px] text-[#64748B] dark:text-slate-400">
-                    {clientDependents.length} dependente(s) incluído(s) no contrato
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-[#070E1C] dark:text-slate-200 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={liberadoAoCliente}
+                        onChange={(e) => setLiberadoAoCliente(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      Liberar imediatamente no Portal do Cliente para assinatura e aprovação
+                    </label>
+                    {selectedClient && !selectedClient.portalLiberado && liberadoAoCliente && (
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-amber-800 dark:text-amber-300 font-medium">
+                        <input
+                          type="checkbox"
+                          checked={unlockPortalIfBlocked}
+                          onChange={(e) => setUnlockPortalIfBlocked(e.target.checked)}
+                          className="rounded border-amber-400"
+                        />
+                        Liberar acesso ao Portal para {selectedClient.nomeCompleto.split(' ')[0]} automaticamente
+                      </label>
+                    )}
+                  </div>
+
+                  {clientDependents.length > 0 && (
+                    <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                      {clientDependents.length} dependente(s) incluído(s) no contrato
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -912,6 +970,19 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
           </>
         )}
       </div>
+
+      <DirectorSignatureModal
+        open={directorModalOpen}
+        onClose={() => setDirectorModalOpen(false)}
+        empresa={effectiveEmpresa}
+        onSaved={async (nextEmpresa) => {
+          setLocalEmpresaOverride(nextEmpresa);
+          setAutoSignDirector(true);
+          if (onRefreshPublic) {
+            await onRefreshPublic().catch(() => undefined);
+          }
+        }}
+      />
     </div>
   );
 };

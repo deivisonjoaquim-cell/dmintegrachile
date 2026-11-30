@@ -10,6 +10,7 @@ import {
   Layers,
   Lock,
   MessageCircle,
+  PenTool,
   Plus,
   Search,
   Send,
@@ -33,7 +34,11 @@ import {
   type ContractSignatureFilter,
   type ContractSignatureRow,
 } from '../../utils/contractSignatureStatus';
-import { formatSignatureHashShort } from '../../utils/contractSignature';
+import {
+  buildDirectorSignatureRecord,
+  formatSignatureHashShort,
+  resolveDirectorIdentity,
+} from '../../utils/contractSignature';
 import {
   buildWhatsAppUrl,
   formatDateBR,
@@ -53,6 +58,7 @@ import {
 import { translateAppError } from '../../services/errorService';
 import { ContractGeneratorModal } from './ContractGeneratorModal';
 import { MultiDocumentPackageModal } from './MultiDocumentPackageModal';
+import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 
 export interface PainelAssinaturasContratosProps {
   role: UserRole;
@@ -64,6 +70,7 @@ export interface PainelAssinaturasContratosProps {
   documentTemplates: DocumentTemplate[];
   generatedDocuments: GeneratedDocument[];
   onRefresh: () => Promise<void>;
+  onRefreshPublic?: () => Promise<void>;
   onLogWhatsApp: (
     clientId: string | undefined,
     caseId: string | undefined,
@@ -82,12 +89,14 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
   documentTemplates,
   generatedDocuments,
   onRefresh,
+  onRefreshPublic,
   onLogWhatsApp,
 }) => {
   const [statusFilter, setStatusFilter] = useState<ContractSignatureFilter>('pendentes');
   const [typeFilter, setTypeFilter] = useState<DocumentTypeFilterGroup>('todos');
   const [search, setSearch] = useState('');
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
+  const [batchSigning, setBatchSigning] = useState(false);
   const [pdfBusyId, setPdfBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -95,6 +104,13 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
   const [packageModalOpen, setPackageModalOpen] = useState(false);
   const [packageClientId, setPackageClientId] = useState<string | undefined>(undefined);
   const [editingDoc, setEditingDoc] = useState<GeneratedDocument | null>(null);
+  const [directorModalOpen, setDirectorModalOpen] = useState(false);
+  const [queuedDirectorSignDoc, setQueuedDirectorSignDoc] = useState<GeneratedDocument | null>(null);
+  const [queuedBatchAfterSetup, setQueuedBatchAfterSetup] = useState(false);
+  const [localEmpresaOverride, setLocalEmpresaOverride] = useState<EmpresaConfig | null>(null);
+
+  const effectiveEmpresa = localEmpresaOverride || empresa;
+  const directorIdentity = useMemo(() => resolveDirectorIdentity(effectiveEmpresa), [effectiveEmpresa]);
 
   const allRows = useMemo(
     () => buildContractSignatureRows(generatedDocuments, clients, cases),
@@ -126,6 +142,128 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
   const handleOpenDocModal = (doc?: GeneratedDocument) => {
     setEditingDoc(doc || null);
     setModalOpen(true);
+  };
+
+  const applyDirectorSignatureToDoc = async (doc: GeneratedDocument, cfgToUse: EmpresaConfig) => {
+    const dir = resolveDirectorIdentity(cfgToUse);
+    if (!dir.isConfigured) {
+      setQueuedDirectorSignDoc(doc);
+      setDirectorModalOpen(true);
+      return false;
+    }
+    const dirRecord = await buildDirectorSignatureRecord({
+      doc,
+      directorNome: dir.nome,
+      directorCargo: dir.cargo,
+      directorEmail: dir.email,
+      directorDocumento: dir.documento,
+      signatureDataUrl: dir.signatureDataUrl,
+      method: dir.signatureMethod,
+    });
+    const updated: GeneratedDocument = {
+      ...doc,
+      ...dirRecord,
+      updatedAt: new Date().toISOString(),
+    };
+    await saveDocumentAudited(
+      'generatedDocuments',
+      doc.id,
+      updated as unknown as Record<string, unknown>,
+      false,
+      role,
+      'assinar_doc_diretor_tecnico',
+    );
+    return true;
+  };
+
+  const handleSignAsDirector = async (row: ContractSignatureRow) => {
+    if (busyDocId || batchSigning) return;
+    if (!directorIdentity.isConfigured) {
+      setQueuedDirectorSignDoc(row.doc);
+      setQueuedBatchAfterSetup(false);
+      setDirectorModalOpen(true);
+      return;
+    }
+    setBusyDocId(row.doc.id);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const ok = await applyDirectorSignatureToDoc(row.doc, effectiveEmpresa);
+      if (ok) {
+        setFeedback(
+          `Documento "${row.doc.titulo}" assinado pelo Diretor Técnico (${directorIdentity.nome}) com selo SHA-256.`,
+        );
+        await onRefresh();
+      }
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'assinatura-diretor-doc' });
+      setErrorMsg(`${friendly.title}: ${friendly.message}`);
+    } finally {
+      setBusyDocId(null);
+    }
+  };
+
+  const handleBatchSignAsDirector = async (cfgOverride?: EmpresaConfig) => {
+    const cfgToUse = cfgOverride || effectiveEmpresa;
+    const idCheck = resolveDirectorIdentity(cfgToUse);
+    if (!idCheck.isConfigured) {
+      setQueuedDirectorSignDoc(null);
+      setQueuedBatchAfterSetup(true);
+      setDirectorModalOpen(true);
+      return;
+    }
+    const targets = allRows.filter((r) => r.needsDirectorCounterSign);
+    if (targets.length === 0) {
+      setFeedback('Todos os documentos ativos já possuem assinatura do Diretor Técnico.');
+      return;
+    }
+    setBatchSigning(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    let signedCount = 0;
+    try {
+      for (const row of targets) {
+        const ok = await applyDirectorSignatureToDoc(row.doc, cfgToUse);
+        if (ok) signedCount += 1;
+      }
+      setFeedback(
+        `${signedCount} documento(s) assinados em lote pelo Diretor Técnico (${idCheck.nome}) com selo SHA-256.`,
+      );
+      await onRefresh();
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'assinatura-diretor-lote' });
+      setErrorMsg(`${friendly.title}: ${friendly.message}`);
+    } finally {
+      setBatchSigning(false);
+    }
+  };
+
+  const handleDirectorSignatureSaved = async (nextEmpresa: EmpresaConfig) => {
+    setLocalEmpresaOverride(nextEmpresa);
+    if (onRefreshPublic) {
+      await onRefreshPublic().catch(() => undefined);
+    }
+    if (queuedDirectorSignDoc) {
+      const docToSign = queuedDirectorSignDoc;
+      setQueuedDirectorSignDoc(null);
+      setBusyDocId(docToSign.id);
+      try {
+        await applyDirectorSignatureToDoc(docToSign, nextEmpresa);
+        setFeedback(
+          `Assinatura oficial salva e aplicada imediatamente ao documento "${docToSign.titulo}".`,
+        );
+        await onRefresh();
+      } finally {
+        setBusyDocId(null);
+      }
+      return;
+    }
+    if (queuedBatchAfterSetup) {
+      setQueuedBatchAfterSetup(false);
+      await handleBatchSignAsDirector(nextEmpresa);
+      return;
+    }
+    setFeedback('Assinatura oficial do Diretor Técnico salva e pronta para todos os contratos e documentos.');
   };
 
   const handleReleaseToPortal = async (row: ContractSignatureRow) => {
@@ -184,7 +322,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
       setErrorMsg(`O cliente ${row.clientName} não possui WhatsApp cadastrado.`);
       return;
     }
-    const msg = buildContractReminderWhatsAppMessage(row, empresa.nome_empresa);
+    const msg = buildContractReminderWhatsAppMessage(row, effectiveEmpresa.nome_empresa);
     const url = buildWhatsAppUrl(phone, msg);
     if (!url) {
       setErrorMsg('Número de WhatsApp inválido para envio de lembrete.');
@@ -208,7 +346,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
           ? row.client.passaporte.numero
           : undefined;
       await exportGeneratedOfficialDocPdf({
-        empresa,
+        empresa: effectiveEmpresa,
         titulo: row.doc.titulo,
         conteudo: row.doc.conteudoHtml,
         codigoVerificacao: row.doc.codigoVerificacao || row.doc.id,
@@ -223,6 +361,15 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         assinadoPorEmail: row.doc.assinadoPorEmail || row.clientEmail,
         assinadoPorDocumento: row.doc.assinadoPorDocumento || row.client?.cpf || passportNum,
         assinaturaHashSha256: row.doc.assinaturaHashSha256,
+        requerAssinaturaDiretor: row.doc.requerAssinaturaDiretor,
+        diretorAssinaturaDataUrl: row.doc.diretorAssinaturaDataUrl,
+        diretorAssinadoEm: row.doc.diretorAssinadoEm,
+        diretorAssinaturaMetodo: row.doc.diretorAssinaturaMetodo,
+        diretorAssinadoPorNome: row.doc.diretorAssinadoPorNome,
+        diretorAssinadoPorCargo: row.doc.diretorAssinadoPorCargo,
+        diretorAssinadoPorEmail: row.doc.diretorAssinadoPorEmail,
+        diretorAssinadoPorDocumento: row.doc.diretorAssinadoPorDocumento,
+        diretorAssinaturaHashSha256: row.doc.diretorAssinaturaHashSha256,
         confirmadoLeituraEm: row.doc.confirmadoLeituraEm,
         canceladoMotivo: row.doc.canceladoEm ? row.doc.motivoCancelamento : undefined,
       });
@@ -234,20 +381,34 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
   };
 
   const filterTabs: Array<{ id: ContractSignatureFilter; label: string; count: number }> = [
-    { id: 'pendentes', label: 'Pendentes', count: metrics.pendentes },
+    { id: 'pendentes', label: 'Pendentes Cliente', count: metrics.pendentes },
+    { id: 'aguardando_diretor', label: 'Aguardando Diretor', count: metrics.pendentesDiretor },
     { id: 'assinados', label: 'Assinados', count: metrics.assinados },
     { id: 'todos', label: 'Todos', count: metrics.total },
     { id: 'cancelados', label: 'Cancelados', count: metrics.cancelados },
   ];
 
   const renderStatusIndicator = (row: ContractSignatureRow) => {
+    const directorStatusLine = !row.isCanceled ? (
+      row.isDirectorSigned ? (
+        <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+          Diretor Técnico: Assinado{row.doc.diretorAssinadoPorNome ? ` (${row.doc.diretorAssinadoPorNome})` : ''}
+        </p>
+      ) : row.requiresDirectorSignature ? (
+        <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+          Diretor Técnico: Pendente de assinatura
+        </p>
+      ) : null
+    ) : null;
+
     if (row.stage === 'assinado') {
       return (
         <div className="space-y-0.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            Assinado
+            {row.isBilateralComplete ? 'Assinado (Bilateral)' : 'Cliente Assinou'}
           </span>
+          {directorStatusLine}
           {row.doc.assinaturaHashSha256 && (
             <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               SHA-256 {formatSignatureHashShort(row.doc.assinaturaHashSha256)}
@@ -261,8 +422,9 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         <div className="space-y-0.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
             <Eye className="w-3.5 h-3.5 shrink-0" />
-            Pendente · Leitura confirmada
+            Cliente: Leitura confirmada
           </span>
+          {directorStatusLine}
           {row.daysPending !== null && (
             <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               {row.daysPending === 0 ? 'Emitido hoje' : `Aguardando há ${row.daysPending} dia(s)`}
@@ -276,8 +438,9 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         <div className="space-y-0.5">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
             <Clock className="w-3.5 h-3.5 shrink-0" />
-            Pendente de assinatura
+            Cliente: Pendente
           </span>
+          {directorStatusLine}
           {row.daysPending !== null && (
             <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               {row.daysPending === 0 ? 'Emitido hoje' : `Pendente há ${row.daysPending} dia(s)`}
@@ -293,6 +456,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
             <Lock className="w-3.5 h-3.5 shrink-0" />
             Rascunho (não liberado)
           </span>
+          {directorStatusLine}
           <p className="text-[11px] text-slate-500 dark:text-slate-400">Ainda não visível no Portal</p>
         </div>
       );
@@ -311,10 +475,10 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#070E1C] dark:text-white tracking-tight">
-            Documentos para Assinatura &amp; Aprovação
+            Documentos para Assinatura Bilateral &amp; Aprovação
           </h1>
           <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
-            Envie contratos, recibos, procurações, orçamentos e termos (individuais ou em pacote) e acompanhe cada assinatura em tempo real.
+            Emita contratos, recibos, procurações, orçamentos e termos com assinatura oficial do Diretor Técnico e do Cliente em tempo real.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -341,10 +505,72 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         </div>
       </div>
 
+      {/* Painel da Assinatura Oficial do Diretor Técnico */}
+      <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-28 h-12 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-white flex items-center justify-center px-2 shrink-0 overflow-hidden">
+            {directorIdentity.signatureDataUrl ? (
+              <img
+                src={directorIdentity.signatureDataUrl}
+                alt={`Assinatura oficial de ${directorIdentity.nome}`}
+                className="max-h-10 max-w-full object-contain"
+              />
+            ) : (
+              <span className="text-[10px] font-semibold text-slate-400 text-center leading-tight">
+                Sem assinatura
+              </span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14] dark:text-[#C9A86A]">
+              Assinatura Oficial · {directorIdentity.cargo}
+            </p>
+            <p className="text-sm font-bold text-[#070E1C] dark:text-white truncate">
+              {directorIdentity.nome}
+              {directorIdentity.documento ? ` · ${directorIdentity.documento}` : ''}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {directorIdentity.isConfigured
+                ? 'Assinatura configurada para aplicação automática em contratos, recibos, termos e PDFs.'
+                : 'Configure sua assinatura à mão ou tipográfica para assinar todos os contratos e documentos.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setQueuedDirectorSignDoc(null);
+              setQueuedBatchAfterSetup(false);
+              setDirectorModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111C30] text-xs font-semibold text-[#070E1C] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#17253B] whitespace-nowrap"
+          >
+            <PenTool className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+            {directorIdentity.isConfigured ? 'Editar Assinatura do Diretor' : 'Configurar Assinatura'}
+          </button>
+
+          {metrics.pendentesDiretor > 0 && (
+            <button
+              type="button"
+              disabled={batchSigning || Boolean(busyDocId)}
+              onClick={() => void handleBatchSignAsDirector()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] dark:bg-[#0F3D91] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#E5C76B] dark:text-white" />
+              {batchSigning
+                ? 'Assinando em lote...'
+                : `Assinar ${metrics.pendentesDiretor} pendente(s) como Diretor Técnico`}
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Pendentes de Assinatura</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Pendentes do Cliente</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400 mt-1">
             {metrics.pendentes}
           </p>
@@ -354,22 +580,22 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Leitura Confirmada</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Aguardando Diretor Técnico</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA] mt-1">
-            {metrics.pendentesLeituraConfirmada}
+            {metrics.pendentesDiretor}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Abriram o contrato e faltam assinar
+            Faltam receber sua assinatura oficial
           </p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Contratos Assinados</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Formalização Bilateral</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
-            {metrics.assinados}
+            {metrics.assinadosBilaterais}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-            Formalizados com certificado digital
+            {metrics.assinados} assinados pelo cliente
           </p>
         </div>
 
@@ -379,7 +605,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
             {metrics.taxaAssinaturaPct}%
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums">
-            {metrics.assinados} de {metrics.totalActive} contrato(s) ativo(s)
+            {metrics.assinados} de {metrics.totalActive} documento(s) ativo(s)
           </p>
         </div>
       </div>
@@ -469,14 +695,18 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
           <div className="p-10 text-center space-y-2">
             <FileSignature className="w-7 h-7 mx-auto text-slate-400" />
             <p className="text-sm font-semibold text-[#070E1C] dark:text-white">
-              {statusFilter === 'pendentes'
-                ? 'Nenhum contrato pendente de assinatura encontrado'
-                : 'Nenhum contrato encontrado para este filtro'}
+              {statusFilter === 'aguardando_diretor'
+                ? 'Nenhum documento aguardando assinatura do Diretor Técnico'
+                : statusFilter === 'pendentes'
+                  ? 'Nenhum contrato pendente de assinatura do cliente'
+                  : 'Nenhum documento encontrado para este filtro'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              {statusFilter === 'pendentes' && metrics.assinados > 0
-                ? 'Todos os contratos ativos já foram assinados. Selecione a aba "Assinados" para auditar os certificados.'
-                : 'Ajuste o filtro acima ou gere um novo contrato para acompanhar a assinatura eletrônica.'}
+              {statusFilter === 'aguardando_diretor'
+                ? 'Todos os documentos ativos já contam com a assinatura eletrônica da Direção Técnica.'
+                : statusFilter === 'pendentes' && metrics.assinados > 0
+                  ? 'Todos os contratos ativos já foram assinados. Selecione a aba "Assinados" para auditar os certificados.'
+                  : 'Ajuste o filtro acima ou gere um novo documento para acompanhar a assinatura bilateral.'}
             </p>
           </div>
         ) : (
@@ -487,8 +717,8 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                 <thead>
                   <tr className="border-b border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                     <th className="py-3 px-4">Cliente &amp; Processo</th>
-                    <th className="py-3 px-4">Contrato</th>
-                    <th className="py-3 px-4">Status de Assinatura</th>
+                    <th className="py-3 px-4">Documento</th>
+                    <th className="py-3 px-4">Assinatura Bilateral</th>
                     <th className="py-3 px-4">Última Interação</th>
                     <th className="py-3 px-4 text-right">Ações</th>
                   </tr>
@@ -558,20 +788,32 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                         </p>
                         {row.isSigned && row.doc.assinadoPorNome && (
                           <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                            Signatário: {row.doc.assinadoPorNome}
+                            Cliente: {row.doc.assinadoPorNome}
                           </p>
                         )}
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
                         <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                          {!row.isCanceled && !row.isDirectorSigned && (
+                            <button
+                              type="button"
+                              disabled={busyDocId === row.doc.id || batchSigning}
+                              onClick={() => void handleSignAsDirector(row)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#0F3D91] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:opacity-50"
+                            >
+                              <PenTool className="w-3 h-3 text-[#E5C76B] dark:text-white" />
+                              {busyDocId === row.doc.id ? 'Assinando...' : 'Assinar (Diretor)'}
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleOpenDocModal(row.doc)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#070E1C] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                           >
                             {row.isSigned ? <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Eye className="w-3.5 h-3.5" />}
-                            {row.isSigned ? 'Ver Certificado' : 'Abrir / Editar'}
+                            {row.isSigned ? 'Certificado' : 'Abrir / Editar'}
                           </button>
 
                           <button
@@ -589,7 +831,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                               type="button"
                               disabled={busyDocId === row.doc.id}
                               onClick={() => void handleReleaseToPortal(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:opacity-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D91] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap disabled:opacity-50"
                             >
                               <Send className="w-3 h-3" />
                               Liberar no Portal
@@ -644,7 +886,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-lg bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Status</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Assinatura Bilateral</p>
                       <div className="mt-1">{renderStatusIndicator(row)}</div>
                     </div>
                     <div>
@@ -673,6 +915,17 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                   )}
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {!row.isCanceled && !row.isDirectorSigned && (
+                      <button
+                        type="button"
+                        disabled={busyDocId === row.doc.id || batchSigning}
+                        onClick={() => void handleSignAsDirector(row)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#0F3D91] text-white text-[11px] font-semibold"
+                      >
+                        <PenTool className="w-3 h-3 text-[#E5C76B] dark:text-white" />
+                        Assinar (Diretor)
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleOpenDocModal(row.doc)}
@@ -694,7 +947,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                         type="button"
                         disabled={busyDocId === row.doc.id}
                         onClick={() => void handleReleaseToPortal(row)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0F3D91] text-white text-[11px] font-semibold"
                       >
                         Liberar no Portal
                       </button>
@@ -717,6 +970,19 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         )}
       </div>
 
+      {/* Modal de configuração da assinatura oficial do Diretor Técnico */}
+      <DirectorSignatureModal
+        open={directorModalOpen}
+        onClose={() => {
+          setDirectorModalOpen(false);
+          setQueuedDirectorSignDoc(null);
+          setQueuedBatchAfterSetup(false);
+        }}
+        empresa={effectiveEmpresa}
+        contextDocTitle={queuedDirectorSignDoc?.titulo}
+        onSaved={handleDirectorSignatureSaved}
+      />
+
       {/* Modal unificado de edição / prévia / certificado de documento */}
       <ContractGeneratorModal
         open={modalOpen}
@@ -726,7 +992,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         }}
         role={role}
         userProfile={userProfile}
-        empresa={empresa}
+        empresa={effectiveEmpresa}
         clients={clients}
         cases={cases}
         dependents={dependents}
@@ -734,6 +1000,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         generatedDocuments={generatedDocuments}
         initialEditingDoc={editingDoc}
         onRefresh={onRefresh}
+        onRefreshPublic={onRefreshPublic}
         onLogWhatsApp={onLogWhatsApp}
       />
 
@@ -746,7 +1013,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         }}
         role={role}
         userProfile={userProfile}
-        empresa={empresa}
+        empresa={effectiveEmpresa}
         clients={clients}
         cases={cases}
         dependents={dependents}
@@ -754,6 +1021,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         generatedDocuments={generatedDocuments}
         initialClientId={packageClientId}
         onRefresh={onRefresh}
+        onRefreshPublic={onRefreshPublic}
         onLogWhatsApp={onLogWhatsApp}
       />
     </div>

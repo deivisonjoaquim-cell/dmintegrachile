@@ -9,6 +9,11 @@ import type {
 } from '../types/domain';
 import { insertContractClausesBeforeClosing } from './contractDocumentLayout';
 import {
+  buildDirectorSignatureRecord,
+  doesDocumentRequireDirectorSignature,
+  resolveDirectorIdentity,
+} from './contractSignature';
+import {
   applyTemplateVariables,
   formatCurrency,
   formatDateBR,
@@ -272,12 +277,13 @@ export function renderTemplateForClient(params: {
     now = new Date(),
   } = params;
 
+  const director = resolveDirectorIdentity(empresa);
   const valorFmt = `${formatCurrency(valorNumerico, moeda)} (${valorPorExtenso(valorNumerico, moeda)})`;
   const baseText =
     template.id === 'doc_contrato' && empresa.textoContratoPadrao
       ? empresa.textoContratoPadrao
       : template.id === 'doc_recibo' && empresa.textoReciboPadrao
-        ? `RECIBO OFICIAL Nº ${reciboNumero || 'REC-AUTO'}\n\n${empresa.textoReciboPadrao}\n\nMeio de pagamento: {{forma_pagamento}}\nDistinção: Valores de honorários e eventuais reembolsos de taxas conforme discriminado.\n\n{{empresa_endereco}}, {{data_atual}}.\n\n{{empresa_responsavel}} — Marca {{empresa_nome}}\n{{empresa_doc}}`
+        ? `RECIBO OFICIAL DE PAGAMENTO E QUITAÇÃO Nº ${reciboNumero || 'REC-AUTO'}\n\nRECEBEDOR(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — Marca {{empresa_nome}} ({{empresa_doc}}), {{empresa_endereco}}.\nPAGADOR(A): {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.\n\nCLÁUSULA 1ª – DA IMPORTÂNCIA RECEBIDA\n1.1. ${empresa.textoReciboPadrao}\n1.2. Meio e condição de pagamento: {{forma_pagamento}}.\n\nCLÁUSULA 2ª – DISTINÇÃO DE TAXAS E QUITAÇÃO\n2.1. Os valores de honorários e eventuais reembolsos de taxas oficiais (SERMIG, Registro Civil, Apostila de Haia e traduções) seguem discriminados conforme aprovação contratual, dando-se quitação exclusiva da quantia efetivamente recebida.\n\n{{empresa_endereco}}, {{data_atual}}.`
         : template.conteudoHtml;
 
   let filled = applyTemplateVariables(baseText, {
@@ -285,6 +291,10 @@ export function renderTemplateForClient(params: {
     empresa_doc: empresa.razao_social_cnpj_rut,
     empresa_endereco: empresa.endereco_cidade,
     empresa_responsavel: empresa.responsavel_tecnico,
+    empresa_email: empresa.email || '',
+    empresa_diretor_nome: director.nome,
+    empresa_diretor_cargo: director.cargo,
+    empresa_diretor_documento: director.documento,
     foro_comarca: empresa.foro_comarca,
     cliente_nome: client.nomeCompleto || '[preencher nome completo]',
     cliente_nacionalidade: client.nacionalidade || 'Brasileira',
@@ -403,6 +413,7 @@ export function buildMultiDocumentBatchRecords(params: {
         status,
         codigoVerificacao: code,
         historicoVersoes: [],
+        requerAssinaturaDiretor: doesDocumentRequireDirectorSignature(item.tipo),
         liberadoAoCliente,
         financeiro: Boolean(item.financeiro),
         autorNome: autorNome.trim() || 'Consultoria',
@@ -410,6 +421,42 @@ export function buildMultiDocumentBatchRecords(params: {
         updatedAt: nowIso,
       };
     });
+}
+
+export async function applyDirectorCountersignToBatch(
+  records: GeneratedDocument[],
+  directorParams: {
+    directorNome: string;
+    directorCargo?: string;
+    directorEmail?: string;
+    directorDocumento?: string;
+    signatureDataUrl: string;
+    method?: GeneratedDocument['diretorAssinaturaMetodo'];
+    nowIso?: string;
+  },
+): Promise<GeneratedDocument[]> {
+  const signed: GeneratedDocument[] = [];
+  for (const rec of records) {
+    if (!doesDocumentRequireDirectorSignature(rec.tipo, rec.requerAssinaturaDiretor)) {
+      signed.push(rec);
+      continue;
+    }
+    const dirFields = await buildDirectorSignatureRecord({
+      doc: rec,
+      directorNome: directorParams.directorNome,
+      directorCargo: directorParams.directorCargo,
+      directorEmail: directorParams.directorEmail,
+      directorDocumento: directorParams.directorDocumento,
+      signatureDataUrl: directorParams.signatureDataUrl,
+      method: directorParams.method,
+      nowIso: directorParams.nowIso || rec.createdAt,
+    });
+    signed.push({
+      ...rec,
+      ...dirFields,
+    });
+  }
+  return signed;
 }
 
 export interface ClientSignatureQueueSummary {

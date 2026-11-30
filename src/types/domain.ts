@@ -86,6 +86,13 @@ export interface EmpresaConfig {
   nome_empresa: string;
   razao_social_cnpj_rut: string;
   responsavel_tecnico: string;
+  diretorTecnicoNome?: string;
+  diretorTecnicoCargo?: string;
+  diretorTecnicoDocumento?: string;
+  diretorTecnicoEmail?: string;
+  diretorTecnicoAssinaturaDataUrl?: string;
+  diretorTecnicoAssinaturaMetodo?: 'desenhada' | 'tipografica';
+  diretorTecnicoAssinaturaAtualizadaEm?: string;
   endereco_cidade: string;
   foro_comarca: string;
   logoUrl: string;
@@ -1006,6 +1013,8 @@ export interface DocumentTemplate {
   tipo: string;
   conteudoHtml: string;
   notaInterna?: string;
+  requerAssinaturaDiretor?: boolean;
+  versaoModelo?: string;
 }
 
 export type GeneratedDocumentSignatureMethod =
@@ -1042,6 +1051,15 @@ export interface GeneratedDocument {
   assinaturaHashSha256?: string;
   assinaturaUserAgent?: string;
   assinaturaAceiteTermo?: boolean;
+  requerAssinaturaDiretor?: boolean;
+  diretorAssinaturaDataUrl?: string;
+  diretorAssinadoEm?: string;
+  diretorAssinaturaMetodo?: GeneratedDocumentSignatureMethod;
+  diretorAssinadoPorNome?: string;
+  diretorAssinadoPorCargo?: string;
+  diretorAssinadoPorEmail?: string;
+  diretorAssinadoPorDocumento?: string;
+  diretorAssinaturaHashSha256?: string;
   confirmadoLeituraEm?: string;
   confirmadoLeituraPor?: string;
   motivoCancelamento?: string;

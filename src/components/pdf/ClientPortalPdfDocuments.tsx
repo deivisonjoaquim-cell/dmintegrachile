@@ -24,7 +24,7 @@ import {
   formatStandardDocFilename,
   toIsoDate,
 } from '../../utils/formatters';
-import { getSignatureMethodLabel } from '../../utils/contractSignature';
+import { getSignatureMethodLabel, resolveDirectorIdentity } from '../../utils/contractSignature';
 import { parseContractDocumentLayout } from '../../utils/contractDocumentLayout';
 
 export interface PdfAiDraftSummary {
@@ -113,6 +113,15 @@ export interface GeneratedOfficialDocPdfInput {
   assinadoPorEmail?: string;
   assinadoPorDocumento?: string;
   assinaturaHashSha256?: string;
+  requerAssinaturaDiretor?: boolean;
+  diretorAssinaturaDataUrl?: string;
+  diretorAssinadoEm?: string;
+  diretorAssinaturaMetodo?: string;
+  diretorAssinadoPorNome?: string;
+  diretorAssinadoPorCargo?: string;
+  diretorAssinadoPorEmail?: string;
+  diretorAssinadoPorDocumento?: string;
+  diretorAssinaturaHashSha256?: string;
   confirmadoLeituraEm?: string;
   canceladoMotivo?: string;
   logoDataUrl?: string;
@@ -508,6 +517,65 @@ function buildDiagnosticAnswersRows(lead: Lead | null): { label: string; value: 
   return rows;
 }
 
+function isSafePdfImageDataUrl(url?: string | null): url is string {
+  return Boolean(url && /^data:image\/(png|jpeg|jpg);base64,/i.test(url.trim()));
+}
+
+function renderTechnicalDirectorPdfSignOff(empresa: EmpresaConfig, primary: string, generatedAt: string) {
+  const director = resolveDirectorIdentity(empresa);
+  const sigImg = isSafePdfImageDataUrl(director.signatureDataUrl) ? director.signatureDataUrl : undefined;
+  return (
+    <View
+      style={{
+        marginTop: 10,
+        borderWidth: 1,
+        borderColor: '#E5DFD2',
+        borderRadius: 5,
+        backgroundColor: '#FAF8F3',
+        padding: 10,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 12,
+      }}
+      wrap={false}
+    >
+      <View style={{ flex: 1.3 }}>
+        <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#8C6D14', marginBottom: 3 }}>
+          VALIDAÇÃO E ASSINATURA DA DIREÇÃO TÉCNICA
+        </Text>
+        {sigImg ? (
+          <Image src={sigImg} style={{ height: 28, width: 135, objectFit: 'contain', marginBottom: 3 }} />
+        ) : (
+          <Text style={{ fontSize: 11, fontFamily: 'Times-Italic', color: primary, marginBottom: 3 }}>
+            {safeStr(director.nome, empresa.nome_empresa)}
+          </Text>
+        )}
+        <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 3 }}>
+          <Text style={{ fontSize: 8.3, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
+            {safeStr(director.nome, empresa.nome_empresa)}
+          </Text>
+          <Text style={{ fontSize: 7.3, color: '#475569', marginTop: 1 }}>
+            {safeStr(director.cargo, 'Diretor Técnico')} · {safeStr(empresa.nome_empresa)}
+            {director.documento ? ` · Doc. ${director.documento}` : ''}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flex: 0.9, alignItems: 'flex-end' }}>
+        <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: primary, textAlign: 'right' }}>
+          REGISTRO INSTITUCIONAL
+        </Text>
+        <Text style={{ fontSize: 7.3, color: '#475569', textAlign: 'right', marginTop: 2 }}>
+          Emitido em {generatedAt}
+        </Text>
+        <Text style={{ fontSize: 7, color: '#64748B', textAlign: 'right', marginTop: 2 }}>
+          Assessoria Exclusiva · Visto (SERMIG) &amp; RUT
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export const DiagnosticoPdfDocument: React.FC<DiagnosticoPdfInput> = ({
   empresa,
   client,
@@ -679,6 +747,8 @@ export const DiagnosticoPdfDocument: React.FC<DiagnosticoPdfInput> = ({
             ))
           )}
         </View>
+
+        {renderTechnicalDirectorPdfSignOff(empresa, primary, generatedAt)}
 
         <View style={s.footer} fixed>
           <Text style={s.footerLegal}>{safeStr(empresa.avisoLegal)}</Text>
@@ -902,6 +972,8 @@ export const RelatorioProgressoPdfDocument: React.FC<ProgressoPdfInput> = ({
             </View>
           </View>
         )}
+
+        {renderTechnicalDirectorPdfSignOff(empresa, primary, generatedAt)}
 
         <View style={s.footer} fixed>
           <Text style={s.footerLegal}>{safeStr(empresa.avisoLegal)}</Text>
@@ -1175,6 +1247,8 @@ export const DiagnosticoCompletoPdfDocument: React.FC<DiagnosticoCompletoPdfInpu
           </View>
         )}
 
+        {renderTechnicalDirectorPdfSignOff(empresa, primary, generatedAt)}
+
         <View style={s.footer} fixed>
           <Text style={s.footerLegal}>{safeStr(empresa.avisoLegal)}</Text>
           <Text
@@ -1349,6 +1423,8 @@ export const DossieCasoPdfDocument: React.FC<DossieCasoPdfInput> = ({
             </View>
           </View>
         )}
+
+        {renderTechnicalDirectorPdfSignOff(empresa, primary, generatedAt)}
 
         <View style={s.footer} fixed>
           <Text style={s.footerLegal}>{safeStr(empresa.avisoLegal)}</Text>
@@ -1671,6 +1747,8 @@ export const ResumoProcessoClientePdfDocument: React.FC<ResumoProcessoClientePdf
           )}
         </View>
 
+        {renderTechnicalDirectorPdfSignOff(empresa, primary, generatedAt)}
+
         <View style={s.footer} fixed>
           <Text style={s.footerLegal}>{safeStr(empresa.avisoLegal)}</Text>
           <Text
@@ -1839,6 +1917,14 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
   assinadoPorEmail,
   assinadoPorDocumento,
   assinaturaHashSha256,
+  diretorAssinaturaDataUrl,
+  diretorAssinadoEm,
+  diretorAssinaturaMetodo,
+  diretorAssinadoPorNome,
+  diretorAssinadoPorCargo,
+  diretorAssinadoPorEmail,
+  diretorAssinadoPorDocumento,
+  diretorAssinaturaHashSha256,
   confirmadoLeituraEm,
   canceladoMotivo,
   logoDataUrl,
@@ -1850,6 +1936,17 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
   const parsed = parseContractDocumentLayout(conteudo, safeStr(titulo, 'Documento Oficial'));
   const hasStructured = parsed.clauses.length > 0 || parsed.parties.length > 0;
   const fallbackLines = htmlToParagraphLines(conteudo);
+
+  const directorIdentity = resolveDirectorIdentity(empresa);
+  const effectiveDirectorName = safeStr(diretorAssinadoPorNome || directorIdentity.nome, empresa.nome_empresa);
+  const effectiveDirectorRole = safeStr(diretorAssinadoPorCargo || directorIdentity.cargo, 'Diretor Técnico');
+  const effectiveDirectorDoc = (diretorAssinadoPorDocumento || directorIdentity.documento || '').trim();
+  const effectiveDirectorEmail = (diretorAssinadoPorEmail || directorIdentity.email || '').trim();
+  const rawDirectorSig = diretorAssinaturaDataUrl || '';
+  const safeDirectorSig = isSafePdfImageDataUrl(rawDirectorSig) ? rawDirectorSig : undefined;
+  const safeClientSig = isSafePdfImageDataUrl(assinaturaDataUrl) ? assinaturaDataUrl : undefined;
+  const hasDirectorSigned = Boolean(diretorAssinadoEm || safeDirectorSig);
+  const hasClientSigned = Boolean(assinadoEm || safeClientSig || assinaturaUrl || status === 'Assinado');
 
   return (
     <Document title={safeStr(titulo, 'Documento Oficial')} author={empresa.nome_empresa}>
@@ -1914,28 +2011,36 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
           }}
           wrap={false}
         >
-          <View style={{ flex: 1.4 }}>
+          <View style={{ flex: 1.35 }}>
             <Text style={{ fontSize: 7, color: '#64748B', marginBottom: 2 }}>TITULAR / CONTRATANTE</Text>
-            <Text style={{ fontSize: 8.8, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
+            <Text style={{ fontSize: 8.6, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
               {safeStr(assinadoPorNome || clienteNome, 'Titular do Processo')}
             </Text>
           </View>
-          <View style={{ flex: 1.1 }}>
-            <Text style={{ fontSize: 7, color: '#64748B', marginBottom: 2 }}>ESCOPO DIRETO</Text>
-            <Text style={{ fontSize: 8.5, fontFamily: 'Helvetica-Bold', color: primary }}>
-              Visto (SERMIG) &amp; RUT
+          <View style={{ flex: 1.15 }}>
+            <Text style={{ fontSize: 7, color: '#64748B', marginBottom: 2 }}>DIREÇÃO TÉCNICA</Text>
+            <Text style={{ fontSize: 8.4, fontFamily: 'Helvetica-Bold', color: primary }}>
+              {effectiveDirectorName}
             </Text>
           </View>
-          <View style={{ flex: 0.9 }}>
+          <View style={{ flex: 0.85 }}>
             <Text style={{ fontSize: 7, color: '#64748B', marginBottom: 2 }}>VERIFICAÇÃO</Text>
-            <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
+            <Text style={{ fontSize: 8.1, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
               {safeStr(codigoVerificacao, `v${versao}`)}
             </Text>
           </View>
-          <View style={{ flex: 0.7 }}>
+          <View style={{ flex: 0.85 }}>
             <Text style={{ fontSize: 7, color: '#64748B', marginBottom: 2 }}>SITUAÇÃO</Text>
-            <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0F3D91' }}>
-              {safeStr(status, 'Disponível')}
+            <Text
+              style={{
+                fontSize: 8.1,
+                fontFamily: 'Helvetica-Bold',
+                color: hasClientSigned && hasDirectorSigned ? '#065F46' : '#0F3D91',
+              }}
+            >
+              {hasClientSigned && hasDirectorSigned
+                ? 'Assinado (Bilateral)'
+                : safeStr(status, 'Disponível')}
             </Text>
           </View>
         </View>
@@ -1951,9 +2056,9 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
             {/* Qualificação das Partes em duas colunas equilibradas */}
             {parsed.parties.length > 0 && (
               <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }} wrap={false}>
-                {parsed.parties.map((party) => (
+                {parsed.parties.map((party, pIdx) => (
                   <View
-                    key={party.role}
+                    key={`${party.role}-${pIdx}`}
                     style={{
                       flex: 1,
                       borderWidth: 1,
@@ -2034,78 +2139,6 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
                 {parsed.closingDateLine}
               </Text>
             ) : null}
-
-            {/* Bloco Bilateral de Assinaturas Enquadrado 50/50 */}
-            <View style={{ flexDirection: 'row', gap: 12, marginTop: 6 }} wrap={false}>
-              <View
-                style={{
-                  flex: 1,
-                  borderWidth: 1,
-                  borderColor: '#E5DFD2',
-                  borderRadius: 4,
-                  backgroundColor: '#FAF8F4',
-                  padding: 10,
-                  minHeight: 82,
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Text style={{ fontSize: 7.2, fontFamily: 'Helvetica-Bold', color: '#8C6D14' }}>
-                  CONTRATADO(A) · CONSULTORIA
-                </Text>
-                <View>
-                  <Text style={{ fontSize: 11, fontFamily: 'Times-Italic', color: primary, marginBottom: 4 }}>
-                    {safeStr(empresa.responsavel_tecnico.split('—')[0], empresa.nome_empresa)}
-                  </Text>
-                  <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 4 }}>
-                    <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
-                      {safeStr(empresa.nome_empresa)}
-                    </Text>
-                    <Text style={{ fontSize: 7.2, color: '#4A5A6D', marginTop: 1 }}>
-                      {safeStr(empresa.razao_social_cnpj_rut)}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <View
-                style={{
-                  flex: 1,
-                  borderWidth: 1,
-                  borderColor: '#E5DFD2',
-                  borderRadius: 4,
-                  backgroundColor: '#FAF8F4',
-                  padding: 10,
-                  minHeight: 82,
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Text style={{ fontSize: 7.2, fontFamily: 'Helvetica-Bold', color: '#0F3D91' }}>
-                  CONTRATANTE · TITULAR
-                </Text>
-                <View>
-                  {assinaturaDataUrl ? (
-                    <Image
-                      src={assinaturaDataUrl}
-                      style={{ height: 32, width: 140, objectFit: 'contain', marginBottom: 3 }}
-                    />
-                  ) : (
-                    <View style={{ height: 22 }} />
-                  )}
-                  <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 4 }}>
-                    <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
-                      {safeStr(assinadoPorNome || clienteNome, 'Contratante')}
-                    </Text>
-                    <Text style={{ fontSize: 7.2, color: '#4A5A6D', marginTop: 1 }}>
-                      {assinadoPorDocumento
-                        ? `Doc.: ${assinadoPorDocumento}`
-                        : assinadoEm
-                          ? `Assinado em ${formatDateTimeBR(assinadoEm)}`
-                          : 'Formalização eletrônica via Portal do Cliente'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            </View>
           </View>
         ) : (
           <View style={s.section}>
@@ -2114,7 +2147,7 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
                 return <View key={idx} style={{ height: 6 }} />;
               }
               const isClauseHeading =
-                /^(CLÁUSULA|CLAUSULA|RECIBO|TERMO|CONTRATO|ADITIVO|PROCURAÇÃO|PROCURACAO|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})/.test(
+                /^(CLÁUSULA|CLAUSULA|SEÇÃO|SECAO|RECIBO|TERMO|CONTRATO|ADITIVO|PROCURAÇÃO|PROCURACAO|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})/.test(
                   line.trim(),
                 );
               return (
@@ -2134,7 +2167,93 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
           </View>
         )}
 
-        {(assinaturaDataUrl || assinaturaUrl || assinadoEm || confirmadoLeituraEm) && (
+        {/* Bloco Bilateral de Assinaturas Enquadrado 50/50 (Diretor Técnico + Contratante) */}
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 6 }} wrap={false}>
+          <View
+            style={{
+              flex: 1,
+              borderWidth: 1,
+              borderColor: hasDirectorSigned ? '#A7DFC1' : '#E5DFD2',
+              borderRadius: 4,
+              backgroundColor: hasDirectorSigned ? '#F8FCF9' : '#FAF8F4',
+              padding: 10,
+              minHeight: 92,
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text style={{ fontSize: 7.2, fontFamily: 'Helvetica-Bold', color: '#8C6D14' }}>
+              CONTRATADO(A) · {effectiveDirectorRole.toUpperCase()}
+            </Text>
+            <View>
+              {safeDirectorSig ? (
+                <Image
+                  src={safeDirectorSig}
+                  style={{ height: 32, width: 140, objectFit: 'contain', marginBottom: 3 }}
+                />
+              ) : (
+                <Text style={{ fontSize: 8.5, fontFamily: 'Times-Italic', color: '#94A3B8', marginBottom: 8 }}>
+                  Aguardando assinatura do Diretor Técnico
+                </Text>
+              )}
+              <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 4 }}>
+                <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
+                  {effectiveDirectorName}
+                </Text>
+                <Text style={{ fontSize: 7.2, color: '#8C6D14', fontFamily: 'Helvetica-Bold', marginTop: 1 }}>
+                  {effectiveDirectorRole} · {safeStr(empresa.nome_empresa)}
+                </Text>
+                <Text style={{ fontSize: 7, color: '#4A5A6D', marginTop: 1 }}>
+                  {effectiveDirectorDoc ? `Doc.: ${effectiveDirectorDoc} · ` : ''}
+                  {diretorAssinadoEm
+                    ? `Assinado em ${formatDateTimeBR(diretorAssinadoEm)}`
+                    : safeStr(empresa.razao_social_cnpj_rut)}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={{
+              flex: 1,
+              borderWidth: 1,
+              borderColor: hasClientSigned ? '#A7DFC1' : '#E5DFD2',
+              borderRadius: 4,
+              backgroundColor: hasClientSigned ? '#F8FCF9' : '#FAF8F4',
+              padding: 10,
+              minHeight: 92,
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text style={{ fontSize: 7.2, fontFamily: 'Helvetica-Bold', color: '#0F3D91' }}>
+              CONTRATANTE · TITULAR
+            </Text>
+            <View>
+              {safeClientSig ? (
+                <Image
+                  src={safeClientSig}
+                  style={{ height: 32, width: 140, objectFit: 'contain', marginBottom: 3 }}
+                />
+              ) : (
+                <Text style={{ fontSize: 8.5, fontFamily: 'Times-Italic', color: '#94A3B8', marginBottom: 8 }}>
+                  Aguardando formalização eletrônica
+                </Text>
+              )}
+              <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 4 }}>
+                <Text style={{ fontSize: 8.2, fontFamily: 'Helvetica-Bold', color: '#0B1F33' }}>
+                  {safeStr(assinadoPorNome || clienteNome, 'Contratante')}
+                </Text>
+                <Text style={{ fontSize: 7.1, color: '#4A5A6D', marginTop: 1 }}>
+                  {assinadoPorDocumento ? `Doc.: ${assinadoPorDocumento} · ` : ''}
+                  {assinadoEm
+                    ? `Assinado em ${formatDateTimeBR(assinadoEm)}`
+                    : 'Formalização eletrônica via Portal do Cliente'}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {(hasClientSigned || hasDirectorSigned || confirmadoLeituraEm) && (
           <View
             style={[
               s.cardBlock,
@@ -2147,35 +2266,65 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
             ]}
             wrap={false}
           >
-            <Text style={[s.cardTitle, { color: '#065F46', marginBottom: 4 }]}>
-              CERTIFICADO DE ASSINATURA ELETRÔNICA
+            <Text style={[s.cardTitle, { color: '#065F46', marginBottom: 5 }]}>
+              {hasClientSigned && hasDirectorSigned
+                ? 'CERTIFICADO BILATERAL DE ASSINATURAS ELETRÔNICAS'
+                : 'CERTIFICADO DE ASSINATURA ELETRÔNICA E AUDITORIA'}
             </Text>
-            <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 2 }]}>
-              Signatário: {safeStr(assinadoPorNome || clienteNome, 'Cliente titular')}
-              {assinadoPorDocumento ? ` · Doc.: ${assinadoPorDocumento}` : ''}
-              {assinadoPorEmail ? ` · ${assinadoPorEmail}` : ''}
-            </Text>
-            {assinadoEm && (
-              <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 2 }]}>
-                Modalidade: {getSignatureMethodLabel(assinaturaMetodo)} · Registrada em {formatDateTimeBR(assinadoEm)}
-              </Text>
+
+            {hasDirectorSigned && (
+              <View style={{ marginBottom: 5, paddingBottom: 4, borderBottomWidth: 0.6, borderBottomColor: '#BCE7CF' }}>
+                <Text style={[s.cardMeta, { color: '#064E3B', fontFamily: 'Helvetica-Bold', marginBottom: 1.5 }]}>
+                  1. {effectiveDirectorRole}: {effectiveDirectorName}
+                  {effectiveDirectorDoc ? ` · Doc.: ${effectiveDirectorDoc}` : ''}
+                  {effectiveDirectorEmail ? ` · ${effectiveDirectorEmail}` : ''}
+                </Text>
+                {diretorAssinadoEm && (
+                  <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 1.5 }]}>
+                    Modalidade: {getSignatureMethodLabel(diretorAssinaturaMetodo)} · Registrada em{' '}
+                    {formatDateTimeBR(diretorAssinadoEm)}
+                  </Text>
+                )}
+                {diretorAssinaturaHashSha256 && (
+                  <Text style={[s.cardMeta, { color: '#047857', fontSize: 7.3, marginBottom: 0 }]}>
+                    Hash SHA-256 (Diretor Técnico): {diretorAssinaturaHashSha256.toUpperCase()}
+                  </Text>
+                )}
+              </View>
             )}
-            {assinaturaUrl && (
-              <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 2 }]}>
-                Documento assinado anexado eletronicamente ao processo.
-              </Text>
+
+            {hasClientSigned && (
+              <View style={{ marginBottom: 4 }}>
+                <Text style={[s.cardMeta, { color: '#064E3B', fontFamily: 'Helvetica-Bold', marginBottom: 1.5 }]}>
+                  {hasDirectorSigned ? '2. ' : ''}Contratante / Titular:{' '}
+                  {safeStr(assinadoPorNome || clienteNome, 'Cliente titular')}
+                  {assinadoPorDocumento ? ` · Doc.: ${assinadoPorDocumento}` : ''}
+                  {assinadoPorEmail ? ` · ${assinadoPorEmail}` : ''}
+                </Text>
+                {assinadoEm && (
+                  <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 1.5 }]}>
+                    Modalidade: {getSignatureMethodLabel(assinaturaMetodo)} · Registrada em {formatDateTimeBR(assinadoEm)}
+                  </Text>
+                )}
+                {assinaturaUrl && (
+                  <Text style={[s.cardMeta, { color: '#064E3B', marginBottom: 1.5 }]}>
+                    Documento assinado anexado eletronicamente ao processo.
+                  </Text>
+                )}
+                {assinaturaHashSha256 && (
+                  <Text style={[s.cardMeta, { color: '#047857', fontSize: 7.3, marginBottom: 0 }]}>
+                    Hash SHA-256 (Contratante): {assinaturaHashSha256.toUpperCase()}
+                  </Text>
+                )}
+              </View>
             )}
-            {assinaturaHashSha256 && (
-              <Text style={[s.cardMeta, { color: '#047857', fontSize: 7.5, marginBottom: 2 }]}>
-                Hash SHA-256 de integridade: {assinaturaHashSha256.toUpperCase()}
-              </Text>
-            )}
+
             {confirmadoLeituraEm && (
               <Text style={[s.cardMeta, { color: '#065F46', marginBottom: 2 }]}>
                 Leitura integral confirmada em {formatDateTimeBR(confirmadoLeituraEm)}.
               </Text>
             )}
-            <Text style={[s.cardMeta, { color: '#334155', fontSize: 7.5, marginTop: 2 }]}>
+            <Text style={[s.cardMeta, { color: '#334155', fontSize: 7.4, marginTop: 2, marginBottom: 0 }]}>
               Validade jurídica eletrônica conforme Lei nº 14.063/2020 e MP nº 2.200-2/2001 (art. 10, §2º).
             </Text>
           </View>

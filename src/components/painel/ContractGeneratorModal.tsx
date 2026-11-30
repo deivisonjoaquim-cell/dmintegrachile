@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Download,
   Eye,
   FileCheck,
@@ -11,16 +12,21 @@ import {
   PenTool,
   Printer,
   ShieldAlert,
+  ShieldCheck,
   Type,
   Upload,
   X,
 } from 'lucide-react';
-import { DrawSignaturePad, QrCodeSvg, UiButton } from '../ui/DesignSystem';
+import { DrawSignaturePad, UiButton } from '../ui/DesignSystem';
 import { SignatureCertificateCard } from '../contracts/SignatureCertificateCard';
 import { ContractDocumentSheet } from '../contracts/ContractDocumentSheet';
+import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import {
+  buildDirectorSignatureRecord,
   computeDocumentContentHash,
+  doesDocumentRequireDirectorSignature,
   renderTypedSignatureToDataUrl,
+  resolveDirectorIdentity,
   TYPED_SIGNATURE_STYLES,
   type TypedSignatureStyleId,
 } from '../../utils/contractSignature';
@@ -78,6 +84,7 @@ interface ContractGeneratorModalProps {
   initialEditingDoc?: GeneratedDocument | null;
   initialReceiptRecord?: FinancialRecord | null;
   onRefresh: () => Promise<void>;
+  onRefreshPublic?: () => Promise<void>;
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
 }
 
@@ -100,6 +107,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
   initialEditingDoc,
   initialReceiptRecord,
   onRefresh,
+  onRefreshPublic,
   onLogWhatsApp,
 }) => {
   const isAssistente = role === 'assistente';
@@ -108,6 +116,10 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     const merged = documentTemplates.length >= SEED_DOCUMENT_TEMPLATES.length ? documentTemplates : SEED_DOCUMENT_TEMPLATES;
     return isAssistente ? merged.filter((t) => !FINANCIAL_TYPES.has(t.tipo)) : merged;
   }, [documentTemplates, isAssistente]);
+
+  const [localEmpresaOverride, setLocalEmpresaOverride] = useState<EmpresaConfig | null>(null);
+  const effectiveEmpresa = localEmpresaOverride || empresa;
+  const directorIdentity = useMemo(() => resolveDirectorIdentity(effectiveEmpresa), [effectiveEmpresa]);
 
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [tplId, setTplId] = useState<string>(availableTemplates[0]?.id || 'doc_contrato');
@@ -122,6 +134,9 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
   const [status, setStatus] = useState<GeneratedDocument['status']>('Rascunho');
   const [liberadoAoCliente, setLiberadoAoCliente] = useState(false);
   const [financeiro, setFinanceiro] = useState(true);
+  const [autoSignDirector, setAutoSignDirector] = useState(true);
+  const [directorModalOpen, setDirectorModalOpen] = useState(false);
+  const [signDocAfterDirectorSetup, setSignDocAfterDirectorSetup] = useState(false);
   const [editMotivo, setEditMotivo] = useState('');
 
   // Cláusulas opcionais para contratos
@@ -178,18 +193,23 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     const cur = opts?.cur ?? moeda;
     const valorFmt = `${formatCurrency(vNum, cur)} (${valorPorExtenso(vNum, cur)})`;
     const baseText =
-      tpl.id === 'doc_contrato' && empresa.textoContratoPadrao
-        ? empresa.textoContratoPadrao
-        : tpl.id === 'doc_recibo' && empresa.textoReciboPadrao
-          ? `RECIBO OFICIAL Nº ${opts?.reciboNumero || 'REC-AUTO'}\n\n${empresa.textoReciboPadrao}\n\nMeio de pagamento: {{forma_pagamento}}\nDistinção: Valores de honorários e eventuais reembolsos de taxas conforme discriminado.\n\n{{empresa_endereco}}, {{data_atual}}.\n\n{{empresa_responsavel}} — Marca {{empresa_nome}}\n{{empresa_doc}}`
+      tpl.id === 'doc_contrato' && effectiveEmpresa.textoContratoPadrao
+        ? effectiveEmpresa.textoContratoPadrao
+        : tpl.id === 'doc_recibo' && effectiveEmpresa.textoReciboPadrao
+          ? `RECIBO OFICIAL Nº ${opts?.reciboNumero || 'REC-AUTO'}\n\nEMISSOR(A) / RECEBEDOR(A): {{empresa_nome}}, {{empresa_doc}}, representada por {{empresa_diretor_nome}} ({{empresa_diretor_cargo}}).\nPAGADOR(A) / TITULAR: {{cliente_nome}}, CPF {{cliente_cpf}}, Passaporte {{cliente_passaporte}}, e-mail {{cliente_email}}.\n\nCLÁUSULA 1 – QUITAÇÃO E REFERÊNCIA\n${effectiveEmpresa.textoReciboPadrao}\n\nCLÁUSULA 2 – MEIO DE PAGAMENTO E DISTINÇÃO DE TAXAS\nMeio de pagamento: {{forma_pagamento}}.\nValores correspondem exclusivamente aos honorários ou reembolsos discriminados, não se confundindo com taxas oficiais do SERMIG, Registro Civil ou Apostila de Haia.\n\n{{empresa_endereco}}, {{data_atual}}.\n\n{{empresa_diretor_nome}} — {{empresa_diretor_cargo}}\n{{empresa_nome}} · {{empresa_doc}}`
           : tpl.conteudoHtml;
 
+    const dirId = resolveDirectorIdentity(effectiveEmpresa);
     let filled = applyTemplateVariables(baseText, {
-      empresa_nome: empresa.nome_empresa,
-      empresa_doc: empresa.razao_social_cnpj_rut,
-      empresa_endereco: empresa.endereco_cidade,
-      empresa_responsavel: empresa.responsavel_tecnico,
-      foro_comarca: empresa.foro_comarca,
+      empresa_nome: effectiveEmpresa.nome_empresa,
+      empresa_doc: effectiveEmpresa.razao_social_cnpj_rut,
+      empresa_endereco: effectiveEmpresa.endereco_cidade,
+      empresa_responsavel: effectiveEmpresa.responsavel_tecnico,
+      empresa_email: effectiveEmpresa.email,
+      empresa_diretor_nome: dirId.nome,
+      empresa_diretor_cargo: dirId.cargo,
+      empresa_diretor_documento: dirId.documento,
+      foro_comarca: effectiveEmpresa.foro_comarca,
       cliente_nome: cl?.nomeCompleto || '[preencher nome completo]',
       cliente_nacionalidade: cl?.nacionalidade || 'Brasileira',
       cliente_estado_civil: cl?.estadoCivil || '[preencher estado civil]',
@@ -338,6 +358,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     try {
       const now = new Date().toISOString();
       const targetStatus = nextStatusOverride || status;
+      const requiresDirector = doesDocumentRequireDirectorSignature(tipo);
       if (currentDoc) {
         const nextHist = [
           ...(currentDoc.historicoVersoes || []),
@@ -349,7 +370,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
             motivo: editMotivo.trim() || 'Nova edição no documento',
           },
         ];
-        const updated: GeneratedDocument = {
+        let updated: GeneratedDocument = {
           ...currentDoc,
           tipo,
           titulo: titulo.trim(),
@@ -362,16 +383,30 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           historicoVersoes: nextHist,
           liberadoAoCliente,
           financeiro,
+          requerAssinaturaDiretor: currentDoc.requerAssinaturaDiretor ?? requiresDirector,
           assinaturaLinkExterno: externalSignLink || currentDoc.assinaturaLinkExterno,
         };
+        if (autoSignDirector && !updated.diretorAssinadoEm && directorIdentity.isConfigured) {
+          const dirPatch = await buildDirectorSignatureRecord({
+            doc: updated,
+            directorNome: directorIdentity.nome,
+            directorCargo: directorIdentity.cargo,
+            directorEmail: directorIdentity.email,
+            directorDocumento: directorIdentity.documento,
+            signatureDataUrl: directorIdentity.signatureDataUrl,
+            method: directorIdentity.signatureMethod,
+            nowIso: now,
+          });
+          updated = { ...updated, ...dirPatch };
+        }
         await saveDocumentAudited('generatedDocuments', currentDoc.id, updated as unknown as Record<string, unknown>, false, role, 'editar_doc_gerado', currentDoc);
         setStatus(targetStatus);
         setEditMotivo('');
-        setFeedback(`Documento atualizado para v${updated.versao} (${updated.status}).`);
+        setFeedback(`Documento atualizado para v${updated.versao} (${updated.status})${updated.diretorAssinadoEm ? ' · Assinado pelo Diretor Técnico' : ''}.`);
       } else {
         const id = makeId('gdoc');
         const code = generateVerificationCode(tipo === 'recibo' ? 'REC' : 'DOC');
-        const record: GeneratedDocument = {
+        let record: GeneratedDocument = {
           id,
           tipo,
           titulo: titulo.trim() || 'Documento Institucional',
@@ -384,16 +419,75 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           historicoVersoes: [],
           liberadoAoCliente,
           financeiro,
+          requerAssinaturaDiretor: requiresDirector,
           assinaturaLinkExterno: externalSignLink || undefined,
           autorNome: userProfile.nome || userProfile.email,
           createdAt: now,
         };
+        if (autoSignDirector && directorIdentity.isConfigured) {
+          const dirPatch = await buildDirectorSignatureRecord({
+            doc: record,
+            directorNome: directorIdentity.nome,
+            directorCargo: directorIdentity.cargo,
+            directorEmail: directorIdentity.email,
+            directorDocumento: directorIdentity.documento,
+            signatureDataUrl: directorIdentity.signatureDataUrl,
+            method: directorIdentity.signatureMethod,
+            nowIso: now,
+          });
+          record = { ...record, ...dirPatch };
+        }
         await saveDocumentAudited('generatedDocuments', id, record as unknown as Record<string, unknown>, true, role, 'criar_doc_gerado');
         setSelectedDocId(id);
         setStatus(targetStatus);
-        setFeedback(`Documento "${record.titulo}" criado (${code}).`);
+        setFeedback(
+          `Documento "${record.titulo}" criado (${code})${record.diretorAssinadoEm ? ' com assinatura oficial do Diretor Técnico' : ''}.`,
+        );
       }
       await onRefresh();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSignAsDirectorNow = async (cfgOverride?: EmpresaConfig) => {
+    if (!currentDoc) return;
+    const cfgToUse = cfgOverride || effectiveEmpresa;
+    const idCheck = resolveDirectorIdentity(cfgToUse);
+    if (!idCheck.isConfigured) {
+      setSignDocAfterDirectorSetup(true);
+      setDirectorModalOpen(true);
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      const dirPatch = await buildDirectorSignatureRecord({
+        doc: currentDoc,
+        directorNome: idCheck.nome,
+        directorCargo: idCheck.cargo,
+        directorEmail: idCheck.email,
+        directorDocumento: idCheck.documento,
+        signatureDataUrl: idCheck.signatureDataUrl,
+        method: idCheck.signatureMethod,
+      });
+      const updated: GeneratedDocument = {
+        ...currentDoc,
+        ...dirPatch,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveDocumentAudited(
+        'generatedDocuments',
+        currentDoc.id,
+        updated as unknown as Record<string, unknown>,
+        false,
+        role,
+        'assinatura_diretor_tecnico',
+      );
+      setFeedback(`Assinatura do ${idCheck.cargo} (${idCheck.nome}) registrada com selo SHA-256!`);
+      await onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível registrar a assinatura do Diretor Técnico.');
     } finally {
       setSaving(false);
     }
@@ -521,7 +615,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     setExportingPdf(true);
     try {
       const filename = await exportGeneratedOfficialDocPdf({
-        empresa,
+        empresa: effectiveEmpresa,
         titulo: titulo || 'Documento Oficial',
         conteudo: conteudoHtml,
         codigoVerificacao: verCode,
@@ -539,6 +633,15 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           selectedClient?.cpf ||
           (typeof selectedClient?.passaporte?.numero === 'string' ? selectedClient.passaporte.numero : undefined),
         assinaturaHashSha256: currentDoc?.assinaturaHashSha256,
+        requerAssinaturaDiretor: currentDoc?.requerAssinaturaDiretor ?? doesDocumentRequireDirectorSignature(tipo),
+        diretorAssinaturaDataUrl: currentDoc?.diretorAssinaturaDataUrl,
+        diretorAssinadoEm: currentDoc?.diretorAssinadoEm,
+        diretorAssinaturaMetodo: currentDoc?.diretorAssinaturaMetodo,
+        diretorAssinadoPorNome: currentDoc?.diretorAssinadoPorNome,
+        diretorAssinadoPorCargo: currentDoc?.diretorAssinadoPorCargo,
+        diretorAssinadoPorEmail: currentDoc?.diretorAssinadoPorEmail,
+        diretorAssinadoPorDocumento: currentDoc?.diretorAssinadoPorDocumento,
+        diretorAssinaturaHashSha256: currentDoc?.diretorAssinaturaHashSha256,
         confirmadoLeituraEm: currentDoc?.confirmadoLeituraEm,
         canceladoMotivo: isCancelled ? currentDoc?.motivoCancelamento : undefined,
       });
@@ -814,24 +917,59 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={financeiro}
-                    disabled={isAssistente}
-                    onChange={(e) => setFinanceiro(e.target.checked)}
-                  />
-                  Documento financeiro (oculto para Assistente)
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={liberadoAoCliente}
-                    onChange={(e) => setLiberadoAoCliente(e.target.checked)}
-                  />
-                  Disponibilizar no Portal do Cliente
-                </label>
+              <div className="space-y-2.5 pt-1 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  {directorIdentity.isConfigured ? (
+                    <label className="inline-flex items-center gap-2 font-semibold text-slate-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoSignDirector}
+                        onChange={(e) => setAutoSignDirector(e.target.checked)}
+                      />
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Assinar automaticamente como {directorIdentity.cargo} ({directorIdentity.nome}) ao salvar
+                      </span>
+                    </label>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                      <span className="text-amber-800 font-medium">
+                        Assinatura do Diretor Técnico ainda não configurada. Configure para assinar contratos e documentos automaticamente.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSignDocAfterDirectorSetup(false);
+                          setDirectorModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                      >
+                        <PenTool className="w-3 h-3 text-[#E5C76B]" />
+                        Configurar Assinatura do Diretor
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={financeiro}
+                      disabled={isAssistente}
+                      onChange={(e) => setFinanceiro(e.target.checked)}
+                    />
+                    Documento financeiro (oculto para Assistente)
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={liberadoAoCliente}
+                      onChange={(e) => setLiberadoAoCliente(e.target.checked)}
+                    />
+                    Disponibilizar no Portal do Cliente
+                  </label>
+                </div>
               </div>
               {liberadoAoCliente && selectedClient && !selectedClient.portalLiberado && (
                 <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -930,10 +1068,11 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                     codigoVerificacao: verCode,
                     versao: currentDoc?.versao || 1,
                     status,
+                    requerAssinaturaDiretor: currentDoc?.requerAssinaturaDiretor ?? doesDocumentRequireDirectorSignature(tipo),
                     canceladoEm: isCancelled ? currentDoc?.canceladoEm || new Date().toISOString() : undefined,
                     motivoCancelamento: currentDoc?.motivoCancelamento,
                   }}
-                  empresa={empresa}
+                  empresa={effectiveEmpresa}
                   fallbackSigner={{
                     nome: selectedClient?.nomeCompleto,
                     email: selectedClient?.email,
@@ -987,9 +1126,14 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
           {viewMode === 'assinar' && currentDoc && (
             <div className="space-y-5">
-              {(currentDoc.assinaturaDataUrl || currentDoc.assinaturaUrl || currentDoc.assinadoEm) && (
+              {(currentDoc.assinaturaDataUrl ||
+                currentDoc.assinaturaUrl ||
+                currentDoc.assinadoEm ||
+                currentDoc.diretorAssinadoEm ||
+                currentDoc.diretorAssinaturaDataUrl) && (
                 <SignatureCertificateCard
                   doc={currentDoc}
+                  empresa={effectiveEmpresa}
                   fallbackSigner={{
                     nome: selectedClient?.nomeCompleto,
                     email: selectedClient?.email,
@@ -999,6 +1143,78 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   }}
                 />
               )}
+
+              {/* Bloco 1: Assinatura Oficial do Diretor Técnico (Contratada) */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14]">
+                      1. Assinatura da Contratada · {directorIdentity.cargo}
+                    </p>
+                    <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                      {currentDoc.diretorAssinadoEm
+                        ? `Assinado por ${currentDoc.diretorAssinadoPorNome || directorIdentity.nome}`
+                        : `Pendente assinatura de ${directorIdentity.nome}`}
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      {currentDoc.diretorAssinadoEm
+                        ? `Registrado em ${formatDateTimeBR(currentDoc.diretorAssinadoEm)} com selo SHA-256 dedicado.`
+                        : 'Aplique sua assinatura oficial de Diretor Técnico neste documento com registro de data/hora e hash SHA-256.'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleSignAsDirectorNow()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {currentDoc.diretorAssinadoEm ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#E5C76B]" />
+                      ) : (
+                        <PenTool className="w-3.5 h-3.5 text-[#E5C76B]" />
+                      )}
+                      {currentDoc.diretorAssinadoEm
+                        ? 'Reaplicar Assinatura do Diretor'
+                        : 'Assinar como Diretor Técnico'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setSignDocAfterDirectorSetup(true);
+                        setDirectorModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap"
+                    >
+                      Editar Traço Padrão
+                    </button>
+                  </div>
+                </div>
+
+                {(currentDoc.diretorAssinaturaDataUrl || directorIdentity.signatureDataUrl) && (
+                  <div className="bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-4">
+                    <img
+                      src={currentDoc.diretorAssinaturaDataUrl || directorIdentity.signatureDataUrl}
+                      alt={`Assinatura de ${currentDoc.diretorAssinadoPorNome || directorIdentity.nome}`}
+                      className="h-12 object-contain"
+                    />
+                    <div className="text-right text-[11px] text-slate-600">
+                      <p className="font-bold text-slate-900">
+                        {currentDoc.diretorAssinadoPorNome || directorIdentity.nome}
+                      </p>
+                      <p className="text-[#8C6D14] font-semibold">
+                        {currentDoc.diretorAssinadoPorCargo || directorIdentity.cargo}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0F3D91] pt-1">
+                2. Assinatura do Cliente / Contratante
+              </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div>
@@ -1251,6 +1467,27 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           </div>
         </div>
       </div>
+
+      <DirectorSignatureModal
+        open={directorModalOpen}
+        onClose={() => {
+          setDirectorModalOpen(false);
+          setSignDocAfterDirectorSetup(false);
+        }}
+        empresa={effectiveEmpresa}
+        contextDocTitle={signDocAfterDirectorSetup ? currentDoc?.titulo : undefined}
+        onSaved={async (nextEmpresa) => {
+          setLocalEmpresaOverride(nextEmpresa);
+          setAutoSignDirector(true);
+          if (onRefreshPublic) {
+            await onRefreshPublic().catch(() => undefined);
+          }
+          if (signDocAfterDirectorSetup && currentDoc) {
+            setSignDocAfterDirectorSetup(false);
+            await handleSignAsDirectorNow(nextEmpresa);
+          }
+        }}
+      />
     </div>
   );
 };

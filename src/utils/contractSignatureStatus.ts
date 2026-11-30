@@ -1,7 +1,12 @@
 import type { Case, Client, GeneratedDocument } from '../types/domain';
-import { getSignatureMethodLabel } from './contractSignature';
+import { doesDocumentRequireDirectorSignature, getSignatureMethodLabel } from './contractSignature';
 
-export type ContractSignatureFilter = 'pendentes' | 'assinados' | 'cancelados' | 'todos';
+export type ContractSignatureFilter =
+  | 'pendentes'
+  | 'aguardando_diretor'
+  | 'assinados'
+  | 'cancelados'
+  | 'todos';
 
 export type ContractSignatureStage =
   | 'assinado'
@@ -23,6 +28,10 @@ export interface ContractSignatureRow {
   isPending: boolean;
   isSigned: boolean;
   isCanceled: boolean;
+  requiresDirectorSignature: boolean;
+  isDirectorSigned: boolean;
+  needsDirectorCounterSign: boolean;
+  isBilateralComplete: boolean;
   lastInteractionAt: string;
   lastInteractionLabel: string;
   daysPending: number | null;
@@ -37,7 +46,9 @@ export interface ContractSignatureMetrics {
   pendentesLiberados: number;
   pendentesLeituraConfirmada: number;
   pendentesInternos: number;
+  pendentesDiretor: number;
   assinados: number;
+  assinadosBilaterais: number;
   cancelados: number;
   taxaAssinaturaPct: number;
 }
@@ -55,6 +66,14 @@ function isDocumentSigned(doc: GeneratedDocument): boolean {
       (doc.assinadoEm && doc.assinadoEm.trim()) ||
       (doc.assinaturaDataUrl && doc.assinaturaDataUrl.trim()) ||
       (doc.assinaturaUrl && doc.assinaturaUrl.trim()),
+  );
+}
+
+function isDocumentDirectorSigned(doc: GeneratedDocument): boolean {
+  if (doc.canceladoEm) return false;
+  return Boolean(
+    (doc.diretorAssinadoEm && doc.diretorAssinadoEm.trim()) ||
+      (doc.diretorAssinaturaDataUrl && doc.diretorAssinaturaDataUrl.trim()),
   );
 }
 
@@ -120,6 +139,11 @@ export function buildContractSignatureRows(
     const isCanceled = Boolean(doc.canceladoEm);
     const isSigned = !isCanceled && isDocumentSigned(doc);
     const isPending = !isCanceled && !isSigned;
+    const requiresDirectorSignature =
+      !isCanceled && doesDocumentRequireDirectorSignature(doc.tipo, doc.requerAssinaturaDiretor);
+    const isDirectorSigned = !isCanceled && isDocumentDirectorSigned(doc);
+    const needsDirectorCounterSign = !isCanceled && requiresDirectorSignature && !isDirectorSigned;
+    const isBilateralComplete = isSigned && (!requiresDirectorSignature || isDirectorSigned);
 
     let stage: ContractSignatureStage;
     let statusLabel: string;
@@ -128,7 +152,7 @@ export function buildContractSignatureRows(
       statusLabel = 'Cancelado';
     } else if (isSigned) {
       stage = 'assinado';
-      statusLabel = 'Assinado';
+      statusLabel = isBilateralComplete ? 'Assinado (Bilateral)' : 'Assinado · Falta Diretor';
     } else if (doc.confirmadoLeituraEm) {
       stage = 'pendente_leitura_confirmada';
       statusLabel = 'Pendente · Leitura confirmada';
@@ -170,6 +194,10 @@ export function buildContractSignatureRows(
       isPending,
       isSigned,
       isCanceled,
+      requiresDirectorSignature,
+      isDirectorSigned,
+      needsDirectorCounterSign,
+      isBilateralComplete,
       lastInteractionAt: lastInteraction.at,
       lastInteractionLabel: lastInteraction.label,
       daysPending,
@@ -178,12 +206,6 @@ export function buildContractSignatureRows(
     };
   });
 
-  // Prioridade de ordenação:
-  // 1) Pendentes com leitura confirmada (alta intenção)
-  // 2) Pendentes aguardando no Portal
-  // 3) Pendentes internos (não liberados)
-  // 4) Assinados (mais recentes primeiro)
-  // 5) Cancelados
   const stagePriority: Record<ContractSignatureStage, number> = {
     pendente_leitura_confirmada: 0,
     pendente_aguardando: 1,
@@ -204,23 +226,33 @@ export function computeContractSignatureMetrics(rows: ContractSignatureRow[]): C
   let pendentesLiberados = 0;
   let pendentesLeituraConfirmada = 0;
   let pendentesInternos = 0;
+  let pendentesDiretor = 0;
   let assinados = 0;
+  let assinadosBilaterais = 0;
   let cancelados = 0;
 
   for (const row of rows) {
     if (row.isCanceled) {
       cancelados += 1;
-    } else if (row.isSigned) {
-      assinados += 1;
     } else {
-      pendentes += 1;
-      if (row.stage === 'pendente_leitura_confirmada') {
-        pendentesLeituraConfirmada += 1;
-        pendentesLiberados += 1;
-      } else if (row.stage === 'pendente_aguardando') {
-        pendentesLiberados += 1;
+      if (row.needsDirectorCounterSign) {
+        pendentesDiretor += 1;
+      }
+      if (row.isSigned) {
+        assinados += 1;
+        if (row.isBilateralComplete) {
+          assinadosBilaterais += 1;
+        }
       } else {
-        pendentesInternos += 1;
+        pendentes += 1;
+        if (row.stage === 'pendente_leitura_confirmada') {
+          pendentesLeituraConfirmada += 1;
+          pendentesLiberados += 1;
+        } else if (row.stage === 'pendente_aguardando') {
+          pendentesLiberados += 1;
+        } else {
+          pendentesInternos += 1;
+        }
       }
     }
   }
@@ -235,7 +267,9 @@ export function computeContractSignatureMetrics(rows: ContractSignatureRow[]): C
     pendentesLiberados,
     pendentesLeituraConfirmada,
     pendentesInternos,
+    pendentesDiretor,
     assinados,
+    assinadosBilaterais,
     cancelados,
     taxaAssinaturaPct,
   };
@@ -251,6 +285,7 @@ export function filterContractSignatureRows(
   const q = (options.search || '').trim().toLowerCase();
   return rows.filter((row) => {
     if (options.statusFilter === 'pendentes' && !row.isPending) return false;
+    if (options.statusFilter === 'aguardando_diretor' && !row.needsDirectorCounterSign) return false;
     if (options.statusFilter === 'assinados' && !row.isSigned) return false;
     if (options.statusFilter === 'cancelados' && !row.isCanceled) return false;
 

@@ -77,6 +77,13 @@
         "siteVersaoAtual": { "type": "string", "maxLength": 40 },
         "fcmVapidPublicKey": { "type": "string", "maxLength": 300 },
         "partnersSeededAt": { "type": "string", "maxLength": 64 },
+        "diretorTecnicoNome": { "type": "string", "maxLength": 200 },
+        "diretorTecnicoCargo": { "type": "string", "maxLength": 120 },
+        "diretorTecnicoDocumento": { "type": "string", "maxLength": 80 },
+        "diretorTecnicoEmail": { "type": "string", "maxLength": 200 },
+        "diretorTecnicoAssinaturaDataUrl": { "type": "string", "maxLength": 900000 },
+        "diretorTecnicoAssinaturaMetodo": { "type": "string", "enum": ["desenhada", "tipografica"] },
+        "diretorTecnicoAssinaturaAtualizadaEm": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["nome_empresa", "foro_comarca", "corPrimaria", "corDestaque", "corFundo", "fontePrincipal"]
@@ -573,13 +580,15 @@
       "properties": {
         "codigo": { "type": "string", "maxLength": 80 },
         "titulo": { "type": "string", "maxLength": 200 },
-        "conteudoHtml": { "type": "string", "maxLength": 30000 }
+        "conteudoHtml": { "type": "string", "maxLength": 30000 },
+        "requerAssinaturaDiretor": { "type": "boolean" },
+        "versaoModelo": { "type": "string", "maxLength": 30 }
       },
       "required": ["codigo", "titulo", "conteudoHtml"]
     },
     "GeneratedDocument": {
       "title": "GeneratedDocument",
-      "description": "Documento gerado para o cliente/caso.",
+      "description": "Documento gerado para o cliente/caso com suporte a assinatura eletrônica bilateral (Diretor Técnico + Cliente).",
       "type": "object",
       "properties": {
         "tipo": { "type": "string", "maxLength": 80 },
@@ -598,6 +607,15 @@
         "assinaturaHashSha256": { "type": "string", "maxLength": 128 },
         "assinaturaUserAgent": { "type": "string", "maxLength": 300 },
         "assinaturaAceiteTermo": { "type": "boolean" },
+        "requerAssinaturaDiretor": { "type": "boolean" },
+        "diretorAssinaturaDataUrl": { "type": "string", "maxLength": 900000 },
+        "diretorAssinadoEm": { "type": "string", "format": "date-time" },
+        "diretorAssinaturaMetodo": { "type": "string", "enum": ["desenhada", "tipografica", "pdf_anexado", "externa"] },
+        "diretorAssinadoPorNome": { "type": "string", "maxLength": 200 },
+        "diretorAssinadoPorCargo": { "type": "string", "maxLength": 120 },
+        "diretorAssinadoPorEmail": { "type": "string", "maxLength": 200 },
+        "diretorAssinadoPorDocumento": { "type": "string", "maxLength": 80 },
+        "diretorAssinaturaHashSha256": { "type": "string", "maxLength": 128 },
         "motivoCancelamento": { "type": "string", "maxLength": 1000 },
         "liberadoAoCliente": { "type": "boolean" },
         "financeiro": { "type": "boolean" }

@@ -1765,6 +1765,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   documentTemplates={effectiveWorkspace.documentTemplates}
                   generatedDocuments={effectiveWorkspace.generatedDocuments}
                   onRefresh={handleRefreshAll}
+                  onRefreshPublic={refreshPublicData}
                   onLogWhatsApp={handleLogWhatsApp}
                 />
               )}

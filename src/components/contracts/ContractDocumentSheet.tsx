@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, Scale, ShieldCheck } from 'lucide-react';
+import { Award, CheckCircle2, Clock, FileText, Scale, ShieldCheck } from 'lucide-react';
 import type { EmpresaConfig, GeneratedDocument } from '../../types/domain';
 import { formatDateBR, formatDateTimeBR, sanitizeHtml } from '../../utils/formatters';
 import { parseContractDocumentLayout } from '../../utils/contractDocumentLayout';
+import {
+  buildSignatureCertificateSummary,
+  resolveDirectorIdentity,
+} from '../../utils/contractSignature';
 import { QrCodeSvg } from '../ui/DesignSystem';
 import { SignatureCertificateCard } from './SignatureCertificateCard';
 
@@ -17,8 +21,9 @@ export interface ContractDocumentSheetProps {
 
 /**
  * Folha A4 editorial bem enquadrada e distribuída para contratos e documentos oficiais.
- * Converte texto de contrato em blocos estruturados (cabeçalho institucional, quadro resumo,
- * qualificação das partes, cláusulas numeradas com índice rápido e bloco bilateral de assinaturas).
+ * Converte o texto do documento em blocos estruturados (cabeçalho institucional, quadro resumo,
+ * qualificação das partes, cláusulas numeradas com índice rápido e bloco bilateral de assinaturas
+ * com validação formal do Diretor Técnico e do Contratante).
  */
 export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
   doc,
@@ -35,10 +40,24 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
     [doc.conteudoHtml, doc.titulo],
   );
 
+  const director = useMemo(() => resolveDirectorIdentity(empresa), [empresa]);
+  const cert = useMemo(
+    () => buildSignatureCertificateSummary(doc, fallbackSigner, director),
+    [doc, fallbackSigner, director],
+  );
+
   const fallbackHtml = useMemo(() => sanitizeHtml(doc.conteudoHtml), [doc.conteudoHtml]);
   const hasStructuredLayout = parsed.clauses.length > 0 || parsed.parties.length > 0;
   const verificationCode = doc.codigoVerificacao || doc.id || 'D&M-OFICIAL';
-  const statusLabel = doc.canceladoEm ? 'Cancelado' : doc.status || 'Disponível';
+  const statusLabel = doc.canceladoEm
+    ? 'Cancelado'
+    : cert.isFullySigned
+      ? 'Assinado (Bilateral)'
+      : cert.hasSignature && cert.requiresDirectorSignature && !cert.hasDirectorSignature
+        ? 'Assinado · Falta Diretor'
+        : cert.hasDirectorSignature && !cert.hasSignature
+          ? 'Assinado pelo Diretor · Aguarda Cliente'
+          : doc.status || 'Disponível';
 
   const scrollToClause = (clauseId: string) => {
     const el = document.getElementById(`contract-sheet-${clauseId}`);
@@ -67,7 +86,7 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             <p className="text-[11px] font-semibold tracking-[0.08em] text-[#8C6D14]">
               Instrumento Oficial · Assessoria de Imigração (Visto &amp; RUT)
             </p>
-            <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] leading-snug">
+            <h3 className="font-display text-base sm:text-xl font-bold text-[#0B1F33] leading-snug tracking-tight">
               {parsed.title}
             </h3>
             <p className="text-xs font-semibold text-[#0B1F33]">{empresa.nome_empresa}</p>
@@ -75,6 +94,7 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
               {empresa.razao_social_cnpj_rut} · {empresa.endereco_cidade}
             </p>
             <p className="text-[11px] text-[#4A5A6D]">
+              Direção Técnica: {cert.directorName || director.nome} ({cert.directorRole || director.cargo}) ·{' '}
               {empresa.email} · {empresa.whatsapp}
             </p>
           </div>
@@ -82,9 +102,7 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             <QrCodeSvg value={verificationCode} size={56} />
             <div className="text-right font-mono text-[10px] text-[#4A5A6D] tabular-nums space-y-0.5">
               <p className="font-bold text-[#0B1F33]">Cód. {verificationCode}</p>
-              <p>
-                v{doc.versao || 1} · {statusLabel}
-              </p>
+              <p>v{doc.versao || 1} · {doc.status || 'Oficial'}</p>
             </div>
           </div>
         </header>
@@ -105,8 +123,10 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[10px] font-semibold text-[#64748B]">Escopo Direto</dt>
-            <dd className="font-bold text-[#0B1F33] truncate mt-0.5">Visto (SERMIG) &amp; RUT</dd>
+            <dt className="text-[10px] font-semibold text-[#64748B]">Direção Técnica</dt>
+            <dd className="font-bold text-[#0B1F33] truncate mt-0.5">
+              {cert.directorName || director.nome}
+            </dd>
           </div>
           <div className="min-w-0">
             <dt className="text-[10px] font-semibold text-[#64748B]">Emissão</dt>
@@ -115,8 +135,18 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             </dd>
           </div>
           <div className="min-w-0">
-            <dt className="text-[10px] font-semibold text-[#64748B]">Situação</dt>
-            <dd className="font-bold text-[#0F3D91] mt-0.5">{statusLabel}</dd>
+            <dt className="text-[10px] font-semibold text-[#64748B]">Assinatura Bilateral</dt>
+            <dd
+              className={`font-bold mt-0.5 truncate ${
+                cert.isFullySigned
+                  ? 'text-emerald-700'
+                  : doc.canceladoEm
+                    ? 'text-[#991B1B]'
+                    : 'text-[#0F3D91]'
+              }`}
+            >
+              {statusLabel}
+            </dd>
           </div>
         </dl>
 
@@ -164,9 +194,9 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             {/* Qualificação das Partes em 2 colunas bem distribuídas */}
             {parsed.parties.length > 0 && (
               <section aria-label="Qualificação das Partes" className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {parsed.parties.map((party) => (
+                {parsed.parties.map((party, idx) => (
                   <div
-                    key={party.role}
+                    key={`${party.role}-${idx}`}
                     className="rounded-xl border border-[#E5DFD2] bg-[#FCFBF8] p-4 space-y-1.5"
                   >
                     <p className="text-[11px] font-bold tracking-[0.06em] text-[#8C6D14]">{party.role}</p>
@@ -214,62 +244,6 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             {parsed.closingDateLine && (
               <p className="text-xs font-semibold text-[#0B1F33] pt-2">{parsed.closingDateLine}</p>
             )}
-
-            {/* Bloco Bilateral de Assinaturas Alinhado 50/50 */}
-            <section
-              aria-label="Bloco de Assinaturas"
-              className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-[#E5DFD2] print-avoid-break"
-            >
-              <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF8F4] p-4 flex flex-col justify-between min-h-[124px]">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8C6D14]">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>CONTRATADO(A) · Consultoria</span>
-                </div>
-                <div className="pt-5">
-                  <p className="font-display italic text-base text-[#0B1F33] leading-none mb-2">
-                    {empresa.responsavel_tecnico.split('—')[0].trim() || empresa.nome_empresa}
-                  </p>
-                  <div className="border-t border-[#CBD5E1] pt-2">
-                    <p className="text-xs font-bold text-[#0B1F33]">{empresa.nome_empresa}</p>
-                    <p className="text-[11px] text-[#4A5A6D] mt-0.5">{empresa.razao_social_cnpj_rut}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF8F4] p-4 flex flex-col justify-between min-h-[124px]">
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#0F3D91]">
-                  <span>CONTRATANTE · Titular</span>
-                  {doc.assinadoEm && (
-                    <span className="font-mono text-[10px] text-emerald-700 tabular-nums">
-                      Assinado {formatDateTimeBR(doc.assinadoEm)}
-                    </span>
-                  )}
-                </div>
-                <div className="pt-3">
-                  {doc.assinaturaDataUrl ? (
-                    <img
-                      src={doc.assinaturaDataUrl}
-                      alt="Assinatura eletrônica do contratante"
-                      className="h-12 max-w-full object-contain mb-1.5"
-                    />
-                  ) : (
-                    <div className="h-10 flex items-end pb-1 text-[11px] italic text-[#94A3B8]">
-                      Aguardando formalização eletrônica
-                    </div>
-                  )}
-                  <div className="border-t border-[#CBD5E1] pt-2">
-                    <p className="text-xs font-bold text-[#0B1F33]">
-                      {doc.assinadoPorNome || fallbackSigner?.nome || 'Contratante'}
-                    </p>
-                    {(doc.assinadoPorDocumento || fallbackSigner?.documento) && (
-                      <p className="text-[11px] font-mono text-[#4A5A6D] mt-0.5">
-                        Doc.: {doc.assinadoPorDocumento || fallbackSigner?.documento}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
           </div>
         ) : (
           <div
@@ -278,9 +252,120 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
           />
         )}
 
-        {/* Certificado Criptográfico SHA-256 quando assinado ou leitura confirmada */}
+        {/* Bloco Bilateral de Assinaturas (Sempre presente em documentos oficiais: Diretor Técnico + Contratante) */}
+        <section
+          aria-label="Bloco Bilateral de Assinaturas"
+          data-testid="bilateral-signature-block"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-[#E5DFD2] print-avoid-break"
+        >
+          {/* Assinatura do Diretor Técnico (Contratada) */}
+          <div
+            className={`rounded-xl border p-4 flex flex-col justify-between min-h-[146px] ${
+              cert.hasDirectorSignature
+                ? 'border-emerald-200 bg-[#F9FBF9]'
+                : 'border-[#E5DFD2] bg-[#FAF8F4]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#8C6D14]">
+              <span className="inline-flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>CONTRATADO(A) · {cert.directorRole || 'Diretor Técnico'}</span>
+              </span>
+              {cert.hasDirectorSignature ? (
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-700 tabular-nums">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  {cert.directorSignedAtIso ? formatDateTimeBR(cert.directorSignedAtIso) : 'Assinado'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] text-amber-700">
+                  <Clock className="w-3 h-3 shrink-0" />
+                  Pendente
+                </span>
+              )}
+            </div>
+
+            <div className="pt-3">
+              {cert.directorSignatureImageUrl ? (
+                <img
+                  src={cert.directorSignatureImageUrl}
+                  alt={`Assinatura do ${cert.directorRole || 'Diretor Técnico'}`}
+                  className="h-12 max-w-full object-contain mb-1.5"
+                />
+              ) : (
+                <div className="h-10 flex items-end pb-1 text-[11px] italic text-[#94A3B8]">
+                  Aguardando assinatura eletrônica do Diretor Técnico
+                </div>
+              )}
+              <div className="border-t border-[#CBD5E1] pt-2">
+                <p className="text-xs font-bold text-[#0B1F33]">
+                  {cert.directorName || director.nome}
+                </p>
+                <p className="text-[11px] font-semibold text-[#8C6D14]">
+                  {cert.directorRole || director.cargo} · {empresa.nome_empresa}
+                </p>
+                {(cert.directorDocument || director.documento) && (
+                  <p className="text-[10.5px] font-mono text-[#4A5A6D] mt-0.5">
+                    Doc.: {cert.directorDocument || director.documento}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Assinatura do Contratante / Cliente */}
+          <div
+            className={`rounded-xl border p-4 flex flex-col justify-between min-h-[146px] ${
+              cert.hasSignature
+                ? 'border-emerald-200 bg-[#F9FBF9]'
+                : 'border-[#E5DFD2] bg-[#FAF8F4]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#0F3D91]">
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>CONTRATANTE · Titular</span>
+              </span>
+              {cert.signedAtIso ? (
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-700 tabular-nums">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  {formatDateTimeBR(cert.signedAtIso)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] text-amber-700">
+                  <Clock className="w-3 h-3 shrink-0" />
+                  Aguardando
+                </span>
+              )}
+            </div>
+            <div className="pt-3">
+              {doc.assinaturaDataUrl ? (
+                <img
+                  src={doc.assinaturaDataUrl}
+                  alt="Assinatura eletrônica do contratante"
+                  className="h-12 max-w-full object-contain mb-1.5"
+                />
+              ) : (
+                <div className="h-10 flex items-end pb-1 text-[11px] italic text-[#94A3B8]">
+                  Aguardando formalização eletrônica pelo Portal
+                </div>
+              )}
+              <div className="border-t border-[#CBD5E1] pt-2">
+                <p className="text-xs font-bold text-[#0B1F33]">
+                  {doc.assinadoPorNome || fallbackSigner?.nome || 'Contratante'}
+                </p>
+                {(doc.assinadoPorDocumento || fallbackSigner?.documento) && (
+                  <p className="text-[11px] font-mono text-[#4A5A6D] mt-0.5">
+                    Doc.: {doc.assinadoPorDocumento || fallbackSigner?.documento}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Certificado Criptográfico Bilateral SHA-256 */}
         {showCertificate && (
-          <SignatureCertificateCard doc={doc} fallbackSigner={fallbackSigner} />
+          <SignatureCertificateCard doc={doc} empresa={empresa} fallbackSigner={fallbackSigner} />
         )}
 
         {/* Rodapé institucional do instrumento */}

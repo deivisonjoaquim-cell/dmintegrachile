@@ -272,6 +272,13 @@ service cloud.firestore {
         && isOptString(data, 'termoLgpd', 25000)
         && isOptString(data, 'fcmVapidPublicKey', 300)
         && isOptString(data, 'partnersSeededAt', 64)
+        && isOptString(data, 'diretorTecnicoNome', 200)
+        && isOptString(data, 'diretorTecnicoCargo', 120)
+        && isOptString(data, 'diretorTecnicoDocumento', 80)
+        && isOptString(data, 'diretorTecnicoEmail', 200)
+        && isOptString(data, 'diretorTecnicoAssinaturaDataUrl', 900000)
+        && (!('diretorTecnicoAssinaturaMetodo' in data) || data.diretorTecnicoAssinaturaMetodo == null || data.diretorTecnicoAssinaturaMetodo in ['desenhada', 'tipografica'])
+        && isOptString(data, 'diretorTecnicoAssinaturaAtualizadaEm', 64)
         && isOptString(data, 'updatedAt', 64);
     }
 
@@ -884,7 +891,9 @@ service cloud.firestore {
       return data.keys().hasAll(['codigo', 'titulo', 'conteudoHtml'])
         && isReqString(data, 'codigo', 1, 80)
         && isReqString(data, 'titulo', 1, 200)
-        && isReqString(data, 'conteudoHtml', 1, 30000);
+        && isReqString(data, 'conteudoHtml', 1, 30000)
+        && isOptBool(data, 'requerAssinaturaDiretor')
+        && isOptString(data, 'versaoModelo', 30);
     }
 
     function isValidGeneratedDocument(data) {
@@ -906,6 +915,15 @@ service cloud.firestore {
         && isOptString(data, 'assinaturaHashSha256', 128)
         && isOptString(data, 'assinaturaUserAgent', 300)
         && isOptBool(data, 'assinaturaAceiteTermo')
+        && isOptBool(data, 'requerAssinaturaDiretor')
+        && isOptString(data, 'diretorAssinaturaDataUrl', 900000)
+        && isOptString(data, 'diretorAssinadoEm', 64)
+        && (!('diretorAssinaturaMetodo' in data) || data.diretorAssinaturaMetodo == null || data.diretorAssinaturaMetodo in ['desenhada', 'tipografica', 'pdf_anexado', 'externa'])
+        && isOptString(data, 'diretorAssinadoPorNome', 200)
+        && isOptString(data, 'diretorAssinadoPorCargo', 120)
+        && isOptString(data, 'diretorAssinadoPorEmail', 200)
+        && isOptString(data, 'diretorAssinadoPorDocumento', 80)
+        && isOptString(data, 'diretorAssinaturaHashSha256', 128)
         && isOptString(data, 'updatedAt', 64);
     }
 

@@ -15,6 +15,7 @@ import {
   type DossierConsultantNotesInput,
   type DossierDigitalSignatureInput,
 } from './immigrationDossierModel';
+import { resolveDirectorIdentity } from './contractSignature';
 
 export type DiagnosticPdfLocale = 'pt-BR' | 'es-CL';
 
@@ -1829,15 +1830,29 @@ export function buildClientDiagnosticDossierDoc(input: ClientDiagnosticPdfInput)
   // =========================================================================
   // PÁGINA 3: NOTAS DO CONSULTOR, TRANSPARÊNCIA DE TERCEIROS & ASSINATURA DIGITAL
   // =========================================================================
+  const director = resolveDirectorIdentity(empresa);
+  const mergedDigitalSignature: DossierDigitalSignatureInput = {
+    signerName: digitalSignature?.signerName || director.nome,
+    signerRole:
+      digitalSignature?.signerRole ||
+      (locale === 'es-CL'
+        ? `${director.cargo} · Consultoría de Inmigración (Visa SERMIG y RUT)`
+        : `${director.cargo} · Consultoria de Imigração (Visto SERMIG e RUT)`),
+    signedAt: digitalSignature?.signedAt || empresa.diretorTecnicoAssinaturaAtualizadaEm,
+    verificationCode: digitalSignature?.verificationCode,
+    hashPreview: digitalSignature?.hashPreview,
+    signatureDataUrl: digitalSignature?.signatureDataUrl || director.signatureDataUrl || undefined,
+  };
+
   const validation = buildDossierConsultantValidation({
     protocolo: protocoloRef,
     clientName: titularNome,
     subcategoriaNome: safeText(summary.subcategoriaNome),
-    empresaResponsavel: empresa.responsavel_tecnico,
+    empresaResponsavel: director.nome || empresa.responsavel_tecnico,
     empresaNome: empresa.nome_empresa,
     locale,
     consultantNotes,
-    digitalSignature,
+    digitalSignature: mergedDigitalSignature,
   });
 
   doc.addPage('a4', 'portrait');

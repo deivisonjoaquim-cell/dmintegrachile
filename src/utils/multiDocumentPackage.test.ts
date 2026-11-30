@@ -3,6 +3,7 @@ import test from 'node:test';
 import { DEFAULT_EMPRESA_CONFIG, SEED_DOCUMENT_TEMPLATES } from '../data/seeds';
 import type { Case, Client, GeneratedDocument } from '../types/domain';
 import {
+  applyDirectorCountersignToBatch,
   buildMultiDocumentBatchRecords,
   buildMultiDocumentWhatsAppNotice,
   findUnresolvedPlaceholders,
@@ -91,6 +92,44 @@ test('renderTemplateForClient fills Contrato, Recibo, and Procuração cleanly w
   assert.equal(records[2].tipo, 'procuracao');
   assert.equal(records.every((r) => r.liberadoAoCliente && r.status === 'Enviado'), true);
   assert.ok(records[1].codigoVerificacao?.startsWith('REC-'));
+});
+
+test('applyDirectorCountersignToBatch applies Technical Director signature and unique SHA-256 hashes to all package docs', async () => {
+  const validSig = `data:image/png;base64,${'A'.repeat(120)}`;
+  const empresaSigned = {
+    ...DEFAULT_EMPRESA_CONFIG,
+    diretorTecnicoNome: 'Deivison Joaquim',
+    diretorTecnicoCargo: 'Diretor Técnico',
+    diretorTecnicoAssinaturaDataUrl: validSig,
+    diretorTecnicoAssinaturaMetodo: 'desenhada' as const,
+  };
+
+  const baseRecords = buildMultiDocumentBatchRecords({
+    items: [
+      { key: 'a', tipo: 'contrato', titulo: 'Contrato A', conteudoHtml: 'Cláusula 1 A', financeiro: true },
+      { key: 'b', tipo: 'recibo', titulo: 'Recibo B', conteudoHtml: 'Cláusula 1 B', financeiro: true },
+    ],
+    clientId: MOCK_CLIENT.id,
+    autorNome: 'Deivison Joaquim',
+    liberadoAoCliente: true,
+    idFactory: (p) => `${p}_${Math.random().toString(36).slice(2, 6)}`,
+  });
+
+  const signedRecords = await applyDirectorCountersignToBatch(baseRecords, {
+    directorNome: empresaSigned.diretorTecnicoNome,
+    directorCargo: empresaSigned.diretorTecnicoCargo,
+    signatureDataUrl: empresaSigned.diretorTecnicoAssinaturaDataUrl,
+    method: empresaSigned.diretorTecnicoAssinaturaMetodo,
+    nowIso: '2026-11-30T16:00:00.000Z',
+  });
+  assert.equal(signedRecords.length, 2);
+  for (const rec of signedRecords) {
+    assert.equal(rec.diretorAssinadoPorNome, 'Deivison Joaquim');
+    assert.equal(rec.diretorAssinadoPorCargo, 'Diretor Técnico');
+    assert.equal(rec.diretorAssinaturaDataUrl, validSig);
+    assert.equal(rec.diretorAssinaturaHashSha256?.length, 64);
+  }
+  assert.notEqual(signedRecords[0].diretorAssinaturaHashSha256, signedRecords[1].diretorAssinaturaHashSha256);
 });
 
 test('summarizeClientSignatureQueue tracks multi-document progress and nextPendingDoc', () => {

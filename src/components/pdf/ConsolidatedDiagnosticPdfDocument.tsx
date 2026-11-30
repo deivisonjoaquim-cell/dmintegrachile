@@ -7,6 +7,7 @@ import {
   type ConsolidatedDiagnosticPdfInput,
   type ConsolidatedDiagnosticPdfModel,
 } from '../../utils/consolidatedDiagnosticPdfModel';
+import { resolveDirectorIdentity } from '../../utils/contractSignature';
 import { resolvePdfLogoDataUrl, triggerPdfBlobDownload } from './ClientPortalPdfDocuments';
 
 export interface ConsolidatedDiagnosticPdfDocumentProps extends ConsolidatedDiagnosticPdfInput {
@@ -375,6 +376,11 @@ export const ConsolidatedDiagnosticPdfDocument: React.FC<ConsolidatedDiagnosticP
   ...input
 }) => {
   const model: ConsolidatedDiagnosticPdfModel = buildConsolidatedDiagnosticSummary(input);
+  const director = resolveDirectorIdentity(input.empresa);
+  const safeDirectorSig =
+    director.signatureDataUrl && /^data:image\/(png|jpeg|jpg);base64,/i.test(director.signatureDataUrl.trim())
+      ? director.signatureDataUrl.trim()
+      : undefined;
   const hasActionBlocks =
     model.recomendacoes.acoesImediatas.length > 0 ||
     model.recomendacoes.acoes30Dias.length > 0 ||
@@ -671,6 +677,69 @@ export const ConsolidatedDiagnosticPdfDocument: React.FC<ConsolidatedDiagnosticP
               • {ref}
             </Text>
           ))}
+        </View>
+
+        {/* Validação e Assinatura do Diretor Técnico */}
+        <View
+          style={{
+            marginTop: 6,
+            marginBottom: 10,
+            borderWidth: 1,
+            borderColor: '#C9A86A',
+            borderRadius: 5,
+            backgroundColor: '#FAF8F3',
+            padding: 10,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+          }}
+          wrap={false}
+        >
+          <View style={{ flex: 1.3 }}>
+            <Text
+              style={{
+                fontSize: 7,
+                fontFamily: 'Helvetica-Bold',
+                color: '#8C6D14',
+                textTransform: 'uppercase',
+                letterSpacing: 0.4,
+                marginBottom: 3,
+              }}
+            >
+              Validação &amp; Assinatura da Direção Técnica
+            </Text>
+            {safeDirectorSig ? (
+              <Image
+                src={safeDirectorSig}
+                style={{ height: 28, width: 135, objectFit: 'contain', marginBottom: 3 }}
+              />
+            ) : (
+              <Text style={{ fontSize: 11, fontFamily: 'Times-Italic', color: '#070E1C', marginBottom: 3 }}>
+                {director.nome}
+              </Text>
+            )}
+            <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 3 }}>
+              <Text style={{ fontSize: 8.4, fontFamily: 'Helvetica-Bold', color: '#070E1C' }}>
+                {director.nome}
+              </Text>
+              <Text style={{ fontSize: 7.3, color: '#475569', marginTop: 1 }}>
+                {director.cargo} · {input.empresa.nome_empresa}
+                {director.documento ? ` · Doc. ${director.documento}` : ''}
+              </Text>
+            </View>
+          </View>
+          <View style={{ flex: 0.9, alignItems: 'flex-end' }}>
+            <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#0F3D91', textAlign: 'right' }}>
+              REGISTRO TÉCNICO
+            </Text>
+            <Text style={{ fontSize: 7.4, color: '#475569', textAlign: 'right', marginTop: 2 }}>
+              Ref. {model.protocolo}
+            </Text>
+            <Text style={{ fontSize: 7.2, color: '#64748B', textAlign: 'right', marginTop: 2 }}>
+              Emitido em {model.emitidoEm}
+            </Text>
+          </View>
         </View>
 
         {/* Rodapé Fixo com Paginação */}

@@ -230,3 +230,31 @@ test('buildContractReminderWhatsAppMessage formats friendly personalized reminde
   assert.match(msg, /Contrato de Assessoria Migratória/);
   assert.match(msg, /DM-2026-001/);
 });
+
+test('tracks Technical Director pending countersignature, bilateral completion, and aguardando_diretor filter', () => {
+  const docs = [
+    makeDoc({
+      id: 'doc_bilateral_ok',
+      status: 'Assinado',
+      assinadoEm: '2026-11-28T10:00:00.000Z',
+      diretorAssinadoEm: '2026-11-28T09:00:00.000Z',
+      diretorAssinadoPorNome: 'Deivison Joaquim',
+    }),
+    makeDoc({
+      id: 'doc_needs_director',
+      status: 'Assinado',
+      assinadoEm: '2026-11-28T11:00:00.000Z',
+    }),
+  ];
+  const rows = buildContractSignatureRows(docs, [makeClient()], [makeCase()]);
+  const metrics = computeContractSignatureMetrics(rows);
+
+  assert.equal(metrics.assinados, 2);
+  assert.equal(metrics.assinadosBilaterais, 1);
+  assert.equal(metrics.pendentesDiretor, 1);
+
+  const awaitingDirector = filterContractSignatureRows(rows, { statusFilter: 'aguardando_diretor' });
+  assert.equal(awaitingDirector.length, 1);
+  assert.equal(awaitingDirector[0].doc.id, 'doc_needs_director');
+  assert.equal(awaitingDirector[0].needsDirectorCounterSign, true);
+});
