@@ -571,11 +571,21 @@ service cloud.firestore {
         && isReqString(data, 'whatsapp', 6, 40)
         && isReqString(data, 'email', 5, 200)
         && data.moeda in ['BRL', 'CLP', 'USD']
-        && data.status in ['Nova', 'Em Análise', 'Aprovada', 'Recusada']
+        && data.status in ['Pendente', 'Em Análise', 'Aprovado', 'Arquivado', 'Nova', 'Aprovada', 'Recusada']
         && isOptString(data, 'cidade', 150)
         && isOptString(data, 'proposta', 3000)
         && isOptString(data, 'mensagem', 3000)
         && isOptString(data, 'logoUrl', 300000)
+        && isOptString(data, 'parecerIa', 4000)
+        && isOptString(data, 'decisaoConsultor', 500)
+        && isOptString(data, 'textoIndicacao', 2000)
+        && isOptString(data, 'partnerIdVinculado', 128)
+        && isOptString(data, 'observacoesInternas', 3000)
+        && isOptString(data, 'motivoArquivamento', 500)
+        && isOptString(data, 'statusUpdatedAt', 64)
+        && isOptString(data, 'statusUpdatedBy', 200)
+        && isOptString(data, 'createdAt', 64)
+        && isOptString(data, 'updatedAt', 64)
         && (!('honeypot' in data) || data.honeypot == '');
     }
 
@@ -1237,7 +1247,7 @@ service cloud.firestore {
       allow get, list: if isAdminOrConsultor();
       allow create: if isValidId(proposalId) && (
         isBootstrappedAdmin() ||
-        (isValidPartnerProposal(incoming()) && incoming().status == 'Nova')
+        (isValidPartnerProposal(incoming()) && incoming().status in ['Pendente', 'Nova'])
       );
       allow update: if isValidId(proposalId) && (
         isBootstrappedAdmin() ||

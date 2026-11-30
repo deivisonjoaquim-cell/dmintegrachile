@@ -153,10 +153,10 @@ describe('partnerHelpers — URL safety, filtering, sorting & metrics', () => {
       { pais: 'Ambos', categoria: 'Escritório de Advocacia', avaliacao: 5, recomendadoAosClientes: false, statusHomologacao: 'Em Análise' },
     ];
     const proposals: Array<Pick<PartnerProposal, 'status'>> = [
-      { status: 'Nova' },
+      { status: 'Pendente' },
       { status: 'Em Análise' },
-      { status: 'Aprovada' },
-      { status: 'Recusada' },
+      { status: 'Aprovado' },
+      { status: 'Arquivado' },
     ];
 
     const metrics = computePartnerNetworkMetrics(partners, proposals);
@@ -168,6 +168,15 @@ describe('partnerHelpers — URL safety, filtering, sorting & metrics', () => {
     assert.equal(metrics.pendingProposals, 2);
     assert.equal(metrics.approvedProposals, 1);
     assert.equal(metrics.rejectedProposals, 1);
+
+    const legacyMetrics = computePartnerNetworkMetrics(partners, [
+      { status: 'Nova' },
+      { status: 'Aprovada' },
+      { status: 'Recusada' },
+    ]);
+    assert.equal(legacyMetrics.pendingProposals, 1);
+    assert.equal(legacyMetrics.approvedProposals, 1);
+    assert.equal(legacyMetrics.rejectedProposals, 1);
     assert.ok(PARTNER_CATEGORIES.includes('Tradutor Juramentado'));
     assert.equal(translatePartnerCategory('Imobiliária', 'es-CL'), 'Corretaje Inmobiliario');
   });

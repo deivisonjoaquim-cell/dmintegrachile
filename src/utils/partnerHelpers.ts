@@ -339,7 +339,7 @@ export function computePartnerNetworkMetrics(
     deleted?: boolean;
     deletedAt?: string;
   }>,
-  proposals: Array<Pick<PartnerProposal, 'status'>> = [],
+  proposals: Array<{ status?: string | null }> = [],
 ): PartnerNetworkMetrics {
   const activePartners = partners.filter((p) => !p.deleted && !p.deletedAt);
   const totalPartners = activePartners.length;
@@ -366,9 +366,10 @@ export function computePartnerNetworkMetrics(
   let approvedProposals = 0;
   let rejectedProposals = 0;
   for (const prop of proposals) {
-    if (prop.status === 'Nova' || prop.status === 'Em Análise') pendingProposals++;
-    else if (prop.status === 'Aprovada') approvedProposals++;
-    else if (prop.status === 'Recusada') rejectedProposals++;
+    const st = String(prop.status || '').trim();
+    if (st === 'Pendente' || st === 'Nova' || st === 'Em Análise') pendingProposals++;
+    else if (st === 'Aprovado' || st === 'Aprovada') approvedProposals++;
+    else if (st === 'Arquivado' || st === 'Recusada') rejectedProposals++;
   }
 
   return {

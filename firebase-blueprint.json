@@ -151,7 +151,7 @@
     },
     "PartnerProposal": {
       "title": "PartnerProposal",
-      "description": "Proposta pública enviada no formulário Seja um Parceiro.",
+      "description": "Proposta pública enviada no formulário Seja um Parceiro com fluxo de aprovação em tempo real (Pendente, Em Análise, Aprovado, Arquivado).",
       "type": "object",
       "properties": {
         "nome_empresa": { "type": "string", "maxLength": 200 },
@@ -165,7 +165,20 @@
         "proposta": { "type": "string", "maxLength": 3000 },
         "mensagem": { "type": "string", "maxLength": 3000 },
         "logoUrl": { "type": "string", "maxLength": 300000 },
-        "status": { "type": "string", "enum": ["Nova", "Em Análise", "Aprovada", "Recusada"] }
+        "status": {
+          "type": "string",
+          "enum": ["Pendente", "Em Análise", "Aprovado", "Arquivado", "Nova", "Aprovada", "Recusada"]
+        },
+        "parecerIa": { "type": "string", "maxLength": 4000 },
+        "decisaoConsultor": { "type": "string", "maxLength": 500 },
+        "textoIndicacao": { "type": "string", "maxLength": 2000 },
+        "partnerIdVinculado": { "type": "string", "maxLength": 128 },
+        "observacoesInternas": { "type": "string", "maxLength": 3000 },
+        "motivoArquivamento": { "type": "string", "maxLength": 500 },
+        "statusUpdatedAt": { "type": "string", "format": "date-time" },
+        "statusUpdatedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["nome_empresa", "categoria", "pais", "responsavel", "whatsapp", "email", "moeda", "status"]
     },

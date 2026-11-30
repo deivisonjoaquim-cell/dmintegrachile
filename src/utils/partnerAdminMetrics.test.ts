@@ -10,6 +10,10 @@ import {
   computeProposalPipelineCounts,
   evaluatePartnerCompleteness,
   filterAdminProposals,
+  getAvailableStatusTransitions,
+  normalizePartnerProposalRecord,
+  normalizePartnerProposalStatus,
+  PROPOSAL_PIPELINE_ORDER,
   sortAdminPartners,
 } from './partnerAdminMetrics';
 
@@ -122,7 +126,22 @@ test('sortAdminPartners, referral message disclaimer, and CSV export behave dete
   assert.match(csv, /Publicado/);
 });
 
-test('computeProposalPipelineCounts and filterAdminProposals prioritize open intake', () => {
+test('normalizePartnerProposalStatus maps canonical and legacy statuses consistently', () => {
+  assert.deepEqual([...PROPOSAL_PIPELINE_ORDER], ['Pendente', 'Em Análise', 'Aprovado', 'Arquivado']);
+  assert.equal(normalizePartnerProposalStatus('Pendente'), 'Pendente');
+  assert.equal(normalizePartnerProposalStatus('Nova'), 'Pendente');
+  assert.equal(normalizePartnerProposalStatus(''), 'Pendente');
+  assert.equal(normalizePartnerProposalStatus('Em Análise'), 'Em Análise');
+  assert.equal(normalizePartnerProposalStatus('Aprovado'), 'Aprovado');
+  assert.equal(normalizePartnerProposalStatus('Aprovada'), 'Aprovado');
+  assert.equal(normalizePartnerProposalStatus('Arquivado'), 'Arquivado');
+  assert.equal(normalizePartnerProposalStatus('Recusada'), 'Arquivado');
+
+  assert.deepEqual(getAvailableStatusTransitions('Pendente'), ['Em Análise', 'Aprovado', 'Arquivado']);
+  assert.deepEqual(getAvailableStatusTransitions('Arquivado'), ['Pendente', 'Em Análise', 'Aprovado']);
+});
+
+test('computeProposalPipelineCounts and filterAdminProposals prioritize open intake across all 4 stages', () => {
   const sample: PartnerProposal[] = [
     {
       id: 'pr1',
@@ -136,7 +155,7 @@ test('computeProposalPipelineCounts and filterAdminProposals prioritize open int
       moeda: 'CLP',
       proposta: '10% de comissão sobre honorários',
       mensagem: 'Site/Instagram: https://cordillera.cl\nAtuamos em Las Condes.',
-      status: 'Aprovada',
+      status: 'Aprovado',
       createdAt: '2026-10-01T10:00:00Z',
     },
     {
@@ -151,8 +170,23 @@ test('computeProposalPipelineCounts and filterAdminProposals prioritize open int
       moeda: 'BRL',
       proposta: '15% recolocação executiva',
       mensagem: 'Site/Instagram: @talentsul\nFoco em TI e engenharia.',
-      status: 'Nova',
+      status: 'Pendente',
       createdAt: '2026-11-20T10:00:00Z',
+    },
+    {
+      id: 'pr4',
+      nome_empresa: 'Santiago Tax & SpA',
+      categoria: 'Contabilidade / Abertura Empresa',
+      pais: 'Chile',
+      cidade: 'Las Condes',
+      responsavel: 'Matías',
+      whatsapp: '+56977776666',
+      email: 'matias@santiagotax.cl',
+      moeda: 'CLP',
+      proposta: 'Desconto 10% abertura SpA',
+      mensagem: 'Contabilidade especializada para brasileiros.',
+      status: 'Em Análise',
+      createdAt: '2026-11-18T10:00:00Z',
     },
     {
       id: 'pr3',
@@ -166,22 +200,47 @@ test('computeProposalPipelineCounts and filterAdminProposals prioritize open int
       moeda: 'USD',
       proposta: 'Consulta inicial bonificada',
       mensagem: 'Direito societário.',
-      status: 'Recusada',
+      status: 'Arquivado',
       createdAt: '2026-11-10T10:00:00Z',
     },
   ];
 
   const counts = computeProposalPipelineCounts(sample);
-  assert.equal(counts.total, 3);
-  assert.equal(counts.Nova, 1);
-  assert.equal(counts.Aprovada, 1);
-  assert.equal(counts.Recusada, 1);
-  assert.equal(counts.openCount, 1);
+  assert.equal(counts.total, 4);
+  assert.equal(counts.Pendente, 1);
+  assert.equal(counts['Em Análise'], 1);
+  assert.equal(counts.Aprovado, 1);
+  assert.equal(counts.Arquivado, 1);
+  assert.equal(counts.openCount, 2);
   assert.equal(counts.conversionRatePct, 50);
 
+  // Legacy statuses still count properly
+  const legacyCounts = computeProposalPipelineCounts([
+    { status: 'Nova' },
+    { status: 'Em Análise' },
+    { status: 'Aprovada' },
+    { status: 'Recusada' },
+  ]);
+  assert.equal(legacyCounts.Pendente, 1);
+  assert.equal(legacyCounts['Em Análise'], 1);
+  assert.equal(legacyCounts.Aprovado, 1);
+  assert.equal(legacyCounts.Arquivado, 1);
+  assert.equal(legacyCounts.openCount, 2);
+
+  const normalizedLegacy = normalizePartnerProposalRecord({ ...sample[1], status: 'Nova' });
+  assert.equal(normalizedLegacy.status, 'Pendente');
+
   const sortedAll = filterAdminProposals(sample, { search: '', status: 'Todas' });
-  assert.equal(sortedAll[0].id, 'pr2');
-  assert.equal(sortedAll[1].id, 'pr1');
+  assert.deepEqual(
+    sortedAll.map((p) => p.id),
+    ['pr2', 'pr4', 'pr1', 'pr3'],
+  );
+
+  const filteredArchived = filterAdminProposals(sample, { search: '', status: 'Arquivado' });
+  assert.deepEqual(
+    filteredArchived.map((p) => p.id),
+    ['pr3'],
+  );
 
   const filteredChile = filterAdminProposals(sample, { search: 'cordillera', status: 'Todas', pais: 'Chile' });
   assert.equal(filteredChile.length, 1);

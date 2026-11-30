@@ -1,34 +1,43 @@
 import React, { useEffect, useId, useState } from 'react';
 import {
+  Archive,
   CheckCircle2,
   Clock,
   ExternalLink,
   MessageCircle,
   Pencil,
+  Radio,
+  RotateCcw,
   Save,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import type { Partner, PartnerProposal, UserRole } from '../../../types/domain';
+import type { Partner, PartnerProposal, PartnerProposalStatus, UserRole } from '../../../types/domain';
 import { buildWhatsAppUrl, formatDateBR } from '../../../utils/formatters';
 import {
   extractPartnerWebsiteFromMessage,
   sanitizePartnerImageUrl,
 } from '../../../utils/partnerHelpers';
+import {
+  normalizePartnerProposalStatus,
+  PARTNER_PROPOSAL_STATUS_META,
+  PROPOSAL_PIPELINE_ORDER,
+} from '../../../utils/partnerAdminMetrics';
 import { OptimizedImage } from '../../OptimizedImage';
 
 export interface ProposalReviewModalProps {
   proposal: PartnerProposal;
   role: UserRole;
   linkedPartner?: Partner | null;
+  liveSynced?: boolean;
   analyzingAi: boolean;
   aiProgress?: string | null;
   updatingStatus: boolean;
   approving: boolean;
   savingNotes: boolean;
   onClose: () => void;
-  onMarkInReview: (proposal: PartnerProposal) => void;
+  onChangeStatus: (proposal: PartnerProposal, nextStatus: PartnerProposalStatus) => void;
   onAnalyzeAi: (proposal: PartnerProposal) => void;
   onSaveNotes: (
     proposal: PartnerProposal,
@@ -37,27 +46,58 @@ export interface ProposalReviewModalProps {
   ) => Promise<void>;
   onApproveImmediate: (proposal: PartnerProposal) => void;
   onConvertAndEdit: (proposal: PartnerProposal) => void;
-  onReject: (proposal: PartnerProposal) => void;
+  onArchive: (proposal: PartnerProposal) => void;
   onDelete: (proposal: PartnerProposal) => void;
   onInspectLinkedPartner?: (partner: Partner) => void;
+}
+
+function getStatusTone(status: PartnerProposalStatus): string {
+  switch (status) {
+    case 'Aprovado':
+      return 'text-[#146B43] dark:text-emerald-400';
+    case 'Em Análise':
+      return 'text-amber-700 dark:text-amber-400';
+    case 'Arquivado':
+      return 'text-slate-500 dark:text-slate-400';
+    case 'Pendente':
+    default:
+      return 'text-[#0F3D91] dark:text-[#60A5FA]';
+  }
+}
+
+function getStepButtonStyle(step: PartnerProposalStatus, active: boolean): string {
+  if (!active) {
+    return 'bg-white dark:bg-[#0D1422] border-slate-200 dark:border-[#24324A] text-slate-700 dark:text-slate-300 hover:border-[#0F3D91] dark:hover:border-[#60A5FA]';
+  }
+  switch (step) {
+    case 'Pendente':
+      return 'bg-[#0F3D91] border-[#0F3D91] text-white dark:bg-[#1D4ED8] dark:border-[#3B82F6]';
+    case 'Em Análise':
+      return 'bg-amber-600 border-amber-600 text-white dark:bg-amber-500 dark:text-slate-950 dark:border-amber-400';
+    case 'Aprovado':
+      return 'bg-[#146B43] border-[#146B43] text-white dark:bg-emerald-600 dark:border-emerald-500';
+    case 'Arquivado':
+      return 'bg-slate-700 border-slate-700 text-white dark:bg-slate-600 dark:border-slate-500';
+  }
 }
 
 export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   proposal,
   role,
   linkedPartner,
+  liveSynced = false,
   analyzingAi,
   aiProgress,
   updatingStatus,
   approving,
   savingNotes,
   onClose,
-  onMarkInReview,
+  onChangeStatus,
   onAnalyzeAi,
   onSaveNotes,
   onApproveImmediate,
   onConvertAndEdit,
-  onReject,
+  onArchive,
   onDelete,
   onInspectLinkedPartner,
 }) => {
@@ -65,6 +105,10 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   const [notes, setNotes] = useState(proposal.observacoesInternas || '');
   const [decision, setDecision] = useState(proposal.decisaoConsultor || '');
   const [notesDirty, setNotesDirty] = useState(false);
+
+  const currentStatus = normalizePartnerProposalStatus(proposal.status);
+  const currentMeta = PARTNER_PROPOSAL_STATUS_META[currentStatus];
+  const isBusyStatus = updatingStatus || approving;
 
   useEffect(() => {
     setNotes(proposal.observacoesInternas || '');
@@ -85,15 +129,7 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
 
   const safeLogo = sanitizePartnerImageUrl(proposal.logoUrl);
   const { siteInstagram, cleanedMessage } = extractPartnerWebsiteFromMessage(proposal.mensagem);
-
-  const statusTone =
-    proposal.status === 'Aprovada'
-      ? 'text-[#146B43] dark:text-emerald-400'
-      : proposal.status === 'Recusada'
-        ? 'text-[#C82333] dark:text-red-400'
-        : proposal.status === 'Em Análise'
-          ? 'text-amber-700 dark:text-amber-400'
-          : 'text-[#0F3D91] dark:text-[#60A5FA]';
+  const statusTone = getStatusTone(currentStatus);
 
   return (
     <div
@@ -150,7 +186,7 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
           <div className="lg:col-span-7 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-[#1E293B]">
               <p className="text-slate-600 dark:text-slate-300">
-                Status atual: <strong className={statusTone}>{proposal.status}</strong>
+                Status atual: <strong className={statusTone}>{currentStatus}</strong>
                 {proposal.createdAt ? ` · Recebida em ${formatDateBR(proposal.createdAt)}` : ''}
                 {` · Moeda ${proposal.moeda}`}
               </p>
@@ -217,12 +253,69 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
             )}
           </div>
 
-          {/* Right 5 cols: Internal Notes & Decision */}
+          {/* Right 5 cols: Approval Status Workflow + Internal Notes */}
           <div className="lg:col-span-5 space-y-4">
+            {/* Fluxo de Aprovação (4 etapas sincronizadas em tempo real) */}
+            <div className="rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-bold text-slate-900 dark:text-white">
+                  Fluxo de Aprovação (Status)
+                </h3>
+                {liveSynced && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#146B43] dark:text-emerald-400">
+                    <Radio className="w-3 h-3" />
+                    Tempo real
+                  </span>
+                )}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Selecionar etapa de aprovação da proposta"
+                className="grid grid-cols-2 gap-1.5"
+              >
+                {PROPOSAL_PIPELINE_ORDER.map((step) => {
+                  const active = currentStatus === step;
+                  return (
+                    <button
+                      key={step}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={isBusyStatus}
+                      onClick={() => onChangeStatus(proposal, step)}
+                      className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors text-left flex items-center justify-between gap-1 disabled:opacity-50 ${getStepButtonStyle(
+                        step,
+                        active,
+                      )}`}
+                    >
+                      <span>{step}</span>
+                      <span className="text-[10px] font-mono opacity-80">
+                        {PARTNER_PROPOSAL_STATUS_META[step].stepNumber}/4
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                {isBusyStatus
+                  ? 'Atualizando status no Firestore...'
+                  : currentMeta.description}
+              </p>
+
+              {(proposal.statusUpdatedAt || proposal.statusUpdatedBy) && (
+                <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-[#1E293B]">
+                  Última alteração
+                  {proposal.statusUpdatedAt ? ` em ${formatDateBR(proposal.statusUpdatedAt)}` : ''}
+                  {proposal.statusUpdatedBy ? ` · ${proposal.statusUpdatedBy}` : ''}
+                </p>
+              )}
+            </div>
+
             {linkedPartner && (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-2">
                 <p className="font-bold text-[#146B43] dark:text-emerald-300">
-                  Parceiro já vinculado na rede
+                  Parceiro vinculado na rede
                 </p>
                 <p className="text-emerald-950 dark:text-emerald-100">
                   <strong>{linkedPartner.nome}</strong> · {linkedPartner.statusHomologacao}
@@ -325,23 +418,35 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
                 Excluir
               </button>
             )}
-            {proposal.status !== 'Aprovada' && proposal.status !== 'Recusada' && (
+            {currentStatus !== 'Arquivado' ? (
               <button
                 type="button"
-                onClick={() => onReject(proposal)}
-                className="px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/30 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                disabled={isBusyStatus}
+                onClick={() => onArchive(proposal)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] disabled:opacity-50"
               >
-                Recusar Proposta
+                <Archive className="w-3.5 h-3.5" />
+                Arquivar Proposta
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusyStatus}
+                onClick={() => onChangeStatus(proposal, 'Pendente')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reabrir p/ Pendente
               </button>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {proposal.status === 'Nova' && (
+            {currentStatus === 'Pendente' && (
               <button
                 type="button"
-                disabled={updatingStatus}
-                onClick={() => onMarkInReview(proposal)}
+                disabled={isBusyStatus}
+                onClick={() => onChangeStatus(proposal, 'Em Análise')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#111C30] text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 disabled:opacity-50"
               >
                 <Clock className="w-3.5 h-3.5" />
@@ -349,7 +454,7 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
               </button>
             )}
 
-            {proposal.status !== 'Aprovada' && (
+            {currentStatus !== 'Aprovado' && (
               <>
                 <button
                   type="button"

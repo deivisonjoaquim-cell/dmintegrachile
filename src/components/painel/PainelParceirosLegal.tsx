@@ -73,6 +73,8 @@ interface PainelParceirosLegalProps {
   empresa: EmpresaConfig;
   partners: Partner[];
   partnerProposals: PartnerProposal[];
+  proposalsLiveSynced?: boolean;
+  proposalsLastSyncedAt?: Date | null;
   legalSources: LegalSource[];
   visaCategories: VisaCategory[];
   visaRequirements: VisaRequirement[];
@@ -109,6 +111,8 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = (props)
         empresa={props.empresa}
         partners={props.partners}
         partnerProposals={props.partnerProposals}
+        proposalsLiveSynced={props.proposalsLiveSynced}
+        proposalsLastSyncedAt={props.proposalsLastSyncedAt}
         legalSources={props.legalSources}
         requestedQuickCreatePartnerSeq={props.requestedQuickCreatePartnerSeq}
         onRefresh={props.onRefresh}

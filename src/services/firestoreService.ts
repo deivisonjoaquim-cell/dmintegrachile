@@ -78,6 +78,7 @@ import type {
   PaidConsultancyModality,
   Partner,
   PartnerProposal,
+  PartnerProposalStatus,
   PartnerPublic,
   SiteContent,
   Task,
@@ -112,6 +113,10 @@ import {
   resolvePublicPartnersFromCloud,
   shouldSeedInitialPartners,
 } from '../utils/partnerCatalogSync';
+import {
+  normalizePartnerProposalRecord,
+  normalizePartnerProposalStatus,
+} from '../utils/partnerAdminMetrics';
 import { needsUserClientLinkSync } from '../utils/clientPortalPatches';
 import { reportAppError } from './errorService';
 
@@ -405,6 +410,51 @@ export function subscribeActivePartnersStaffLive(
       onData(filterActivePartners(raw));
     },
     (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+/**
+ * Escuta em tempo real a coleção `partnerProposals` no Firestore para o fluxo de aprovação
+ * de novos parceiros ('Pendente', 'Em Análise', 'Aprovado', 'Arquivado'), normalizando
+ * automaticamente eventuais status legados ('Nova', 'Aprovada', 'Recusada').
+ */
+export function subscribePartnerProposalsStaffLive(
+  onData: (proposals: PartnerProposal[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const sortProposals = (items: PartnerProposal[]): PartnerProposal[] =>
+    [...items].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().partnerProposals || []) as Array<
+        Omit<PartnerProposal, 'status'> & { status?: string }
+      >).map((item) => normalizePartnerProposalRecord(item));
+      onData(sortProposals(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  return onSnapshot(
+    collection(db, 'partnerProposals'),
+    (snap) => {
+      const normalized = snap.docs.map((d) =>
+        normalizePartnerProposalRecord({
+          id: d.id,
+          ...(d.data() as Omit<PartnerProposal, 'id' | 'status'> & { status?: string }),
+        }),
+      );
+      onData(sortProposals(normalized));
+    },
+    (err) => {
+      reportAppError(err, {
+        source: 'live-partner-proposals',
+        path: 'partnerProposals',
+        operation: OperationType.LIST,
+      });
       onError?.(err);
     },
   );
@@ -736,16 +786,21 @@ export async function submitPartnerProposalPublic(
   payload: Omit<PartnerProposal, 'id' | 'status' | 'createdAt'> & { honeypot?: string },
 ): Promise<string> {
   const id = makeId('prop');
+  const nowIso = new Date().toISOString();
+  const record = sanitizeFirestoreData({
+    ...payload,
+    id,
+    status: 'Pendente' as PartnerProposalStatus,
+    statusUpdatedAt: nowIso,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  });
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eSaveDocument('partnerProposals', id, record as Record<string, unknown>, true);
+    return id;
+  }
   try {
-    await setDoc(
-      doc(db, 'partnerProposals', id),
-      sanitizeFirestoreData({
-        ...payload,
-        id,
-        status: 'Nova',
-        createdAt: new Date().toISOString(),
-      }),
-    );
+    await setDoc(doc(db, 'partnerProposals', id), record);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `partnerProposals/${id}`);
@@ -2008,7 +2063,11 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
       budgets: canSeeFinance ? list<Budget>('budgets') : [],
       financialRecords: canSeeFinance ? list<FinancialRecord>('financialRecords') : [],
       partners: canSeeFinance ? filterActivePartners(list<Partner>('partners')) : [],
-      partnerProposals: canSeeFinance ? list<PartnerProposal>('partnerProposals') : [],
+      partnerProposals: canSeeFinance
+        ? list<Omit<PartnerProposal, 'status'> & { status?: string }>('partnerProposals').map((item) =>
+            normalizePartnerProposalRecord(item),
+          )
+        : [],
       messageTemplates: list<MessageTemplate>('messageTemplates'),
       documentTemplates: list<DocumentTemplate>('documentTemplates'),
       generatedDocuments: list<GeneratedDocument>('generatedDocuments'),
@@ -2123,7 +2182,7 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
     budgets,
     financialRecords,
     partners: filterActivePartners(partners),
-    partnerProposals,
+    partnerProposals: partnerProposals.map((item) => normalizePartnerProposalRecord(item)),
     messageTemplates: messageTemplates.length > 0 ? messageTemplates : SEED_MESSAGE_TEMPLATES,
     documentTemplates: documentTemplates.length > 0 ? normalizeDocumentTemplates(documentTemplates) : SEED_DOCUMENT_TEMPLATES,
     generatedDocuments,
@@ -3188,15 +3247,45 @@ export async function deleteCaseDocumentAudited(
   );
 }
 
-export async function rejectPartnerProposalAudited(
+export async function updatePartnerProposalStatusAudited(
   prop: PartnerProposal,
-  _motivo: string,
+  nextStatus: PartnerProposalStatus,
   role: UserRole,
-): Promise<void> {
+  options?: {
+    actorName?: string;
+    motivoArquivamento?: string;
+    partnerIdVinculado?: string;
+  },
+): Promise<PartnerProposal> {
+  const prevStatus = normalizePartnerProposalStatus(prop.status);
+  const nowIso = new Date().toISOString();
+  const actorLabel = (
+    options?.actorName ||
+    auth.currentUser?.displayName ||
+    auth.currentUser?.email ||
+    role
+  )
+    .trim()
+    .slice(0, 200);
+
   const updated: PartnerProposal = {
-    ...prop,
-    status: 'Recusada',
+    ...normalizePartnerProposalRecord(prop),
+    status: nextStatus,
+    statusUpdatedAt: nowIso,
+    statusUpdatedBy: actorLabel || undefined,
+    updatedAt: nowIso,
+    ...(options?.partnerIdVinculado !== undefined
+      ? { partnerIdVinculado: options.partnerIdVinculado.slice(0, 128) }
+      : {}),
+    ...(nextStatus === 'Arquivado'
+      ? {
+          motivoArquivamento: (options?.motivoArquivamento ?? prop.motivoArquivamento ?? '')
+            .trim()
+            .slice(0, 500),
+        }
+      : { motivoArquivamento: '' }),
   };
+
   await saveDocumentAudited(
     'partnerProposals',
     prop.id,
@@ -3204,8 +3293,21 @@ export async function rejectPartnerProposalAudited(
     false,
     role,
     'status_proposta',
-    prop.status,
+    `${prevStatus} -> ${nextStatus}`,
   );
+  return updated;
+}
+
+export async function rejectPartnerProposalAudited(
+  prop: PartnerProposal,
+  motivo: string,
+  role: UserRole,
+  actorName?: string,
+): Promise<void> {
+  await updatePartnerProposalStatusAudited(prop, 'Arquivado', role, {
+    actorName,
+    motivoArquivamento: motivo,
+  });
 }
 
 export async function deletePartnerProposalAudited(

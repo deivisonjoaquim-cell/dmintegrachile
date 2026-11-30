@@ -84,8 +84,10 @@ import {
   makeId,
   saveDocumentAudited,
   subscribeActivePartnersStaffLive,
+  subscribePartnerProposalsStaffLive,
 } from '../services/firestoreService';
-import type { CommunicationLog, Partner, SiteContent, Task, UserRole } from '../types/domain';
+import type { CommunicationLog, Partner, PartnerProposal, SiteContent, Task, UserRole } from '../types/domain';
+import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../utils/documentChat';
 import { daysUntilDate, formatDateBR } from '../utils/formatters';
@@ -257,6 +259,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const [workspace, setWorkspace] = useState<Awaited<ReturnType<typeof fetchStaffWorkspaceData>> | null>(null);
   const [liveChatLogs, setLiveChatLogs] = useState<CommunicationLog[]>([]);
   const [livePartners, setLivePartners] = useState<Partner[] | null>(null);
+  const [livePartnerProposals, setLivePartnerProposals] = useState<PartnerProposal[] | null>(null);
+  const [proposalsLiveSyncedAt, setProposalsLiveSyncedAt] = useState<Date | null>(null);
   const firestore = useFirestore();
 
   const role = userProfile?.role;
@@ -322,13 +326,25 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   useEffect(() => {
     if (authLoading || !canManagePartners) {
       setLivePartners(null);
+      setLivePartnerProposals(null);
+      setProposalsLiveSyncedAt(null);
       return;
     }
-    const unsub = subscribeActivePartnersStaffLive(
+    const unsubPartners = subscribeActivePartnersStaffLive(
       (activePartners) => setLivePartners(activePartners),
       () => undefined,
     );
-    return () => unsub();
+    const unsubProposals = subscribePartnerProposalsStaffLive(
+      (proposals) => {
+        setLivePartnerProposals(proposals);
+        setProposalsLiveSyncedAt(new Date());
+      },
+      () => undefined,
+    );
+    return () => {
+      unsubPartners();
+      unsubProposals();
+    };
   }, [authLoading, canManagePartners]);
 
   const handleRefreshAll = useCallback(async () => {
@@ -360,12 +376,15 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       clients: !firestore.loadingClients ? firestore.clients : workspace.clients,
       leads: !firestore.loadingDiagnostics ? firestore.diagnostics : workspace.leads,
       partners: livePartners !== null ? livePartners : workspace.partners,
+      partnerProposals:
+        livePartnerProposals !== null ? livePartnerProposals : workspace.partnerProposals,
       communicationLogs: mergedCommunicationLogs,
     };
   }, [
     workspace,
     liveChatLogs,
     livePartners,
+    livePartnerProposals,
     firestore.clients,
     firestore.diagnostics,
     firestore.loadingClients,
@@ -640,9 +659,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     const docsToCheck = effectiveWorkspace.caseDocuments.filter(
       (d) => d.status === 'Enviado' || d.status === 'Em análise',
     ).length;
-    const openProposals = effectiveWorkspace.partnerProposals.filter(
-      (p) => p.status === 'Nova' || p.status === 'Em Análise',
-    ).length;
+    const openProposals = effectiveWorkspace.partnerProposals.filter((p) => {
+      const st = normalizePartnerProposalStatus(p.status);
+      return st === 'Pendente' || st === 'Em Análise';
+    }).length;
     const contractMetrics = computeContractSignatureMetrics(
       buildContractSignatureRows(
         effectiveWorkspace.generatedDocuments,
@@ -1820,6 +1840,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     empresa={empresa}
                     partners={effectiveWorkspace.partners}
                     partnerProposals={effectiveWorkspace.partnerProposals}
+                    proposalsLiveSynced={livePartnerProposals !== null}
+                    proposalsLastSyncedAt={proposalsLiveSyncedAt}
                     legalSources={legalSources}
                     visaCategories={visaCategories}
                     visaRequirements={visaRequirements}

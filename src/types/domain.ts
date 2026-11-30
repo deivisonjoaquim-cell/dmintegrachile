@@ -255,6 +255,12 @@ export type PartnerTipo =
   | 'Saúde & Educação'
   | 'Operacional';
 
+export type PartnerProposalStatus = 'Pendente' | 'Em Análise' | 'Aprovado' | 'Arquivado';
+
+export type LegacyPartnerProposalStatus = 'Nova' | 'Aprovada' | 'Recusada';
+
+export type PartnerProposalStoredStatus = PartnerProposalStatus | LegacyPartnerProposalStatus;
+
 export interface PartnerProposal {
   id: string;
   nome_empresa: string;
@@ -268,12 +274,15 @@ export interface PartnerProposal {
   proposta: string;
   mensagem: string;
   logoUrl?: string;
-  status: 'Nova' | 'Em Análise' | 'Aprovada' | 'Recusada';
+  status: PartnerProposalStatus;
   parecerIa?: string;
   decisaoConsultor?: string;
   textoIndicacao?: string;
   partnerIdVinculado?: string;
   observacoesInternas?: string;
+  motivoArquivamento?: string;
+  statusUpdatedAt?: string;
+  statusUpdatedBy?: string;
   createdAt: string;
   updatedAt?: string;
 }

@@ -13,6 +13,7 @@ import type {
   Partner,
   PartnerCategory,
   PartnerProposal,
+  PartnerProposalStatus,
   PartnerTipo,
   UserProfile,
   UserRole,
@@ -22,9 +23,9 @@ import {
   deletePartnerAndPublicAudited,
   deletePartnerProposalAudited,
   makeId,
-  rejectPartnerProposalAudited,
   saveDocumentAudited,
   syncPartnerAndPublic,
+  updatePartnerProposalStatusAudited,
 } from '../../../services/firestoreService';
 import { toIsoDate } from '../../../utils/formatters';
 import {
@@ -45,6 +46,7 @@ import {
   computeProposalPipelineCounts,
   evaluatePartnerCompleteness,
   filterAdminProposals,
+  normalizePartnerProposalStatus,
   PARTNER_QUICK_TEMPLATES,
   sortAdminPartners,
   type PartnerAdminSortBy,
@@ -73,6 +75,8 @@ export interface PartnerNetworkWorkspaceProps {
   empresa: EmpresaConfig;
   partners: Partner[];
   partnerProposals: PartnerProposal[];
+  proposalsLiveSynced?: boolean;
+  proposalsLastSyncedAt?: Date | null;
   legalSources: LegalSource[];
   requestedQuickCreatePartnerSeq?: number;
   onRefresh: () => Promise<void>;
@@ -85,6 +89,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   empresa,
   partners,
   partnerProposals,
+  proposalsLiveSynced = false,
+  proposalsLastSyncedAt = null,
   legalSources,
   requestedQuickCreatePartnerSeq = 0,
   onRefresh,
@@ -669,19 +675,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       await syncPartnerAndPublic(full, isNew, role);
 
       if (convertingProposal) {
-        await saveDocumentAudited(
-          'partnerProposals',
-          convertingProposal.id,
-          {
-            ...convertingProposal,
-            status: 'Aprovada',
-            partnerIdVinculado: full.id,
-            updatedAt: new Date().toISOString(),
-          },
-          false,
-          role,
-          'aprovar_e_converter_proposta',
-        );
+        await updatePartnerProposalStatusAudited(convertingProposal, 'Aprovado', role, {
+          actorName: userProfile.nome || userProfile.email,
+          partnerIdVinculado: full.id,
+        });
       }
 
       const publishedNow = isPartnerPublishedPublicly(full);
@@ -702,22 +699,37 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     }
   };
 
-  // Ações de Propostas B2B
-  const handleMarkProposalInReview = async (prop: PartnerProposal) => {
-    if (updatingProposalId) return;
+  // Ações de Propostas B2B (Fluxo de Aprovação em Tempo Real no Firestore)
+  const handleChangeProposalStatus = async (
+    prop: PartnerProposal,
+    nextStatus: PartnerProposalStatus,
+    options?: { motivoArquivamento?: string },
+  ) => {
+    const currentStatus = normalizePartnerProposalStatus(prop.status);
+    if (currentStatus === nextStatus) return;
+    if (updatingProposalId || approvingPropId) return;
+
+    if (nextStatus === 'Aprovado') {
+      const hasActiveLinkedPartner = Boolean(
+        prop.partnerIdVinculado && partners.some((p) => p.id === prop.partnerIdVinculado),
+      );
+      if (!hasActiveLinkedPartner) {
+        await handleApproveProposalImmediate(prop);
+        return;
+      }
+    }
+
     setUpdatingProposalId(prop.id);
     setErrorMsg(null);
     try {
-      await saveDocumentAudited(
-        'partnerProposals',
-        prop.id,
-        { ...prop, status: 'Em Análise', updatedAt: new Date().toISOString() },
-        false,
-        role,
-        'iniciar_triagem_proposta',
-      );
-      setFeedback(`Proposta de "${prop.nome_empresa}" movida para Em Análise.`);
-      await onRefresh();
+      await updatePartnerProposalStatusAudited(prop, nextStatus, role, {
+        actorName: userProfile.nome || userProfile.email,
+        motivoArquivamento: options?.motivoArquivamento,
+      });
+      setFeedback(`Status de "${prop.nome_empresa}" atualizado para ${nextStatus} em tempo real.`);
+      if (!proposalsLiveSynced) {
+        await onRefresh();
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível atualizar o status da proposta.');
     } finally {
@@ -786,15 +798,24 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           ? `[${res.origemLabel || 'Assistente de Regras SERMIG/BCN'}]\n`
           : '';
       const parecer = `${prefixo}Nota ${res.nota}/100 · Sugestão: ${res.sugestaoDecisao}\nBase: ${res.baseAplicada}\nRiscos: ${(res.riscos || []).join('; ')}`;
+      const currentNormalizedStatus = normalizePartnerProposalStatus(prop.status);
+      const nextStatusAfterAi: PartnerProposalStatus =
+        currentNormalizedStatus === 'Pendente' ? 'Em Análise' : currentNormalizedStatus;
+      const nowIso = new Date().toISOString();
       await saveDocumentAudited(
         'partnerProposals',
         prop.id,
         {
           ...prop,
-          status: prop.status === 'Nova' ? 'Em Análise' : prop.status,
+          status: nextStatusAfterAi,
+          statusUpdatedAt: nextStatusAfterAi !== currentNormalizedStatus ? nowIso : prop.statusUpdatedAt,
+          statusUpdatedBy:
+            nextStatusAfterAi !== currentNormalizedStatus
+              ? userProfile.nome || userProfile.email
+              : prop.statusUpdatedBy,
           parecerIa: parecer,
           textoIndicacao: res.textoIndicacao,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
         },
         false,
         role,
@@ -805,7 +826,9 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           ? `${res.origemLabel || 'Assistente de Regras SERMIG/BCN'}. ${res.mensagemUsuario || ''}`
           : `Parecer gerado pela IA para "${prop.nome_empresa}". Revise antes de aprovar.`,
       );
-      await onRefresh();
+      if (!proposalsLiveSynced) {
+        await onRefresh();
+      }
     } catch (err) {
       setErrorMsg(sanitizeClientAiError(err));
     } finally {
@@ -820,25 +843,29 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const partnerId = makeId('part');
-      const newPartner = buildPartnerDraftFromProposal(prop, partnerId);
-      await syncPartnerAndPublic(newPartner, true, role);
-      await saveDocumentAudited(
-        'partnerProposals',
-        prop.id,
-        {
-          ...prop,
-          status: 'Aprovada',
-          partnerIdVinculado: partnerId,
-          updatedAt: new Date().toISOString(),
-        },
-        false,
-        role,
-        'aprovar_proposta',
-      );
-      if (reviewingProposalId === prop.id) setReviewingProposalId(null);
-      setFeedback(`Parceiro "${newPartner.nome}" homologado e publicado em /parceiros.`);
-      await Promise.all([onRefresh(), onRefreshPublic()]);
+      const existingLinked = prop.partnerIdVinculado
+        ? partners.find((p) => p.id === prop.partnerIdVinculado)
+        : undefined;
+      let linkedPartnerId = existingLinked?.id;
+      let approvedName = existingLinked?.nome || prop.nome_empresa;
+
+      if (!linkedPartnerId) {
+        const partnerId = makeId('part');
+        const newPartner = buildPartnerDraftFromProposal(prop, partnerId);
+        await syncPartnerAndPublic(newPartner, true, role);
+        linkedPartnerId = partnerId;
+        approvedName = newPartner.nome;
+      }
+
+      await updatePartnerProposalStatusAudited(prop, 'Aprovado', role, {
+        actorName: userProfile.nome || userProfile.email,
+        partnerIdVinculado: linkedPartnerId,
+      });
+      setFeedback(`Parceiro "${approvedName}" aprovado e sincronizado em tempo real.`);
+      await Promise.all([
+        proposalsLiveSynced ? Promise.resolve() : onRefresh(),
+        onRefreshPublic(),
+      ]);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível aprovar e converter a proposta em parceiro.');
     } finally {
@@ -854,20 +881,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     setActiveTab('diretorio');
   };
 
-  const requestRejectProposal = (prop: PartnerProposal) => {
-    setConfirmModal({
-      title: 'Recusar proposta de parceria',
-      description: `Deseja marcar a proposta de "${prop.nome_empresa}" como Recusada? O registro permanecerá no histórico para auditoria e poderá ser excluído posteriormente.`,
-      confirmLabel: 'Recusar proposta',
-      tone: 'warning',
-      onConfirm: async () => {
-        setErrorMsg(null);
-        await rejectPartnerProposalAudited(prop, '', role);
-        if (reviewingProposalId === prop.id) setReviewingProposalId(null);
-        setFeedback(`Proposta de "${prop.nome_empresa}" marcada como Recusada.`);
-        await onRefresh();
-      },
-    });
+  const handleArchiveProposal = async (prop: PartnerProposal, motivo?: string) => {
+    await handleChangeProposalStatus(prop, 'Arquivado', { motivoArquivamento: motivo });
   };
 
   const requestDeleteProposal = (prop: PartnerProposal) => {
@@ -1005,7 +1020,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           type="button"
           onClick={() => {
             setActiveTab('propostas');
-            setProposalStatusFilter(proposalCounts.Nova > 0 ? 'Nova' : 'Todas');
+            setProposalStatusFilter(proposalCounts.Pendente > 0 ? 'Pendente' : 'Todas');
           }}
           className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-4 transition-colors ${
             activeTab === 'propostas'
@@ -1018,7 +1033,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             {proposalCounts.openCount}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-            {proposalCounts.Nova} nova(s) · {proposalCounts['Em Análise']} em análise
+            {proposalCounts.Pendente} pendente(s) · {proposalCounts['Em Análise']} em análise
           </p>
         </button>
 
@@ -1208,6 +1223,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           totalCount={partnerProposals.length}
           filteredProposals={filteredProposals}
           pipelineCounts={proposalCounts}
+          liveSynced={proposalsLiveSynced}
+          lastSyncedAt={proposalsLastSyncedAt}
           viewMode={proposalViewMode}
           search={proposalSearch}
           statusFilter={proposalStatusFilter}
@@ -1226,11 +1243,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setProposalPaisFilter('Todos');
           }}
           onInspectProposal={(prop) => setReviewingProposalId(prop.id)}
-          onMarkInReview={(prop) => void handleMarkProposalInReview(prop)}
+          onChangeStatus={(prop, nextStatus) => void handleChangeProposalStatus(prop, nextStatus)}
           onAnalyzeAi={(prop) => void handleAnalyzeProposalIa(prop, Boolean(prop.parecerIa))}
           onApproveImmediate={(prop) => void handleApproveProposalImmediate(prop)}
           onConvertAndEdit={handleConvertAndEditProposal}
-          onReject={requestRejectProposal}
+          onArchive={(prop) => void handleArchiveProposal(prop)}
           onDelete={requestDeleteProposal}
         />
       )}
@@ -1289,18 +1306,19 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           proposal={reviewingProposal}
           role={role}
           linkedPartner={linkedPartnerForReview}
+          liveSynced={proposalsLiveSynced}
           analyzingAi={aiPropLoadingId === reviewingProposal.id}
           aiProgress={aiPropProgress}
           updatingStatus={updatingProposalId === reviewingProposal.id}
           approving={approvingPropId !== null}
           savingNotes={savingProposalNotes}
           onClose={() => setReviewingProposalId(null)}
-          onMarkInReview={(p) => void handleMarkProposalInReview(p)}
+          onChangeStatus={(p, nextStatus) => void handleChangeProposalStatus(p, nextStatus)}
           onAnalyzeAi={(p) => void handleAnalyzeProposalIa(p, Boolean(p.parecerIa))}
           onSaveNotes={handleSaveProposalNotes}
           onApproveImmediate={(p) => void handleApproveProposalImmediate(p)}
           onConvertAndEdit={handleConvertAndEditProposal}
-          onReject={requestRejectProposal}
+          onArchive={(p) => void handleArchiveProposal(p)}
           onDelete={requestDeleteProposal}
           onInspectLinkedPartner={(partner) => {
             setActiveTab('diretorio');

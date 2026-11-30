@@ -266,44 +266,125 @@ export function buildPartnersCsv(partners: Partner[]): string {
 
 export interface ProposalPipelineCounts {
   total: number;
-  Nova: number;
+  Pendente: number;
   'Em Análise': number;
-  Aprovada: number;
-  Recusada: number;
+  Aprovado: number;
+  Arquivado: number;
   openCount: number;
   conversionRatePct: number;
 }
 
-export const PROPOSAL_PIPELINE_ORDER: readonly PartnerProposal['status'][] = [
-  'Nova',
+export const PARTNER_PROPOSAL_STATUSES: readonly PartnerProposal['status'][] = [
+  'Pendente',
   'Em Análise',
-  'Aprovada',
-  'Recusada',
+  'Aprovado',
+  'Arquivado',
 ] as const;
 
+export const PROPOSAL_PIPELINE_ORDER: readonly PartnerProposal['status'][] = PARTNER_PROPOSAL_STATUSES;
+
+export interface PartnerProposalStatusMeta {
+  status: PartnerProposal['status'];
+  label: string;
+  shortLabel: string;
+  description: string;
+  isOpen: boolean;
+  stepNumber: number;
+  nextRecommended?: PartnerProposal['status'];
+}
+
+export const PARTNER_PROPOSAL_STATUS_META: Record<PartnerProposal['status'], PartnerProposalStatusMeta> = {
+  Pendente: {
+    status: 'Pendente',
+    label: 'Pendente',
+    shortLabel: 'Pendente',
+    description: 'Nova candidatura aguardando primeira triagem da equipe.',
+    isOpen: true,
+    stepNumber: 1,
+    nextRecommended: 'Em Análise',
+  },
+  'Em Análise': {
+    status: 'Em Análise',
+    label: 'Em Análise',
+    shortLabel: 'Em Análise',
+    description: 'Em validação documental, referências e condições comerciais.',
+    isOpen: true,
+    stepNumber: 2,
+    nextRecommended: 'Aprovado',
+  },
+  Aprovado: {
+    status: 'Aprovado',
+    label: 'Aprovado',
+    shortLabel: 'Aprovado',
+    description: 'Parceiro homologado e pronto/publicado na rede de indicações.',
+    isOpen: false,
+    stepNumber: 3,
+  },
+  Arquivado: {
+    status: 'Arquivado',
+    label: 'Arquivado',
+    shortLabel: 'Arquivado',
+    description: 'Candidatura arquivada no histórico (pode ser reaberta a qualquer momento).',
+    isOpen: false,
+    stepNumber: 4,
+  },
+};
+
+/**
+ * Normaliza status atuais e legados ('Nova' -> 'Pendente', 'Aprovada' -> 'Aprovado',
+ * 'Recusada' -> 'Arquivado') para o fluxo canônico de 4 etapas.
+ */
+export function normalizePartnerProposalStatus(raw?: string | null): PartnerProposal['status'] {
+  const value = String(raw || '').trim();
+  if (value === 'Em Análise' || value === 'Em analise' || value === 'Em análise') {
+    return 'Em Análise';
+  }
+  if (value === 'Aprovado' || value === 'Aprovada') {
+    return 'Aprovado';
+  }
+  if (value === 'Arquivado' || value === 'Arquivada' || value === 'Recusada' || value === 'Recusado') {
+    return 'Arquivado';
+  }
+  return 'Pendente';
+}
+
+export function normalizePartnerProposalRecord(
+  proposal: Omit<PartnerProposal, 'status'> & { status?: string | null },
+): PartnerProposal {
+  return {
+    ...proposal,
+    status: normalizePartnerProposalStatus(proposal.status),
+  };
+}
+
+export function getAvailableStatusTransitions(
+  current: PartnerProposal['status'],
+): PartnerProposal['status'][] {
+  const normalized = normalizePartnerProposalStatus(current);
+  return PARTNER_PROPOSAL_STATUSES.filter((st) => st !== normalized);
+}
+
 export function computeProposalPipelineCounts(
-  proposals: Array<Pick<PartnerProposal, 'status'>>,
+  proposals: Array<{ status?: string | null }>,
 ): ProposalPipelineCounts {
   const counts: ProposalPipelineCounts = {
     total: proposals.length,
-    Nova: 0,
+    Pendente: 0,
     'Em Análise': 0,
-    Aprovada: 0,
-    Recusada: 0,
+    Aprovado: 0,
+    Arquivado: 0,
     openCount: 0,
     conversionRatePct: 0,
   };
 
   for (const prop of proposals) {
-    if (prop.status === 'Nova') counts.Nova++;
-    else if (prop.status === 'Em Análise') counts['Em Análise']++;
-    else if (prop.status === 'Aprovada') counts.Aprovada++;
-    else if (prop.status === 'Recusada') counts.Recusada++;
+    const status = normalizePartnerProposalStatus(prop.status);
+    counts[status]++;
   }
 
-  counts.openCount = counts.Nova + counts['Em Análise'];
-  const decided = counts.Aprovada + counts.Recusada;
-  counts.conversionRatePct = decided > 0 ? Math.round((counts.Aprovada / decided) * 100) : 0;
+  counts.openCount = counts.Pendente + counts['Em Análise'];
+  const decided = counts.Aprovado + counts.Arquivado;
+  counts.conversionRatePct = decided > 0 ? Math.round((counts.Aprovado / decided) * 100) : 0;
 
   return counts;
 }
@@ -319,7 +400,8 @@ export function filterAdminProposals(
   filters: AdminProposalFilters,
 ): PartnerProposal[] {
   const q = filters.search.trim().toLowerCase();
-  const filtered = proposals.filter((p) => {
+  const normalizedList = proposals.map((p) => normalizePartnerProposalRecord(p));
+  const filtered = normalizedList.filter((p) => {
     if (filters.status !== 'Todas' && p.status !== filters.status) return false;
     if (filters.pais && filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
     if (!q) return true;
@@ -329,7 +411,7 @@ export function filterAdminProposals(
 
   return [...filtered].sort((a, b) => {
     const rank = (st: PartnerProposal['status']) =>
-      st === 'Nova' ? 0 : st === 'Em Análise' ? 1 : st === 'Aprovada' ? 2 : 3;
+      st === 'Pendente' ? 0 : st === 'Em Análise' ? 1 : st === 'Aprovado' ? 2 : 3;
     const rankDiff = rank(a.status) - rank(b.status);
     if (rankDiff !== 0) return rankDiff;
     return (b.createdAt || '').localeCompare(a.createdAt || '');
