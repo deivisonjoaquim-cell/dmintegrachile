@@ -1,18 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeftRight,
+  BarChart3,
   BookmarkCheck,
   Calculator,
+  CalendarRange,
   Check,
   Compass,
   FolderCheck,
+  GraduationCap,
+  HeartPulse,
   Info,
   MapPin,
   RotateCcw,
   Save,
+  Snowflake,
+  Sparkles,
   Trash2,
+  TrendingUp,
   Users,
   Wallet,
+  Car,
 } from 'lucide-react';
 import {
   Bar,
@@ -35,23 +42,44 @@ import type {
   Client,
   ClientCostSimulation,
   CostCategoryKey,
+  CostDisplayCurrency,
   Dependent,
+  EducationTierId,
   EmpresaConfig,
+  HealthPlanId,
   HousingProfileId,
   Lead,
   LifestyleTierId,
+  MobilityModeId,
+  SeasonModeId,
   UserProfile,
 } from '../../types/domain';
 import {
   CHILE_CITY_PROFILES,
+  clpToBrl,
+  clpToUf,
   compareChileCityCosts,
+  DEFAULT_BRL_TO_CLP_RATE,
+  DEFAULT_UF_CLP_RATE,
   deriveSimulatorDefaultsFromDiagnostic,
+  EDUCATION_TIER_OPTIONS,
   formatBrl,
   formatClp,
+  formatClpCompact,
+  formatDisplayCurrency,
+  formatUf,
+  HEALTH_PLAN_OPTIONS,
   HOUSING_PROFILE_OPTIONS,
   LIFESTYLE_TIER_OPTIONS,
+  MOBILITY_MODE_OPTIONS,
+  SEASON_MODE_OPTIONS,
+  SIMULATOR_PERSONA_PRESETS,
+  type SimulatorPersonaPreset,
 } from '../../utils/chileCostOfLiving';
 import { formatDateBR } from '../../utils/formatters';
+import { ChileArrivalProjectionPanel } from './ChileArrivalProjectionPanel';
+import { ChileCostRankingPanel } from './ChileCostRankingPanel';
+import { ChileLocalitySelector } from './ChileLocalitySelector';
 
 interface ChileCostOfLivingSimulatorProps {
   userProfile: UserProfile;
@@ -61,11 +89,13 @@ interface ChileCostOfLivingSimulatorProps {
   empresa: EmpresaConfig;
 }
 
+type SimulatorAnalysisTab = 'distribuicao' | 'ranking' | 'chegada';
+
 const SHORT_CATEGORY_LABELS: Record<CostCategoryKey, string> = {
   moradia: 'Aluguel',
-  gastosComunesServicos: 'Contas',
+  gastosComunesServicos: 'Contas/GC',
   alimentacao: 'Mercado',
-  transporte: 'Transp.',
+  transporte: 'Mobilid.',
   saude: 'Saúde',
   educacao: 'Educação',
   lazerReserva: 'Lazer',
@@ -96,13 +126,20 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   const [compareCityId, setCompareCityId] = useState<ChileCityId>(diagnosticDefaults.compareCityId);
   const [housingProfile, setHousingProfile] = useState<HousingProfileId>(diagnosticDefaults.housingProfile);
   const [lifestyleTier, setLifestyleTier] = useState<LifestyleTierId>(diagnosticDefaults.lifestyleTier);
+  const [healthPlan, setHealthPlan] = useState<HealthPlanId>(diagnosticDefaults.healthPlan);
+  const [mobilityMode, setMobilityMode] = useState<MobilityModeId>(diagnosticDefaults.mobilityMode);
+  const [educationTier, setEducationTier] = useState<EducationTierId>(diagnosticDefaults.educationTier);
+  const [seasonMode, setSeasonMode] = useState<SeasonModeId>(diagnosticDefaults.seasonMode);
+  const [withoutLocalGuarantor, setWithoutLocalGuarantor] = useState<boolean>(true);
   const [adults, setAdults] = useState<number>(diagnosticDefaults.adults);
   const [dependentsCount, setDependentsCount] = useState<number>(diagnosticDefaults.dependentsCount);
   const [exchangeRateBrlClp, setExchangeRateBrlClp] = useState<number>(diagnosticDefaults.exchangeRateBrlClp);
   const [monthlyIncomeBrlInput, setMonthlyIncomeBrlInput] = useState<string>(
     diagnosticDefaults.monthlyIncomeBrl ? String(diagnosticDefaults.monthlyIncomeBrl) : '',
   );
-  const [displayCurrency, setDisplayCurrency] = useState<'CLP' | 'BRL'>('CLP');
+  const [displayCurrency, setDisplayCurrency] = useState<CostDisplayCurrency>('CLP');
+  const [analysisTab, setAnalysisTab] = useState<SimulatorAnalysisTab>('distribuicao');
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [categoryOverridesClp, setCategoryOverridesClp] = useState<Partial<Record<CostCategoryKey, number>>>({});
   const [hasSyncedInitial, setHasSyncedInitial] = useState(false);
 
@@ -121,6 +158,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
       setCompareCityId(diagnosticDefaults.compareCityId);
       setHousingProfile(diagnosticDefaults.housingProfile);
       setLifestyleTier(diagnosticDefaults.lifestyleTier);
+      setHealthPlan(diagnosticDefaults.healthPlan);
+      setMobilityMode(diagnosticDefaults.mobilityMode);
+      setEducationTier(diagnosticDefaults.educationTier);
+      setSeasonMode(diagnosticDefaults.seasonMode);
       setAdults(diagnosticDefaults.adults);
       setDependentsCount(diagnosticDefaults.dependentsCount);
       setExchangeRateBrlClp(diagnosticDefaults.exchangeRateBrlClp);
@@ -146,25 +187,35 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     return Number.isFinite(cleaned) && cleaned > 0 ? cleaned : undefined;
   }, [monthlyIncomeBrlInput]);
 
-  const comparison = useMemo(
-    () =>
-      compareChileCityCosts({
-        cityId,
-        compareCityId: compareEnabled ? compareCityId : undefined,
-        housingProfile,
-        lifestyleTier,
-        adults,
-        dependentsCount,
-        exchangeRateBrlClp,
-        monthlyIncomeBrl: parsedMonthlyIncomeBrl,
-        categoryOverridesClp,
-      }),
+  const simulatorInput = useMemo(
+    () => ({
+      cityId,
+      compareCityId: compareEnabled ? compareCityId : undefined,
+      housingProfile,
+      lifestyleTier,
+      healthPlan,
+      mobilityMode,
+      educationTier,
+      seasonMode,
+      withoutLocalGuarantor,
+      adults,
+      dependentsCount,
+      exchangeRateBrlClp,
+      ufRateClp: DEFAULT_UF_CLP_RATE,
+      monthlyIncomeBrl: parsedMonthlyIncomeBrl,
+      categoryOverridesClp,
+    }),
     [
       cityId,
       compareEnabled,
       compareCityId,
       housingProfile,
       lifestyleTier,
+      healthPlan,
+      mobilityMode,
+      educationTier,
+      seasonMode,
+      withoutLocalGuarantor,
       adults,
       dependentsCount,
       exchangeRateBrlClp,
@@ -173,36 +224,66 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     ],
   );
 
+  const comparison = useMemo(() => compareChileCityCosts(simulatorInput), [simulatorInput]);
+
+  const primarySeriesName = comparison.primary.city.shortName;
+  const compareSeriesName = comparison.compare?.city.shortName || '';
+
   const chartData = useMemo(
     () =>
-      comparison.rows.map((row) => ({
-        name: SHORT_CATEGORY_LABELS[row.key],
-        fullLabel: row.label,
-        [comparison.primary.city.name.split(' (')[0]]:
-          displayCurrency === 'CLP' ? row.primaryClp : Math.round((row.primaryClp / exchangeRateBrlClp) * 100) / 100,
-        ...(comparison.compare
-          ? {
-              [comparison.compare.city.name.split(' (')[0]]:
-                displayCurrency === 'CLP'
-                  ? row.compareClp
-                  : Math.round((row.compareClp / exchangeRateBrlClp) * 100) / 100,
-            }
-          : {}),
-      })),
-    [comparison, displayCurrency, exchangeRateBrlClp],
+      comparison.rows.map((row) => {
+        const convert = (clp: number) =>
+          displayCurrency === 'BRL'
+            ? clpToBrl(clp, exchangeRateBrlClp)
+            : displayCurrency === 'UF'
+              ? clpToUf(clp, DEFAULT_UF_CLP_RATE)
+              : clp;
+        return {
+          name: SHORT_CATEGORY_LABELS[row.key],
+          fullLabel: row.label,
+          [primarySeriesName]: convert(row.primaryClp),
+          ...(comparison.compare ? { [compareSeriesName]: convert(row.compareClp) } : {}),
+        };
+      }),
+    [comparison, displayCurrency, exchangeRateBrlClp, primarySeriesName, compareSeriesName],
   );
 
-  const primarySeriesName = comparison.primary.city.name.split(' (')[0];
-  const compareSeriesName = comparison.compare?.city.name.split(' (')[0] || '';
   const hasCustomOverrides = Object.keys(categoryOverridesClp).length > 0;
   const housingShare =
     comparison.primary.breakdown.find((b) => b.key === 'moradia')?.sharePercent ?? 0;
 
+  const applyPersonaPreset = (preset: SimulatorPersonaPreset) => {
+    setCityId(preset.cityId);
+    setCompareEnabled(true);
+    setCompareCityId(preset.compareCityId);
+    setHousingProfile(preset.housingProfile);
+    setLifestyleTier(preset.lifestyleTier);
+    setHealthPlan(preset.healthPlan);
+    setMobilityMode(preset.mobilityMode);
+    setEducationTier(preset.educationTier);
+    setSeasonMode(preset.seasonMode);
+    setAdults(preset.adults);
+    setDependentsCount(preset.dependentsCount);
+    setWithoutLocalGuarantor(preset.withoutLocalGuarantor);
+    setCategoryOverridesClp({});
+    setActivePresetId(preset.id);
+    setActiveSimulationId(null);
+    setStatusFeedback({
+      type: 'ok',
+      text: `Perfil "${preset.label}" aplicado (${preset.subtitle}).`,
+    });
+  };
+
   const applyDiagnosticDefaults = () => {
     setCityId(diagnosticDefaults.cityId);
+    setCompareEnabled(true);
     setCompareCityId(diagnosticDefaults.compareCityId);
     setHousingProfile(diagnosticDefaults.housingProfile);
     setLifestyleTier(diagnosticDefaults.lifestyleTier);
+    setHealthPlan(diagnosticDefaults.healthPlan);
+    setMobilityMode(diagnosticDefaults.mobilityMode);
+    setEducationTier(diagnosticDefaults.educationTier);
+    setSeasonMode(diagnosticDefaults.seasonMode);
     setAdults(diagnosticDefaults.adults);
     setDependentsCount(diagnosticDefaults.dependentsCount);
     setExchangeRateBrlClp(diagnosticDefaults.exchangeRateBrlClp);
@@ -210,6 +291,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
       diagnosticDefaults.monthlyIncomeBrl ? String(diagnosticDefaults.monthlyIncomeBrl) : '',
     );
     setCategoryOverridesClp({});
+    setActivePresetId(null);
     setActiveSimulationId(null);
     setStatusFeedback({
       type: 'ok',
@@ -217,10 +299,20 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     });
   };
 
+  const handleSwapCities = () => {
+    if (!compareEnabled || compareCityId === cityId) return;
+    const prevPrimary = cityId;
+    setCityId(compareCityId);
+    setCompareCityId(prevPrimary);
+    setCategoryOverridesClp({});
+  };
+
   const handleSaveSimulation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving || !userProfile?.uid) return;
-    const defaultName = `${primarySeriesName} · ${HOUSING_PROFILE_OPTIONS.find((h) => h.id === housingProfile)?.label || 'Simulação'}`;
+    const housingLabel =
+      HOUSING_PROFILE_OPTIONS.find((h) => h.id === housingProfile)?.shortLabel || 'Simulação';
+    const defaultName = `${primarySeriesName} · ${housingLabel}`;
     const finalTitle = (scenarioTitle.trim() || defaultName).slice(0, 140);
 
     setSaving(true);
@@ -240,6 +332,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
           compareCityId: compareEnabled && compareCityId !== cityId ? compareCityId : undefined,
           housingProfile,
           lifestyleTier,
+          healthPlan,
+          mobilityMode,
+          educationTier,
+          seasonMode,
           adults,
           dependentsCount,
           exchangeRateBrlClp,
@@ -271,6 +367,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
 
   const handleLoadSimulation = (sim: ClientCostSimulation) => {
     setActiveSimulationId(sim.id);
+    setActivePresetId(null);
     setScenarioTitle(sim.title);
     setScenarioNotes(sim.notes || '');
     setCityId(sim.cityId);
@@ -282,6 +379,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     }
     setHousingProfile(sim.housingProfile);
     setLifestyleTier(sim.lifestyleTier);
+    if (sim.healthPlan) setHealthPlan(sim.healthPlan);
+    if (sim.mobilityMode) setMobilityMode(sim.mobilityMode);
+    if (sim.educationTier) setEducationTier(sim.educationTier);
+    if (sim.seasonMode) setSeasonMode(sim.seasonMode);
     setAdults(sim.adults);
     setDependentsCount(sim.dependentsCount);
     setExchangeRateBrlClp(sim.exchangeRateBrlClp);
@@ -313,150 +414,155 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
 
   return (
     <div className="space-y-6" data-testid="chile-cost-simulator">
-      {/* Cabeçalho e Integração com Diagnóstico */}
+      {/* Cabeçalho Institucional + Seletor de Moeda (CLP / BRL / UF) */}
       <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden">
-        <div className="bg-[#070E1C] text-white px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C9A86A]">
-              Planejamento Financeiro de Mudança · CLP &amp; BRL
+        <div className="bg-[#070E1C] text-white px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 flex-1 min-w-0">
+            <p className="text-xs font-semibold text-[#C9A86A]">
+              Planejamento Financeiro · 16 Localidades · Base Chile 2026
             </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+            <h2 className="font-display text-lg sm:text-[22px] font-bold text-white flex items-center gap-2.5 leading-tight">
               <Calculator className="w-5 h-5 text-[#C9A86A] shrink-0" />
               <span>Simulador de Custos de Vida no Chile</span>
             </h2>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setDisplayCurrency('CLP')}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-                  displayCurrency === 'CLP'
-                    ? 'bg-[#C9A86A] text-[#070E1C]'
-                    : 'text-slate-200 hover:text-white'
-                }`}
-              >
-                Peso (CLP)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDisplayCurrency('BRL')}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-                  displayCurrency === 'BRL'
-                    ? 'bg-[#C9A86A] text-[#070E1C]'
-                    : 'text-slate-200 hover:text-white'
-                }`}
-              >
-                Real (BRL)
-              </button>
-            </div>
-          </div>
-        </div>
 
-        <div className="px-5 sm:px-6 py-3.5 bg-[#F7F8FA] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-          <div className="flex items-start sm:items-center gap-2 text-[#0B1628] dark:text-slate-200 min-w-0">
-            <Compass className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5 sm:mt-0" />
-            <span className="leading-relaxed">{diagnosticDefaults.summaryBannerText}</span>
-          </div>
-          <button
-            type="button"
-            onClick={applyDiagnosticDefaults}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#192842] shrink-0 self-start sm:self-auto"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Sincronizar do diagnóstico
-          </button>
-        </div>
-
-        {/* Controles Principais */}
-        <div className="p-5 sm:p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="sim-city-primary"
-                className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                Cidade principal de destino
-              </label>
-              <select
-                id="sim-city-primary"
-                value={cityId}
-                onChange={(e) => setCityId(e.target.value as ChileCityId)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm font-medium text-[#0B1628] dark:text-white focus:outline-none focus:border-[#0F3D91]"
-              >
-                {CHILE_CITY_PROFILES.map((city) => (
-                  <option key={city.id} value={city.id}>
-                    {city.name} ({city.shortTag})
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-[#475569] dark:text-slate-400">
-                {comparison.primary.city.summary}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="sim-city-compare"
-                  className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white"
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <span className="text-[11px] font-mono tabular-nums text-slate-300 hidden md:inline whitespace-nowrap">
+              1 BRL = {exchangeRateBrlClp} CLP · 1 UF = {formatClp(DEFAULT_UF_CLP_RATE)}
+            </span>
+            <div
+              className="inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 text-xs"
+              role="group"
+              aria-label="Moeda de exibição do simulador"
+            >
+              {(
+                [
+                  { id: 'CLP', label: 'Peso (CLP)' },
+                  { id: 'BRL', label: 'Real (BRL)' },
+                  { id: 'UF', label: 'UF' },
+                ] as const
+              ).map((cur) => (
+                <button
+                  key={cur.id}
+                  type="button"
+                  onClick={() => setDisplayCurrency(cur.id)}
+                  aria-pressed={displayCurrency === cur.id}
+                  className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    displayCurrency === cur.id
+                      ? 'bg-[#C9A86A] text-[#070E1C]'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
                 >
-                  <ArrowLeftRight className="w-3.5 h-3.5 text-[#9A7B3E] dark:text-[#C9A86A]" />
-                  Comparar com segunda cidade
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={compareEnabled}
-                    onChange={(e) => setCompareEnabled(e.target.checked)}
-                    className="rounded border-[#D1D5DB]"
-                  />
-                  Ativar comparativo
-                </label>
-              </div>
-              <select
-                id="sim-city-compare"
-                disabled={!compareEnabled}
-                value={compareCityId}
-                onChange={(e) => setCompareCityId(e.target.value as ChileCityId)}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm font-medium text-[#0B1628] dark:text-white focus:outline-none focus:border-[#0F3D91] disabled:opacity-50"
-              >
-                {CHILE_CITY_PROFILES.map((city) => (
-                  <option key={city.id} value={city.id}>
-                    {city.name} ({city.shortTag})
-                  </option>
-                ))}
-              </select>
-              {compareEnabled && compareCityId === cityId && (
-                <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                  Selecione uma cidade diferente da principal para comparar custos lado a lado.
-                </p>
-              )}
+                  {cur.label}
+                </button>
+              ))}
             </div>
           </div>
+        </div>
 
-          {/* Perfil de Moradia */}
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-[#0B1628] dark:text-white">Perfil de moradia</p>
+        {/* Faixa de Sincronização do Diagnóstico + Perfis Rápidos de Referência */}
+        <div className="px-5 sm:px-6 py-3.5 bg-[#F7F8FA] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start sm:items-center gap-2 text-[#0B1628] dark:text-slate-200 min-w-0">
+              <Compass className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5 sm:mt-0" />
+              <span className="leading-relaxed">{diagnosticDefaults.summaryBannerText}</span>
+            </div>
+            <button
+              type="button"
+              onClick={applyDiagnosticDefaults}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#192842] whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Sincronizar do diagnóstico
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <span className="text-[11px] font-semibold text-[#475569] dark:text-slate-400 inline-flex items-center gap-1 whitespace-nowrap shrink-0 mr-0.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#9A7B3E] dark:text-[#C9A86A]" />
+              Perfis prontos:
+            </span>
+            {SIMULATOR_PERSONA_PRESETS.map((preset) => {
+              const active = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPersonaPreset(preset)}
+                  aria-pressed={active}
+                  className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#13223D] text-[#0F3D91] dark:text-[#93C5FD]'
+                      : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200 hover:bg-[#F1F5F9] dark:hover:bg-[#192842]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Controles Principais de Simulação */}
+        <div className="p-5 sm:p-6 space-y-6">
+          {/* 1. Localidades (16 cidades + Macrorregiões + Inverter) */}
+          <ChileLocalitySelector
+            cityId={cityId}
+            compareEnabled={compareEnabled}
+            compareCityId={compareCityId}
+            housingProfile={housingProfile}
+            ufRateClp={DEFAULT_UF_CLP_RATE}
+            onChangeCity={(id) => {
+              setCityId(id);
+              setActivePresetId(null);
+            }}
+            onToggleCompare={setCompareEnabled}
+            onChangeCompareCity={(id) => {
+              setCompareCityId(id);
+              setActivePresetId(null);
+            }}
+            onSwapCities={handleSwapCities}
+          />
+
+          {/* 2. Perfil de Moradia (com aluguel base real em CLP e UF da cidade selecionada) */}
+          <div className="space-y-2 pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#0B1628] dark:text-white">
+                Perfil de moradia em {primarySeriesName}
+              </p>
+              <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                Valores médios de mercado (arriendo sem gastos comunes)
+              </span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {HOUSING_PROFILE_OPTIONS.map((opt) => {
                 const active = housingProfile === opt.id;
+                const cityRent = comparison.primary.city.rentByHousingClp[opt.id];
+                const cityRentUf = clpToUf(cityRent, DEFAULT_UF_CLP_RATE);
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setHousingProfile(opt.id)}
+                    onClick={() => {
+                      setHousingProfile(opt.id);
+                      setActivePresetId(null);
+                    }}
                     aria-pressed={active}
-                    className={`p-3.5 rounded-xl border text-left transition-colors ${
+                    className={`p-3.5 rounded-xl border text-left transition-colors flex flex-col justify-between gap-2 ${
                       active
                         ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#13223D]'
-                        : 'border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] hover:border-[#CBD5E1]'
+                        : 'border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] hover:border-[#CBD5E1] dark:hover:border-slate-600'
                     }`}
                   >
-                    <p className="text-xs font-bold text-[#0B1628] dark:text-white">{opt.label}</p>
-                    <p className="text-[11px] text-[#475569] dark:text-slate-400 mt-1 leading-snug">
-                      {opt.description}
+                    <div>
+                      <p className="text-xs font-bold text-[#0B1628] dark:text-white">{opt.label}</p>
+                      <p className="text-[11px] text-[#475569] dark:text-slate-400 mt-1 leading-snug">
+                        {opt.description}
+                      </p>
+                    </div>
+                    <p className="text-[11px] font-mono font-semibold tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">
+                      Base ~{formatClpCompact(cityRent)} ({formatUf(cityRentUf)})
                     </p>
                   </button>
                 );
@@ -464,8 +570,150 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
             </div>
           </div>
 
-          {/* Padrão de Vida + Família + Câmbio + Renda */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* 3. Fatores Reais do Chile: Saúde, Mobilidade, Sazonalidade, Educação & Padrão */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+            {/* Saúde */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white">
+                <HeartPulse className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Sistema de saúde
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {HEALTH_PLAN_OPTIONS.map((opt) => {
+                  const active = healthPlan === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setHealthPlan(opt.id);
+                        setActivePresetId(null);
+                      }}
+                      aria-pressed={active}
+                      className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap truncate ${
+                        active
+                          ? 'border-[#070E1C] dark:border-[#C9A86A] bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                          : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
+                {HEALTH_PLAN_OPTIONS.find((o) => o.id === healthPlan)?.description}
+              </p>
+            </div>
+
+            {/* Mobilidade */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white">
+                <Car className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Mobilidade diária
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {MOBILITY_MODE_OPTIONS.map((opt) => {
+                  const active = mobilityMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setMobilityMode(opt.id);
+                        setActivePresetId(null);
+                      }}
+                      aria-pressed={active}
+                      className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap truncate ${
+                        active
+                          ? 'border-[#070E1C] dark:border-[#C9A86A] bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                          : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
+                {MOBILITY_MODE_OPTIONS.find((o) => o.id === mobilityMode)?.description}
+              </p>
+            </div>
+
+            {/* Sazonalidade / Inverno */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white">
+                <Snowflake className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Clima &amp; calefação
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {SEASON_MODE_OPTIONS.map((opt) => {
+                  const active = seasonMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setSeasonMode(opt.id);
+                        setActivePresetId(null);
+                      }}
+                      aria-pressed={active}
+                      className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap truncate ${
+                        active
+                          ? 'border-[#070E1C] dark:border-[#C9A86A] bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                          : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
+                {SEASON_MODE_OPTIONS.find((o) => o.id === seasonMode)?.description}
+              </p>
+            </div>
+
+            {/* Educação (ativa para dependentes) */}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1628] dark:text-white">
+                <GraduationCap className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Rede escolar {dependentsCount > 0 ? `(${dependentsCount} dep.)` : '(sem filhos)'}
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {EDUCATION_TIER_OPTIONS.map((opt) => {
+                  const active = educationTier === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={dependentsCount === 0}
+                      onClick={() => {
+                        setEducationTier(opt.id);
+                        setActivePresetId(null);
+                      }}
+                      aria-pressed={active}
+                      className={`px-2 py-2 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap truncate disabled:opacity-45 ${
+                        active && dependentsCount > 0
+                          ? 'border-[#070E1C] dark:border-[#C9A86A] bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                          : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
+                {dependentsCount === 0
+                  ? 'Informe 1+ filho/dependente abaixo para simular mensalidade escolar no Chile.'
+                  : EDUCATION_TIER_OPTIONS.find((o) => o.id === educationTier)?.description}
+              </p>
+            </div>
+          </div>
+
+          {/* 4. Padrão de Consumo + Família + Câmbio + Renda */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B]">
             <div className="lg:col-span-5 space-y-2">
               <p className="text-xs font-bold text-[#0B1628] dark:text-white">Padrão de consumo mensal</p>
               <div className="grid grid-cols-3 gap-2">
@@ -475,19 +723,18 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                     <button
                       key={tier.id}
                       type="button"
-                      onClick={() => setLifestyleTier(tier.id)}
+                      onClick={() => {
+                        setLifestyleTier(tier.id);
+                        setActivePresetId(null);
+                      }}
                       aria-pressed={active}
-                      className={`px-2.5 py-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                         active
-                          ? 'border-[#070E1C] dark:border-[#C9A86A] bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                          ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#0F3D91] dark:bg-[#1D4ED8] text-white'
                           : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200'
                       }`}
                     >
-                      {tier.id === 'economico'
-                        ? 'Econômico'
-                        : tier.id === 'equilibrado'
-                          ? 'Equilibrado'
-                          : 'Confortável'}
+                      {tier.shortLabel}
                     </button>
                   );
                 })}
@@ -512,7 +759,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                   min={1}
                   max={6}
                   value={adults}
-                  onChange={(e) => setAdults(Math.max(1, Math.min(6, Number(e.target.value) || 1)))}
+                  onChange={(e) => {
+                    setAdults(Math.max(1, Math.min(6, Number(e.target.value) || 1)));
+                    setActivePresetId(null);
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm font-mono tabular-nums text-[#0B1628] dark:text-white"
                 />
               </div>
@@ -529,9 +779,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                   min={0}
                   max={8}
                   value={dependentsCount}
-                  onChange={(e) =>
-                    setDependentsCount(Math.max(0, Math.min(8, Number(e.target.value) || 0)))
-                  }
+                  onChange={(e) => {
+                    setDependentsCount(Math.max(0, Math.min(8, Number(e.target.value) || 0)));
+                    setActivePresetId(null);
+                  }}
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm font-mono tabular-nums text-[#0B1628] dark:text-white"
                 />
               </div>
@@ -550,7 +801,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                   step="1"
                   value={exchangeRateBrlClp}
                   onChange={(e) =>
-                    setExchangeRateBrlClp(Math.max(20, Math.min(1000, Number(e.target.value) || 172)))
+                    setExchangeRateBrlClp(
+                      Math.max(20, Math.min(1000, Number(e.target.value) || DEFAULT_BRL_TO_CLP_RATE)),
+                    )
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm font-mono tabular-nums text-[#0B1628] dark:text-white"
                 />
@@ -578,56 +831,81 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
         </div>
       </div>
 
-      {/* 4 Cards KPI de Resumo Financeiro */}
+      {/* 4 Cards KPI de Inteligência Financeira (Tabulares, Single-Elevation) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400">
+          <p className="text-xs font-semibold text-[#475569] dark:text-slate-400 truncate">
             Custo Mensal · {primarySeriesName}
           </p>
-          <p className="font-mono text-2xl font-bold tabular-nums text-[#070E1C] dark:text-white">
-            {displayCurrency === 'CLP'
-              ? formatClp(comparison.primary.monthlyClpTotal)
-              : formatBrl(comparison.primary.monthlyBrlTotal)}
+          <p
+            className="font-mono text-2xl font-bold tabular-nums text-[#070E1C] dark:text-white"
+            data-testid="sim-kpi-monthly-total"
+          >
+            {formatDisplayCurrency(
+              comparison.primary.monthlyClpTotal,
+              displayCurrency,
+              exchangeRateBrlClp,
+              DEFAULT_UF_CLP_RATE,
+            )}
           </p>
           <p className="text-xs font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">
-            {displayCurrency === 'CLP'
-              ? `≈ ${formatBrl(comparison.primary.monthlyBrlTotal)}/mês`
-              : `≈ ${formatClp(comparison.primary.monthlyClpTotal)}/mês`}
+            {displayCurrency === 'BRL'
+              ? `${formatClpCompact(comparison.primary.monthlyClpTotal)} · ${formatUf(comparison.primary.monthlyUfTotal)}`
+              : `${formatBrl(comparison.primary.monthlyBrlTotal)} · ${formatUf(comparison.primary.monthlyUfTotal)}`}
           </p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400">
-            Reserva de Chegada (Garantia + 3m)
+          <p className="text-xs font-semibold text-[#475569] dark:text-slate-400 truncate">
+            Reserva Total de Chegada
           </p>
           <p className="font-mono text-2xl font-bold tabular-nums text-[#070E1C] dark:text-white">
-            {displayCurrency === 'CLP'
-              ? formatClp(comparison.primary.arrivalReserveClp)
-              : formatBrl(comparison.primary.arrivalReserveBrl)}
+            {formatDisplayCurrency(
+              comparison.primary.arrivalReserveClp,
+              displayCurrency,
+              exchangeRateBrlClp,
+              DEFAULT_UF_CLP_RATE,
+            )}
           </p>
           <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-            Caução + comissão: {formatClp(comparison.primary.depositAndSetupClp)}
+            {comparison.primary.arrival.guaranteeMonths}m gar. + 3m · Chaves:{' '}
+            <span className="whitespace-nowrap">{formatBrl(comparison.primary.arrival.moveInTotalBrl)}</span>
           </p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 space-y-1">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400">
-            Peso da Moradia no Orçamento
+          <p className="text-xs font-semibold text-[#475569] dark:text-slate-400">
+            Piso Renda Aluguel (Regra 3×)
           </p>
           <p className="font-mono text-2xl font-bold tabular-nums text-[#070E1C] dark:text-white">
-            {housingShare}%
+            {formatDisplayCurrency(
+              comparison.primary.requiredMonthlyIncomeRentRuleClp,
+              displayCurrency === 'UF' ? 'UF' : displayCurrency,
+              exchangeRateBrlClp,
+              DEFAULT_UF_CLP_RATE,
+            )}
           </p>
-          <p className="text-xs text-[#475569] dark:text-slate-400">
-            {housingShare > 42
-              ? 'Acima de 40%: avalie bairro ou perfil'
-              : 'Proporção saudável para aluguel'}
+          <p
+            className={`text-xs font-medium ${
+              comparison.primary.meetsRentIncomeRule === true
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : comparison.primary.meetsRentIncomeRule === false
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : 'text-[#475569] dark:text-slate-400'
+            }`}
+          >
+            {comparison.primary.meetsRentIncomeRule === true
+              ? `Aprovado · Aluguel = ${housingShare}% do orçamento`
+              : comparison.primary.meetsRentIncomeRule === false
+                ? `Abaixo de 3× aluguel · Aluguel = ${housingShare}%`
+                : `Aluguel = ${housingShare}% (${formatUf(comparison.primary.rentUf)})`}
           </p>
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 space-y-1">
           {comparison.compare ? (
             <>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400">
+              <p className="text-xs font-semibold text-[#475569] dark:text-slate-400 truncate">
                 Diferença vs. {compareSeriesName}
               </p>
               <p
@@ -643,14 +921,15 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                 {comparison.monthlyDiffPercent}%
               </p>
               <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-                {comparison.monthlyDiffClp < 0
-                  ? `${compareSeriesName} é ${formatClp(Math.abs(comparison.monthlyDiffClp))} menor`
-                  : `${compareSeriesName} é ${formatClp(comparison.monthlyDiffClp)} maior`}
+                {comparison.monthlyDiffClp < 0 ? `${compareSeriesName}: ` : `${primarySeriesName}: `}
+                <span className="whitespace-nowrap">
+                  -{formatBrl(Math.abs(comparison.annualDiffBrl))}/ano
+                </span>
               </p>
             </>
           ) : (
             <>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-slate-400">
+              <p className="text-xs font-semibold text-[#475569] dark:text-slate-400">
                 Cobertura com Renda Mensal
               </p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#070E1C] dark:text-white">
@@ -658,7 +937,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                   ? `${comparison.primary.incomeCoveragePercent}%`
                   : '—'}
               </p>
-              <p className="text-xs text-[#475569] dark:text-slate-400">
+              <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
                 {comparison.primary.monthlyBalanceBrl !== null
                   ? `Saldo: ${formatBrl(comparison.primary.monthlyBalanceBrl)}`
                   : 'Informe sua renda BRL acima'}
@@ -668,121 +947,270 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
         </div>
       </div>
 
-      {/* Gráfico Comparativo + Detalhamento Editável por Categoria */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 space-y-4 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white">
-                Distribuição por Categoria ({displayCurrency})
-              </h3>
-              <p className="text-xs text-[#475569] dark:text-slate-400">
-                {comparison.compare
-                  ? `${primarySeriesName} vs. ${compareSeriesName}`
-                  : primarySeriesName}
-              </p>
-            </div>
-          </div>
-          <div className="w-full h-72 min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 8, left: 0, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} width={56} />
-                <Tooltip />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey={primarySeriesName} fill="#0F3D91" radius={[4, 4, 0, 0]} />
-                {comparison.compare && compareSeriesName && (
-                  <Bar dataKey={compareSeriesName} fill="#C9A86A" radius={[4, 4, 0, 0]} />
-                )}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="p-3 rounded-lg bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-[#475569] dark:text-slate-400 flex items-start gap-2">
-            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-            <span>
-              Estimativas referenciais de mercado chileno. Para aluguel formal no Chile, imobiliárias costumam exigir
-              RUT ou comprovação de renda (3x o valor do aluguel) e mês de garantia.
-            </span>
-          </div>
+      {/* Navegação Analítica (3 Visões Complementares) */}
+      <div className="space-y-4">
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto max-w-full"
+          role="tablist"
+          aria-label="Visões analíticas do simulador de custos"
+        >
+          {(
+            [
+              {
+                id: 'distribuicao',
+                label: 'Distribuição & Ajuste Fino',
+                icon: BarChart3,
+              },
+              {
+                id: 'ranking',
+                label: 'Ranking 16 Localidades',
+                icon: TrendingUp,
+              },
+              {
+                id: 'chegada',
+                label: 'Chegada & Projeção 12 Meses',
+                icon: CalendarRange,
+              },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = analysisTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setAnalysisTab(t.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-white border border-[#D1D5DB] dark:border-[#24324A]'
+                    : 'text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="lg:col-span-6 bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 space-y-4 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white">
-                Ajuste Fino por Categoria ({primarySeriesName})
-              </h3>
-              <p className="text-xs text-[#475569] dark:text-slate-400">
-                Personalize valores em CLP se já tiver cotação de aluguel ou escola
-              </p>
-            </div>
-            {hasCustomOverrides && (
-              <button
-                type="button"
-                onClick={() => setCategoryOverridesClp({})}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#D1D5DB] dark:border-[#24324A] text-[11px] font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA]"
-              >
-                <RotateCcw className="w-3 h-3" />
-                Limpar ajustes
-              </button>
-            )}
-          </div>
-
-          <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-            {comparison.primary.breakdown.map((item) => {
-              const compareRow = comparison.rows.find((r) => r.key === item.key);
-              return (
-                <div key={item.key} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#0B1628] dark:text-white truncate">
-                      {item.label}
+        {/* ABA 1: DISTRIBUIÇÃO + NOTAS LOCAIS + AJUSTE FINO */}
+        {analysisTab === 'distribuicao' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 space-y-5 min-w-0">
+              <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white">
+                      Distribuição por Categoria ({displayCurrency})
+                    </h3>
+                    <p className="text-xs text-[#475569] dark:text-slate-400">
+                      {comparison.compare
+                        ? `${primarySeriesName} vs. ${compareSeriesName}`
+                        : primarySeriesName}{' '}
+                      · {SEASON_MODE_OPTIONS.find((s) => s.id === seasonMode)?.shortLabel}
                     </p>
-                    <p className="text-[11px] font-mono tabular-nums text-[#64748B] dark:text-slate-400">
-                      {item.sharePercent}% · ≈ {formatBrl(item.brl)}
-                      {comparison.compare && compareRow
-                        ? ` · ${compareSeriesName}: ${formatClp(compareRow.compareClp)}`
-                        : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">CLP</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step={5000}
-                      aria-label={`Valor mensal em CLP para ${item.label}`}
-                      value={item.clp}
-                      onChange={(e) => {
-                        const raw = Number(e.target.value);
-                        if (!Number.isFinite(raw) || raw < 0) return;
-                        setCategoryOverridesClp((prev) => ({ ...prev, [item.key]: Math.round(raw) }));
-                      }}
-                      className={`w-28 px-2.5 py-1.5 rounded-lg border text-xs font-mono tabular-nums text-right ${
-                        item.overridden
-                          ? 'border-[#0F3D91] bg-[#EFF6FF] dark:bg-[#13223D] text-[#0B1628] dark:text-white font-bold'
-                          : 'border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-[#0B1628] dark:text-white'
-                      }`}
-                    />
                   </div>
                 </div>
-              );
-            })}
+
+                <div className="w-full h-72 min-w-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={chartData} margin={{ top: 10, right: 10, left: 4, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                      <XAxis dataKey="name" interval={0} tick={{ fontSize: 11 }} />
+                      <YAxis
+                        tick={{ fontSize: 11 }}
+                        width={78}
+                        tickFormatter={(val: number) =>
+                          displayCurrency === 'CLP'
+                            ? formatClpCompact(val)
+                            : displayCurrency === 'BRL'
+                              ? `R$${Math.round(val / 1000)}k`
+                              : `${val}UF`
+                        }
+                      />
+                      <Tooltip
+                        formatter={(val) => {
+                          const num = Number(val ?? 0);
+                          return displayCurrency === 'CLP'
+                            ? formatClp(num)
+                            : displayCurrency === 'BRL'
+                              ? formatBrl(num)
+                              : formatUf(num);
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Bar dataKey={primarySeriesName} fill="#0F3D91" radius={[4, 4, 0, 0]} />
+                      {comparison.compare && compareSeriesName && (
+                        <Bar dataKey={compareSeriesName} fill="#C9A86A" radius={[4, 4, 0, 0]} />
+                      )}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {/* Dicas Práticas Reais da Localidade Selecionada */}
+                <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2">
+                  <p className="text-xs font-bold text-[#0B1628] dark:text-white flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                    Realidade local em {primarySeriesName}
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-[#475569] dark:text-slate-300">
+                    {comparison.primary.city.localInsights.map((tip) => (
+                      <li key={tip} className="flex items-start gap-2 leading-relaxed">
+                        <span className="text-[#0F3D91] dark:text-[#60A5FA] font-bold shrink-0">·</span>
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 space-y-4 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white">
+                    Ajuste Fino por Categoria ({primarySeriesName})
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-slate-400">
+                    Edite qualquer item em CLP caso já possua cotação real de aluguel, Isapre ou colégio
+                  </p>
+                </div>
+                {hasCustomOverrides && (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryOverridesClp({})}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Limpar ajustes
+                  </button>
+                )}
+              </div>
+
+              <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
+                {comparison.primary.breakdown.map((item) => {
+                  const compareRow = comparison.rows.find((r) => r.key === item.key);
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-semibold text-[#0B1628] dark:text-white truncate">
+                            {item.label}
+                          </p>
+                          {item.overridden && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCategoryOverridesClp((prev) => {
+                                  const next = { ...prev };
+                                  delete next[item.key];
+                                  return next;
+                                })
+                              }
+                              className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
+                            >
+                              Restaurar
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-snug">
+                          {item.detailHint}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-[#64748B] dark:text-slate-400">
+                          {item.sharePercent}% · {formatBrl(item.brl)}
+                          {item.marketMaxClp > 0
+                            ? ` · Faixa local: ${formatClpCompact(item.marketMinClp)}–${formatClpCompact(item.marketMaxClp)}`
+                            : ''}
+                          {comparison.compare && compareRow
+                            ? ` · ${compareSeriesName}: ${formatClpCompact(compareRow.compareClp)}`
+                            : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">CLP</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          aria-label={`Valor mensal em CLP para ${item.label}`}
+                          value={item.clp}
+                          onChange={(e) => {
+                            const raw = Number(e.target.value);
+                            if (!Number.isFinite(raw) || raw < 0) return;
+                            setCategoryOverridesClp((prev) => ({ ...prev, [item.key]: Math.round(raw) }));
+                          }}
+                          className={`w-28 px-2.5 py-1.5 rounded-lg border text-xs font-mono tabular-nums text-right ${
+                            item.overridden
+                              ? 'border-[#0F3D91] bg-[#EFF6FF] dark:bg-[#13223D] text-[#0B1628] dark:text-white font-bold'
+                              : 'border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-[#0B1628] dark:text-white'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="p-3 rounded-lg bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-[#475569] dark:text-slate-400 flex items-start gap-2">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                <span>
+                  Valores calibrados com referências reais de 2026 (Portal Inmobiliario, Panel de Expertos Red/Metro,
+                  UF {formatClp(DEFAULT_UF_CLP_RATE)}, Seremi Educación e médias regionais de Gastos Comunes).
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* ABA 2: RANKING DAS 16 LOCALIDADES */}
+        {analysisTab === 'ranking' && (
+          <ChileCostRankingPanel
+            simulatorInput={simulatorInput}
+            compareCityId={compareEnabled ? compareCityId : undefined}
+            displayCurrency={displayCurrency}
+            onSelectPrimary={(id) => {
+              setCityId(id);
+              setActivePresetId(null);
+              if (compareCityId === id) {
+                setCompareCityId(cityId);
+              }
+            }}
+            onSelectCompare={(id) => {
+              setCompareEnabled(true);
+              setCompareCityId(id);
+              setActivePresetId(null);
+            }}
+          />
+        )}
+
+        {/* ABA 3: PLANO DE CHEGADA & PROJEÇÃO 12 MESES */}
+        {analysisTab === 'chegada' && (
+          <ChileArrivalProjectionPanel
+            simulatorInput={simulatorInput}
+            comparison={comparison}
+            displayCurrency={displayCurrency}
+            withoutLocalGuarantor={withoutLocalGuarantor}
+            onToggleWithoutLocalGuarantor={setWithoutLocalGuarantor}
+          />
+        )}
       </div>
 
       {/* Salvar e Gerenciar Simulações no Perfil (Firestore) */}
       <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Wallet className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA]" />
+            <Wallet className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
             <div>
               <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1628] dark:text-white">
                 Salvar &amp; Comparar Cenários no Meu Perfil
               </h3>
               <p className="text-xs text-[#475569] dark:text-slate-400">
-                Guarde suas simulações no seu perfil para revisar decisões de cidade e orçamento com seu consultor.
+                Guarde suas simulações para revisar decisões de cidade, saúde, escola e orçamento com seu consultor.
               </p>
             </div>
           </div>
@@ -794,7 +1222,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                 setScenarioTitle('');
                 setScenarioNotes('');
               }}
-              className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA]"
+              className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] whitespace-nowrap shrink-0"
             >
               + Novo cenário
             </button>
@@ -832,7 +1260,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
               maxLength={500}
               value={scenarioNotes}
               onChange={(e) => setScenarioNotes(e.target.value)}
-              placeholder="Ex.: Perto do metrô, orçamento escola"
+              placeholder="Ex.: Perto do metrô, orçamento colégio"
               className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm text-[#0B1628] dark:text-white"
             />
           </div>
@@ -840,9 +1268,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
             <button
               type="submit"
               disabled={saving}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-white text-xs sm:text-sm font-semibold hover:opacity-95 disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-white text-xs sm:text-sm font-semibold hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
             >
-              <Save className="w-4 h-4 text-[#C9A86A]" />
+              <Save className="w-4 h-4 text-[#C9A86A] shrink-0" />
               {saving ? 'Salvando...' : activeSimulationId ? 'Atualizar cenário' : 'Salvar no perfil'}
             </button>
           </div>
@@ -872,7 +1300,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
         )}
 
         <div className="space-y-2.5">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+          <p className="text-xs font-bold text-[#475569] dark:text-slate-400">
             Cenários salvos ({savedSimulations.length})
           </p>
           {savedSimulations.length === 0 ? (
@@ -884,7 +1312,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
               {savedSimulations.map((sim) => {
                 const isSelected = activeSimulationId === sim.id;
                 const cityLabel =
-                  CHILE_CITY_PROFILES.find((c) => c.id === sim.cityId)?.name.split(' (')[0] || sim.cityId;
+                  CHILE_CITY_PROFILES.find((c) => c.id === sim.cityId)?.shortName || sim.cityId;
                 return (
                   <div
                     key={sim.id}
@@ -905,6 +1333,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                       </div>
                       <p className="text-xs text-[#475569] dark:text-slate-300">
                         {cityLabel} · {sim.adults} adulto(s), {sim.dependentsCount} dep.
+                        {sim.healthPlan ? ` · ${HEALTH_PLAN_OPTIONS.find((h) => h.id === sim.healthPlan)?.shortLabel || sim.healthPlan}` : ''}
                       </p>
                       <p className="text-xs font-mono font-bold tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">
                         {formatClp(sim.monthlyClpTotal)} ({formatBrl(sim.monthlyBrlTotal)}/mês) · Reserva{' '}
@@ -920,7 +1349,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                       <button
                         type="button"
                         onClick={() => handleLoadSimulation(sim)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111C30] border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-white hover:bg-[#F1F5F9]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111C30] border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-white hover:bg-[#F1F5F9] whitespace-nowrap"
                       >
                         {isSelected ? (
                           <BookmarkCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -934,7 +1363,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                         disabled={deletingId === sim.id}
                         onClick={() => void handleDeleteSimulation(sim)}
                         aria-label={`Excluir simulação "${sim.title}"`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50 whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Excluir

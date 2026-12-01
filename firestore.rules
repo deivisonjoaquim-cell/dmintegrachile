@@ -579,7 +579,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerUid', 'clientId', 'title', 'cityId', 'compareCityId',
-          'housingProfile', 'lifestyleTier', 'adults', 'dependentsCount',
+          'housingProfile', 'lifestyleTier', 'healthPlan', 'mobilityMode',
+          'educationTier', 'seasonMode', 'adults', 'dependentsCount',
           'exchangeRateBrlClp', 'monthlyIncomeBrl', 'monthlyClpTotal', 'monthlyBrlTotal',
           'compareMonthlyClpTotal', 'arrivalReserveClp', 'arrivalReserveBrl',
           'diagnosticBased', 'diagnosticGoal', 'notes', 'createdAt', 'updatedAt'
@@ -590,10 +591,14 @@ service cloud.firestore {
         && data.ownerUid == uid
         && isOptString(data, 'clientId', 128)
         && isReqString(data, 'title', 2, 140)
-        && data.cityId in ['santiago_centro', 'santiago_providencia_las_condes', 'vina_valparaiso', 'concepcion', 'puerto_varas', 'la_serena']
-        && (!('compareCityId' in data) || data.compareCityId == null || data.compareCityId in ['santiago_centro', 'santiago_providencia_las_condes', 'vina_valparaiso', 'concepcion', 'puerto_varas', 'la_serena'])
+        && data.cityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'concepcion', 'temuco_pucon', 'valdivia', 'puerto_varas', 'punta_arenas']
+        && (!('compareCityId' in data) || data.compareCityId == null || data.compareCityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'concepcion', 'temuco_pucon', 'valdivia', 'puerto_varas', 'punta_arenas'])
         && data.housingProfile in ['studio_compacto', 'depto_1_2q', 'casa_familia', 'coliving_quarto']
         && data.lifestyleTier in ['economico', 'equilibrado', 'confortavel']
+        && (!('healthPlan' in data) || data.healthPlan == null || data.healthPlan in ['fonasa', 'isapre', 'seguro_viagem'])
+        && (!('mobilityMode' in data) || data.mobilityMode == null || data.mobilityMode in ['transporte_publico', 'misto_apps', 'carro_proprio'])
+        && (!('educationTier' in data) || data.educationTier == null || data.educationTier in ['publica_gratuita', 'subvencionada', 'particular_pagada'])
+        && (!('seasonMode' in data) || data.seasonMode == null || data.seasonMode in ['media_anual', 'verao', 'inverno'])
         && data.adults is number && data.adults >= 1 && data.adults <= 6
         && data.dependentsCount is number && data.dependentsCount >= 0 && data.dependentsCount <= 8
         && data.exchangeRateBrlClp is number && data.exchangeRateBrlClp >= 20 && data.exchangeRateBrlClp <= 1000

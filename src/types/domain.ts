@@ -1244,13 +1244,30 @@ export interface BackupIntegrityResult {
   missingChunkIndexes: number[];
 }
 
+export type ChileMacroZone =
+  | 'grande_santiago'
+  | 'litoral_central'
+  | 'norte'
+  | 'centro_sul_lagos'
+  | 'extremo_sul';
+
 export type ChileCityId =
   | 'santiago_centro'
+  | 'santiago_nunoa'
+  | 'santiago_providencia'
   | 'santiago_providencia_las_condes'
   | 'vina_valparaiso'
+  | 'valparaiso_cerros'
+  | 'rancagua_machali'
+  | 'talca_curico'
+  | 'la_serena'
+  | 'antofagasta'
+  | 'iquique'
   | 'concepcion'
+  | 'temuco_pucon'
+  | 'valdivia'
   | 'puerto_varas'
-  | 'la_serena';
+  | 'punta_arenas';
 
 export type HousingProfileId =
   | 'studio_compacto'
@@ -1259,6 +1276,12 @@ export type HousingProfileId =
   | 'coliving_quarto';
 
 export type LifestyleTierId = 'economico' | 'equilibrado' | 'confortavel';
+
+export type HealthPlanId = 'fonasa' | 'isapre' | 'seguro_viagem';
+export type MobilityModeId = 'transporte_publico' | 'misto_apps' | 'carro_proprio';
+export type EducationTierId = 'publica_gratuita' | 'subvencionada' | 'particular_pagada';
+export type SeasonModeId = 'media_anual' | 'verao' | 'inverno';
+export type CostDisplayCurrency = 'CLP' | 'BRL' | 'UF';
 
 export type CostCategoryKey =
   | 'moradia'
@@ -1278,6 +1301,10 @@ export interface ClientCostSimulation {
   compareCityId?: ChileCityId;
   housingProfile: HousingProfileId;
   lifestyleTier: LifestyleTierId;
+  healthPlan?: HealthPlanId;
+  mobilityMode?: MobilityModeId;
+  educationTier?: EducationTierId;
+  seasonMode?: SeasonModeId;
   adults: number;
   dependentsCount: number;
   exchangeRateBrlClp: number;

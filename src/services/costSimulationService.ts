@@ -13,8 +13,12 @@ import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   ChileCityId,
   ClientCostSimulation,
+  EducationTierId,
+  HealthPlanId,
   HousingProfileId,
   LifestyleTierId,
+  MobilityModeId,
+  SeasonModeId,
   UserRole,
 } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';
@@ -24,6 +28,13 @@ import {
   sanitizePositiveRate,
   sortCostSimulationsNewestFirst,
 } from '../utils/chileCostOfLiving';
+import {
+  devE2eDeleteDocument,
+  devE2eSaveDocument,
+  getDevE2eDataset,
+  isDevE2eActive,
+  subscribeDevE2eChanges,
+} from '../utils/devE2eBridge';
 import { sanitizeFirestoreData } from '../utils/firestoreUtils';
 import { makeId } from './firestoreService';
 
@@ -35,6 +46,10 @@ export interface SaveCostSimulationInput {
   compareCityId?: ChileCityId;
   housingProfile: HousingProfileId;
   lifestyleTier: LifestyleTierId;
+  healthPlan?: HealthPlanId;
+  mobilityMode?: MobilityModeId;
+  educationTier?: EducationTierId;
+  seasonMode?: SeasonModeId;
   adults: number;
   dependentsCount: number;
   exchangeRateBrlClp: number;
@@ -56,6 +71,10 @@ function getCostSimulationsPath(uid: string): string {
 
 export async function listUserCostSimulations(uid: string): Promise<ClientCostSimulation[]> {
   if (!uid) return [];
+  if (isDevE2eActive()) {
+    const raw = (getDevE2eDataset().costSimulations || []) as ClientCostSimulation[];
+    return sortCostSimulationsNewestFirst(raw.filter((s) => s.ownerUid === uid));
+  }
   const colPath = getCostSimulationsPath(uid);
   try {
     const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
@@ -78,6 +97,14 @@ export function subscribeUserCostSimulations(
   if (!uid) {
     onData([]);
     return () => undefined;
+  }
+  if (isDevE2eActive()) {
+    const emit = () => {
+      const raw = (getDevE2eDataset().costSimulations || []) as ClientCostSimulation[];
+      onData(sortCostSimulationsNewestFirst(raw.filter((s) => s.ownerUid === uid)));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
   }
   const colPath = getCostSimulationsPath(uid);
   const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
@@ -121,6 +148,10 @@ export async function saveUserCostSimulation(
     compareCityId: input.compareCityId && input.compareCityId !== input.cityId ? input.compareCityId : undefined,
     housingProfile: input.housingProfile,
     lifestyleTier: input.lifestyleTier,
+    healthPlan: input.healthPlan,
+    mobilityMode: input.mobilityMode,
+    educationTier: input.educationTier,
+    seasonMode: input.seasonMode,
     adults: clampAdults(input.adults),
     dependentsCount: clampDependents(input.dependentsCount),
     exchangeRateBrlClp: sanitizePositiveRate(input.exchangeRateBrlClp),
@@ -144,6 +175,11 @@ export async function saveUserCostSimulation(
     createdAt: input.createdAt || nowIso,
     updatedAt: nowIso,
   });
+
+  if (isDevE2eActive()) {
+    devE2eSaveDocument('costSimulations', simulationId, payload as unknown as Record<string, unknown>, !input.id);
+    return payload;
+  }
 
   const docPath = `${getCostSimulationsPath(uid)}/${simulationId}`;
   try {
@@ -171,6 +207,11 @@ export async function deleteUserCostSimulation(
   title?: string,
   actorRole: UserRole = 'cliente',
 ): Promise<void> {
+  if (isDevE2eActive()) {
+    devE2eDeleteDocument('costSimulations', simulationId);
+    return;
+  }
+
   const docPath = `${getCostSimulationsPath(uid)}/${simulationId}`;
   try {
     await deleteDoc(doc(db, 'users', uid, 'costSimulations', simulationId));

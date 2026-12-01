@@ -514,7 +514,7 @@ export function runDiagnosticEngine(
   const custosConfig = {
     honorariosMinBrl: options?.honorariosMinBrl ?? activeRulesVersion.honorariosMinBrl ?? DEFAULT_EMPRESA_CONFIG.honorariosPadraoMinBrl ?? 2900,
     honorariosMaxBrl: options?.honorariosMaxBrl ?? activeRulesVersion.honorariosMaxBrl ?? DEFAULT_EMPRESA_CONFIG.honorariosPadraoMaxBrl ?? 5800,
-    taxaCambioBrlClp: options?.taxaCambioBrlClp ?? activeRulesVersion.taxaCambioBrlClp ?? DEFAULT_EMPRESA_CONFIG.taxaCambioBrlClp ?? 165,
+    taxaCambioBrlClp: options?.taxaCambioBrlClp ?? activeRulesVersion.taxaCambioBrlClp ?? DEFAULT_EMPRESA_CONFIG.taxaCambioBrlClp ?? 185,
     taxaCambioUsdBrl: options?.taxaCambioUsdBrl ?? activeRulesVersion.taxaCambioUsdBrl ?? DEFAULT_EMPRESA_CONFIG.taxaCambioUsdBrl ?? 5.7,
   };
 

@@ -143,7 +143,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   diasExpiracaoLinkDiagnostico: 14,
   honorariosPadraoMinBrl: 2900,
   honorariosPadraoMaxBrl: 5800,
-  taxaCambioBrlClp: 165,
+  taxaCambioBrlClp: 185,
   taxaCambioUsdBrl: 5.7,
   custosPadrao: {
     taxaSermigMercosulUsd: 90,
@@ -2535,7 +2535,7 @@ export const DEFAULT_DIAGNOSTIC_RULE_VERSION: DiagnosticRuleVersion = {
   resumoMudanca: 'Versão estruturada inicial com 19 regras auditáveis, ajustes configuráveis, câmbio e tabela de honorários.',
   honorariosMinBrl: 2900,
   honorariosMaxBrl: 5800,
-  taxaCambioBrlClp: 165,
+  taxaCambioBrlClp: 185,
   taxaCambioUsdBrl: 5.7,
   regras: [
     {
