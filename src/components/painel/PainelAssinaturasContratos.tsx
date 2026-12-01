@@ -636,11 +636,11 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
 
       {/* Barra de filtros + busca */}
       <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="p-4 border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Filtrar contratos por status de assinatura"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#132035] w-fit max-w-full"
+            className="inline-flex flex-wrap xl:flex-nowrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#132035] w-fit max-w-full"
           >
             {filterTabs.map((t) => {
               const active = statusFilter === t.id;
@@ -651,7 +651,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                   role="tab"
                   aria-selected={active}
                   onClick={() => setStatusFilter(t.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors font-mono tabular-nums ${
+                  className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors font-mono tabular-nums ${
                     active
                       ? 'bg-white dark:bg-[#0D1422] text-[#070E1C] dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-[#070E1C] dark:hover:text-white'

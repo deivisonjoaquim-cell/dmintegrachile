@@ -279,14 +279,14 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
     if (initialEditingDoc) {
       setSelectedDocId(initialEditingDoc.id);
-      setClientId(initialEditingDoc.clientId);
+      setClientId(initialEditingDoc.clientId || '');
       setCaseId(initialEditingDoc.caseId || '');
-      setTitulo(initialEditingDoc.titulo);
-      setTipo(initialEditingDoc.tipo);
-      setConteudoHtml(initialEditingDoc.conteudoHtml);
+      setTitulo(initialEditingDoc.titulo || '');
+      setTipo(initialEditingDoc.tipo || 'contrato');
+      setConteudoHtml(initialEditingDoc.conteudoHtml || '');
       setStatus(initialEditingDoc.status || 'Rascunho');
-      setLiberadoAoCliente(initialEditingDoc.liberadoAoCliente);
-      setFinanceiro(initialEditingDoc.financeiro);
+      setLiberadoAoCliente(Boolean(initialEditingDoc.liberadoAoCliente));
+      setFinanceiro(Boolean(initialEditingDoc.financeiro));
       setExternalSignLink(initialEditingDoc.assinaturaLinkExterno || '');
       setViewMode('editor');
       return;

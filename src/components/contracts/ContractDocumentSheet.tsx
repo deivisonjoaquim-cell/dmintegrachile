@@ -49,15 +49,28 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
   const fallbackHtml = useMemo(() => sanitizeHtml(doc.conteudoHtml), [doc.conteudoHtml]);
   const hasStructuredLayout = parsed.clauses.length > 0 || parsed.parties.length > 0;
   const verificationCode = doc.codigoVerificacao || doc.id || 'D&M-OFICIAL';
+  const normalizedDocStatus = (() => {
+    const raw = (doc.status || '').trim();
+    const lower = raw.toLowerCase();
+    if (!raw) return 'Oficial';
+    if (lower === 'rascunho') return 'Rascunho';
+    if (lower === 'revisado') return 'Revisado';
+    if (lower === 'enviado') return 'Enviado';
+    if (lower === 'assinado') return 'Assinado';
+    if (lower === 'cancelado') return 'Cancelado';
+    return raw;
+  })();
   const statusLabel = doc.canceladoEm
     ? 'Cancelado'
     : cert.isFullySigned
       ? 'Assinado (Bilateral)'
       : cert.hasSignature && cert.requiresDirectorSignature && !cert.hasDirectorSignature
-        ? 'Assinado · Falta Diretor'
+        ? 'Cliente Assinado · Falta Diretor'
         : cert.hasDirectorSignature && !cert.hasSignature
-          ? 'Assinado pelo Diretor · Aguarda Cliente'
-          : doc.status || 'Disponível';
+          ? 'Diretor Assinado · Aguarda Cliente'
+          : normalizedDocStatus === 'Enviado' || normalizedDocStatus === 'Revisado'
+            ? `${normalizedDocStatus} · Pendente`
+            : normalizedDocStatus;
 
   const scrollToClause = (clauseId: string) => {
     const el = document.getElementById(`contract-sheet-${clauseId}`);
@@ -102,7 +115,7 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             <QrCodeSvg value={verificationCode} size={56} />
             <div className="text-right font-mono text-[10px] text-[#4A5A6D] tabular-nums space-y-0.5">
               <p className="font-bold text-[#0B1F33]">Cód. {verificationCode}</p>
-              <p>v{doc.versao || 1} · {doc.status || 'Oficial'}</p>
+              <p>v{doc.versao || 1} · {normalizedDocStatus}</p>
             </div>
           </div>
         </header>
