@@ -73,6 +73,11 @@ const PainelFunnelKanbanDashboard = lazyWithRetry(() =>
 const PainelLeads = lazyWithRetry(() =>
   import('../components/painel/PainelLeads').then((m) => ({ default: m.PainelLeads })),
 );
+const PainelLembretesConfigAdmin = lazyWithRetry(() =>
+  import('../components/painel/PainelLembretesConfigAdmin').then((m) => ({
+    default: m.PainelLembretesConfigAdmin,
+  })),
+);
 const PainelParceirosLegal = lazyWithRetry(() =>
   import('../components/painel/PainelParceirosLegal').then((m) => ({ default: m.PainelParceirosLegal })),
 );
@@ -1957,6 +1962,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     onOpenCase={handleOpenCase}
                   />
                 )}
+
+              {activeHub === 'config' && configTab === 'admin_lembretes' && role === 'admin' && (
+                <PainelLembretesConfigAdmin
+                  userProfile={userProfile}
+                  empresa={empresa}
+                  docs={effectiveWorkspace.caseDocuments}
+                  cases={effectiveWorkspace.cases}
+                  clients={effectiveWorkspace.clients}
+                  dependents={effectiveWorkspace.dependents}
+                  visaRequirements={visaRequirements}
+                  deadlines={effectiveWorkspace.deadlines}
+                  communicationLogs={effectiveWorkspace.communicationLogs}
+                  onOpenCase={handleOpenCase}
+                  onEmailLogsCreated={(createdLogs) => {
+                    if (!createdLogs.length) return;
+                    setWorkspace((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            communicationLogs: [...createdLogs, ...prev.communicationLogs],
+                          }
+                        : prev,
+                    );
+                  }}
+                />
+              )}
 
               {activeHub === 'config' &&
                 (configTab === 'admin_site' || configTab === 'admin_regras' || configTab === 'admin_gov') &&

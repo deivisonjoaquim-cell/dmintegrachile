@@ -1,6 +1,13 @@
 import nodemailer from 'nodemailer';
-import type { CommunicationLog } from '../src/types/domain.ts';
+import type { CommunicationLog, EmailReminderRunStatus, EmailReminderSchedulePolicy } from '../src/types/domain.ts';
 import type { ExpirationItemKind, ExpirationSeverity } from '../src/utils/documentExpiration.ts';
+import {
+  computeNextReminderRunIso,
+  DEFAULT_EMAIL_REMINDER_POLICY,
+  getMaxAlertWindowDays,
+  normalizeEmailReminderPolicy,
+  renderEmailTemplatePreview,
+} from '../src/utils/emailReminderSchedule.ts';
 import { formatDateBR } from '../src/utils/formatters.ts';
 
 export interface SmtpRuntimeConfig {
@@ -14,6 +21,7 @@ export interface SmtpRuntimeConfig {
   alertDays: number;
   cooldownDays: number;
   configured: boolean;
+  missingVars: string[];
 }
 
 export interface EmailReminderItemPayload {
@@ -55,9 +63,13 @@ export interface EmailDispatchBatchInput {
   brandName?: string;
   portalUrl?: string;
   copyConsultantEmail?: string;
+  copyCustomEmail?: string;
   forceSend?: boolean;
   previewOnly?: boolean;
   alertDaysOverride?: number;
+  cooldownDaysOverride?: number;
+  subjectTemplate?: string;
+  introTemplate?: string;
   staffUid?: string;
   staffName?: string;
   rawToken?: string;
@@ -122,7 +134,11 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
   const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || '7');
   const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
 
-  const configured = Boolean(host && user && pass);
+  const missingVars: string[] = [];
+  if (!host) missingVars.push('SMTP_HOST');
+  if (!user) missingVars.push('SMTP_USER');
+  if (!pass) missingVars.push('SMTP_PASS');
+  const configured = missingVars.length === 0;
   return {
     host,
     port,
@@ -134,6 +150,7 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
     alertDays,
     cooldownDays,
     configured,
+    missingVars,
   };
 }
 
@@ -236,6 +253,8 @@ export function buildExpirationEmailTemplate(params: {
   portalUrl?: string;
   replyTo?: string;
   alertDays?: number;
+  subjectTemplate?: string;
+  introTemplate?: string;
 }): { subject: string; html: string; text: string } {
   const {
     brandName,
@@ -245,6 +264,8 @@ export function buildExpirationEmailTemplate(params: {
     portalUrl = '',
     replyTo,
     alertDays = 30,
+    subjectTemplate,
+    introTemplate,
   } = params;
   const safeBrand = escapeHtml(brandName || 'D&M Integra Chile – Relocation & Assessoria');
   const safeClient = escapeHtml(clientName || 'Cliente');
@@ -256,10 +277,29 @@ export function buildExpirationEmailTemplate(params: {
   const cleanBrandLine = sanitizeHeaderLine(brandName || 'D&M Integra Chile');
   const subjectPrefix = hasUrgent ? '[URGENTE] ' : hasVisaItem ? '[ALERTA DE VISTO · 30 DIAS] ' : '';
 
+  const renderedCustom =
+    subjectTemplate || introTemplate
+      ? renderEmailTemplatePreview({
+          subjectTemplate: subjectTemplate || '',
+          introTemplate: introTemplate || '',
+          clientName: clientName || 'Cliente',
+          documentName:
+            items.length === 1
+              ? items[0].nomeDocumento
+              : `${items.length} documentos/itens monitorados`,
+          daysRemaining: items[0]?.daysRemaining ?? alertDays,
+          expirationDateBR: items[0]?.dataValidadeBR || '—',
+          caseTitle: caseTitle || 'Processo Migratório',
+          brandName: cleanBrandLine,
+        })
+      : null;
+
   const subject = sanitizeHeaderLine(
-    items.length === 1
-      ? `${subjectPrefix}Lembrete de Vencimento: ${items[0].nomeDocumento} — ${cleanBrandLine}`
-      : `${subjectPrefix}Lembrete de Vencimento (${items.length} itens ≤ ${alertDays} dias) — ${cleanBrandLine}`,
+    subjectTemplate && renderedCustom?.subject
+      ? `${hasUrgent && !renderedCustom.subject.toUpperCase().includes('URGENTE') ? '[URGENTE] ' : ''}${renderedCustom.subject}`
+      : items.length === 1
+        ? `${subjectPrefix}Lembrete de Vencimento: ${items[0].nomeDocumento} — ${cleanBrandLine}`
+        : `${subjectPrefix}Lembrete de Vencimento (${items.length} itens ≤ ${alertDays} dias) — ${cleanBrandLine}`,
   );
 
   const rowsHtml = items
@@ -308,13 +348,16 @@ export function buildExpirationEmailTemplate(params: {
       </div>`
     : '';
 
-  const introContext = hasVisaItem
-    ? `Identificamos no processo <strong>${safeCase}</strong> alerta(s) crítico(s) de vencimento de visto, residência ou documento dentro da janela preventiva de <strong>${alertDays} dias</strong>. Recomendamos iniciar imediatamente os procedimentos de prorrogação, emissão ou envio no Portal do Cliente para preservar sua regularidade junto ao SERMIG (Chile).`
-    : `Identificamos no processo <strong>${safeCase}</strong> ${
-        items.length === 1
-          ? `um documento exigido com validade vencida ou expirando dentro de ${alertDays} dias`
-          : `${items.length} documentos exigidos com validade vencida ou expirando dentro de ${alertDays} dias`
-      }. Recomendamos providenciar a reemissão ou o envio da versão atualizada para evitar atrasos junto ao SERMIG.`;
+  const introContext =
+    introTemplate && renderedCustom?.intro
+      ? escapeHtml(renderedCustom.intro).replace(/\n/g, '<br />')
+      : hasVisaItem
+        ? `Identificamos no processo <strong>${safeCase}</strong> alerta(s) crítico(s) de vencimento de visto, residência ou documento dentro da janela preventiva de <strong>${alertDays} dias</strong>. Recomendamos iniciar imediatamente os procedimentos de prorrogação, emissão ou envio no Portal do Cliente para preservar sua regularidade junto ao SERMIG (Chile).`
+        : `Identificamos no processo <strong>${safeCase}</strong> ${
+            items.length === 1
+              ? `um documento exigido com validade vencida ou expirando dentro de ${alertDays} dias`
+              : `${items.length} documentos exigidos com validade vencida ou expirando dentro de ${alertDays} dias`
+          }. Recomendamos providenciar a reemissão ou o envio da versão atualizada para evitar atrasos junto ao SERMIG.`;
 
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -469,10 +512,17 @@ export async function sendTestExpirationEmail(params: {
   toEmail: string;
   brandName?: string;
   portalUrl?: string;
+  subjectTemplate?: string;
+  introTemplate?: string;
+  alertDays?: number;
   smtpOverride?: SmtpRuntimeConfig;
   transporterOverride?: EmailTransportLike;
 }): Promise<{ ok: boolean; smtpConfigured: boolean; message: string; messageId?: string }> {
   const smtp = params.smtpOverride ?? getSmtpConfigFromEnv();
+  const effectiveAlertDays =
+    typeof params.alertDays === 'number' && Number.isFinite(params.alertDays)
+      ? Math.min(180, Math.max(1, Math.round(params.alertDays)))
+      : smtp.alertDays;
   if (!isValidEmailAddress(params.toEmail)) {
     return {
       ok: false,
@@ -490,7 +540,7 @@ export async function sendTestExpirationEmail(params: {
     };
   }
 
-  const sampleDate = new Date(Date.now() + smtp.alertDays * 86400000);
+  const sampleDate = new Date(Date.now() + effectiveAlertDays * 86400000);
   const sampleIso = sampleDate.toISOString().slice(0, 10);
   const sampleItems: EmailReminderItemPayload[] = [
     {
@@ -506,10 +556,10 @@ export async function sendTestExpirationEmail(params: {
       obrigatorio: true,
       status: 'Aprovado',
       severity: 'atencao',
-      daysRemaining: smtp.alertDays,
+      daysRemaining: effectiveAlertDays,
       dataValidadeEfetiva: sampleIso,
       dataValidadeBR: formatDateBR(sampleIso),
-      statusLabel: `Expira em ${smtp.alertDays} dias`,
+      statusLabel: `Expira em ${effectiveAlertDays} dias`,
     },
   ];
 
@@ -520,7 +570,9 @@ export async function sendTestExpirationEmail(params: {
     items: sampleItems,
     portalUrl: params.portalUrl,
     replyTo: smtp.replyTo,
-    alertDays: smtp.alertDays,
+    alertDays: effectiveAlertDays,
+    subjectTemplate: params.subjectTemplate,
+    introTemplate: params.introTemplate,
   });
 
   const transporter = params.transporterOverride ?? createNodemailerTransporter(smtp);
@@ -597,6 +649,10 @@ export async function dispatchExpirationReminderEmails(
     typeof input.alertDaysOverride === 'number' && Number.isFinite(input.alertDaysOverride)
       ? Math.min(180, Math.max(1, Math.round(input.alertDaysOverride)))
       : smtp.alertDays;
+  const effectiveCooldownDays =
+    typeof input.cooldownDaysOverride === 'number' && Number.isFinite(input.cooldownDaysOverride)
+      ? Math.min(60, Math.max(1, Math.round(input.cooldownDaysOverride)))
+      : smtp.cooldownDays;
   const brandName = (input.brandName || 'D&M Integra Chile – Relocation & Assessoria').trim();
   const communicationLogs = input.communicationLogs || [];
 
@@ -633,7 +689,7 @@ export async function dispatchExpirationReminderEmails(
         nomeDocumento: item.nomeDocumento,
         severity: item.severity,
         communicationLogs,
-        cooldownDays: smtp.cooldownDays,
+        cooldownDays: effectiveCooldownDays,
         now,
       });
       if (cd.inCooldown) {
@@ -684,12 +740,14 @@ export async function dispatchExpirationReminderEmails(
       items: previewSource,
       portalUrl: input.portalUrl,
       replyTo: smtp.replyTo,
-      alertDays: smtp.alertDays,
+      alertDays: effectiveAlertDays,
+      subjectTemplate: input.subjectTemplate,
+      introTemplate: input.introTemplate,
     });
     return {
       ok: true,
       smtpConfigured: smtp.configured,
-      alertDays: smtp.alertDays,
+      alertDays: effectiveAlertDays,
       sentEmails: 0,
       coveredDocs: previewSource.length,
       skippedCooldown,
@@ -759,15 +817,24 @@ export async function dispatchExpirationReminderEmails(
       portalUrl: input.portalUrl,
       replyTo: smtp.replyTo,
       alertDays: effectiveAlertDays,
+      subjectTemplate: input.subjectTemplate,
+      introTemplate: input.introTemplate,
     });
 
     try {
-      const ccTarget =
-        input.copyConsultantEmail &&
-        isValidEmailAddress(input.copyConsultantEmail) &&
-        input.copyConsultantEmail.trim().toLowerCase() !== first.clientEmail.trim().toLowerCase()
-          ? input.copyConsultantEmail.trim()
-          : undefined;
+      const ccList: string[] = [];
+      const clientLower = first.clientEmail.trim().toLowerCase();
+      for (const candidate of [input.copyConsultantEmail, input.copyCustomEmail]) {
+        if (
+          candidate &&
+          isValidEmailAddress(candidate) &&
+          candidate.trim().toLowerCase() !== clientLower &&
+          !ccList.includes(candidate.trim().toLowerCase())
+        ) {
+          ccList.push(candidate.trim());
+        }
+      }
+      const ccTarget = ccList.length > 0 ? ccList.join(', ') : undefined;
 
       const info = await transporter.sendMail({
         from: smtp.from,
@@ -1010,4 +1077,211 @@ export async function dispatchClientSelfExpirationAlert(
     };
   }
 }
+
+export interface ScheduledRunHistoryEntry {
+  ranAt: string;
+  trigger: 'scheduled' | 'manual_sync';
+  status: EmailReminderRunStatus;
+  sentEmails: number;
+  coveredDocs: number;
+  failedCount: number;
+  summary: string;
+}
+
+export interface EmailSchedulerRuntimeStatus {
+  active: boolean;
+  enabled: boolean;
+  scheduleTime: string;
+  timezone: EmailReminderSchedulePolicy['timezone'];
+  frequency: EmailReminderSchedulePolicy['frequency'];
+  alertThresholdsDays: number[];
+  cooldownDays: number;
+  queuedCount: number;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRunStatus: EmailReminderRunStatus;
+  lastRunSummary: string;
+  syncedAt: string | null;
+  totalRuns: number;
+  recentRuns: ScheduledRunHistoryEntry[];
+}
+
+export class EmailReminderScheduler {
+  private policy: EmailReminderSchedulePolicy = normalizeEmailReminderPolicy(DEFAULT_EMAIL_REMINDER_POLICY);
+  private queuedItems: EmailReminderItemPayload[] = [];
+  private communicationLogs: CommunicationLog[] = [];
+  private brandName = 'D&M Integra Chile – Relocation & Assessoria';
+  private portalUrl = '';
+  private copyConsultantEmail?: string;
+  private syncedAt: string | null = null;
+  private nextRunAt: string | null = null;
+  private lastRunAt: string | null = null;
+  private lastRunStatus: EmailReminderRunStatus = 'idle';
+  private lastRunSummary = 'Aguardando sincronização do painel administrativo.';
+  private totalRuns = 0;
+  private recentRuns: ScheduledRunHistoryEntry[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private running = false;
+
+  syncSchedule(params: {
+    policy: Partial<EmailReminderSchedulePolicy>;
+    items: EmailReminderItemPayload[];
+    communicationLogs?: CommunicationLog[];
+    brandName?: string;
+    portalUrl?: string;
+    copyConsultantEmail?: string;
+    now?: Date;
+  }): EmailSchedulerRuntimeStatus {
+    const now = params.now ?? new Date();
+    this.policy = normalizeEmailReminderPolicy(params.policy);
+    this.queuedItems = (params.items || []).slice(0, 150);
+    this.communicationLogs = (params.communicationLogs || []).slice(0, 500);
+    if (params.brandName) this.brandName = params.brandName.trim().slice(0, 140);
+    if (params.portalUrl) this.portalUrl = sanitizeHttpUrl(params.portalUrl);
+    this.copyConsultantEmail =
+      params.copyConsultantEmail && isValidEmailAddress(params.copyConsultantEmail)
+        ? params.copyConsultantEmail.trim()
+        : undefined;
+    this.syncedAt = now.toISOString();
+    this.nextRunAt = this.policy.enabled ? computeNextReminderRunIso(this.policy, now) : null;
+    if (this.lastRunStatus === 'idle') {
+      this.lastRunSummary = this.policy.enabled
+        ? `Agendado (${this.policy.scheduleTime} · ${this.policy.timezone}) com ${this.queuedItems.length} item(ns) na fila.`
+        : 'Agendamento pausado pelo administrador.';
+    }
+    return this.getStatus();
+  }
+
+  getStatus(): EmailSchedulerRuntimeStatus {
+    return {
+      active: Boolean(this.timer),
+      enabled: this.policy.enabled,
+      scheduleTime: this.policy.scheduleTime,
+      timezone: this.policy.timezone,
+      frequency: this.policy.frequency,
+      alertThresholdsDays: [...this.policy.alertThresholdsDays],
+      cooldownDays: this.policy.cooldownDays,
+      queuedCount: this.queuedItems.length,
+      nextRunAt: this.nextRunAt,
+      lastRunAt: this.lastRunAt,
+      lastRunStatus: this.lastRunStatus,
+      lastRunSummary: this.lastRunSummary,
+      syncedAt: this.syncedAt,
+      totalRuns: this.totalRuns,
+      recentRuns: [...this.recentRuns],
+    };
+  }
+
+  async checkDueAndRun(opts?: {
+    now?: Date;
+    smtpOverride?: SmtpRuntimeConfig;
+    transporterOverride?: EmailTransportLike;
+  }): Promise<{ ran: boolean; status: EmailSchedulerRuntimeStatus }> {
+    const now = opts?.now ?? new Date();
+    if (this.running || !this.policy.enabled || !this.nextRunAt) {
+      return { ran: false, status: this.getStatus() };
+    }
+    const nextMs = Date.parse(this.nextRunAt);
+    if (!Number.isFinite(nextMs) || now.getTime() < nextMs) {
+      return { ran: false, status: this.getStatus() };
+    }
+
+    this.running = true;
+    try {
+      const smtp = opts?.smtpOverride ?? getSmtpConfigFromEnv();
+      const maxWindow = getMaxAlertWindowDays(this.policy);
+
+      if (!smtp.configured && !opts?.transporterOverride) {
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: 'scheduled',
+          status: 'skipped',
+          sentEmails: 0,
+          coveredDocs: 0,
+          failedCount: 0,
+          summary: `Execução adiada: variáveis ausentes no .env (${smtp.missingVars.join(', ')}).`,
+        });
+      } else if (this.queuedItems.length === 0) {
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: 'scheduled',
+          status: 'skipped',
+          sentEmails: 0,
+          coveredDocs: 0,
+          failedCount: 0,
+          summary: 'Nenhum documento elegível na fila agendada para este ciclo.',
+        });
+      } else {
+        const result = await dispatchExpirationReminderEmails({
+          items: this.queuedItems,
+          communicationLogs: this.communicationLogs,
+          brandName: this.brandName,
+          portalUrl: this.portalUrl,
+          copyConsultantEmail: this.policy.copyConsultant ? this.copyConsultantEmail : undefined,
+          copyCustomEmail: this.policy.copyCustomEmail,
+          alertDaysOverride: maxWindow,
+          cooldownDaysOverride: this.policy.cooldownDays,
+          subjectTemplate: this.policy.subjectTemplate,
+          introTemplate: this.policy.introTemplate,
+          staffName: 'Agendador Automático SMTP (.env)',
+          now,
+          smtpOverride: opts?.smtpOverride,
+          transporterOverride: opts?.transporterOverride,
+        });
+
+        if (result.createdLogs.length > 0) {
+          this.communicationLogs = [...result.createdLogs, ...this.communicationLogs].slice(0, 500);
+        }
+
+        const status: EmailReminderRunStatus =
+          result.failedCount > 0 ? 'failed' : result.sentEmails > 0 ? 'sent' : 'skipped';
+        const summary =
+          result.sentEmails > 0
+            ? `${result.sentEmails} e-mail(s) agendado(s) enviado(s) cobrindo ${result.coveredDocs} item(ns).`
+            : result.warning || 'Nenhum envio necessário (itens em cooldown ou sem e-mail válido).';
+
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: 'scheduled',
+          status,
+          sentEmails: result.sentEmails,
+          coveredDocs: result.coveredDocs,
+          failedCount: result.failedCount,
+          summary,
+        });
+      }
+
+      this.nextRunAt = computeNextReminderRunIso(this.policy, new Date(now.getTime() + 60_000));
+      return { ran: true, status: this.getStatus() };
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private recordRun(entry: ScheduledRunHistoryEntry): void {
+    this.lastRunAt = entry.ranAt;
+    this.lastRunStatus = entry.status;
+    this.lastRunSummary = entry.summary;
+    this.totalRuns += 1;
+    this.recentRuns = [entry, ...this.recentRuns].slice(0, 15);
+  }
+
+  start(intervalMs = 60_000): void {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      void this.checkDueAndRun().catch(() => undefined);
+    }, Math.max(10_000, intervalMs));
+    if (typeof this.timer.unref === 'function') {
+      this.timer.unref();
+    }
+  }
+
+  stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+}
+
 

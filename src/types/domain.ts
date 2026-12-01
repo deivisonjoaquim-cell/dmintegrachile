@@ -1293,3 +1293,31 @@ export interface ClientCostSimulation {
   createdAt: string;
   updatedAt: string;
 }
+
+export type EmailReminderFrequency = 'daily' | 'weekdays' | 'every_12h';
+export type EmailReminderTimezone = 'America/Sao_Paulo' | 'America/Santiago' | 'UTC';
+export type EmailReminderRunStatus = 'sent' | 'skipped' | 'failed' | 'idle';
+
+export interface EmailReminderSchedulePolicy {
+  enabled: boolean;
+  alertThresholdsDays: number[];
+  cooldownDays: number;
+  scheduleTime: string; // HH:MM (24h)
+  timezone: EmailReminderTimezone;
+  frequency: EmailReminderFrequency;
+  includeCaseDocuments: boolean;
+  includePassports: boolean;
+  includeVisaAndResidence: boolean;
+  copyConsultant: boolean;
+  copyCustomEmail?: string;
+  subjectTemplate: string;
+  introTemplate: string;
+  lastScheduledRunAt?: string;
+  lastScheduledStatus?: EmailReminderRunStatus;
+  lastScheduledSummary?: string;
+  nextScheduledRunAt?: string;
+  updatedByUid?: string;
+  updatedByEmail?: string;
+  updatedAt: string;
+}
+

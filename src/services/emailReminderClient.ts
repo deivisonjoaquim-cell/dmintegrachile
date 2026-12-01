@@ -1,8 +1,12 @@
 import { auth } from '../firebase';
-import type { CommunicationLog } from '../types/domain';
+import type { CommunicationLog, EmailReminderRunStatus, EmailReminderSchedulePolicy } from '../types/domain';
+import { isDevE2eActive } from '../utils/devE2eBridge';
 import type { ExpirationItemKind, ExpirationReminderItem } from '../utils/documentExpiration';
 
 async function getFirebaseIdToken(): Promise<string> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    return 'dev-e2e-id-token';
+  }
   const user = auth.currentUser;
   if (!user) {
     throw new Error('Sessão não autenticada. Faça login novamente para enviar e-mails.');
@@ -10,15 +14,45 @@ async function getFirebaseIdToken(): Promise<string> {
   return user.getIdToken();
 }
 
+export interface EmailSchedulerStatusResponse {
+  active: boolean;
+  enabled: boolean;
+  scheduleTime: string;
+  timezone: EmailReminderSchedulePolicy['timezone'];
+  frequency: EmailReminderSchedulePolicy['frequency'];
+  alertThresholdsDays: number[];
+  cooldownDays: number;
+  queuedCount: number;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRunStatus: EmailReminderRunStatus;
+  lastRunSummary: string;
+  syncedAt: string | null;
+  totalRuns: number;
+  recentRuns: Array<{
+    ranAt: string;
+    trigger: 'scheduled' | 'manual_sync';
+    status: EmailReminderRunStatus;
+    sentEmails: number;
+    coveredDocs: number;
+    failedCount: number;
+    summary: string;
+  }>;
+}
+
 export interface EmailServiceHealth {
   ok: boolean;
   smtpConfigured: boolean;
   hostConfigured?: boolean;
+  host?: string;
   port?: number;
   secure?: boolean;
   from?: string;
+  replyTo?: string;
+  missingVars?: string[];
   alertDays: number;
   cooldownDays: number;
+  scheduler?: EmailSchedulerStatusResponse;
 }
 
 export interface SmtpVerificationResponse {
@@ -107,7 +141,7 @@ export function findLatestEmailLogForDoc(
 }
 
 export async function fetchEmailAutomationHealth(): Promise<EmailServiceHealth> {
-  if (!auth.currentUser) {
+  if (!auth.currentUser && !(import.meta.env.DEV && isDevE2eActive())) {
     return { ok: false, smtpConfigured: false, alertDays: 30, cooldownDays: 7 };
   }
   const token = await getFirebaseIdToken();
@@ -122,11 +156,56 @@ export async function fetchEmailAutomationHealth(): Promise<EmailServiceHealth> 
     ok: Boolean(data.ok),
     smtpConfigured: Boolean(data.smtpConfigured),
     hostConfigured: Boolean(data.hostConfigured),
+    host: data.host || '',
     port: data.port,
     secure: data.secure,
     from: data.from,
+    replyTo: data.replyTo || '',
+    missingVars: Array.isArray(data.missingVars) ? data.missingVars : [],
     alertDays: Number(data.alertDays || 30),
     cooldownDays: Number(data.cooldownDays || 7),
+    scheduler: data.scheduler,
+  };
+}
+
+export async function syncEmailReminderScheduleClient(params: {
+  policy: EmailReminderSchedulePolicy;
+  items: ExpirationReminderItem[];
+  communicationLogs: CommunicationLog[];
+  brandName?: string;
+}): Promise<{ ok: boolean; smtpConfigured: boolean; scheduler: EmailSchedulerStatusResponse }> {
+  const token = await getFirebaseIdToken();
+  const portalUrl =
+    typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}/portal`
+      : '';
+  const resp = await fetch('/api/emails/schedule', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      policy: params.policy,
+      items: mapReminderItemsToEmailPayload(params.items),
+      communicationLogs: params.communicationLogs,
+      brandName: params.brandName,
+      portalUrl,
+    }),
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    ok?: boolean;
+    smtpConfigured?: boolean;
+    scheduler?: EmailSchedulerStatusResponse;
+    error?: string;
+  };
+  if (!resp.ok || !data.scheduler) {
+    throw new Error(data.error || 'Falha ao sincronizar o agendamento de lembretes no servidor.');
+  }
+  return {
+    ok: Boolean(data.ok),
+    smtpConfigured: Boolean(data.smtpConfigured),
+    scheduler: data.scheduler,
   };
 }
 
@@ -149,6 +228,9 @@ export async function verifySmtpConnectionClient(): Promise<SmtpVerificationResp
 export async function sendTestReminderEmailClient(params?: {
   toEmail?: string;
   brandName?: string;
+  subjectTemplate?: string;
+  introTemplate?: string;
+  alertDays?: number;
 }): Promise<{ ok: boolean; smtpConfigured: boolean; message: string; messageId?: string }> {
   const token = await getFirebaseIdToken();
   const portalUrl =
@@ -165,6 +247,9 @@ export async function sendTestReminderEmailClient(params?: {
       toEmail: params?.toEmail,
       brandName: params?.brandName,
       portalUrl,
+      subjectTemplate: params?.subjectTemplate,
+      introTemplate: params?.introTemplate,
+      alertDays: params?.alertDays,
     }),
   });
   const data = (await resp.json().catch(() => ({}))) as {
@@ -187,8 +272,13 @@ export async function sendExpirationReminderEmails(params: {
   communicationLogs: CommunicationLog[];
   brandName?: string;
   copyConsultant?: boolean;
+  copyCustomEmail?: string;
   forceSend?: boolean;
   previewOnly?: boolean;
+  alertDaysOverride?: number;
+  cooldownDaysOverride?: number;
+  subjectTemplate?: string;
+  introTemplate?: string;
 }): Promise<EmailDispatchResponse> {
   const token = await getFirebaseIdToken();
   const payloadItems = mapReminderItemsToEmailPayload(params.items);
@@ -209,8 +299,13 @@ export async function sendExpirationReminderEmails(params: {
       brandName: params.brandName,
       portalUrl,
       copyConsultant: Boolean(params.copyConsultant),
+      copyCustomEmail: params.copyCustomEmail,
       forceSend: Boolean(params.forceSend),
       previewOnly: Boolean(params.previewOnly),
+      alertDaysOverride: params.alertDaysOverride,
+      cooldownDaysOverride: params.cooldownDaysOverride,
+      subjectTemplate: params.subjectTemplate,
+      introTemplate: params.introTemplate,
     }),
   });
 

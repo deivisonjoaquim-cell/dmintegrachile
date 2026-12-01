@@ -27,6 +27,7 @@ export type ConfigSubTab =
   | 'ferramentas'
   | 'legal'
   | 'parceiros'
+  | 'admin_lembretes'
   | 'admin_site'
   | 'admin_regras'
   | 'admin_gov';
@@ -48,6 +49,7 @@ export type LegacyPanelSection =
   | 'legal'
   | 'ferramentas'
   | 'simulador'
+  | 'admin_lembretes'
   | 'admin_site'
   | 'admin_regras'
   | 'admin_gov';
@@ -329,6 +331,12 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
     roles: ['admin', 'consultor'],
   },
   {
+    id: 'admin_lembretes',
+    label: 'Lembretes & SMTP',
+    description: 'Agendamento automático de e-mails de expiração via SMTP (.env)',
+    roles: ['admin'],
+  },
+  {
     id: 'admin_site',
     label: 'Site & Marca',
     description: 'Identidade visual, logos, cores e textos públicos',
@@ -452,6 +460,10 @@ export function resolveLegacyPanelRoute(
     case 'parceiros':
       return canCommercial
         ? { hub: 'config', configTab: 'parceiros' }
+        : { hub: 'config', configTab: 'ferramentas' };
+    case 'admin_lembretes':
+      return isAdmin
+        ? { hub: 'config', configTab: 'admin_lembretes' }
         : { hub: 'config', configTab: 'ferramentas' };
     case 'admin_site':
       return isAdmin

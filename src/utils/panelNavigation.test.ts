@@ -118,7 +118,7 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
     );
     assert.deepEqual(
       getVisibleConfigSubTabs('admin').map((t) => t.id),
-      ['ferramentas', 'legal', 'parceiros', 'admin_site', 'admin_regras', 'admin_gov'],
+      ['ferramentas', 'legal', 'parceiros', 'admin_lembretes', 'admin_site', 'admin_regras', 'admin_gov'],
     );
   });
 
@@ -157,6 +157,14 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
     assert.deepEqual(resolveLegacyPanelRoute('admin_site', 'admin'), {
       hub: 'config',
       configTab: 'admin_site',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('admin_lembretes', 'admin'), {
+      hub: 'config',
+      configTab: 'admin_lembretes',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('admin_lembretes', 'consultor'), {
+      hub: 'config',
+      configTab: 'ferramentas',
     });
   });
 

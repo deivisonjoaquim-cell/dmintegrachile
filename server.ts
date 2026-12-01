@@ -27,11 +27,16 @@ import {
 import {
   dispatchClientSelfExpirationAlert,
   dispatchExpirationReminderEmails,
+  EmailReminderScheduler,
   getSmtpConfigFromEnv,
   sendTestExpirationEmail,
   verifySmtpConnection,
   type EmailReminderItemPayload,
 } from './server/emailReminderService.ts';
+import {
+  normalizeEmailReminderPolicy,
+  validateEmailReminderPolicy,
+} from './src/utils/emailReminderSchedule.ts';
 import {
   runBatchOfficialLegalCheck,
   type SermigSourceCheckInput,
@@ -581,6 +586,11 @@ app.post(
   },
 );
 
+const emailReminderScheduler = new EmailReminderScheduler();
+if (!IS_VERCEL) {
+  emailReminderScheduler.start(60_000);
+}
+
 app.get(
   '/api/emails/health',
   requireAuth,
@@ -591,11 +601,60 @@ app.get(
       ok: true,
       smtpConfigured: smtp.configured,
       hostConfigured: Boolean(smtp.host),
+      host: smtp.host || '',
       port: smtp.port,
       secure: smtp.secure,
       from: smtp.from,
+      replyTo: smtp.replyTo || '',
+      missingVars: smtp.missingVars,
       alertDays: smtp.alertDays,
       cooldownDays: smtp.cooldownDays,
+      scheduler: emailReminderScheduler.getStatus(),
+    });
+  },
+);
+
+app.post(
+  '/api/emails/schedule',
+  requireAuth,
+  requireRole(['admin']),
+  (req: AuthedRequest, res: Response) => {
+    const body = (req.body || {}) as {
+      policy?: Record<string, unknown>;
+      items?: EmailReminderItemPayload[];
+      communicationLogs?: CommunicationLog[];
+      brandName?: string;
+      portalUrl?: string;
+    };
+
+    if (!body.policy || typeof body.policy !== 'object') {
+      res.status(400).json({ error: 'Informe a política de agendamento de lembretes.' });
+      return;
+    }
+
+    const normalizedPolicy = normalizeEmailReminderPolicy(body.policy);
+    const validationErrors = validateEmailReminderPolicy(normalizedPolicy);
+    if (validationErrors.length > 0) {
+      res.status(400).json({ error: validationErrors[0], errors: validationErrors });
+      return;
+    }
+
+    const appUrl = (process.env.APP_URL || '').trim().replace(/\/$/, '');
+    const portalUrl = body.portalUrl || (appUrl ? `${appUrl}/portal` : '');
+
+    const status = emailReminderScheduler.syncSchedule({
+      policy: normalizedPolicy,
+      items: Array.isArray(body.items) ? body.items.slice(0, 150) : [],
+      communicationLogs: Array.isArray(body.communicationLogs) ? body.communicationLogs.slice(0, 500) : [],
+      brandName: typeof body.brandName === 'string' ? body.brandName.slice(0, 140) : undefined,
+      portalUrl,
+      copyConsultantEmail: req.authUser?.email,
+    });
+
+    res.json({
+      ok: true,
+      smtpConfigured: getSmtpConfigFromEnv().configured,
+      scheduler: status,
     });
   },
 );
@@ -615,7 +674,14 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   async (req: AuthedRequest, res: Response) => {
-    const body = (req.body || {}) as { toEmail?: string; brandName?: string; portalUrl?: string };
+    const body = (req.body || {}) as {
+      toEmail?: string;
+      brandName?: string;
+      portalUrl?: string;
+      subjectTemplate?: string;
+      introTemplate?: string;
+      alertDays?: number;
+    };
     const targetEmail = (body.toEmail || req.authUser?.email || '').trim();
     const appUrl = (process.env.APP_URL || '').trim().replace(/\/$/, '');
     const portalUrl = body.portalUrl || (appUrl ? `${appUrl}/portal` : '');
@@ -624,6 +690,9 @@ app.post(
       toEmail: targetEmail,
       brandName: body.brandName,
       portalUrl,
+      subjectTemplate: typeof body.subjectTemplate === 'string' ? body.subjectTemplate.slice(0, 200) : undefined,
+      introTemplate: typeof body.introTemplate === 'string' ? body.introTemplate.slice(0, 1500) : undefined,
+      alertDays: typeof body.alertDays === 'number' ? body.alertDays : undefined,
     });
     res.status(result.ok ? 200 : 400).json(result);
   },
@@ -640,8 +709,13 @@ app.post(
       brandName?: string;
       portalUrl?: string;
       copyConsultant?: boolean;
+      copyCustomEmail?: string;
       forceSend?: boolean;
       previewOnly?: boolean;
+      alertDaysOverride?: number;
+      cooldownDaysOverride?: number;
+      subjectTemplate?: string;
+      introTemplate?: string;
     };
 
     if (!Array.isArray(body.items)) {
@@ -658,8 +732,13 @@ app.post(
       brandName: body.brandName,
       portalUrl,
       copyConsultantEmail: body.copyConsultant ? req.authUser?.email : undefined,
+      copyCustomEmail: typeof body.copyCustomEmail === 'string' ? body.copyCustomEmail.trim().slice(0, 200) : undefined,
       forceSend: Boolean(body.forceSend),
       previewOnly: Boolean(body.previewOnly),
+      alertDaysOverride: typeof body.alertDaysOverride === 'number' ? body.alertDaysOverride : undefined,
+      cooldownDaysOverride: typeof body.cooldownDaysOverride === 'number' ? body.cooldownDaysOverride : undefined,
+      subjectTemplate: typeof body.subjectTemplate === 'string' ? body.subjectTemplate.slice(0, 200) : undefined,
+      introTemplate: typeof body.introTemplate === 'string' ? body.introTemplate.slice(0, 1500) : undefined,
       staffUid: req.authUser?.uid,
       staffName: req.authUser?.name || req.authUser?.email || 'Equipe D&M Integra Chile',
       rawToken: req.authUser?.rawToken,

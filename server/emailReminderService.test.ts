@@ -285,5 +285,88 @@ describe('emailReminderService — Nodemailer 30-Day Visa & Document Expiration 
     assert.equal(sent[0].to, 'cliente.verificado@example.com');
     assert.match(res.previewHtml, /45 Dias/i);
   });
+
+  it('reports missing SMTP env vars safely and escapes custom templates', () => {
+    const cfg = getSmtpConfigFromEnv({ SMTP_HOST: 'smtp.example.com' });
+    assert.equal(cfg.configured, false);
+    assert.deepEqual(cfg.missingVars, ['SMTP_USER', 'SMTP_PASS']);
+
+    const tpl = buildExpirationEmailTemplate({
+      brandName: 'D&M Integra Chile',
+      clientName: 'Marcos',
+      caseTitle: 'Residência Mercosul',
+      items: [makeItem()],
+      subjectTemplate: 'Alerta {{dias}}d: {{documento}} — {{empresa}}',
+      introTemplate: 'Olá {{cliente}}, atenção ao <script>alert(1)</script> item {{documento}}.',
+    });
+    assert.match(tpl.subject, /Alerta 14d: Certidão de Antecedentes PF/);
+    assert.ok(!tpl.html.includes('<script>'));
+    assert.match(tpl.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  });
+
+  it('executes scheduled expiration dispatches automatically when due via EmailReminderScheduler', async () => {
+    const { EmailReminderScheduler } = await import('./emailReminderService.ts');
+    const scheduler = new EmailReminderScheduler();
+    const sentEmails: Array<{ to: string; cc?: string; subject: string }> = [];
+    const mockTransport: EmailTransportLike = {
+      async sendMail(opts) {
+        sentEmails.push({ to: opts.to, cc: opts.cc, subject: opts.subject });
+        return { messageId: 'sched_msg_1' };
+      },
+    };
+
+    const syncTime = new Date('2026-12-01T11:55:00.000Z'); // 08:55 BRT
+    const synced = scheduler.syncSchedule({
+      policy: {
+        enabled: true,
+        scheduleTime: '09:00',
+        timezone: 'America/Sao_Paulo',
+        frequency: 'daily',
+        alertThresholdsDays: [30, 15, 7],
+        cooldownDays: 7,
+        copyConsultant: true,
+        copyCustomEmail: 'diretor@dmintegrachile.com',
+      },
+      items: [makeItem()],
+      copyConsultantEmail: 'consultor@dmintegrachile.com',
+      now: syncTime,
+    });
+
+    assert.equal(synced.enabled, true);
+    assert.equal(synced.nextRunAt, '2026-12-01T12:00:00.000Z');
+
+    // Antes da hora -> não dispara
+    const early = await scheduler.checkDueAndRun({
+      now: new Date('2026-12-01T11:59:00.000Z'),
+      transporterOverride: mockTransport,
+      smtpOverride: getSmtpConfigFromEnv({
+        SMTP_HOST: 'smtp.test.local',
+        SMTP_USER: 'bot@test.local',
+        SMTP_PASS: 'secret',
+      }),
+    });
+    assert.equal(early.ran, false);
+    assert.equal(sentEmails.length, 0);
+
+    // No horário agendado -> dispara automaticamente e avança nextRunAt para o dia seguinte
+    const due = await scheduler.checkDueAndRun({
+      now: new Date('2026-12-01T12:00:30.000Z'),
+      transporterOverride: mockTransport,
+      smtpOverride: getSmtpConfigFromEnv({
+        SMTP_HOST: 'smtp.test.local',
+        SMTP_USER: 'bot@test.local',
+        SMTP_PASS: 'secret',
+      }),
+    });
+    assert.equal(due.ran, true);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].to, 'joao@example.com');
+    assert.match(sentEmails[0].cc || '', /consultor@dmintegrachile\.com/);
+    assert.match(sentEmails[0].cc || '', /diretor@dmintegrachile\.com/);
+    assert.equal(due.status.lastRunStatus, 'sent');
+    assert.equal(due.status.totalRuns, 1);
+    assert.equal(due.status.nextRunAt, '2026-12-02T12:00:00.000Z');
+  });
 });
+
 
