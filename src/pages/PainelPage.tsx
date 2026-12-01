@@ -119,6 +119,7 @@ import {
   computeStageCadenceSnapshot,
 } from '../utils/panelWorkflowCadence';
 import { ClientCaseOnboardingWizard } from '../components/painel/ClientCaseOnboardingWizard';
+import { NewCaseWizardModal } from '../components/painel/NewCaseWizardModal';
 import { CaseQuickDrawer, ClientQuickDrawer } from '../components/painel/PanelQuickDrawers';
 
 type PanelTheme = 'light' | 'dark';
@@ -227,6 +228,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const [globalQuery, setGlobalQuery] = useState('');
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [newCaseWizardOpen, setNewCaseWizardOpen] = useState(false);
   const [profileIdModalOpen, setProfileIdModalOpen] = useState(false);
   const [recents, setRecents] = useState<RecentCaseItem[]>([]);
 
@@ -578,10 +580,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => {
       setQuickCreateOpen(false);
       if (action === 'new_case') {
-        setActiveHub('processos');
-        setProcessosTab('casos');
-        setSelectedCaseId(null);
-        setRequestedQuickAction({ action: 'new_case', seq: Date.now() });
+        setNewCaseWizardOpen(true);
       } else if (action === 'new_client') {
         handleOpenOnboardingWizard(null);
       } else if (action === 'new_partner') {
@@ -2146,6 +2145,27 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               setSelectedCaseId(null);
             }
           }}
+        />
+      )}
+      {/* Assistente Guiado de Novo Caso Migratório (3 passos com chips e busca inteligente) */}
+      {effectiveWorkspace && (
+        <NewCaseWizardModal
+          open={newCaseWizardOpen}
+          onClose={() => setNewCaseWizardOpen(false)}
+          role={userProfile.role}
+          userProfile={userProfile}
+          clients={effectiveWorkspace.clients}
+          dependents={effectiveWorkspace.dependents}
+          staffUsers={effectiveWorkspace.staffUsers}
+          visaCategories={visaCategories}
+          visaRequirements={visaRequirements}
+          onRefresh={handleRefreshAll}
+          onCreated={() => {
+            setActiveHub('processos');
+            setProcessosTab('casos');
+            setSelectedCaseId(null);
+          }}
+          onSwitchToClientOnboarding={() => handleOpenOnboardingWizard(null)}
         />
       )}
       {/* Gaveta Lateral Global de Cliente e Processo (para Funil Kanban e atalhos sem sair da tela) */}

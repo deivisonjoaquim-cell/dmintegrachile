@@ -40,7 +40,8 @@ import {
   type AiResponseMeta,
 } from '../../utils/aiClient';
 import { formatCacheExpiryTimeBR } from '../../utils/aiIndexedDbCache';
-import { CASE_TEMPLATES, PIPELINE_STAGES } from '../../data/seeds';
+import { PIPELINE_STAGES } from '../../data/seeds';
+import { NewCaseWizardModal } from './NewCaseWizardModal';
 import {
   callAiEndpoint,
   deleteCaseCascadeAudited,
@@ -329,15 +330,6 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const [csvImporting, setCsvImporting] = useState(false);
 
   const [caseModalOpen, setCaseModalOpen] = useState(false);
-  const [newCaseTemplateId, setNewCaseTemplateId] = useState<string>(CASE_TEMPLATES[0]?.id || '');
-  const [newCaseForm, setNewCaseForm] = useState({
-    titulo: '',
-    clientId: clients[0]?.id || '',
-    tipoServico: 'Residência Temporal' as Case['tipoServico'],
-    visaCategoryId: 'visa_15_mercosul',
-    prioridade: 'Alta' as Case['prioridade'],
-    etapaInicial: 2,
-  });
 
   useEffect(() => {
     if (!requestedMacroStageFilter) return;
@@ -954,103 +946,6 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       }
     }
     return created;
-  };
-
-  const handleApplyCaseTemplate = (tplId: string) => {
-    setNewCaseTemplateId(tplId);
-    const tpl = CASE_TEMPLATES.find((t) => t.id === tplId);
-    if (!tpl) return;
-    const cli = clientMap.get(newCaseForm.clientId);
-    setNewCaseForm((prev) => ({
-      ...prev,
-      tipoServico: tpl.tipoServico,
-      visaCategoryId: tpl.visaCategoryId,
-      prioridade: tpl.prioridade,
-      etapaInicial: tpl.etapaInicial,
-      titulo: prev.titulo || (cli ? `${cli.nomeCompleto} — ${tpl.nome}` : tpl.nome),
-    }));
-  };
-
-  const handleCreateCase = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCaseForm.clientId || !newCaseForm.titulo.trim()) {
-      setErrorMsg('Selecione o cliente e informe o título do caso.');
-      return;
-    }
-    const tpl = CASE_TEMPLATES.find((t) => t.id === newCaseTemplateId);
-    const id = makeId('case');
-    const payload: Case = {
-      id,
-      titulo: newCaseForm.titulo.trim(),
-      clientId: newCaseForm.clientId,
-      consultorId: userProfile.uid,
-      tipoServico: newCaseForm.tipoServico,
-      visaCategoryId: newCaseForm.visaCategoryId,
-      etapaPipeline: newCaseForm.etapaInicial || tpl?.etapaInicial || 2,
-      statusSermig: 'Não protocolado',
-      portalLiberado: clientMap.get(newCaseForm.clientId)?.portalLiberado || false,
-      relatorioViabilidadeLiberado: false,
-      prioridade: newCaseForm.prioridade,
-      createdAt: new Date().toISOString(),
-    };
-    await saveDocumentAudited('cases', id, payload as unknown as Record<string, unknown>, true, role, 'novo_caso');
-
-    // Criar checklist documental padrão + tarefas iniciais + prazo sugerido do template
-    if (tpl) {
-      await createChecklistForCase(id, payload.clientId, payload.visaCategoryId || 'visa_15_mercosul');
-      for (const tTitle of tpl.tarefasIniciais) {
-        const tId = makeId('task');
-        await saveDocumentAudited(
-          'tasks',
-          tId,
-          {
-            id: tId,
-            titulo: tTitle,
-            caseId: id,
-            clientId: payload.clientId,
-            prioridade: tpl.prioridade,
-            status: 'Pendente',
-            createdAt: new Date().toISOString(),
-          },
-          true,
-          role,
-          'tarefa_template',
-        );
-      }
-      const prazoSugerido = tpl.prazoSugeridoDias ?? 0;
-      if (prazoSugerido > 0) {
-        const dlId = makeId('dl');
-        await saveDocumentAudited(
-          'deadlines',
-          dlId,
-          {
-            id: dlId,
-            titulo: `Meta de entrega/protocolo (${tpl.nome})`,
-            tipo: 'Validade Documento',
-            dataLimite: toIsoDate(new Date(Date.now() + prazoSugerido * 86400000)),
-            caseId: id,
-            clientId: payload.clientId,
-            concluido: false,
-          },
-          true,
-          role,
-          'prazo_template',
-        );
-      }
-    }
-
-    setCaseModalOpen(false);
-    setNewCaseForm({
-      titulo: '',
-      clientId: clients[0]?.id || '',
-      tipoServico: 'Residência Temporal',
-      visaCategoryId: 'visa_15_mercosul',
-      prioridade: 'Alta',
-      etapaInicial: 2,
-    });
-    setFeedback('Caso criado com checklist, tarefas iniciais e prazo sugerido!');
-    await onRefresh();
-    onSelectCase(id);
   };
 
   const emitClientProcessAlert = async (params: {
@@ -5811,105 +5706,24 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
       )}
 
-      {/* Modal Novo Caso com Template Selector */}
-      {caseModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleCreateCase} className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">Abrir Novo Caso Migratório</h2>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Template Operacional</label>
-              <select
-                value={newCaseTemplateId}
-                onChange={(e) => handleApplyCaseTemplate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-              >
-                {CASE_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nome}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-slate-500 mt-1">
-                {CASE_TEMPLATES.find((t) => t.id === newCaseTemplateId)?.descricao}
-              </p>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Cliente *</label>
-              <select
-                required
-                value={newCaseForm.clientId}
-                onChange={(e) => setNewCaseForm({ ...newCaseForm, clientId: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-              >
-                <option value="">Selecione um cliente...</option>
-                {clients.filter((c) => !c.arquivado).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nomeCompleto} ({c.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Título do Processo *</label>
-              <input
-                required
-                value={newCaseForm.titulo}
-                onChange={(e) => setNewCaseForm({ ...newCaseForm, titulo: e.target.value })}
-                placeholder="Ex.: João Silva – Residência Temporal Mercosul"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo de Serviço</label>
-                <select
-                  value={newCaseForm.tipoServico}
-                  onChange={(e) => setNewCaseForm({ ...newCaseForm, tipoServico: e.target.value as Case['tipoServico'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  <option value="Residência Temporal">Residência Temporal</option>
-                  <option value="Residência Definitiva">Residência Definitiva</option>
-                  <option value="Prorrogação">Prorrogação</option>
-                  <option value="Mudança de Subcategoria">Mudança de Subcategoria</option>
-                  <option value="Ratificação">Ratificação</option>
-                  <option value="Relocation Completo">Relocation Completo</option>
-                  <option value="Outro">Outro</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Subcategoria SERMIG</label>
-                <select
-                  value={newCaseForm.visaCategoryId}
-                  onChange={(e) => setNewCaseForm({ ...newCaseForm, visaCategoryId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  {visaCategories.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.codigo} — {v.nomePortugues}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCaseModalOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-                style={{ backgroundColor: 'var(--color-primary)' }}
-              >
-                Criar Caso com Checklist
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Assistente Guiado de Novo Caso Migratório (3 passos com chips e busca inteligente) */}
+      <NewCaseWizardModal
+        open={caseModalOpen}
+        onClose={() => setCaseModalOpen(false)}
+        role={role}
+        userProfile={userProfile}
+        clients={clients}
+        dependents={dependents}
+        staffUsers={staffUsers}
+        visaCategories={visaCategories}
+        visaRequirements={visaRequirements}
+        onRefresh={onRefresh}
+        onCreated={() => {
+          setFeedback('Caso criado com sucesso pelo Assistente Guiado!');
+          setSubView('casos');
+        }}
+        onSwitchToClientOnboarding={onOpenOnboardingWizard}
+      />
 
       <ClientDossierModal
         open={Boolean(dossierClient)}
