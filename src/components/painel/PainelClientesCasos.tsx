@@ -15,6 +15,7 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
   Trash2,
@@ -122,6 +123,18 @@ import {
 } from '../../utils/funnelModel';
 import { reportAppError } from '../../services/errorService';
 import { buildZipBlob, type ZipEntryInput } from '../../utils/zipBuilder';
+import {
+  DESPACHOS_SERMIG_PRESETS,
+  DOCUMENTOS_EXTRAS_OPTIONS,
+  MOTIVOS_ENCERRAMENTO_OPTIONS,
+  MOTIVOS_REPROVACAO_DOC_OPTIONS,
+  NOTIFICACOES_PORTAL_PRESETS,
+  ORGAOS_EMISSORES_OPTIONS,
+  PRIORIDADE_OPTIONS,
+  STATUS_SERMIG_OPTIONS,
+} from '../../utils/panelFieldCatalog';
+import { InlineStatusSelect, QuickPresetInput, SmartCombobox } from './SmartFieldControls';
+import { CaseQuickDrawer, ClientQuickDrawer } from './PanelQuickDrawers';
 
 interface PainelClientesCasosProps {
   role: UserRole;
@@ -142,6 +155,7 @@ interface PainelClientesCasosProps {
   documentTemplates?: DocumentTemplate[];
   generatedDocuments?: GeneratedDocument[];
   auditLogs: AuditLog[];
+  staffUsers?: UserProfile[];
   visaCategories: VisaCategory[];
   visaRequirements: VisaRequirement[];
   legalSources: LegalSource[];
@@ -152,6 +166,7 @@ interface PainelClientesCasosProps {
   requestedMacroStageFilter?: { stageId: MacroFunnelStageId | 'all'; seq: number } | null;
   requestedQuickAction?: { action: 'new_case' | 'new_client'; seq: number } | null;
   onSelectCase: (caseId: string | null) => void;
+  onOpenOnboardingWizard?: () => void;
   onRefresh: () => Promise<void>;
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
   mode?: 'casos' | 'clientes' | 'ambos';
@@ -205,6 +220,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   documentTemplates = [],
   generatedDocuments = [],
   auditLogs,
+  staffUsers = [],
   visaCategories,
   visaRequirements,
   legalSources,
@@ -215,6 +231,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   requestedMacroStageFilter,
   requestedQuickAction,
   onSelectCase,
+  onOpenOnboardingWizard,
   onRefresh,
   onLogWhatsApp,
   mode = 'ambos',
@@ -228,7 +245,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     if (mode === 'clientes') setSubView('clientes');
     else if (mode === 'casos') setSubView('casos');
   }, [mode]);
-  const [casesLayout, setCasesLayout] = useState<'lista' | 'kanban'>('kanban');
+  const [casesLayout, setCasesLayout] = useState<'lista' | 'kanban'>('lista');
+  const [quickDrawerClientId, setQuickDrawerClientId] = useState<string | null>(null);
+  const [quickDrawerCaseId, setQuickDrawerCaseId] = useState<string | null>(null);
+  const [inlineSavingCaseId, setInlineSavingCaseId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [caseTab, setCaseTab] = useState<CaseTab>('resumo');
   useEffect(() => {
@@ -236,6 +256,44 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       setCaseTab(requestedCaseTab.tab);
     }
   }, [requestedCaseTab, selectedCaseId]);
+
+  const quickDrawerClient = useMemo(
+    () => (quickDrawerClientId ? clients.find((c) => c.id === quickDrawerClientId) || null : null),
+    [clients, quickDrawerClientId],
+  );
+  const quickDrawerCase = useMemo(
+    () => (quickDrawerCaseId ? cases.find((c) => c.id === quickDrawerCaseId) || null : null),
+    [cases, quickDrawerCaseId],
+  );
+
+  const handleInlineCasePatch = async (
+    targetCase: Case,
+    patch: Partial<Pick<Case, 'statusSermig' | 'etapaPipeline' | 'prioridade'>>,
+    campoLabel: string,
+  ) => {
+    setInlineSavingCaseId(targetCase.id);
+    try {
+      await saveDocumentAudited(
+        'cases',
+        targetCase.id,
+        {
+          ...targetCase,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+        },
+        false,
+        role,
+        campoLabel,
+        (targetCase as unknown as Record<string, unknown>)[campoLabel],
+      );
+      setFeedback(`Processo "${targetCase.titulo}" atualizado rapidamente.`);
+      await onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível atualizar o processo.');
+    } finally {
+      setInlineSavingCaseId(null);
+    }
+  };
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pushTipo, setPushTipo] = useState<ClientNotificationType>('geral');
@@ -2562,15 +2620,15 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                  <p className="text-xs font-bold text-slate-900">Registrar Mudança / Nota SERMIG</p>
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      value={sermigStatusNote}
-                      onChange={(e) => setSermigStatusNote(e.target.value)}
-                      placeholder="Nota sobre despacho, notificação ou protocolo..."
-                      className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
-                    />
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] space-y-2.5">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Registrar Mudança / Nota SERMIG</p>
+                  <QuickPresetInput
+                    value={sermigStatusNote}
+                    onChange={setSermigStatusNote}
+                    presets={DESPACHOS_SERMIG_PRESETS}
+                    placeholder="Selecione um despacho frequente ou escreva uma nota SERMIG..."
+                  />
+                  <div className="flex justify-end">
                     <UiButton
                       type="button"
                       size="sm"
@@ -3568,19 +3626,36 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         </div>
 
                         {d.status === 'Reprovado' && (
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <label className="block text-[11px] font-bold text-[#C82333]">
                               Motivo da reprovação (obrigatório — exibido ao cliente no Portal):
                             </label>
+                            <div className="flex flex-wrap gap-1">
+                              {MOTIVOS_REPROVACAO_DOC_OPTIONS.map((opt) => (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() => void handleUpdateDoc(d, { motivoReprovacao: opt.value })}
+                                  className={`px-2 py-0.5 rounded-md border text-[11px] transition-colors ${
+                                    d.motivoReprovacao === opt.value
+                                      ? 'border-[#C82333] bg-[#C82333] text-white font-semibold'
+                                      : 'border-red-200 bg-white text-[#C82333] hover:bg-red-50'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
                             <input
                               required
+                              key={`${d.id}-${d.motivoReprovacao || ''}`}
                               defaultValue={d.motivoReprovacao || ''}
                               onBlur={(e) => {
                                 if (e.target.value !== (d.motivoReprovacao || '')) {
                                   void handleUpdateDoc(d, { motivoReprovacao: e.target.value });
                                 }
                               }}
-                              placeholder="Informe o motivo específico da reprovação..."
+                              placeholder="Ou digite um motivo personalizado..."
                               className="w-full px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 text-xs text-[#C82333]"
                             />
                           </div>
@@ -4314,11 +4389,26 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <option value="parecer">Parecer Técnico</option>
                   </select>
                 </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {NOTIFICACOES_PORTAL_PRESETS.map((preset) => (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => {
+                        setPushTitle(preset.label);
+                        setPushMessage(preset.value);
+                      }}
+                      className="px-2.5 py-1 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-[11px] font-medium text-[#0B1F33] dark:text-slate-200 hover:border-[#C8A236] transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
                 <input
                   required
                   value={pushTitle}
                   onChange={(e) => setPushTitle(e.target.value)}
-                  placeholder="Título da notificação (ex.: Novo despacho no SERMIG ou documento aprovado)"
+                  placeholder="Título da notificação (ou escolha um modelo pronto acima)"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
                 />
                 <textarea
@@ -4567,13 +4657,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <p className="text-xs text-slate-600">
                 O caso avançará para a Etapa 15 (Encerrado) mantendo todo o dossiê, documentos e auditoria preservados.
               </p>
-              <textarea
-                required
-                rows={3}
+              <QuickPresetInput
+                label="Motivo do encerramento *"
                 value={closeCaseReason}
-                onChange={(e) => setCloseCaseReason(e.target.value)}
-                placeholder="Motivo do encerramento (ex.: Cédula emitida e relocation concluído, desistência formal...)"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                onChange={setCloseCaseReason}
+                presets={MOTIVOS_ENCERRAMENTO_OPTIONS}
+                multiline
+                rows={3}
+                placeholder="Selecione um motivo frequente acima ou descreva..."
               />
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={() => setCloseCaseModalOpen(false)} className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
@@ -4618,12 +4709,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <h3 className="text-base font-bold text-slate-900">Detalhes do Documento</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Nome do documento *</label>
-                  <input
-                    required
+                  <SmartCombobox
+                    label="Nome do documento *"
                     value={editingDoc.nomeDocumento || ''}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, nomeDocumento: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    onChange={(val) => setEditingDoc({ ...editingDoc, nomeDocumento: val })}
+                    options={DOCUMENTOS_EXTRAS_OPTIONS}
+                    allowCustom
+                    placeholder="Buscar documento padrão ou digitar outro..."
                   />
                 </div>
                 <div>
@@ -4671,12 +4763,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Órgão emissor</label>
-                  <input
+                  <SmartCombobox
+                    label="Órgão emissor"
                     value={editingDoc.orgaoEmissor || ''}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, orgaoEmissor: e.target.value })}
-                    placeholder="Ex.: Polícia Federal, Cartório RCPN, Receita Federal"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    onChange={(val) => setEditingDoc({ ...editingDoc, orgaoEmissor: val })}
+                    options={ORGAOS_EMISSORES_OPTIONS}
+                    allowCustom
+                    placeholder="Selecionar órgão emissor (PF, Cartório, SERMIG...) ou Outro"
                   />
                 </div>
                 <label className="inline-flex items-center gap-2">
@@ -4836,23 +4929,23 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <button
                 type="button"
                 onClick={() => setCsvImportOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap"
               >
                 <Upload className="w-3.5 h-3.5" />
                 Importar CSV
               </button>
               <button
                 type="button"
-                onClick={openNewClientModal}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold ${
+                onClick={() => (onOpenOnboardingWizard ? onOpenOnboardingWizard() : openNewClientModal())}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
                   mode === 'clientes'
                     ? 'text-white'
-                    : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                    : 'border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6]'
                 }`}
                 style={mode === 'clientes' ? { backgroundColor: 'var(--color-primary)' } : undefined}
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                Novo Cliente
+                {onOpenOnboardingWizard ? 'Novo Cliente (Assistente)' : 'Novo Cliente'}
               </button>
             </>
           )}
@@ -4860,7 +4953,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             <button
               type="button"
               onClick={() => setCaseModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
               style={{ backgroundColor: 'var(--color-primary)' }}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -4871,34 +4964,184 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       </div>
 
       {feedback && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-300 font-medium">
           {feedback}
         </div>
       )}
       {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium">
+        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 text-xs text-[#C82333] dark:text-red-300 font-medium">
           {errorMsg}
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por cliente, título do caso, CPF, WhatsApp ou nº pedido SERMIG..."
-            className="flex-1 px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
-          />
-          {subView === 'casos' ? (
-            <div className="flex flex-wrap gap-2">
+      {/* Barra Única de Busca e Filtros Rápidos (1 linha equilibrada) */}
+      <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-3">
+        <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 text-xs min-w-0">
+          <div className="relative flex-1 min-w-[175px]">
+            <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                subView === 'clientes'
+                  ? 'Buscar cliente por nome, e-mail, CPF ou WhatsApp...'
+                  : 'Buscar caso, cliente, CPF ou protocolo SERMIG...'
+              }
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-[#4A5A6D] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#C8A236]"
+            />
+          </div>
+
+          {subView === 'clientes' ? (
+            <>
+              <select
+                value={clientPortalFilter}
+                onChange={(e) => setClientPortalFilter(e.target.value as 'all' | 'liberado' | 'pendente')}
+                aria-label="Filtrar por status do portal"
+                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 shrink-0"
+              >
+                <option value="all">Portal: Todos</option>
+                <option value="liberado">Portal Liberado</option>
+                <option value="pendente">Portal Pendente</option>
+              </select>
+              <select
+                value={clientPassportFilter}
+                onChange={(e) => setClientPassportFilter(e.target.value as 'all' | 'expiring_12m')}
+                aria-label="Filtrar por validade de passaporte"
+                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 shrink-0"
+              >
+                <option value="all">Passaporte: Todos</option>
+                <option value="expiring_12m">Passaporte &lt; 12m</option>
+              </select>
+              <select
+                value={clientPendingFilter}
+                onChange={(e) => setClientPendingFilter(e.target.value as 'all' | 'com_pendencias')}
+                aria-label="Filtrar por pendências documentais"
+                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 shrink-0"
+              >
+                <option value="all">Docs: Todos</option>
+                <option value="com_pendencias">Com pendências</option>
+              </select>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showArchivedClients}
+                  onChange={(e) => setShowArchivedClients(e.target.checked)}
+                />
+                Arquivados
+              </label>
               <button
                 type="button"
-                onClick={() => setCasesLayout(casesLayout === 'lista' ? 'kanban' : 'lista')}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                onClick={() =>
+                  exportToCSV(
+                    'clientes-dm-integra',
+                    ['Nome', 'E-mail', 'WhatsApp', 'CPF', 'Portal', 'LGPD'],
+                    filteredClients.map((cl) => [
+                      cl.nomeCompleto,
+                      cl.email,
+                      cl.whatsapp,
+                      cl.cpf || '',
+                      cl.portalLiberado ? 'Liberado' : cl.statusAcessoPortal,
+                      cl.lgpdAceito ? `v${cl.lgpdVersao || '1.0'}` : 'Pendente',
+                    ]),
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
               >
-                Visualização: {casesLayout === 'lista' ? 'Lista' : 'Kanban'}
+                <Download className="w-3.5 h-3.5" />
+                CSV
               </button>
+            </>
+          ) : (
+            <>
+              <select
+                value={caseStageFilter}
+                onChange={(e) => setCaseStageFilter(e.target.value)}
+                aria-label="Filtrar por etapa do funil"
+                className="max-w-[144px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
+              >
+                <option value="all">Etapa: Todas</option>
+                <optgroup label="Marcos do Funil (5 Etapas)">
+                  {MACRO_FUNNEL_STAGES.map((m) => (
+                    <option key={m.id} value={`macro:${m.id}`}>
+                      {m.ordem}. {m.nome}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Sub-etapas (1-15)">
+                  {PIPELINE_STAGES.map((st) => (
+                    <option key={st.numero} value={String(st.numero)}>
+                      Et. {st.numero}: {st.nome}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <select
+                value={caseSermigFilter}
+                onChange={(e) => setCaseSermigFilter(e.target.value)}
+                aria-label="Filtrar por status SERMIG"
+                className="max-w-[136px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
+              >
+                <option value="all">SERMIG: Todos</option>
+                {SERMIG_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <select
+                value={casePriorityFilter}
+                onChange={(e) => setCasePriorityFilter(e.target.value)}
+                aria-label="Filtrar por prioridade"
+                className="max-w-[132px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
+              >
+                <option value="all">Prioridade: Todas</option>
+                <option value="Urgente">Urgente</option>
+                <option value="Alta">Alta</option>
+                <option value="Média">Média</option>
+                <option value="Baixa">Baixa</option>
+              </select>
+              <select
+                value={caseVisaFilter}
+                onChange={(e) => setCaseVisaFilter(e.target.value)}
+                aria-label="Filtrar por subcategoria de visto"
+                className="max-w-[144px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
+              >
+                <option value="all">Visto: Todos</option>
+                {visaCategories.map((v) => (
+                  <option key={v.id} value={v.id}>{v.codigo} — {v.nomePortugues}</option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={caseCriticalOnly}
+                  onChange={(e) => setCaseCriticalOnly(e.target.checked)}
+                />
+                Críticos
+              </label>
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCasesLayout('lista')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    casesLayout === 'lista'
+                      ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                      : 'text-[#4A5A6D] dark:text-slate-400'
+                  }`}
+                >
+                  Lista
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCasesLayout('kanban')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    casesLayout === 'kanban'
+                      ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                      : 'text-[#4A5A6D] dark:text-slate-400'
+                  }`}
+                >
+                  Kanban
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -4915,148 +5158,24 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     ]),
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 CSV
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() =>
-                exportToCSV(
-                  'clientes-dm-integra',
-                  ['Nome', 'E-mail', 'WhatsApp', 'CPF', 'Portal', 'LGPD'],
-                  filteredClients.map((cl) => [
-                    cl.nomeCompleto,
-                    cl.email,
-                    cl.whatsapp,
-                    cl.cpf || '',
-                    cl.portalLiberado ? 'Liberado' : cl.statusAcessoPortal,
-                    cl.lgpdAceito ? `v${cl.lgpdVersao || '1.0'}` : 'Pendente',
-                  ]),
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Exportar Clientes CSV
-            </button>
+            </>
           )}
         </div>
-
-        {/* Filtros específicos da visão ativa */}
-        {subView === 'clientes' ? (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={clientPortalFilter}
-              onChange={(e) => setClientPortalFilter(e.target.value as 'all' | 'liberado' | 'pendente')}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Portal: Todos</option>
-              <option value="liberado">Portal Liberado</option>
-              <option value="pendente">Portal Pendente/Bloqueado</option>
-            </select>
-            <select
-              value={clientPassportFilter}
-              onChange={(e) => setClientPassportFilter(e.target.value as 'all' | 'expiring_12m')}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Passaporte: Todos</option>
-              <option value="expiring_12m">Passaporte &lt; 12 meses</option>
-            </select>
-            <select
-              value={clientPendingFilter}
-              onChange={(e) => setClientPendingFilter(e.target.value as 'all' | 'com_pendencias')}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Pendências: Todas</option>
-              <option value="com_pendencias">Com documentos pendentes</option>
-            </select>
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
-              <input
-                type="checkbox"
-                checked={showArchivedClients}
-                onChange={(e) => setShowArchivedClients(e.target.checked)}
-              />
-              Mostrar arquivados
-            </label>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={caseStageFilter}
-              onChange={(e) => setCaseStageFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Funil / Etapa: Todas</option>
-              <optgroup label="Marcos do Funil (5 Etapas)">
-                {MACRO_FUNNEL_STAGES.map((m) => (
-                  <option key={m.id} value={`macro:${m.id}`}>
-                    {m.ordem}. {m.nome}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Sub-etapas Operacionais (Detalhe)">
-                {PIPELINE_STAGES.map((st) => (
-                  <option key={st.numero} value={String(st.numero)}>
-                    Sub-etapa {st.numero}: {st.nome}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-            <select
-              value={casePriorityFilter}
-              onChange={(e) => setCasePriorityFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Prioridade: Todas</option>
-              <option value="Urgente">Urgente</option>
-              <option value="Alta">Alta</option>
-              <option value="Média">Média</option>
-              <option value="Baixa">Baixa</option>
-            </select>
-            <select
-              value={caseSermigFilter}
-              onChange={(e) => setCaseSermigFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">SERMIG: Todos</option>
-              {SERMIG_STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <select
-              value={caseVisaFilter}
-              onChange={(e) => setCaseVisaFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white"
-            >
-              <option value="all">Subcategoria: Todas</option>
-              {visaCategories.map((v) => (
-                <option key={v.id} value={v.id}>{v.codigo} — {v.nomePortugues}</option>
-              ))}
-            </select>
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
-              <input
-                type="checkbox"
-                checked={caseCriticalOnly}
-                onChange={(e) => setCaseCriticalOnly(e.target.checked)}
-              />
-              Prazos críticos (&le; 30d)
-            </label>
-          </div>
-        )}
       </div>
 
       {subView === 'clientes' ? (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full">
+        <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
           {filteredClients.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500">Nenhum cliente encontrado com os filtros atuais.</div>
           ) : (
             <table className="w-full min-w-[920px] text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500 bg-slate-50">
+                <tr className="border-b border-[#E5DFD2] dark:border-[#1C324B] text-xs text-[#4A5A6D] dark:text-slate-400 bg-[#FAF9F6] dark:bg-[#11263D]">
                   <th className="py-3 px-4 font-semibold">Cliente</th>
                   <th className="py-3 px-4 font-semibold">CPF / WhatsApp</th>
                   <th className="py-3 px-4 font-semibold">Modalidade</th>
@@ -5065,73 +5184,85 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-[#F1EDE4] dark:divide-[#1C324B]">
                 {filteredClients.map((cl) => {
                   const modality = normalizePaidModality(cl.modalidadeConsultoria);
                   return (
-                  <tr key={cl.id} className={`hover:bg-slate-50/60 ${cl.arquivado ? 'opacity-60' : ''}`}>
+                  <tr key={cl.id} className={`hover:bg-[#FAF9F6]/80 dark:hover:bg-[#11263D]/60 ${cl.arquivado ? 'opacity-60' : ''}`}>
                     <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900">
+                      <button
+                        type="button"
+                        onClick={() => setQuickDrawerClientId(cl.id)}
+                        className="font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] dark:hover:text-[#E5C76B] hover:underline text-left"
+                      >
                         {cl.nomeCompleto}
                         {cl.arquivado ? ' (Arquivado)' : ''}
-                      </p>
-                      <p className="text-xs text-slate-500 break-all">{cl.email}</p>
+                      </button>
+                      <p className="text-xs text-[#4A5A6D] dark:text-slate-400 break-all">{cl.email}</p>
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-700 tabular-nums">
+                    <td className="py-3 px-4 text-xs text-[#4A5A6D] dark:text-slate-300 tabular-nums">
                       {cl.cpf || 'CPF pendente'} · {cl.whatsapp}
                     </td>
                     <td className="py-3 px-4 text-xs">
                       {canManageClients ? (
-                        <select
-                          aria-label={`Modalidade de ${cl.nomeCompleto}`}
+                        <InlineStatusSelect
+                          ariaLabel={`Modalidade de ${cl.nomeCompleto}`}
                           value={modality}
-                          onChange={(e) => void handleChangeClientModality(cl, e.target.value as PaidConsultancyModality)}
-                          className="px-2 py-1 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800"
-                        >
-                          <option value="orientativa">Orientativa</option>
-                          <option value="completa">Completa</option>
-                        </select>
+                          tone={modality === 'completa' ? 'info' : 'neutral'}
+                          options={[
+                            { value: 'completa', label: 'Completa' },
+                            { value: 'orientativa', label: 'Orientativa' },
+                          ]}
+                          onChange={(val) => void handleChangeClientModality(cl, val as PaidConsultancyModality)}
+                        />
                       ) : (
-                        <span className="font-semibold text-slate-700">{CONSULTANCY_PLANS[modality].nomeCurto}</span>
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">{CONSULTANCY_PLANS[modality].nomeCurto}</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-xs">
-                      <span className={cl.portalLiberado ? 'text-[#1E7E34] font-semibold' : 'text-slate-600'}>
+                      <span className={cl.portalLiberado ? 'text-[#1E7E34] dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-400'}>
                         {cl.portalLiberado ? 'Liberado' : cl.statusAcessoPortal}
                       </span>
                       <p className="text-[11px] text-slate-400">
                         {cl.userId ? 'Conta Google vinculada' : 'Ativa no 1º login Google'}
                       </p>
                       {cl.conviteEnviadoEm && (
-                        <p className="text-[11px] text-slate-400">Convite: {formatDateBR(cl.conviteEnviadoEm)}</p>
+                        <p className="text-[11px] text-slate-400 tabular-nums">Convite: {formatDateBR(cl.conviteEnviadoEm)}</p>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
                       {cl.lgpdAceito ? `Aceito v${cl.lgpdVersao || '1.0'}` : 'Pendente'}
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex flex-wrap justify-end items-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => setQuickDrawerClientId(cl.id)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C] whitespace-nowrap"
+                        >
+                          Edição Rápida
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setDossierClientId(cl.id)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
                           style={{ backgroundColor: 'var(--color-primary)' }}
                         >
-                          Abrir Dossiê (9 Abas)
+                          Dossiê
                         </button>
                         {canManageClients && (
                           <>
                             <button
                               type="button"
                               onClick={() => void handleSendPortalInvite(cl)}
-                              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs font-medium text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap"
                             >
-                              Enviar Convite
+                              Convite
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleTogglePortalCliente(cl)}
-                              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs font-medium text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap"
                             >
                               {cl.portalLiberado ? 'Bloquear' : 'Liberar'}
                             </button>
@@ -5144,11 +5275,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   label: cl.nomeCompleto,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-[#C82333] hover:bg-red-50 whitespace-nowrap shrink-0"
+                              className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/70 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
                               aria-label={`Excluir cliente ${cl.nomeCompleto}`}
+                              title="Excluir cliente"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              Excluir
                             </button>
                           </>
                         )}
@@ -5162,22 +5293,22 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           )}
         </div>
       ) : casesLayout === 'lista' ? (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full">
+        <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
           {filteredCases.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500">Nenhum caso encontrado.</div>
           ) : (
-            <table className="w-full min-w-[880px] text-left border-collapse text-sm">
+            <table className="w-full min-w-[940px] text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500 bg-slate-50">
-                  <th className="py-3 px-4 font-semibold">Processo</th>
+                <tr className="border-b border-[#E5DFD2] dark:border-[#1C324B] text-xs text-[#4A5A6D] dark:text-slate-400 bg-[#FAF9F6] dark:bg-[#11263D]">
+                  <th className="py-3 px-4 font-semibold">Processo &amp; Prioridade</th>
                   <th className="py-3 px-4 font-semibold">Etapa Pipeline</th>
-                  <th className="py-3 px-4 font-semibold">SERMIG &amp; Prazos</th>
-                  <th className="py-3 px-4 font-semibold">Termômetro / Docs</th>
+                  <th className="py-3 px-4 font-semibold">Status SERMIG &amp; Prazos</th>
+                  <th className="py-3 px-4 font-semibold">Docs</th>
                   {!isAssistente && <th className="py-3 px-4 font-semibold">Contrato</th>}
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-[#F1EDE4] dark:divide-[#1C324B]">
                 {filteredCases.map((c) => {
                   const cl = clientMap.get(c.clientId);
                   const cDocs = docs.filter((d) => d.caseId === c.id);
@@ -5190,25 +5321,78 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   const cFin = !isAssistente ? caseFinancials.find((f) => f.caseId === c.id) : null;
 
                   return (
-                    <tr key={c.id} className="hover:bg-slate-50/70">
+                    <tr key={c.id} className="hover:bg-[#FAF9F6]/80 dark:hover:bg-[#11263D]/60">
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-slate-900">{c.titulo}</p>
-                        <p className="text-xs text-slate-500">
-                          {cl?.nomeCompleto || '—'} · {c.tipoServico} · {c.prioridade}
+                        <button
+                          type="button"
+                          onClick={() => setQuickDrawerCaseId(c.id)}
+                          className="font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] dark:hover:text-[#E5C76B] hover:underline text-left"
+                        >
+                          {c.titulo}
+                        </button>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#4A5A6D] dark:text-slate-400">
+                          <span>{cl?.nomeCompleto || '—'} · {c.tipoServico}</span>
+                          <InlineStatusSelect
+                            value={c.prioridade}
+                            options={PRIORIDADE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                            tone={
+                              c.prioridade === 'Urgente'
+                                ? 'danger'
+                                : c.prioridade === 'Alta'
+                                  ? 'warning'
+                                  : 'neutral'
+                            }
+                            saving={inlineSavingCaseId === c.id}
+                            ariaLabel={`Prioridade de ${c.titulo}`}
+                            onChange={(val) =>
+                              void handleInlineCasePatch(c, { prioridade: val as Case['prioridade'] }, 'prioridade')
+                            }
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
+                        <InlineStatusSelect
+                          value={String(c.etapaPipeline)}
+                          options={PIPELINE_STAGES.map((st) => ({
+                            value: String(st.numero),
+                            label: `Et. ${st.numero} · ${st.nome}`,
+                          }))}
+                          tone={c.etapaPipeline >= 13 ? 'success' : c.etapaPipeline >= 8 ? 'info' : 'neutral'}
+                          saving={inlineSavingCaseId === c.id}
+                          ariaLabel={`Etapa pipeline de ${c.titulo}`}
+                          onChange={(val) =>
+                            void handleInlineCasePatch(c, { etapaPipeline: Number(val) }, 'etapaPipeline')
+                          }
+                        />
+                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 mt-1">
+                          Marco {stageSummary.macro.ordem}: {stageSummary.macro.nome}
                         </p>
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-700">
-                        <p className="font-semibold" style={{ color: stageSummary.macro.corHex }}>
-                          {stageSummary.macro.ordem}. {stageSummary.macro.nome}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {stageSummary.subStageName}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-700">
-                        <p className="font-medium">{c.statusSermig}</p>
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
+                        <InlineStatusSelect
+                          value={c.statusSermig}
+                          options={STATUS_SERMIG_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                          tone={
+                            c.statusSermig === 'Aprovado'
+                              ? 'success'
+                              : c.statusSermig === 'Rejeitado' || c.statusSermig === 'Requerimento de documentos'
+                                ? 'danger'
+                                : c.statusSermig === 'Em trâmite'
+                                  ? 'info'
+                                  : 'neutral'
+                          }
+                          saving={inlineSavingCaseId === c.id}
+                          ariaLabel={`Status SERMIG de ${c.titulo}`}
+                          onChange={(val) =>
+                            void handleInlineCasePatch(
+                              c,
+                              { statusSermig: val as Case['statusSermig'] },
+                              'statusSermig',
+                            )
+                          }
+                        />
                         {nextDl && (
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 mt-1 tabular-nums">
                             Próx.: {formatDateBR(nextDl.dataLimite)}
                           </p>
                         )}
@@ -5217,10 +5401,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <p className="font-bold tabular-nums" style={{ color: t.corHex }}>
                           {t.notaGeral}%
                         </p>
-                        <p className="text-[11px] text-slate-500">{pendingDocs} pendência(s)</p>
+                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">{pendingDocs} pendência(s)</p>
                       </td>
                       {!isAssistente && (
-                        <td className="py-3 px-4 text-xs tabular-nums text-slate-800 whitespace-nowrap">
+                        <td className="py-3 px-4 text-xs tabular-nums text-[#0B1F33] dark:text-slate-200 whitespace-nowrap">
                           {cFin ? formatCurrency(cFin.valorContrato, cFin.moeda) : '—'}
                         </td>
                       )}
@@ -5228,11 +5412,18 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <div className="flex flex-wrap justify-end items-center gap-1.5">
                           <button
                             type="button"
+                            onClick={() => setQuickDrawerCaseId(c.id)}
+                            className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C] whitespace-nowrap"
+                          >
+                            Rápido
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => onSelectCase(c.id)}
-                            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap"
                             style={{ backgroundColor: 'var(--color-primary)' }}
                           >
-                            Abrir Ficha (8 Abas)
+                            Abrir Ficha
                           </button>
                           {canManageClients && (
                             <button
@@ -5244,11 +5435,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   label: c.titulo,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-[#C82333] hover:bg-red-50 whitespace-nowrap shrink-0"
+                              className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/70 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"
                               aria-label={`Excluir processo ${c.titulo}`}
+                              title="Excluir processo"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              Excluir
                             </button>
                           )}
                         </div>
@@ -5785,6 +5976,36 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         tone="danger"
         onConfirm={handleConfirmDeleteTarget}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      {/* Gaveta Lateral Rápida de Cliente (Perfil, Dependentes, Processos, Portal) */}
+      <ClientQuickDrawer
+        client={quickDrawerClient}
+        onClose={() => setQuickDrawerClientId(null)}
+        role={role}
+        dependents={dependents}
+        cases={cases}
+        onRefresh={onRefresh}
+        onOpenCase={(caseId) => {
+          setQuickDrawerClientId(null);
+          onSelectCase(caseId);
+        }}
+      />
+
+      {/* Gaveta Lateral Rápida de Processo SERMIG (sem sair da lista) */}
+      <CaseQuickDrawer
+        caseItem={quickDrawerCase}
+        client={quickDrawerCase ? clientMap.get(quickDrawerCase.clientId) : undefined}
+        onClose={() => setQuickDrawerCaseId(null)}
+        role={role}
+        userName={userProfile.nome || userProfile.email}
+        staffUsers={staffUsers}
+        visaCategories={visaCategories}
+        onRefresh={onRefresh}
+        onOpenFullCase={(caseId) => {
+          setQuickDrawerCaseId(null);
+          onSelectCase(caseId);
+        }}
       />
     </div>
   );

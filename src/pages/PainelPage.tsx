@@ -86,7 +86,7 @@ import {
   subscribeActivePartnersStaffLive,
   subscribePartnerProposalsStaffLive,
 } from '../services/firestoreService';
-import type { CommunicationLog, Partner, PartnerProposal, SiteContent, Task, UserRole } from '../types/domain';
+import type { CommunicationLog, Lead, Partner, PartnerProposal, SiteContent, Task, UserRole } from '../types/domain';
 import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../utils/documentChat';
@@ -118,7 +118,7 @@ import {
   buildStageBreadcrumb,
   computeStageCadenceSnapshot,
 } from '../utils/panelWorkflowCadence';
-import { PanelStageCadenceBar } from '../components/painel/PanelStageCadenceBar';
+import { ClientCaseOnboardingWizard } from '../components/painel/ClientCaseOnboardingWizard';
 
 type PanelTheme = 'light' | 'dark';
 const PANEL_THEME_STORAGE_KEY = 'dm_painel_theme';
@@ -371,8 +371,15 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     const mergedCommunicationLogs = Array.from(mergedCommMap.values()).sort((a, b) =>
       (b.createdAt || '').localeCompare(a.createdAt || ''),
     );
+    const mergedStaffUsers =
+      userProfile?.uid &&
+      (userProfile.role === 'admin' || userProfile.role === 'consultor') &&
+      !workspace.staffUsers.some((u) => u.uid === userProfile.uid)
+        ? [userProfile, ...workspace.staffUsers]
+        : workspace.staffUsers;
     return {
       ...workspace,
+      staffUsers: mergedStaffUsers,
       clients: !firestore.loadingClients ? firestore.clients : workspace.clients,
       leads: !firestore.loadingDiagnostics ? firestore.diagnostics : workspace.leads,
       partners: livePartners !== null ? livePartners : workspace.partners,
@@ -382,6 +389,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     };
   }, [
     workspace,
+    userProfile,
     liveChatLogs,
     livePartners,
     livePartnerProposals,
@@ -554,6 +562,14 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   }, []);
 
   const [requestedPartnerQuickCreateSeq, setRequestedPartnerQuickCreateSeq] = useState(0);
+  const [onboardingWizardOpen, setOnboardingWizardOpen] = useState(false);
+  const [onboardingWizardLead, setOnboardingWizardLead] = useState<Lead | null>(null);
+
+  const handleOpenOnboardingWizard = useCallback((lead?: Lead | null) => {
+    setQuickCreateOpen(false);
+    setOnboardingWizardLead(lead || null);
+    setOnboardingWizardOpen(true);
+  }, []);
 
   const triggerQuickCreate = useCallback(
     (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => {
@@ -564,10 +580,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setSelectedCaseId(null);
         setRequestedQuickAction({ action: 'new_case', seq: Date.now() });
       } else if (action === 'new_client') {
-        setActiveHub('processos');
-        setProcessosTab('clientes');
-        setSelectedCaseId(null);
-        setRequestedQuickAction({ action: 'new_client', seq: Date.now() });
+        handleOpenOnboardingWizard(null);
       } else if (action === 'new_partner') {
         setActiveHub('config');
         setConfigTab('parceiros');
@@ -577,7 +590,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         handleNavigateLegacySection(action);
       }
     },
-    [handleNavigateLegacySection],
+    [handleNavigateLegacySection, handleOpenOnboardingWizard],
   );
 
   const visibleHubs = useMemo(() => getVisiblePanelHubs(role), [role]);
@@ -1333,9 +1346,9 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     <button
                       type="button"
                       onClick={() => triggerQuickCreate('new_client')}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-semibold text-[#0B1F33] dark:text-slate-100"
                     >
-                      Novo Cliente &amp; Portal
+                      Novo Cliente + Processo (Assistente)
                     </button>
                   )}
                   <button
@@ -1495,15 +1508,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Barra de Cadência Operacional (Etapas 1 → N) com objetivo da etapa e transição Anterior / Próxima */}
-          {activeStageId && !selectedCaseId && (
-            <PanelStageCadenceBar
-              cadence={stageCadence}
-              activeStageId={activeStageId}
-              onSelectStage={handleSelectWorkflowStage}
-              onOpenSimulator={() => handleSelectHub('simulador')}
-            />
-          )}
+          {/* Navegação principal consolidada exclusivamente na barra lateral esquerda (sem barra horizontal duplicada) */}
 
           {/* Barra de Sub-Abas Contextuais Focada: Etapa 4 (Documentação & Dossiê) exibe apenas Checklist e Dossiês */}
           {activeStageId === 'etapa_4_documentos' && !selectedCaseId && visibleDocumentacaoTabs.length > 1 && (
@@ -1654,6 +1659,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   leads={effectiveWorkspace.leads}
                   clients={effectiveWorkspace.clients}
                   tasks={effectiveWorkspace.tasks}
+                  staffUsers={effectiveWorkspace.staffUsers}
                   visaCategories={visaCategories}
                   visaRequirements={visaRequirements}
                   legalSources={legalSources}
@@ -1664,6 +1670,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onRefresh={handleRefreshAll}
                   onLogWhatsApp={handleLogWhatsApp}
                   onOpenCase={handleOpenCase}
+                  onOpenConvertWizard={(lead) => handleOpenOnboardingWizard(lead)}
                 />
               )}
 
@@ -1689,6 +1696,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   documentTemplates={effectiveWorkspace.documentTemplates}
                   generatedDocuments={effectiveWorkspace.generatedDocuments}
                   auditLogs={effectiveWorkspace.auditLogs}
+                  staffUsers={effectiveWorkspace.staffUsers}
                   visaCategories={visaCategories}
                   visaRequirements={visaRequirements}
                   legalSources={legalSources}
@@ -1702,6 +1710,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     if (id) handleOpenCase(id);
                     else setSelectedCaseId(null);
                   }}
+                  onOpenOnboardingWizard={() => handleOpenOnboardingWizard(null)}
                   onRefresh={handleRefreshAll}
                   onLogWhatsApp={handleLogWhatsApp}
                 />
@@ -2015,6 +2024,35 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </Suspense>
           </div>
         </div>
+      )}
+
+      {/* Assistente Guiado em 3 Passos: Novo Cliente + Dependentes + Processo SERMIG + Portal */}
+      {effectiveWorkspace && (
+        <ClientCaseOnboardingWizard
+          open={onboardingWizardOpen}
+          onClose={() => {
+            setOnboardingWizardOpen(false);
+            setOnboardingWizardLead(null);
+          }}
+          role={userProfile.role}
+          userProfile={userProfile}
+          staffUsers={effectiveWorkspace.staffUsers}
+          visaCategories={visaCategories}
+          visaRequirements={visaRequirements}
+          initialLead={onboardingWizardLead}
+          onCompleted={async (result) => {
+            setOnboardingWizardOpen(false);
+            setOnboardingWizardLead(null);
+            await handleRefreshAll();
+            if (result.caseId) {
+              handleOpenCase(result.caseId);
+            } else {
+              setActiveHub('processos');
+              setProcessosTab('clientes');
+              setSelectedCaseId(null);
+            }
+          }}
+        />
       )}
     </div>
   );

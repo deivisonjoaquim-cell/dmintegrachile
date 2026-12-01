@@ -41,6 +41,8 @@ import {
   summarizeChecklist,
   type ChecklistRowEntry,
 } from '../../utils/visaChecklist';
+import { MOTIVOS_REPROVACAO_DOC_OPTIONS } from '../../utils/panelFieldCatalog';
+import { InlineStatusSelect } from './SmartFieldControls';
 
 interface PainelChecklistVistoProps {
   role: UserRole;
@@ -443,6 +445,32 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       },
       'checklist_data_emissao',
     );
+  };
+
+  const handleSaveRejectionReason = async (entry: ChecklistRowEntry, reason: string) => {
+    if (!entry.document || !canPersistToCase) return;
+    setBusyKey(entry.key);
+    try {
+      await saveDocumentAudited(
+        'caseDocuments',
+        entry.document.id,
+        {
+          ...entry.document,
+          motivoReprovacao: reason.trim(),
+          updatedAt: new Date().toISOString(),
+        },
+        false,
+        role,
+        'motivoReprovacao',
+        entry.document.motivoReprovacao,
+      );
+      setFeedback(`Motivo de reprovação salvo para "${entry.nomeDocumento}".`);
+      await onRefresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar o motivo de reprovação.');
+    } finally {
+      setBusyKey(null);
+    }
   };
 
   const handleGenerateMissingDocs = async () => {
@@ -1064,21 +1092,22 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                       )}
 
                       {canPersistToCase && (
-                        <select
-                          aria-label={`Status de ${entry.nomeDocumento}`}
+                        <InlineStatusSelect
+                          ariaLabel={`Status de ${entry.nomeDocumento}`}
                           value={entry.status}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            handleStatusSelect(entry, e.target.value as CaseDocument['status'])
+                          saving={isBusy}
+                          tone={
+                            entry.status === 'Aprovado'
+                              ? 'success'
+                              : entry.status === 'Reprovado' || entry.status === 'Vencido'
+                                ? 'danger'
+                                : entry.status === 'Enviado' || entry.status === 'Em análise'
+                                  ? 'info'
+                                  : 'neutral'
                           }
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-800 disabled:opacity-50"
-                        >
-                          {STATUS_OPTIONS.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
+                          options={STATUS_OPTIONS.map((st) => ({ value: st, label: st }))}
+                          onChange={(val) => handleStatusSelect(entry, val as CaseDocument['status'])}
+                        />
                       )}
 
                       {hasDetails && (
@@ -1108,6 +1137,43 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {/* Motivo rápido de reprovação em 1 clique */}
+                  {canPersistToCase && entry.document && entry.status === 'Reprovado' && (
+                    <div className="mt-2.5 ml-9 p-2.5 rounded-lg border border-red-200 bg-red-50/60 space-y-1.5">
+                      <p className="text-[11px] font-bold text-[#C82333]">
+                        Motivo da reprovação (clique para selecionar ou personalize abaixo):
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {MOTIVOS_REPROVACAO_DOC_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleSaveRejectionReason(entry, opt.value)}
+                            className={`px-2 py-0.5 rounded-md border text-[11px] transition-colors ${
+                              entry.document?.motivoReprovacao === opt.value
+                                ? 'border-[#C82333] bg-[#C82333] text-white font-semibold'
+                                : 'border-red-200 bg-white text-[#C82333] hover:bg-red-50'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        key={`${entry.document.id}-${entry.document.motivoReprovacao || ''}`}
+                        defaultValue={entry.document.motivoReprovacao || ''}
+                        onBlur={(e) => {
+                          if (e.target.value !== (entry.document?.motivoReprovacao || '')) {
+                            void handleSaveRejectionReason(entry, e.target.value);
+                          }
+                        }}
+                        placeholder="Ou digite um motivo específico para o cliente..."
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-red-300 bg-white text-xs text-[#C82333]"
+                      />
+                    </div>
+                  )}
 
                   {/* Painel Expandido de Instruções */}
                   {isExpanded && hasDetails && (

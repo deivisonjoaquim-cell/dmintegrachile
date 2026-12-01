@@ -7,6 +7,8 @@ import {
   PARTNER_TIPOS,
 } from '../../../utils/partnerHelpers';
 import { MediaAssetPicker } from '../MediaAssetPicker';
+import { CIDADES_UF_OPTIONS } from '../../../utils/panelFieldCatalog';
+import { SelectableChipsField, SmartCombobox } from '../SmartFieldControls';
 
 export interface PartnerFormModalProps {
   partner: Partial<Partner>;
@@ -222,31 +224,26 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor={fid('pais')} className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  País de Atuação *
-                </label>
-                <select
-                  id={fid('pais')}
+                <SelectableChipsField
+                  label="País de Atuação *"
                   value={partner.pais || 'Chile'}
-                  onChange={(e) => onChange({ ...partner, pais: e.target.value as Partner['pais'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Brasil">Brasil</option>
-                  <option value="Chile">Chile</option>
-                  <option value="Ambos">Brasil &amp; Chile (Ambos)</option>
-                </select>
+                  onChange={(val) => onChange({ ...partner, pais: val as Partner['pais'] })}
+                  options={[
+                    { value: 'Chile', label: 'Chile' },
+                    { value: 'Brasil', label: 'Brasil' },
+                    { value: 'Ambos', label: 'Brasil & Chile' },
+                  ]}
+                />
               </div>
 
-              <div>
-                <label htmlFor={fid('cidadeRegiao')} className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  Cidade / Comuna / Região
-                </label>
-                <input
-                  id={fid('cidadeRegiao')}
+              <div className="sm:col-span-2">
+                <SmartCombobox
+                  label="Cidade / Comuna / Região"
                   value={partner.cidadeRegiao || ''}
-                  onChange={(e) => onChange({ ...partner, cidadeRegiao: e.target.value })}
-                  placeholder="Ex.: Providencia / Las Condes, Santiago"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
+                  onChange={(val) => onChange({ ...partner, cidadeRegiao: val })}
+                  options={CIDADES_UF_OPTIONS}
+                  allowCustom
+                  placeholder="Buscar cidade no Chile ou Brasil (ex.: Providencia, Santiago, São Paulo) ou Outro..."
                 />
               </div>
 

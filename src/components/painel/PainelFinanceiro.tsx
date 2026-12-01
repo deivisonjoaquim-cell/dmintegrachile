@@ -56,6 +56,16 @@ import { ConfirmActionModal } from '../ui/DesignSystem';
 import { ContractGeneratorModal } from './ContractGeneratorModal';
 import { BudgetPrintModal } from './BudgetPrintModal';
 import { CustosReferenciaisTab } from './CustosReferenciaisTab';
+import {
+  BUDGET_PRESETS,
+  DESCRICOES_FINANCEIRAS_OPTIONS,
+  FORMAS_PAGAMENTO_OPTIONS,
+} from '../../utils/panelFieldCatalog';
+import {
+  InlineStatusSelect,
+  QuickPresetInput,
+  SelectableChipsField,
+} from './SmartFieldControls';
 import type {
   Budget,
   BudgetItem,
@@ -1624,11 +1634,23 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                           {formatCurrency(f.valor, f.moeda)}
                         </td>
                         <td className="py-3 px-4 text-xs">
-                          <select
-                            aria-label={`Status do lançamento ${f.descricao}`}
+                          <InlineStatusSelect
+                            ariaLabel={`Status do lançamento ${f.descricao}`}
                             value={f.status}
-                            onChange={async (e) => {
-                              const status = e.target.value as FinancialRecord['status'];
+                            tone={
+                              f.status === 'Pago'
+                                ? 'success'
+                                : dueInfo.effectiveStatus === 'Atrasado'
+                                  ? 'danger'
+                                  : 'warning'
+                            }
+                            options={[
+                              { value: 'Pendente', label: 'Pendente' },
+                              { value: 'Pago', label: 'Pago' },
+                              { value: 'Atrasado', label: 'Atrasado' },
+                            ]}
+                            onChange={async (val) => {
+                              const status = val as FinancialRecord['status'];
                               await saveDocumentAudited(
                                 'financialRecords',
                                 f.id,
@@ -1640,18 +1662,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                               );
                               await onRefresh();
                             }}
-                            className={`px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white dark:bg-slate-900 ${
-                              f.status === 'Pago'
-                                ? 'border-emerald-300 dark:border-emerald-800 text-[#1E7E34] dark:text-emerald-400'
-                                : dueInfo.effectiveStatus === 'Atrasado'
-                                  ? 'border-red-300 dark:border-red-800 text-[#C82333] dark:text-red-400'
-                                  : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100'
-                            }`}
-                          >
-                            <option value="Pendente">Pendente</option>
-                            <option value="Pago">Pago</option>
-                            <option value="Atrasado">Atrasado</option>
-                          </select>
+                          />
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap justify-end items-center gap-1.5">
@@ -2078,6 +2089,38 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               </div>
             </div>
 
+            {/* Inserção Rápida de Pacotes Prontos (1 clique) */}
+            <div className="p-3 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D14] dark:text-[#E5C76B]">
+                Adicionar pacote pronto em 1 clique
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {BUDGET_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setBItems((prev) => [
+                        ...prev,
+                        {
+                          id: makeId('bi'),
+                          descricao: preset.descricao,
+                          etapaVinculada: preset.etapas,
+                          valorHonorarios: preset.honorarios,
+                          taxasEstimadasTerceiros: preset.taxasEstimadas,
+                          moeda: bMoeda,
+                          statusEtapa: 'Aguardando',
+                        },
+                      ]);
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-[11px] font-medium text-[#0B1F33] dark:text-slate-200 hover:border-[#C8A236] transition-colors whitespace-nowrap"
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Itens / Etapas Dinâmicos */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -2332,7 +2375,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Categoria / Tipo</label>
                 <select
@@ -2346,32 +2389,21 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                   <option value="Despachante/Outros">Despachante/Outros</option>
                 </select>
               </div>
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Forma de Pagamento</label>
-                <select
-                  value={fForma}
-                  onChange={(e) => setFForma(e.target.value as NonNullable<FinancialRecord['formaPagamento']>)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  <option value="Pix">Pix</option>
-                  <option value="Cartão">Cartão</option>
-                  <option value="Transferência">Transferência</option>
-                  <option value="Wise">Wise</option>
-                  <option value="Boleto">Boleto</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Descrição *</label>
-              <input
-                required
-                value={fDesc}
-                onChange={(e) => setFDesc(e.target.value)}
-                placeholder="Ex.: Honorários Assessoria Mercosul — Etapa 1"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              <SelectableChipsField
+                label="Forma de Pagamento"
+                value={fForma}
+                onChange={(val) => setFForma(val as NonNullable<FinancialRecord['formaPagamento']>)}
+                options={FORMAS_PAGAMENTO_OPTIONS}
               />
             </div>
+
+            <QuickPresetInput
+              label="Descrição *"
+              value={fDesc}
+              onChange={setFDesc}
+              presets={DESCRICOES_FINANCEIRAS_OPTIONS}
+              placeholder="Selecione uma descrição frequente acima ou digite..."
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>

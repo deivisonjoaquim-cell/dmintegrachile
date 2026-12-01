@@ -28,6 +28,18 @@ import {
   formatDateBR,
   toIsoDate,
 } from '../../utils/formatters';
+import {
+  PRAZOS_SERMIG_PRESETS,
+  PRIORIDADE_OPTIONS,
+  REUNIOES_PAUTAS_PRESETS,
+  TAREFAS_PRESETS,
+  addDaysToIsoDate,
+} from '../../utils/panelFieldCatalog';
+import {
+  InlineStatusSelect,
+  QuickPresetInput,
+  SelectableChipsField,
+} from './SmartFieldControls';
 
 interface PainelAgendaTarefasProps {
   role: UserRole;
@@ -209,6 +221,65 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
     }
   };
 
+  const postponeTask = async (task: Task, days: number) => {
+    setBusyId(task.id);
+    try {
+      const baseDate = task.prazo || toIsoDate(new Date());
+      const nextDate = addDaysToIsoDate(baseDate, days);
+      await saveDocumentAudited(
+        'tasks',
+        task.id,
+        { ...task, prazo: nextDate },
+        false,
+        role,
+        'adiar_tarefa',
+        { prazo: task.prazo },
+      );
+      setFeedback(`Tarefa "${task.titulo}" adiada em +${days}d (para ${formatDateBR(nextDate)}).`);
+      await onRefresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const updateTaskPriority = async (task: Task, nextPriority: Task['prioridade']) => {
+    setBusyId(task.id);
+    try {
+      await saveDocumentAudited(
+        'tasks',
+        task.id,
+        { ...task, prioridade: nextPriority },
+        false,
+        role,
+        'prioridade_tarefa',
+        { prioridade: task.prioridade },
+      );
+      await onRefresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const postponeDeadline = async (dl: Deadline, days: number) => {
+    setBusyId(dl.id);
+    try {
+      const nextDate = addDaysToIsoDate(dl.dataLimite || toIsoDate(new Date()), days);
+      await saveDocumentAudited(
+        'deadlines',
+        dl.id,
+        { ...dl, dataLimite: nextDate },
+        false,
+        role,
+        'adiar_prazo',
+        { dataLimite: dl.dataLimite },
+      );
+      setFeedback(`Prazo "${dl.titulo}" movido em +${days}d (para ${formatDateBR(nextDate)}).`);
+      await onRefresh();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || createType === 'none') return;
@@ -383,19 +454,24 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Título *</label>
-              <input
-                required
+              <QuickPresetInput
+                label="Título *"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={setTitle}
+                presets={
+                  createType === 'task'
+                    ? TAREFAS_PRESETS
+                    : createType === 'deadline'
+                      ? PRAZOS_SERMIG_PRESETS
+                      : REUNIOES_PAUTAS_PRESETS
+                }
                 placeholder={
                   createType === 'task'
-                    ? 'Ex.: Solicitar antecedentes apostilados'
+                    ? 'Escolha uma tarefa rápida acima ou digite...'
                     : createType === 'deadline'
-                      ? 'Ex.: Limite Estampado Electrónico (90 dias)'
-                      : 'Ex.: Conferência documental pré-protocolo'
+                      ? 'Escolha um prazo SERMIG acima ou digite...'
+                      : 'Escolha uma pauta frequente acima ou digite...'
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
               />
             </div>
             <div>
@@ -416,33 +492,44 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Data</label>
-              <input
-                type="date"
-                required
-                value={dateValue}
-                onChange={(e) => setDateValue(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
-              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  required
+                  value={dateValue}
+                  onChange={(e) => setDateValue(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 1))}
+                  className="px-2 py-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  Amanhã
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 7))}
+                  className="px-2 py-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  +7d
+                </button>
+              </div>
             </div>
 
             {createType === 'task' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Prioridade</label>
-                <select
+              <div className="md:col-span-2">
+                <SelectableChipsField
+                  label="Prioridade"
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as Task['prioridade'])}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
-                >
-                  <option value="Baixa">Baixa</option>
-                  <option value="Média">Média</option>
-                  <option value="Alta">Alta</option>
-                  <option value="Urgente">Urgente</option>
-                </select>
+                  onChange={(v) => setPriority(v as Task['prioridade'])}
+                  options={PRIORIDADE_OPTIONS}
+                />
               </div>
             )}
 
             {createType === 'deadline' && (
-              <div>
+              <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Categoria do Prazo</label>
                 <select
                   value={deadlineType}
@@ -626,7 +713,37 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         {t.descricao && <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-2xl">{t.descricao}</p>}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {t.status !== 'Concluída' && (
+                        <>
+                          <InlineStatusSelect
+                            value={t.prioridade}
+                            options={PRIORIDADE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                            tone={
+                              t.prioridade === 'Urgente'
+                                ? 'danger'
+                                : t.prioridade === 'Alta'
+                                  ? 'warning'
+                                  : 'neutral'
+                            }
+                            saving={busyId === t.id}
+                            ariaLabel={`Prioridade da tarefa ${t.titulo}`}
+                            onChange={(val) => void updateTaskPriority(t, val as Task['prioridade'])}
+                          />
+                          {[1, 3, 7].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              disabled={busyId === t.id}
+                              onClick={() => void postponeTask(t, d)}
+                              title={`Adiar tarefa em ${d} dia(s)`}
+                              className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-50 tabular-nums disabled:opacity-50"
+                            >
+                              +{d}d
+                            </button>
+                          ))}
+                        </>
+                      )}
                       {t.caseId && (
                         <button
                           type="button"
@@ -718,7 +835,20 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!dl.concluido &&
+                        [1, 3, 7].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            disabled={busyId === dl.id}
+                            onClick={() => void postponeDeadline(dl, d)}
+                            title={`Reagendar prazo em +${d} dia(s)`}
+                            className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-50 tabular-nums disabled:opacity-50"
+                          >
+                            +{d}d
+                          </button>
+                        ))}
                       <button
                         type="button"
                         onClick={() =>
@@ -807,18 +937,25 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <select
+                    <InlineStatusSelect
                       value={apt.status}
-                      disabled={busyId === apt.id}
-                      onChange={(e) => void updateAppointmentStatus(apt, e.target.value as Appointment['status'])}
-                      aria-label={`Status de ${apt.titulo}`}
-                      className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px]"
-                    >
-                      <option value="Agendado">Agendado</option>
-                      <option value="Confirmado">Confirmado</option>
-                      <option value="Realizado">Realizado</option>
-                      <option value="Cancelado">Cancelado</option>
-                    </select>
+                      saving={busyId === apt.id}
+                      tone={
+                        apt.status === 'Realizado' || apt.status === 'Confirmado'
+                          ? 'success'
+                          : apt.status === 'Cancelado'
+                            ? 'danger'
+                            : 'info'
+                      }
+                      ariaLabel={`Status de ${apt.titulo}`}
+                      options={[
+                        { value: 'Agendado', label: 'Agendado' },
+                        { value: 'Confirmado', label: 'Confirmado' },
+                        { value: 'Realizado', label: 'Realizado' },
+                        { value: 'Cancelado', label: 'Cancelado' },
+                      ]}
+                      onChange={(val) => void updateAppointmentStatus(apt, val as Appointment['status'])}
+                    />
                     <a
                       href={buildGoogleCalendarUrl({
                         title: apt.titulo,

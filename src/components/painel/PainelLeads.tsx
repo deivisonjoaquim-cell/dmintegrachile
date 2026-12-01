@@ -10,10 +10,8 @@ import {
   Eye,
   GitMerge,
   MessageCircle,
-  Moon,
   RefreshCw,
   Search,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react';
@@ -62,6 +60,9 @@ import {
   saveAiDraftCache,
 } from '../../utils/aiClient';
 import { buildLocalDiagnosticSynthesis } from '../../utils/offlineRuleEngineStore';
+import { LEAD_STATUS_OPTIONS, PRIORIDADE_OPTIONS } from '../../utils/panelFieldCatalog';
+import { InlineStatusSelect } from './SmartFieldControls';
+import { LeadQuickDrawer } from './PanelQuickDrawers';
 type PanelTheme = 'light' | 'dark';
 
 interface PainelLeadsProps {
@@ -71,6 +72,7 @@ interface PainelLeadsProps {
   leads: Lead[];
   clients: Client[];
   tasks: Task[];
+  staffUsers?: UserProfile[];
   visaCategories: VisaCategory[];
   visaRequirements: VisaRequirement[];
   legalSources: LegalSource[];
@@ -81,6 +83,7 @@ interface PainelLeadsProps {
   onRefresh: () => Promise<void>;
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
   onOpenCase: (caseId: string) => void;
+  onOpenConvertWizard?: (lead: Lead) => void;
 }
 
 export const PainelLeads: React.FC<PainelLeadsProps> = ({
@@ -90,16 +93,16 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
   leads,
   clients,
   tasks,
+  staffUsers = [],
   visaCategories,
   visaRequirements,
   legalSources,
   activeRules,
   messageTemplates,
-  panelTheme = 'light',
-  onToggleTheme,
   onRefresh,
   onLogWhatsApp,
   onOpenCase,
+  onOpenConvertWizard,
 }) => {
   const [view, setView] = useState<'lista' | 'kanban' | 'inteligencia'>(() => {
     try {
@@ -410,18 +413,24 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
     }
   };
 
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingLead) return;
-    const base = leads.find((l) => l.id === editingLead.id) || editingLead;
-    await handleQuickUpdateLead(base, {
-      statusFunil: editingLead.statusFunil,
-      prioridade: editingLead.prioridade,
-      temperatura: editingLead.temperatura,
-      motivoPerda: editingLead.motivoPerda,
-      notas: editingLead.notas,
-    });
-    setEditingLead(null);
+  const [inlineSavingLeadId, setInlineSavingLeadId] = useState<string | null>(null);
+
+  const handleInlineFieldChange = async (
+    lead: Lead,
+    patch: Partial<Pick<Lead, 'statusFunil' | 'prioridade' | 'temperatura'>>,
+  ) => {
+    setInlineSavingLeadId(lead.id);
+    try {
+      await handleQuickUpdateLead(lead, {
+        statusFunil: patch.statusFunil ?? lead.statusFunil,
+        prioridade: patch.prioridade ?? lead.prioridade,
+        temperatura: patch.temperatura ?? lead.temperatura,
+        motivoPerda: lead.motivoPerda,
+        notas: lead.notas,
+      });
+    } finally {
+      setInlineSavingLeadId(null);
+    }
   };
 
   const handleMoveLeadStage = async (
@@ -624,19 +633,19 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
 
   return (
     <div className="space-y-5 min-w-0 w-full">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Gestão de Leads &amp; Inteligência do Diagnóstico</h1>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Gestão de Leads &amp; Diagnósticos</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Triagem por prioridade e confiança, simulador &quot;E se&quot;, recálculo sob demanda e conversão em 1 clique
+            Triagem por prioridade e confiança, edição em 1 clique, gaveta rápida e conversão guiada
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-          <div className="flex flex-wrap items-center p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg max-w-full">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
+          <div className="flex items-center p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg shrink-0">
             {[
               { id: 'lista', label: 'Lista' },
               { id: 'kanban', label: 'Kanban' },
-              { id: 'inteligencia', label: 'Inteligência & Métricas' },
+              { id: 'inteligencia', label: 'Métricas' },
             ].map((t) => (
               <button
                 key={t.id}
@@ -693,27 +702,11 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                 ]),
               )
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
-            Exportar CSV
+            CSV
           </button>
-          {onToggleTheme && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title={panelTheme === 'dark' ? 'Alternar para Modo Claro' : 'Alternar para Dark Mode'}
-              aria-label={panelTheme === 'dark' ? 'Alternar para Modo Claro' : 'Alternar para Dark Mode'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-            >
-              {panelTheme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-slate-600" />
-              )}
-              <span>{panelTheme === 'dark' ? 'Modo Claro' : 'Dark Mode'}</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -880,79 +873,79 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         </div>
       ) : (
         <>
-          {/* Barra de Filtros + Ação Recalcular */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center min-w-0">
-              <div className="relative sm:col-span-2 lg:col-span-4 min-w-0">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          {/* Barra de Filtros Compacta em 1 Linha */}
+          <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-3 space-y-2.5">
+            <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 min-w-0">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar lead por nome, e-mail, WhatsApp, UTM ou subcategoria..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400 text-xs sm:text-sm"
+                  placeholder="Buscar por nome, e-mail, WhatsApp, UTM ou visto..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-[#4A5A6D] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#C8A236]"
                 />
               </div>
-              <div className="sm:col-span-2 lg:col-span-8 flex flex-wrap items-center gap-2 min-w-0">
-                {view === 'lista' && (
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    aria-label="Filtrar por status do funil"
-                    className="flex-1 min-w-[165px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
-                  >
-                    <option value="Todos">Todos os status do funil</option>
-                    {FUNIL_STAGES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                )}
+              {view === 'lista' && (
                 <select
-                  value={smartFilter}
-                  onChange={(e) => setSmartFilter(e.target.value as typeof smartFilter)}
-                  aria-label="Filtrar por perfil do lead"
-                  className="flex-1 min-w-[165px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filtrar por status do funil"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 shrink-0"
                 >
-                  <option value="todos">Todos os perfis</option>
-                  <option value="alta_urgente">Prioridade Alta / Urgente</option>
-                  <option value="quente">Temperatura Quente</option>
-                  <option value="confianca_baixa">Confiança Baixa</option>
-                  <option value="revisar_consultor">Solicitou falar c/ consultor</option>
-                  <option value="abandonados">Abandonados / Em andamento</option>
+                  <option value="Todos">Funil: Todos</option>
+                  {FUNIL_STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
                 </select>
-                <select
-                  value={convertModality}
-                  onChange={(e) => setConvertModality(e.target.value as PaidConsultancyModality)}
-                  aria-label="Modalidade padrão ao converter lead"
-                  className="flex-1 min-w-[185px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 dark:text-slate-100 font-semibold"
-                >
-                  <option value="completa">Converter como: Completa</option>
-                  <option value="orientativa">Converter como: Orientativa</option>
-                </select>
+              )}
+              <select
+                value={smartFilter}
+                onChange={(e) => setSmartFilter(e.target.value as typeof smartFilter)}
+                aria-label="Filtrar por perfil do lead"
+                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 shrink-0"
+              >
+                <option value="todos">Perfil: Todos</option>
+                <option value="alta_urgente">Prioridade Alta / Urgente</option>
+                <option value="quente">Temperatura Quente</option>
+                <option value="confianca_baixa">Confiança Baixa</option>
+                <option value="revisar_consultor">Solicitou consultor</option>
+                <option value="abandonados">Abandonados / Em andamento</option>
+              </select>
+              <select
+                value={convertModality}
+                onChange={(e) => setConvertModality(e.target.value as PaidConsultancyModality)}
+                aria-label="Modalidade padrão ao converter lead"
+                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 font-medium shrink-0"
+              >
+                <option value="completa">Conv.: Completa</option>
+                <option value="orientativa">Conv.: Orientativa</option>
+              </select>
+              {messageTemplates.length > 0 && (
                 <select
                   value={selectedTplId}
                   onChange={(e) => setSelectedTplId(e.target.value)}
                   aria-label="Selecionar modelo de mensagem"
-                  className="flex-1 min-w-[185px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 dark:text-slate-100"
+                  className="max-w-[190px] px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
                 >
                   {messageTemplates.map((t) => (
                     <option key={t.id} value={t.id}>
-                      Modelo: {t.titulo}
+                      Msg: {t.titulo}
                     </option>
                   ))}
                 </select>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={handleClearFilters}
-                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-                  >
-                    Limpar
-                  </button>
-                )}
-              </div>
+              )}
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#142942] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#EFECE4] dark:hover:bg-[#1C324B] whitespace-nowrap shrink-0"
+                >
+                  Limpar
+                </button>
+              )}
             </div>
 
             {selectedLeadIds.length > 0 && (
@@ -1011,14 +1004,20 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                         </td>
                         <td className="py-3 px-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="font-semibold text-slate-900 dark:text-slate-100">{l.nome}</p>
+                            <button
+                              type="button"
+                              onClick={() => setEditingLead(l)}
+                              className="font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] dark:hover:text-[#E5C76B] hover:underline text-left"
+                            >
+                              {l.nome}
+                            </button>
                             {l.statusConclusao && l.statusConclusao !== 'Concluído' && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                                {l.statusConclusao} (Et. {l.etapaAtual || 1})
+                              <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                · {l.statusConclusao} (Et. {l.etapaAtual || 1})
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs text-[#4A5A6D] dark:text-slate-400">
                             {l.email} · {l.whatsapp} · {l.origem}
                             {l.utmCampaign ? ` · UTM: ${l.utmCampaign}` : ''}
                           </p>
@@ -1031,15 +1030,75 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                           <p className="font-bold tabular-nums text-slate-900 dark:text-slate-100">
                             {typeof l.notaViabilidade === 'number' ? `${l.notaViabilidade}/100` : '—'}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {l.confianca ? `Confiança ${l.confianca}` : '—'} {l.temperatura ? `· ${l.temperatura}` : ''}
-                          </p>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {l.confianca ? `Conf. ${l.confianca}` : '—'}
+                            </span>
+                            <InlineStatusSelect
+                              value={l.temperatura || 'Morno'}
+                              options={[
+                                { value: 'Quente', label: 'Quente' },
+                                { value: 'Morno', label: 'Morno' },
+                                { value: 'Frio', label: 'Frio' },
+                              ]}
+                              tone={
+                                l.temperatura === 'Quente'
+                                  ? 'danger'
+                                  : l.temperatura === 'Morno'
+                                    ? 'warning'
+                                    : 'neutral'
+                              }
+                              saving={inlineSavingLeadId === l.id}
+                              ariaLabel={`Temperatura de ${l.nome}`}
+                              onChange={(val) =>
+                                void handleInlineFieldChange(l, {
+                                  temperatura: val as Lead['temperatura'],
+                                })
+                              }
+                            />
+                          </div>
                         </td>
-                        <td className="py-3 px-3 space-y-1">
-                          <span className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${getPriorityBadge(l.prioridade)}`}>
-                            {l.prioridade}
-                          </span>
-                          <p className="text-xs font-medium text-slate-700 dark:text-slate-300">{l.statusFunil}</p>
+                        <td className="py-3 px-3 space-y-1.5">
+                          <InlineStatusSelect
+                            value={l.statusFunil}
+                            options={LEAD_STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                            tone={
+                              l.statusFunil === 'Fechado'
+                                ? 'success'
+                                : l.statusFunil === 'Perdido'
+                                  ? 'danger'
+                                  : l.statusFunil === 'Orçamento Enviado' || l.statusFunil === 'Diagnóstico Agendado'
+                                    ? 'info'
+                                    : 'neutral'
+                            }
+                            saving={inlineSavingLeadId === l.id}
+                            ariaLabel={`Status no funil de ${l.nome}`}
+                            onChange={(val) =>
+                              void handleInlineFieldChange(l, {
+                                statusFunil: val as Lead['statusFunil'],
+                              })
+                            }
+                          />
+                          <div>
+                            <InlineStatusSelect
+                              value={l.prioridade}
+                              options={PRIORIDADE_OPTIONS.map((o) => ({ value: o.value, label: `Prior.: ${o.label}` }))}
+                              tone={
+                                l.prioridade === 'Urgente'
+                                  ? 'danger'
+                                  : l.prioridade === 'Alta'
+                                    ? 'warning'
+                                    : 'neutral'
+                              }
+                              saving={inlineSavingLeadId === l.id}
+                              ariaLabel={`Prioridade de ${l.nome}`}
+                              onChange={(val) =>
+                                void handleInlineFieldChange(l, {
+                                  prioridade: val as Lead['prioridade'],
+                                })
+                              }
+                            />
+                          </div>
                         </td>
                         <td className="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">{formatDateBR(l.createdAt)}</td>
                         <td className="py-3 px-3">
@@ -1076,7 +1135,14 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                               <button
                                 type="button"
                                 disabled={convertingId === l.id}
-                                onClick={() => void handleConvert(l)}
+                                onClick={() => {
+                                  if (onOpenConvertWizard) {
+                                    onOpenConvertWizard(l);
+                                  } else {
+                                    void handleConvert(l);
+                                  }
+                                }}
+                                title="Abrir assistente de cadastro do cliente e processo"
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap"
                                 style={{ backgroundColor: 'var(--color-primary)' }}
                               >
@@ -1087,7 +1153,8 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingLead(l)}
-                              aria-label={`Editar ${l.nome}`}
+                              aria-label={`Abrir gaveta de edição de ${l.nome}`}
+                              title="Editar lead na gaveta lateral"
                               className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1203,99 +1270,22 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         <LegalBaseModal open={lawModalOpen} onClose={() => setLawModalOpen(false)} sources={inspectedResult.fontesLegais} />
       )}
 
-      {/* Modal Editar Lead */}
-      {editingLead && (
-        <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleSaveEdit} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Editar Lead: {editingLead.nome}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Status no funil</label>
-                <select
-                  value={editingLead.statusFunil}
-                  onChange={(e) => setEditingLead({ ...editingLead, statusFunil: e.target.value as Lead['statusFunil'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
-                >
-                  {FUNIL_STAGES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Prioridade</label>
-                <select
-                  value={editingLead.prioridade}
-                  onChange={(e) => setEditingLead({ ...editingLead, prioridade: e.target.value as Lead['prioridade'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800 dark:text-slate-100"
-                >
-                  <option value="Urgente">Urgente</option>
-                  <option value="Alta">Alta</option>
-                  <option value="Média">Média</option>
-                  <option value="Baixa">Baixa</option>
-                </select>
-              </div>
-            </div>
-            {editingLead.statusFunil === 'Perdido' && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Motivo da perda</label>
-                <input
-                  value={editingLead.motivoPerda || ''}
-                  onChange={(e) => setEditingLead({ ...editingLead, motivoPerda: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-sm"
-                />
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Notas internas</label>
-              <textarea
-                rows={3}
-                value={editingLead.notas || ''}
-                onChange={(e) => setEditingLead({ ...editingLead, notas: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-sm"
-              />
-            </div>
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleExportLeadLgpd(editingLead)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                >
-                  Exportar LGPD
-                </button>
-                {canDeleteLead && (
-                  <button
-                    type="button"
-                    onClick={() => requestDeleteLead(editingLead)}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 dark:border-red-800/70 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 whitespace-nowrap"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Excluir Lead
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingLead(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  Salvar alterações
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Gaveta Lateral Rápida para Visualizar & Editar Lead sem sair da lista */}
+      <LeadQuickDrawer
+        lead={editingLead}
+        onClose={() => setEditingLead(null)}
+        role={role}
+        staffUsers={staffUsers}
+        onRefresh={onRefresh}
+        onOpenConvertWizard={(targetLead) => {
+          setEditingLead(null);
+          if (onOpenConvertWizard) {
+            onOpenConvertWizard(targetLead);
+          } else {
+            void handleConvert(targetLead);
+          }
+        }}
+      />
 
       <ConfirmActionModal
         open={Boolean(deleteTargetLead)}
