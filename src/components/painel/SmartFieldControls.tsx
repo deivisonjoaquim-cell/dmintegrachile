@@ -479,33 +479,54 @@ export const SlideOverDrawer: React.FC<SlideOverDrawerProps> = ({
   widthClass = 'max-w-xl',
   children,
 }) => {
+  const titleId = useId();
+  const [entered, setEntered] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setEntered(false);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => setEntered(true));
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#0B1F33]/40 backdrop-blur-[1px] no-print"
+      data-testid="panel-slide-over-drawer"
+      className={`fixed inset-0 z-50 flex justify-end bg-[#0B1F33]/40 backdrop-blur-[1px] no-print transition-opacity duration-150 ${
+        entered ? 'opacity-100' : 'opacity-0'
+      }`}
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`w-full ${widthClass} h-full bg-white dark:bg-[#0D1E31] border-l border-[#E5DFD2] dark:border-[#1C324B] shadow-2xl flex flex-col overflow-hidden`}
+        className={`w-full ${widthClass} h-full bg-white dark:bg-[#0D1E31] border-l border-[#E5DFD2] dark:border-[#1C324B] shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          entered ? 'translate-x-0' : 'translate-x-6'
+        }`}
       >
         <header className="px-5 py-4 border-b border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0B192B] flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+            <h2
+              id={titleId}
+              className="text-base font-bold text-[#0B1F33] dark:text-slate-100 truncate"
+            >
               {title}
             </h2>
             {subtitle && (

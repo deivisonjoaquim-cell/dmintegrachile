@@ -119,6 +119,7 @@ import {
   computeStageCadenceSnapshot,
 } from '../utils/panelWorkflowCadence';
 import { ClientCaseOnboardingWizard } from '../components/painel/ClientCaseOnboardingWizard';
+import { CaseQuickDrawer, ClientQuickDrawer } from '../components/painel/PanelQuickDrawers';
 
 type PanelTheme = 'light' | 'dark';
 const PANEL_THEME_STORAGE_KEY = 'dm_painel_theme';
@@ -198,6 +199,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const [configTab, setConfigTab] = useState<ConfigSubTab>('ferramentas');
 
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [panelDrawerCaseId, setPanelDrawerCaseId] = useState<string | null>(null);
+  const [panelDrawerClientId, setPanelDrawerClientId] = useState<string | null>(null);
   const [requestedCaseTab, setRequestedCaseTab] = useState<{
     caseId: string;
     tab: 'resumo' | 'comunicacao';
@@ -890,11 +893,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   });
 
   return (
-    <div className={`min-h-screen flex overflow-x-clip bg-[var(--color-bg)] text-[#0B1F33] dark:text-slate-100 transition-colors ${panelThemeClass}`}>
+    <div className={`min-h-screen lg:h-screen lg:overflow-hidden flex overflow-x-clip bg-[var(--color-bg)] text-[#0B1F33] dark:text-slate-100 transition-colors ${panelThemeClass}`}>
       {/* Sidebar Desktop Enxuta e Fixa no Viewport */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen overflow-hidden bg-white dark:bg-[#0D1E31] border-r border-[#E5DFD2] dark:border-[#1C324B] shrink-0 no-print transition-all ${
-          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-56 xl:w-64'
+        data-testid="panel-fixed-sidebar"
+        className={`hidden lg:flex lg:flex-col lg:h-screen overflow-hidden bg-white dark:bg-[#0D1E31] border-r border-[#E5DFD2] dark:border-[#1C324B] shrink-0 no-print transition-all ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-60 xl:w-64'
         }`}
       >
         <BrandRibbon className="h-[3px] w-full shrink-0" />
@@ -1010,39 +1014,97 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                       ? 'text-amber-700 dark:text-amber-400'
                       : 'text-[#8C6D14] dark:text-slate-400';
                 return (
-                  <button
-                    key={stage.id}
-                    type="button"
-                    aria-current={isActive ? 'step' : undefined}
-                    title={`Etapa ${displayStep}: ${stage.label} — ${statusSummary}`}
-                    onClick={() => handleSelectWorkflowStage(stage)}
-                    className={`relative z-10 w-full flex items-center ${
-                      sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
-                    } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                      isActive
-                        ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                        : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                    }`}
-                    style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
-                          isActive
-                            ? 'bg-[#E5C76B] text-[#0B1523]'
-                            : 'bg-white dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B]'
-                        }`}
-                      >
-                        {displayStep}
+                  <div key={stage.id} className="space-y-1">
+                    <button
+                      type="button"
+                      aria-current={isActive ? 'step' : undefined}
+                      title={`Etapa ${displayStep}: ${stage.label} — ${statusSummary}`}
+                      onClick={() => handleSelectWorkflowStage(stage)}
+                      className={`relative z-10 w-full flex items-center ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
+                      } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                        isActive
+                          ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                          : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                      }`}
+                      style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
+                            isActive
+                              ? 'bg-[#E5C76B] text-[#0B1523]'
+                              : 'bg-white dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B]'
+                          }`}
+                        >
+                          {displayStep}
+                        </span>
+                        {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.label}</span>}
                       </span>
-                      {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.label}</span>}
-                    </span>
-                    {!sidebarCollapsed && volumeCount > 0 && (
-                      <span className={`font-mono text-xs font-bold tabular-nums shrink-0 ${countColor}`}>
-                        {volumeCount}
-                      </span>
+                      {!sidebarCollapsed && volumeCount > 0 && (
+                        <span className={`font-mono text-xs font-bold tabular-nums shrink-0 ${countColor}`}>
+                          {volumeCount}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Sub-itens contextuais aninhados na barra lateral (sem barras duplicadas no topo) */}
+                    {!sidebarCollapsed && isActive && stage.id === 'etapa_2_comercial' && visibleFinanceiroTabs.length > 1 && (
+                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
+                        {visibleFinanceiroTabs.map((tab) => {
+                          const subActive = financeiroTab === tab.id;
+                          const subCount = tab.id === 'assinaturas' ? hubBadges.assinaturasPendentes : 0;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setFinanceiroTab(tab.id)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                                subActive
+                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
+                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
+                              }`}
+                            >
+                              <span className="truncate whitespace-nowrap">{tab.label}</span>
+                              {subCount > 0 && (
+                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
+                                  {subCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
-                  </button>
+
+                    {!sidebarCollapsed && isActive && stage.id === 'etapa_4_documentos' && !selectedCaseId && visibleDocumentacaoTabs.length > 1 && (
+                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
+                        {visibleDocumentacaoTabs.map((tab) => {
+                          const subActive = processosTab === tab.id;
+                          const subCount = tab.id === 'checklist' ? hubBadges.checklist : hubBadges.docsToCheck;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setProcessosTab(tab.id)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                                subActive
+                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
+                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
+                              }`}
+                            >
+                              <span className="truncate whitespace-nowrap">{tab.label}</span>
+                              {subCount > 0 && (
+                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
+                                  {subCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -1061,34 +1123,68 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 const isActive = activeHub === hub.id;
                 const badge = hubBadges[hub.id];
                 return (
-                  <button
-                    key={hub.id}
-                    type="button"
-                    title={hub.description}
-                    onClick={() => handleSelectHub(hub.id)}
-                    className={`w-full flex items-center ${
-                      sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
-                    } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                      isActive
-                        ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                        : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                    }`}
-                    style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span className={isActive ? 'text-[#E5C76B]' : ''}>{HUB_ICONS[hub.id]}</span>
-                      {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{hub.label}</span>}
-                    </span>
-                    {!sidebarCollapsed && badge > 0 && (
-                      <span
-                        className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                          isActive ? 'text-[#E5C76B]' : 'text-[#8C6D14] dark:text-slate-400'
-                        }`}
-                      >
-                        {badge}
+                  <div key={hub.id} className="space-y-1">
+                    <button
+                      type="button"
+                      title={hub.description}
+                      onClick={() => handleSelectHub(hub.id)}
+                      className={`w-full flex items-center ${
+                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
+                      } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                        isActive
+                          ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                          : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                      }`}
+                      style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className={isActive ? 'text-[#E5C76B]' : ''}>{HUB_ICONS[hub.id]}</span>
+                        {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{hub.label}</span>}
                       </span>
+                      {!sidebarCollapsed && badge > 0 && (
+                        <span
+                          className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                            isActive ? 'text-[#E5C76B]' : 'text-[#8C6D14] dark:text-slate-400'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+
+                    {!sidebarCollapsed && isActive && hub.id === 'config' && visibleConfigTabs.length > 1 && (
+                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
+                        {visibleConfigTabs.map((tab) => {
+                          const subActive = configTab === tab.id;
+                          const subCount =
+                            tab.id === 'legal'
+                              ? hubBadges.legal
+                              : tab.id === 'parceiros'
+                                ? hubBadges.parceiros
+                                : 0;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setConfigTab(tab.id)}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
+                                subActive
+                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
+                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
+                              }`}
+                            >
+                              <span className="truncate whitespace-nowrap">{tab.label}</span>
+                              {subCount > 0 && (
+                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
+                                  {subCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
-                  </button>
+                  </div>
                 );
               })}
           </div>
@@ -1152,11 +1248,19 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               type="button"
               onClick={() => void handleRefreshAll()}
               disabled={refreshing}
-              title="Sincronizar dados agora"
+              title={
+                lastSyncedAt
+                  ? `Última sincronização às ${formatSyncTimeBR(lastSyncedAt)}. Clique para atualizar.`
+                  : 'Sincronizar dados agora'
+              }
               aria-label="Sincronizar dados agora"
               className="p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] disabled:opacity-50 shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              {justSynced && !refreshing ? (
+                <Check className="w-3.5 h-3.5 text-[#1E7E34] dark:text-emerald-400" />
+              ) : (
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#8C6D14] dark:text-[#E5C76B]' : ''}`} />
+              )}
             </button>
             <button
               type="button"
@@ -1172,16 +1276,16 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         </div>
       </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-clip">
-        {/* Topbar Limpa: Breadcrumb à esquerda · Busca + Ação Primária à direita */}
-        <header className="bg-white/95 dark:bg-[#0D1E31]/95 backdrop-blur-md border-b border-[#E5DFD2] dark:border-[#1C324B] px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30">
+      {/* Main Content — rolagem independente da barra lateral fixa */}
+      <div className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip">
+        {/* Barra Contextual Mínima: Breadcrumb à esquerda · Busca + Ação Primária à direita */}
+        <header className="bg-white/95 dark:bg-[#0D1E31]/95 backdrop-blur-md border-b border-[#E5DFD2] dark:border-[#1C324B] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Abrir menu do painel"
-              className="lg:hidden p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#0B1F33] dark:text-slate-200 shrink-0"
+              className="lg:hidden p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#0B1F33] dark:text-slate-200 shrink-0"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -1237,31 +1341,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </nav>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 max-w-full">
-            <button
-              type="button"
-              onClick={() => void handleRefreshAll()}
-              disabled={refreshing}
-              title={
-                lastSyncedAt
-                  ? `Última sincronização às ${formatSyncTimeBR(lastSyncedAt)}. Clique para atualizar.`
-                  : 'Sincronizar dados do painel agora'
-              }
-              aria-label="Sincronizar dados do painel"
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-[11px] font-medium text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C] disabled:opacity-60 whitespace-nowrap tabular-nums transition-colors"
-            >
-              {justSynced && !refreshing ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#1E7E34] dark:text-emerald-400 shrink-0" />
-                  <span className="text-[#1E7E34] dark:text-emerald-400 font-semibold">Sincronizado</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${refreshing ? 'animate-spin text-[#8C6D14] dark:text-[#E5C76B]' : ''}`} />
-                  <span>{lastSyncedAt ? formatSyncTimeBR(lastSyncedAt) : 'Atualizar'}</span>
-                </>
-              )}
-            </button>
+          <div className="flex items-center justify-end gap-2 shrink-0">
 
             {unreadChatCount > 0 && (
               <button
@@ -1383,110 +1463,202 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           </div>
         </header>
 
-        {/* Menu Mobile Ordenado por Etapas */}
+        {/* Gaveta Lateral Mobile (substitui menu superior duplicado) */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white dark:bg-[#0D1E31] border-b border-[#E5DFD2] dark:border-[#1C324B] p-3 space-y-3 no-print">
-            <div className="space-y-1">
-              <p className="px-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                Visão Geral
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {visibleHubs
-                  .filter((h) => h.id === 'hoje' || h.id === 'funil')
-                  .map((hub) => {
-                    const badge = hubBadges[hub.id];
-                    const active = activeHub === hub.id;
+          <div
+            className="fixed inset-0 z-50 lg:hidden flex bg-[#0B1F33]/45 backdrop-blur-[1px] no-print"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu lateral do painel"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            }}
+          >
+            <aside className="w-72 max-w-[85vw] h-full bg-white dark:bg-[#0D1E31] border-r border-[#E5DFD2] dark:border-[#1C324B] shadow-2xl flex flex-col overflow-hidden">
+              <div className="h-12 px-4 border-b border-[#E5DFD2] dark:border-[#1C324B] flex items-center justify-between gap-2 shrink-0">
+                <span className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+                  {empresa.nome_empresa}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Fechar menu lateral"
+                  className="p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#4A5A6D] dark:text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-3">
+                <div className="space-y-1">
+                  <p className="px-2 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
+                    Visão Geral
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {visibleHubs
+                      .filter((h) => h.id === 'hoje' || h.id === 'funil')
+                      .map((hub) => {
+                        const badge = hubBadges[hub.id];
+                        const active = activeHub === hub.id;
+                        return (
+                          <button
+                            key={hub.id}
+                            type="button"
+                            onClick={() => handleSelectHub(hub.id)}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                              active
+                                ? 'text-white'
+                                : 'text-[#0B1F33] dark:text-slate-200 bg-[#FAF9F6] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B]'
+                            }`}
+                            style={active ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              {HUB_ICONS[hub.id]}
+                              <span className="truncate">{hub.label}</span>
+                            </span>
+                            {badge > 0 && <span className="font-mono tabular-nums">{badge}</span>}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <p className="px-2 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
+                    Fluxo por Etapas (1 → {stageCadence.stages.length})
+                  </p>
+                  {stageCadence.stages.map(({ stage, displayStep, volumeCount }) => {
+                    const active = activeStageId === stage.id;
                     return (
-                      <button
-                        key={hub.id}
-                        type="button"
-                        onClick={() => handleSelectHub(hub.id)}
-                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
-                          active
-                            ? 'text-white'
-                            : 'text-[#0B1F33] dark:text-slate-200 bg-[#FAF9F6] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B]'
-                        }`}
-                        style={active ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                      >
-                        <span className="flex items-center gap-2 truncate">
-                          {HUB_ICONS[hub.id]}
-                          <span className="truncate">{hub.label}</span>
-                        </span>
-                        {badge > 0 && <span className="font-mono tabular-nums">{badge}</span>}
-                      </button>
+                      <div key={stage.id} className="space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectWorkflowStage(stage)}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                            active
+                              ? 'text-white'
+                              : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                          }`}
+                          style={active ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                        >
+                          <span className="flex items-center gap-2.5 truncate">
+                            <span className="font-mono text-[11px] font-bold opacity-85 tabular-nums">0{displayStep}</span>
+                            {STAGE_ICONS[stage.id]}
+                            <span className="truncate">{stage.label}</span>
+                          </span>
+                          {volumeCount > 0 && <span className="font-mono tabular-nums opacity-90">{volumeCount}</span>}
+                        </button>
+                        {active && stage.id === 'etapa_2_comercial' && visibleFinanceiroTabs.length > 1 && (
+                          <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5">
+                            {visibleFinanceiroTabs.map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => {
+                                  setFinanceiroTab(tab.id);
+                                  setMobileMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs ${
+                                  financeiroTab === tab.id
+                                    ? 'bg-[#F4F1EA] dark:bg-[#142942] font-semibold text-[#0B1F33] dark:text-white'
+                                    : 'text-[#4A5A6D] dark:text-slate-400'
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {active && stage.id === 'etapa_4_documentos' && visibleDocumentacaoTabs.length > 1 && (
+                          <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5">
+                            {visibleDocumentacaoTabs.map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => {
+                                  setProcessosTab(tab.id);
+                                  setMobileMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs ${
+                                  processosTab === tab.id
+                                    ? 'bg-[#F4F1EA] dark:bg-[#142942] font-semibold text-[#0B1F33] dark:text-white'
+                                    : 'text-[#4A5A6D] dark:text-slate-400'
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
+                </div>
+
+                <div className="space-y-1 pt-2 border-t border-[#E5DFD2] dark:border-[#1C324B]">
+                  {visibleHubs
+                    .filter((h) => h.id === 'simulador' || h.id === 'config')
+                    .map((hub) => (
+                      <div key={hub.id} className="space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectHub(hub.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold border border-[#E5DFD2] dark:border-[#1C324B] ${
+                            activeHub === hub.id
+                              ? 'text-white border-transparent'
+                              : 'text-[#0B1F33] dark:text-slate-200'
+                          }`}
+                          style={activeHub === hub.id ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                        >
+                          <span className="flex items-center gap-2">
+                            {HUB_ICONS[hub.id]}
+                            <span>{hub.label}</span>
+                          </span>
+                          {hubBadges[hub.id] > 0 && <span className="font-mono tabular-nums">{hubBadges[hub.id]}</span>}
+                        </button>
+                        {activeHub === hub.id && hub.id === 'config' && visibleConfigTabs.length > 1 && (
+                          <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5">
+                            {visibleConfigTabs.map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => {
+                                  setConfigTab(tab.id);
+                                  setMobileMenuOpen(false);
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs ${
+                                  configTab === tab.id
+                                    ? 'bg-[#F4F1EA] dark:bg-[#142942] font-semibold text-[#0B1F33] dark:text-white'
+                                    : 'text-[#4A5A6D] dark:text-slate-400'
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                </div>
               </div>
-            </div>
-
-            <div className="space-y-1">
-              <p className="px-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                Fluxo Operacional (Etapas 1 → {stageCadence.stages.length})
-              </p>
-              {stageCadence.stages.map(({ stage, displayStep, volumeCount }) => {
-                const active = activeStageId === stage.id;
-                return (
-                  <button
-                    key={stage.id}
-                    type="button"
-                    onClick={() => handleSelectWorkflowStage(stage)}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
-                      active
-                        ? 'text-white'
-                        : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
-                    }`}
-                    style={active ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <span className="font-mono text-[11px] font-bold opacity-85 tabular-nums">0{displayStep}</span>
-                      {STAGE_ICONS[stage.id]}
-                      <span className="truncate">{stage.label}</span>
-                    </span>
-                    {volumeCount > 0 && <span className="font-mono tabular-nums opacity-90">{volumeCount}</span>}
-                  </button>
-                );
-              })}
-            </div>
-
-            {visibleHubs
-              .filter((h) => h.id === 'simulador' || h.id === 'config')
-              .map((hub) => (
+              <div className="p-3 border-t border-[#E5DFD2] dark:border-[#1C324B] flex items-center gap-2 shrink-0">
                 <button
-                  key={hub.id}
                   type="button"
-                  onClick={() => handleSelectHub(hub.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold border border-[#E5DFD2] dark:border-[#1C324B] ${
-                    activeHub === hub.id
-                      ? 'text-white border-transparent'
-                      : 'text-[#0B1F33] dark:text-slate-200'
-                  }`}
-                  style={activeHub === hub.id ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  onClick={handleTogglePanelTheme}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
-                  <span className="flex items-center gap-2">
-                    {HUB_ICONS[hub.id]}
-                    <span>{hub.label}</span>
-                  </span>
-                  {hubBadges[hub.id] > 0 && <span className="font-mono tabular-nums">{hubBadges[hub.id]}</span>}
+                  {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  {isDark ? 'Modo Claro' : 'Modo Escuro'}
                 </button>
-              ))}
-            <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleTogglePanelTheme}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
-              >
-                {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                {isDark ? 'Modo Claro' : 'Modo Escuro'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sair
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sair
+                </button>
+              </div>
+            </aside>
           </div>
         )}
 
@@ -1508,85 +1680,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Navegação principal consolidada exclusivamente na barra lateral esquerda (sem barra horizontal duplicada) */}
-
-          {/* Barra de Sub-Abas Contextuais Focada: Etapa 4 (Documentação & Dossiê) exibe apenas Checklist e Dossiês */}
-          {activeStageId === 'etapa_4_documentos' && !selectedCaseId && visibleDocumentacaoTabs.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] w-fit max-w-full no-print">
-              {visibleDocumentacaoTabs.map((tab) => {
-                const active = processosTab === tab.id;
-                const count = tab.id === 'checklist' ? hubBadges.checklist : hubBadges.docsToCheck;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setProcessosTab(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                      active
-                        ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                        : 'text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-slate-100'
-                    }`}
-                  >
-                    {tab.label}
-                    {count > 0 ? ` (${count})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {activeHub === 'financeiro' && visibleFinanceiroTabs.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] w-fit max-w-full no-print">
-              {visibleFinanceiroTabs.map((tab) => {
-                const active = financeiroTab === tab.id;
-                const count = tab.id === 'assinaturas' ? hubBadges.assinaturasPendentes : undefined;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFinanceiroTab(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                      active
-                        ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                        : 'text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-slate-100'
-                    }`}
-                  >
-                    {tab.label}
-                    {count !== undefined && count > 0 ? ` (${count})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {activeHub === 'config' && visibleConfigTabs.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] w-fit max-w-full no-print">
-              {visibleConfigTabs.map((tab) => {
-                const active = configTab === tab.id;
-                const count =
-                  tab.id === 'legal'
-                    ? hubBadges.legal
-                    : tab.id === 'parceiros'
-                      ? hubBadges.parceiros
-                      : undefined;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setConfigTab(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                      active
-                        ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                        : 'text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-slate-100'
-                    }`}
-                  >
-                    {tab.label}
-                    {count !== undefined && count > 0 ? ` (${count})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Navegação 100% consolidada na barra lateral esquerda fixa (zero barra duplicada no topo) */}
 
           {!effectiveWorkspace ? (
             <SkeletonBlock rows={5} />
@@ -1644,7 +1738,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   docs={effectiveWorkspace.caseDocuments}
                   tasks={effectiveWorkspace.tasks}
                   deadlines={effectiveWorkspace.deadlines}
-                  onOpenCase={handleOpenCase}
+                  onOpenCase={(caseId) => setPanelDrawerCaseId(caseId)}
                   onOpenLeads={() => handleSelectHub('leads')}
                   onRefresh={handleRefreshAll}
                 />
@@ -2053,6 +2147,62 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             }
           }}
         />
+      )}
+      {/* Gaveta Lateral Global de Cliente e Processo (para Funil Kanban e atalhos sem sair da tela) */}
+      {effectiveWorkspace && (
+        <>
+          <ClientQuickDrawer
+            client={
+              panelDrawerClientId
+                ? effectiveWorkspace.clients.find((c) => c.id === panelDrawerClientId) ?? null
+                : null
+            }
+            onClose={() => setPanelDrawerClientId(null)}
+            role={userProfile.role}
+            dependents={effectiveWorkspace.dependents}
+            cases={effectiveWorkspace.cases}
+            onRefresh={handleRefreshAll}
+            onOpenCase={(caseId) => {
+              setPanelDrawerClientId(null);
+              handleOpenCase(caseId);
+            }}
+            onOpenCaseInDrawer={(caseId) => {
+              setPanelDrawerClientId(null);
+              setPanelDrawerCaseId(caseId);
+            }}
+          />
+          <CaseQuickDrawer
+            caseItem={
+              panelDrawerCaseId
+                ? effectiveWorkspace.cases.find((c) => c.id === panelDrawerCaseId) ?? null
+                : null
+            }
+            client={
+              panelDrawerCaseId
+                ? effectiveWorkspace.clients.find(
+                    (cl) =>
+                      cl.id ===
+                      effectiveWorkspace.cases.find((c) => c.id === panelDrawerCaseId)?.clientId,
+                  )
+                : undefined
+            }
+            docs={effectiveWorkspace.caseDocuments}
+            onClose={() => setPanelDrawerCaseId(null)}
+            role={userProfile.role}
+            userName={userProfile.nome || userProfile.email}
+            staffUsers={effectiveWorkspace.staffUsers}
+            visaCategories={visaCategories}
+            onRefresh={handleRefreshAll}
+            onOpenFullCase={(caseId) => {
+              setPanelDrawerCaseId(null);
+              handleOpenCase(caseId);
+            }}
+            onOpenClientInDrawer={(clientId) => {
+              setPanelDrawerCaseId(null);
+              setPanelDrawerClientId(clientId);
+            }}
+          />
+        </>
       )}
     </div>
   );

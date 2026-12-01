@@ -46,7 +46,7 @@ import { calcularTermometroDocumentos, calcularUrgencias } from '../../utils/cas
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../../utils/documentChat';
 import { buildWhatsAppUrl, formatCurrency, formatDateBR, formatDateTimeBR, openExternalSafe, toIsoDate } from '../../utils/formatters';
-import { computeUnifiedFunnelMetrics, type MacroFunnelStageId } from '../../utils/funnelModel';
+import type { MacroFunnelStageId } from '../../utils/funnelModel';
 import type { FunnelPerformancePeriod } from '../../utils/funnelPerformanceModel';
 import { countLegalReviewPending } from '../../utils/legalSync';
 import {
@@ -68,7 +68,6 @@ import type { PanelStageCadenceSnapshot } from '../../utils/panelWorkflowCadence
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
-import { PanelWorkflowCadenceOverview } from './PanelStageCadenceBar';
 
 const PainelAnalyticsRecharts = lazy(() =>
   import('./PainelAnalyticsRecharts').then((m) => ({ default: m.PainelAnalyticsRecharts })),
@@ -157,8 +156,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onNavigateSection,
   onQuickCreate,
   onRefresh,
-  stageCadence,
-  onSelectWorkflowStage,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
   const [filterOrigem, setFilterOrigem] = useState('Todas');
@@ -223,11 +220,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         todayIso,
       }),
     [role, filteredLeads, clients, cases, docs, deadlines, tasks, appointments, financialRecords, communicationLogs, todayIso],
-  );
-
-  const unifiedFunnel = useMemo(
-    () => computeUnifiedFunnelMetrics(filteredLeads, activeCases),
-    [filteredLeads, activeCases],
   );
 
   const avgThermometer = useMemo(() => {
@@ -505,100 +497,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         </div>
       </div>
 
-      {/* Faixa compacta de Ações Rápidas em ordem cronológica da consultoria (Etapas 1 → 6) */}
-      <section
-        aria-label="Atalhos operacionais rápidos"
-        className={`grid grid-cols-2 sm:grid-cols-3 ${
-          isAssistente ? 'lg:grid-cols-4' : 'lg:grid-cols-6'
-        } gap-2.5 no-print`}
-      >
-        <button
-          type="button"
-          onClick={() => onNavigateSection?.('leads')}
-          className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-        >
-          <UserCheck className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Triagem &amp; Leads</p>
-            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums truncate">
-              {dailySummary.newLeadsCount} novo(s)
-            </p>
-          </div>
-        </button>
-
-        {!isAssistente && (
-          <button
-            type="button"
-            onClick={() => onNavigateSection?.('assinaturas')}
-            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-          >
-            <FileSignature className="w-4 h-4 text-[#0F3D91] dark:text-sky-400 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Contratos</p>
-              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums truncate">
-                {contractSignatureOverview.metrics.pendentes > 0
-                  ? `${contractSignatureOverview.metrics.pendentes} pendente(s)`
-                  : `${contractSignatureOverview.metrics.assinados} assinado(s)`}
-              </p>
-            </div>
-          </button>
-        )}
-
-        {!isAssistente && (
-          <button
-            type="button"
-            onClick={() => (onQuickCreate ? onQuickCreate('new_client') : onNavigateSection?.('clientes'))}
-            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-          >
-            <UserPlus className="w-4 h-4 text-[#0B1F33] dark:text-[#E5C76B] shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Novo Cliente</p>
-              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">Cadastro &amp; Portal</p>
-            </div>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onNavigateSection?.('checklist')}
-          className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-        >
-          <ClipboardCheck className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Checklist Docs</p>
-            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums truncate">
-              {pendingDocsReview.length} p/ conferir
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => (onQuickCreate ? onQuickCreate('new_case') : onNavigateSection?.('casos'))}
-          className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-        >
-          <Briefcase className="w-4 h-4 text-[#0B1F33] dark:text-[#E5C76B] shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Novo Processo</p>
-            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">Protocolo SERMIG</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateSection?.('agenda')}
-          className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] hover:border-[#C8A236]/80 text-left transition-colors"
-        >
-          <Calendar className="w-4 h-4 text-[#1E7E34] dark:text-emerald-400 shrink-0" />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">Agenda &amp; Prazos</p>
-            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums truncate">
-              {appointmentsToday.length} hoje · {dailySummary.openTasksCount} tarefa(s)
-            </p>
-          </div>
-        </button>
-      </section>
-
       {/* Aviso normativo discreto apenas quando houver normas pendentes */}
       {!isAssistente && legalPending.totalAttention > 0 && onNavigateSection && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -737,105 +635,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </button>
         )}
       </div>
-
-      {/* Cadência da Consultoria em 6 Etapas (1 → 6) — ou fallback em 5 Marcos se renderizado isoladamente */}
-      {stageCadence && onSelectWorkflowStage ? (
-        <PanelWorkflowCadenceOverview
-          cadence={stageCadence}
-          onSelectStage={onSelectWorkflowStage}
-          onOpenFunnelKanban={onNavigateSection ? () => onNavigateSection('funil') : undefined}
-        />
-      ) : (
-        <section className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(11,31,51,0.04)]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
-                Fluxo Operacional em 5 Marcos
-              </h2>
-              <p className="text-xs text-[#4A5A6D] dark:text-slate-400">
-                Clique em uma etapa para abrir diretamente os leads ou processos naquele momento
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[#4A5A6D] dark:text-slate-300">
-              <span>
-                Conversão: <strong className="text-[#0B1F33] dark:text-slate-100">{unifiedFunnel.commercialConversionPct}%</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Conclusão: <strong className="text-[#1E7E34] dark:text-emerald-400">{unifiedFunnel.completionRatePct}%</strong>
-              </span>
-              {onNavigateSection && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateSection('funil')}
-                    className="font-semibold text-[var(--color-primary)] dark:text-[#E5C76B] hover:underline whitespace-nowrap"
-                  >
-                    Abrir Quadro Kanban →
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-            {unifiedFunnel.stages.map((item) => {
-              const isBottleneck =
-                unifiedFunnel.bottleneckStage?.id === item.stage.id && item.totalCount > 0;
-              const handleStageClick = () => {
-                if (onOpenFunnelStage) {
-                  onOpenFunnelStage(item.stage.id);
-                } else if (item.stage.id === 'diagnostico' || item.stage.id === 'proposta') {
-                  onNavigateSection?.('leads');
-                } else {
-                  onNavigateSection?.('casos');
-                }
-              };
-
-              return (
-                <button
-                  key={item.stage.id}
-                  type="button"
-                  onClick={handleStageClick}
-                  className="min-w-0 text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 bg-slate-50/60 dark:bg-slate-800/40 transition-colors flex flex-col justify-between gap-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 leading-snug break-words">
-                      {item.stage.ordem}. {item.stage.nome}
-                    </span>
-                    <span className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0 leading-none">
-                      {item.totalCount}
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${
-                            unifiedFunnel.totalActive > 0
-                              ? Math.max(item.totalCount > 0 ? 12 : 0, Math.round((item.totalCount / unifiedFunnel.totalActive) * 100))
-                              : 0
-                          }%`,
-                          backgroundColor: item.stage.corHex,
-                        }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug tabular-nums">
-                      {isBottleneck
-                        ? 'Maior volume atual'
-                        : item.conversionFromPrevPct !== null
-                          ? `${item.conversionFromPrevPct}% avanço da anterior`
-                          : `${item.leadsCount} lead(s) ativos`}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Painel Estatístico Recharts: Diagnósticos/Mês, Taxa de Conversão e Perfis Migratórios */}
       <Suspense fallback={<ChartSkeletonFallback />}>

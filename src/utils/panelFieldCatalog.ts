@@ -453,3 +453,13 @@ export function addDaysToIsoDate(isoDate: string | undefined, days: number, fall
   dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
 }
+
+export const STATUS_DOCUMENTO_OPTIONS: SelectOptionItem[] = [
+  { value: 'Pendente', label: 'Pendente' },
+  { value: 'Enviado', label: 'Enviado' },
+  { value: 'Em análise', label: 'Em análise' },
+  { value: 'Aprovado', label: 'Aprovado' },
+  { value: 'Reprovado', label: 'Reprovado' },
+  { value: 'Vencido', label: 'Vencido' },
+];
+

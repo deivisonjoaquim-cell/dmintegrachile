@@ -105,17 +105,11 @@ export function devE2eSaveDocument(
   data: Record<string, unknown>,
   _isNew?: boolean,
 ): void {
-  if (!e2eDataset[collectionName]) {
-    e2eDataset[collectionName] = [];
-  }
-  const list = e2eDataset[collectionName] as Array<Record<string, unknown>>;
+  const list = (e2eDataset[collectionName] || []) as Array<Record<string, unknown>>;
   const idx = list.findIndex((item) => item.id === docId);
   const next = { ...data, id: docId };
-  if (idx >= 0) {
-    list[idx] = next;
-  } else {
-    list.push(next);
-  }
+  e2eDataset[collectionName] =
+    idx >= 0 ? list.map((item, i) => (i === idx ? next : item)) : [...list, next];
   notifyListeners();
 }
 

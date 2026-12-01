@@ -5507,42 +5507,51 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           return (
                             <div
                               key={c.id}
-                              className="bg-white border border-slate-200 rounded-lg p-3 hover:border-[var(--color-primary)] transition-colors space-y-2"
+                              className="bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1C324B] rounded-lg p-3 hover:border-[var(--color-primary)] transition-colors space-y-2"
                             >
                               <button
                                 type="button"
-                                onClick={() => onSelectCase(c.id)}
-                                className="w-full text-left space-y-1"
+                                onClick={() => setQuickDrawerCaseId(c.id)}
+                                className="w-full text-left space-y-1 group"
                               >
-                                <p className="text-xs font-bold text-slate-900 leading-snug break-words line-clamp-2">{c.titulo}</p>
-                                <p className="text-[11px] text-slate-500 leading-snug break-words">
+                                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-[#8C6D14] dark:group-hover:text-[#E5C76B] leading-snug break-words line-clamp-2">{c.titulo}</p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug break-words">
                                   {clientMap.get(c.clientId)?.nomeCompleto || 'Cliente'}
                                 </p>
-                                <p className="text-[10px] font-medium text-slate-600 leading-snug break-words">
+                                <p className="text-[10px] font-medium text-slate-600 dark:text-slate-300 leading-snug break-words">
                                   Sub-etapa: {subSummary.subStageName}
                                 </p>
                               </button>
                               <div className="flex items-start justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-[var(--color-primary)] leading-snug break-words min-w-0">
+                                <span className="font-semibold text-[var(--color-primary)] dark:text-[#E5C76B] leading-snug break-words min-w-0">
                                   {c.statusSermig}
                                 </span>
                                 <span className="font-bold tabular-nums shrink-0" style={{ color: t.corHex }}>
                                   {t.notaGeral}%
                                 </span>
                               </div>
-                              <p className="text-[10px] text-slate-500 tabular-nums leading-relaxed break-words">
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums leading-relaxed break-words">
                                 {pendingDocs} doc(s) pend.
                                 {nextDl ? ` · Próx. ${formatDateBR(nextDl.dataLimite)}` : ''}
                                 {!isAssistente && cFin ? ` · ${formatCurrency(cFin.valorContrato, cFin.moeda)}` : ''}
                               </p>
-                              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onSelectCase(c.id)}
-                                  className="text-[10px] font-semibold text-slate-600 hover:text-slate-900 whitespace-nowrap"
-                                >
-                                  Abrir ficha
-                                </button>
+                              <div className="pt-2 border-t border-slate-100 dark:border-[#1C324B] flex flex-wrap items-center justify-between gap-1.5">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setQuickDrawerCaseId(c.id)}
+                                    className="text-[10px] font-semibold text-[#8C6D14] dark:text-[#E5C76B] hover:underline whitespace-nowrap"
+                                  >
+                                    Editar rápido
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectCase(c.id)}
+                                    className="text-[10px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap"
+                                  >
+                                    Ficha
+                                  </button>
+                                </div>
                                 <div className="flex flex-wrap items-center gap-1">
                                   {nextMacro && (
                                     <button
@@ -5990,12 +5999,17 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           setQuickDrawerClientId(null);
           onSelectCase(caseId);
         }}
+        onOpenCaseInDrawer={(caseId) => {
+          setQuickDrawerClientId(null);
+          setQuickDrawerCaseId(caseId);
+        }}
       />
 
       {/* Gaveta Lateral Rápida de Processo SERMIG (sem sair da lista) */}
       <CaseQuickDrawer
         caseItem={quickDrawerCase}
         client={quickDrawerCase ? clientMap.get(quickDrawerCase.clientId) : undefined}
+        docs={docs}
         onClose={() => setQuickDrawerCaseId(null)}
         role={role}
         userName={userProfile.nome || userProfile.email}
@@ -6005,6 +6019,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         onOpenFullCase={(caseId) => {
           setQuickDrawerCaseId(null);
           onSelectCase(caseId);
+        }}
+        onOpenClientInDrawer={(clientId) => {
+          setQuickDrawerCaseId(null);
+          setQuickDrawerClientId(clientId);
         }}
       />
     </div>
