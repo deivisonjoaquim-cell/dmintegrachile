@@ -830,7 +830,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
   if (role === 'assistente') {
     return (
       <div
-        className="border border-slate-200 p-8 text-center text-sm text-slate-600"
+        className="border border-slate-200 dark:border-[#1E2E47] p-8 text-center text-sm text-slate-600 dark:text-slate-300"
         style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--card-radius, 12px)' }}
       >
         Acesso restrito a Administradores e Consultores.
@@ -868,7 +868,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 type="button"
                 disabled={batchVerifying}
                 onClick={() => void handleBatchVerifyPendingNorms()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100/70 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 disabled:opacity-50"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 {batchVerifying ? 'Confirmando...' : 'Confirmar Pendentes'}
@@ -1007,12 +1007,12 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 setFilterStatus(filterStatus === 'Vigente' ? 'Todos' : 'Vigente');
                 setOnlyOutdated(false);
               }}
-              className={`text-left bg-white border rounded-xl p-3 transition-colors min-w-0 ${
-                filterStatus === 'Vigente' && !onlyOutdated ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 hover:border-slate-300'
+              className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-3 transition-colors min-w-0 ${
+                filterStatus === 'Vigente' && !onlyOutdated ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
               }`}
             >
-              <p className="text-[11px] text-slate-500 leading-snug">Vigentes</p>
-              <p className="text-lg font-bold text-[#1E7E34] tabular-nums">{healthStats.vigente}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Vigentes</p>
+              <p className="text-lg font-bold text-[#1E7E34] dark:text-emerald-400 tabular-nums">{healthStats.vigente}</p>
             </button>
             <button
               type="button"
@@ -1020,16 +1020,16 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 setFilterStatus(filterStatus === 'A verificar' ? 'Todos' : 'A verificar');
                 setOnlyOutdated(false);
               }}
-              className={`text-left bg-white border rounded-xl p-3 transition-colors min-w-0 ${
-                filterStatus === 'A verificar' ? 'border-amber-400 bg-amber-50/40' : 'border-slate-200 hover:border-slate-300'
+              className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-3 transition-colors min-w-0 ${
+                filterStatus === 'A verificar' ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-950/40' : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
               }`}
             >
-              <p className="text-[11px] text-slate-500 leading-snug">A verificar</p>
-              <p className="text-lg font-bold text-amber-700 tabular-nums">{healthStats.aVerificar}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">A verificar</p>
+              <p className="text-lg font-bold text-amber-700 dark:text-amber-300 tabular-nums">{healthStats.aVerificar}</p>
             </button>
-            <div className="bg-white border border-slate-200 rounded-xl p-3 min-w-0">
-              <p className="text-[11px] text-slate-500 leading-snug">Alteradas / Revog.</p>
-              <p className="text-lg font-bold text-slate-900 tabular-nums">
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 min-w-0">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Alteradas / Revog.</p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                 {healthStats.alterada} / {healthStats.revogada}
               </p>
             </div>
@@ -1039,25 +1039,25 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 setOnlyOutdated((v) => !v);
                 setFilterStatus('Todos');
               }}
-              className={`text-left bg-white border rounded-xl p-3 transition-colors min-w-0 ${
-                onlyOutdated ? 'border-[#C82333] bg-red-50/40' : 'border-slate-200 hover:border-slate-300'
+              className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-3 transition-colors min-w-0 ${
+                onlyOutdated ? 'border-[#C82333] bg-red-50/40 dark:bg-red-950/40' : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
               }`}
             >
-              <p className="text-[11px] text-slate-500 leading-snug">Revisão &gt; {diasAlerta}d</p>
-              <p className="text-lg font-bold text-[#C82333] tabular-nums">{healthStats.outdated}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Revisão &gt; {diasAlerta}d</p>
+              <p className="text-lg font-bold text-[#C82333] dark:text-red-400 tabular-nums">{healthStats.outdated}</p>
             </button>
-            <div className="bg-white border border-slate-200 rounded-xl p-3 min-w-0">
-              <p className="text-[11px] text-slate-500 leading-snug">Sem link oficial</p>
-              <p className="text-lg font-bold text-slate-700 tabular-nums">{healthStats.missingLink}</p>
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 min-w-0">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Sem link oficial</p>
+              <p className="text-lg font-bold text-slate-700 dark:text-slate-200 tabular-nums">{healthStats.missingLink}</p>
             </div>
-            <div className="bg-white border border-slate-200 rounded-xl p-3 min-w-0">
-              <p className="text-[11px] text-slate-500 leading-snug">Sem vínculos</p>
-              <p className="text-lg font-bold text-slate-700 tabular-nums">{healthStats.unlinked}</p>
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 min-w-0">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Sem vínculos</p>
+              <p className="text-lg font-bold text-slate-700 dark:text-slate-200 tabular-nums">{healthStats.unlinked}</p>
             </div>
           </div>
 
           {/* Busca, Filtros Avançados e Favoritos */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5">
               <div className="sm:col-span-2 lg:col-span-3 xl:col-span-2 relative min-w-0">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1065,13 +1065,13 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   value={searchLegal}
                   onChange={(e) => setSearchLegal(e.target.value)}
                   placeholder="Buscar por título, nº/ano, artigo ou tag..."
-                  className="w-full min-w-0 pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  className="w-full min-w-0 pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
                 />
               </div>
               <select
                 value={filterPais}
                 onChange={(e) => setFilterPais(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               >
                 <option value="Todos">País: Todos</option>
                 <option value="Chile">Chile</option>
@@ -1081,7 +1081,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               <select
                 value={filterTipo}
                 onChange={(e) => setFilterTipo(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               >
                 <option value="Todos">Tipo: Todos</option>
                 <option value="Lei">Lei</option>
@@ -1095,7 +1095,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               >
                 <option value="Todos">Status: Todos</option>
                 <option value="Vigente">Vigente</option>
@@ -1106,7 +1106,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               <select
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value as typeof sortOrder)}
-                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="w-full min-w-0 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               >
                 <option value="verificacao_asc">Mais antiga primeiro</option>
                 <option value="verificacao_desc">Mais recente primeiro</option>
@@ -1120,7 +1120,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   type="button"
                   onClick={() => setOnlyFav((v) => !v)}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
-                    onlyFav ? 'bg-amber-50 border-amber-300 text-amber-900' : 'border-slate-300 text-slate-600'
+                    onlyFav ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-300' : 'border-slate-300 dark:border-[#2C3F5E] text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   <Star className="w-3.5 h-3.5" />
@@ -1130,7 +1130,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   type="button"
                   onClick={() => setOnlyOutdated((v) => !v)}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
-                    onlyOutdated ? 'bg-red-50 border-red-300 text-[#C82333]' : 'border-slate-300 text-slate-600'
+                    onlyOutdated ? 'bg-red-50 dark:bg-red-950/40 border-red-300 dark:border-red-800/60 text-[#C82333] dark:text-red-400' : 'border-slate-300 dark:border-[#2C3F5E] text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
@@ -1139,7 +1139,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <button
                   type="button"
                   onClick={handleSavePreset}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200 font-medium hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   Salvar filtro atual
@@ -1149,13 +1149,13 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => handleApplyPreset(p)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200"
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#162238] border border-slate-200 dark:border-[#1E2E47] text-slate-700 dark:text-slate-200 hover:bg-slate-200"
                   >
                     {p.nome}
                   </button>
                 ))}
               </div>
-              <span className="text-slate-500 tabular-nums">{filteredLegal.length} norma(s) exibida(s)</span>
+              <span className="text-slate-500 dark:text-slate-400 tabular-nums">{filteredLegal.length} norma(s) exibida(s)</span>
             </div>
           </div>
 
@@ -1167,20 +1167,20 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               return (
                 <div
                   key={s.id}
-                  className={`bg-white border rounded-xl p-5 space-y-2.5 ${
-                    s.statusVigencia === 'Revogada' ? 'border-slate-300 opacity-80 bg-slate-50' : 'border-slate-200'
+                  className={`bg-white dark:bg-[#0D1422] border rounded-xl p-5 space-y-2.5 ${
+                    s.statusVigencia === 'Revogada' ? 'border-slate-300 dark:border-[#2C3F5E] opacity-80 bg-slate-50 dark:bg-[#111C30]' : 'border-slate-200 dark:border-[#1E2E47]'
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {s.pais} · {s.tipo} · {s.numeroAno || 'Portal'} · Versão {s.versao} · Status:{' '}
                         <strong>{s.statusVigencia}</strong>
                         {s.ultimaVerificacao ? ` · Verificada em ${formatDateBR(s.ultimaVerificacao)}` : ' · Nunca verificada'}
                         {s.responsavelVerificacao ? ` (${s.responsavelVerificacao})` : ''}
                       </p>
-                      <h3 className="text-base font-bold text-slate-900">{s.titulo}</h3>
-                      <p className="text-[11px] text-slate-500">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{s.titulo}</h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Vínculos: {usages.linkedVisas.length} visto(s) · {usages.linkedRules.length} regra(s) ·{' '}
                         {usages.activeCasesAffected.length} caso(s) ativo(s)
                       </p>
@@ -1191,7 +1191,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                         onClick={() => void handleToggleFavorite(s)}
                         aria-label="Favoritar norma"
                         className={`p-1.5 rounded-lg border ${
-                          isFav ? 'bg-amber-50 border-amber-300 text-amber-600' : 'border-slate-300 text-slate-400'
+                          isFav ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 text-amber-600' : 'border-slate-300 dark:border-[#2C3F5E] text-slate-400'
                         }`}
                       >
                         <Star className="w-3.5 h-3.5" />
@@ -1206,7 +1206,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleVerifySource(s)}
-                          className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-semibold text-emerald-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-300"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5 inline mr-1" />
                           Verificada
@@ -1215,7 +1215,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                       <button
                         type="button"
                         onClick={() => setUsageSource(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         <Link2 className="w-3.5 h-3.5" />
                         Onde é usada
@@ -1227,7 +1227,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                             setHistorySource(s);
                             setCompareHistIdx((s.historicoVersoes?.length || 1) - 1);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                         >
                           <History className="w-3.5 h-3.5" />
                           Histórico ({s.historicoVersoes?.length})
@@ -1236,7 +1236,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleVerifyNormaOnlineIa(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1E2E47]"
                       >
                         <Globe className="w-3.5 h-3.5 text-[var(--color-primary)]" />
                         Verificar Online (IA)
@@ -1247,7 +1247,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                           setIsNewSource(false);
                           setEditingSource(s);
                         }}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         Editar / IA
                       </button>
@@ -1256,7 +1256,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                           type="button"
                           onClick={() => requestDeleteLegalSource(s)}
                           aria-label={`Excluir norma ${s.titulo}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-[#C82333] hover:bg-red-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Excluir
@@ -1264,12 +1264,12 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                       )}
                     </div>
                   </div>
-                  <p className="text-xs text-slate-700">{s.resumoPortugues}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-700 dark:text-slate-200">{s.resumoPortugues}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     <strong>Entenda a Lei:</strong> {s.explicacaoCliente}
                   </p>
                   {s.notasInternasConsultor && (
-                    <p className="text-[11px] text-slate-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                    <p className="text-[11px] text-slate-700 dark:text-slate-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded px-2.5 py-1">
                       <strong>Nota interna do consultor:</strong> {s.notasInternasConsultor}
                     </p>
                   )}
@@ -1453,7 +1453,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                               type="button"
                               onClick={() => setExpandedVisaId(isExpanded ? null : v.id)}
                               aria-label={isExpanded ? 'Recolher requisitos' : 'Expandir requisitos'}
-                              className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500"
+                              className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400"
                             >
                               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                             </button>
@@ -1677,40 +1677,40 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
       {/* Modal Criar / Atualizar Norma Completa */}
       {editingSource && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handlePublishNormaUpdate} className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+          <form onSubmit={handlePublishNormaUpdate} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 {isNewSource ? 'Cadastrar Nova Norma / Portal Oficial' : `Atualizar Norma: ${editingSource.titulo}`}
               </h2>
-              <button type="button" onClick={() => setEditingSource(null)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={() => setEditingSource(null)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Título *</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Título *</label>
                 <input
                   required
                   value={editingSource.titulo}
                   onChange={(e) => setEditingSource({ ...editingSource, titulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Número / Ano</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Número / Ano</label>
                 <input
                   value={editingSource.numeroAno}
                   onChange={(e) => setEditingSource({ ...editingSource, numeroAno: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Tipo</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo</label>
                 <select
                   value={editingSource.tipo}
                   onChange={(e) => setEditingSource({ ...editingSource, tipo: e.target.value as LegalSourceType })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Lei">Lei</option>
                   <option value="Decreto">Decreto</option>
@@ -1722,11 +1722,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">País</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">País</label>
                 <select
                   value={editingSource.pais}
                   onChange={(e) => setEditingSource({ ...editingSource, pais: e.target.value as LegalSource['pais'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Chile">Chile</option>
                   <option value="Brasil">Brasil</option>
@@ -1734,11 +1734,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Status de Vigência</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Status de Vigência</label>
                 <select
                   value={editingSource.statusVigencia}
                   onChange={(e) => setEditingSource({ ...editingSource, statusVigencia: e.target.value as LegalSource['statusVigencia'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Vigente">Vigente</option>
                   <option value="A verificar">A verificar</option>
@@ -1747,52 +1747,52 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Link Oficial (BCN / SERMIG / Planalto / CNJ)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Link Oficial (BCN / SERMIG / Planalto / CNJ)</label>
                 <input
                   value={editingSource.linkOficial}
                   onChange={(e) => setEditingSource({ ...editingSource, linkOficial: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Órgão Emissor</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Órgão Emissor</label>
                 <input
                   value={editingSource.orgaoEmissor}
                   onChange={(e) => setEditingSource({ ...editingSource, orgaoEmissor: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block font-semibold text-slate-700 mb-1">Resumo Técnico em Português</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Resumo Técnico em Português</label>
                 <textarea
                   rows={2}
                   value={editingSource.resumoPortugues}
                   onChange={(e) => setEditingSource({ ...editingSource, resumoPortugues: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block font-semibold text-slate-700 mb-1">Explicação Simples para o Cliente (&ldquo;Entenda a Lei&rdquo;)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Explicação Simples para o Cliente (&ldquo;Entenda a Lei&rdquo;)</label>
                 <textarea
                   rows={2}
                   value={editingSource.explicacaoCliente}
                   onChange={(e) => setEditingSource({ ...editingSource, explicacaoCliente: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="block font-semibold text-slate-700 mb-1">Notas Internas do Consultor (nunca visíveis ao cliente)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Notas Internas do Consultor (nunca visíveis ao cliente)</label>
                 <input
                   value={editingSource.notasInternasConsultor || ''}
                   onChange={(e) => setEditingSource({ ...editingSource, notasInternasConsultor: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-bold text-slate-900">Consulta Online SERMIG/BCN &amp; Comparação Assistida por IA</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100">Consulta Online SERMIG/BCN &amp; Comparação Assistida por IA</p>
                 {!isNewSource && (
                   <button
                     type="button"
@@ -1811,10 +1811,10 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 value={normaNewText}
                 onChange={(e) => setNormaNewText(e.target.value)}
                 placeholder="Opcional: cole aqui o novo texto normativo ou resolução oficial para comparar com a versão atual..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
               />
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   {normaAttachment ? `IA Anexo: ${normaAttachment.name}` : 'Anexar PDF/Img p/ IA'}
                   <input
@@ -1827,7 +1827,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                     }}
                   />
                 </label>
-                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] cursor-pointer">
                   <FileText className="w-3.5 h-3.5" />
                   {editingSource.arquivoPdfUrl ? 'Substituir PDF salvo' : 'Salvar PDF no repositório'}
                   <input
@@ -1852,19 +1852,19 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   type="button"
                   disabled={normaAiLoading || (!normaNewText.trim() && !normaAttachment && !editingSource.arquivoPdfUrl)}
                   onClick={() => void handleAnalyzeNormaIa(false)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-slate-800 dark:text-slate-100 disabled:opacity-50"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent)]" />
                   {normaAiLoading ? normaAiProgress || 'Comparando...' : 'Analisar Texto/Anexo com IA'}
                 </button>
               </div>
               {normaAiError && (
-                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium flex flex-wrap items-center justify-between gap-2">
+                <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium flex flex-wrap items-center justify-between gap-2">
                   <span>{normaAiError}</span>
                   <button
                     type="button"
                     onClick={() => setNormaAiError(null)}
-                    className="p-0.5 rounded hover:bg-red-100"
+                    className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-950/60"
                     aria-label="Fechar erro"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1872,18 +1872,18 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 </div>
               )}
               {normaAiDraft && (
-                <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                <div className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-amber-900">
+                      <span className="font-bold text-amber-900 dark:text-amber-300">
                         {normaAiDraft.origemLabel || 'Rascunho gerado pela IA'}
                       </span>
                       {normaAiDraft.situacaoAtual && (
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                             normaAiDraft.possuiAtualizacao
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-900'
+                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300'
+                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300'
                           }`}
                         >
                           {normaAiDraft.situacaoAtual}
@@ -1906,7 +1906,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                               : prev,
                           );
                         }}
-                        className="px-2.5 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold"
+                        className="px-2.5 py-1 rounded border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 font-semibold"
                       >
                         Aplicar nos campos
                       </button>
@@ -1918,7 +1918,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                             ? void handleAnalyzeNormaIa(true)
                             : void handleVerifyNormaOnlineIa(undefined, true)
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold disabled:opacity-50"
                       >
                         <RotateCcw className="w-3 h-3" /> Reconsultar
                       </button>
@@ -1932,8 +1932,8 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   )}
                   <p><strong>Divergências:</strong> {(normaAiDraft.divergencias || []).join('; ') || 'Nenhuma'}</p>
                   {(normaAiDraft.fontesOnline || []).length > 0 && (
-                    <div className="pt-1 border-t border-slate-100 space-y-1">
-                      <p className="font-semibold text-slate-700">Fontes oficiais encontradas na busca:</p>
+                    <div className="pt-1 border-t border-slate-100 dark:border-[#1E2E47] space-y-1">
+                      <p className="font-semibold text-slate-700 dark:text-slate-200">Fontes oficiais encontradas na busca:</p>
                       <div className="flex flex-wrap gap-2">
                         {normaAiDraft.fontesOnline!.map((f, idx) => (
                           <a
@@ -1941,7 +1941,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                             href={f.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] text-[var(--color-primary)] hover:underline"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-[11px] text-[var(--color-primary)] hover:underline"
                           >
                             {f.titulo} <ExternalLink className="w-2.5 h-2.5" />
                           </a>
@@ -1954,7 +1954,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setEditingSource(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs">
+              <button type="button" onClick={() => setEditingSource(null)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs">
                 Cancelar
               </button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1E7E34]">
@@ -1968,13 +1968,13 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
       {/* Modal "Onde esta norma é usada" */}
       {usageSource && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E2E47] pb-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Onde esta norma é usada</h2>
-                <p className="text-xs text-slate-500">{usageSource.titulo}</p>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Onde esta norma é usada</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{usageSource.titulo}</p>
               </div>
-              <button type="button" onClick={() => setUsageSource(null)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={() => setUsageSource(null)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1983,11 +1983,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               return (
                 <div className="space-y-4 text-xs">
                   <div>
-                    <p className="font-bold text-slate-800 mb-1">Subcategorias SERMIG ({u.linkedVisas.length})</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">Subcategorias SERMIG ({u.linkedVisas.length})</p>
                     {u.linkedVisas.length === 0 ? (
-                      <p className="text-slate-500">Nenhuma subcategoria vinculada diretamente.</p>
+                      <p className="text-slate-500 dark:text-slate-400">Nenhuma subcategoria vinculada diretamente.</p>
                     ) : (
-                      <ul className="list-disc list-inside text-slate-700 space-y-0.5">
+                      <ul className="list-disc list-inside text-slate-700 dark:text-slate-200 space-y-0.5">
                         {u.linkedVisas.map((v) => (
                           <li key={v.id}>Cód. {v.codigo} — {v.nomePortugues}</li>
                         ))}
@@ -1995,11 +1995,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                     )}
                   </div>
                   <div>
-                    <p className="font-bold text-slate-800 mb-1">Regras do Diagnóstico ({u.linkedRules.length})</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">Regras do Diagnóstico ({u.linkedRules.length})</p>
                     {u.linkedRules.length === 0 ? (
-                      <p className="text-slate-500">Nenhuma regra vinculada.</p>
+                      <p className="text-slate-500 dark:text-slate-400">Nenhuma regra vinculada.</p>
                     ) : (
-                      <ul className="list-disc list-inside text-slate-700 space-y-0.5">
+                      <ul className="list-disc list-inside text-slate-700 dark:text-slate-200 space-y-0.5">
                         {u.linkedRules.map((r) => (
                           <li key={r.id}>{r.codigo} — {r.nome}</li>
                         ))}
@@ -2007,14 +2007,14 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                     )}
                   </div>
                   <div>
-                    <p className="font-bold text-slate-800 mb-1">Casos Ativos Afetados ({u.activeCasesAffected.length})</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">Casos Ativos Afetados ({u.activeCasesAffected.length})</p>
                     {u.activeCasesAffected.length === 0 ? (
-                      <p className="text-slate-500">Nenhum caso ativo impactado.</p>
+                      <p className="text-slate-500 dark:text-slate-400">Nenhum caso ativo impactado.</p>
                     ) : (
                       <div className="space-y-1.5">
                         {u.activeCasesAffected.map((cs) => (
-                          <div key={cs.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-800">{cs.titulo} (Etapa {cs.etapaPipeline})</span>
+                          <div key={cs.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-800 dark:text-slate-100">{cs.titulo} (Etapa {cs.etapaPipeline})</span>
                             {onOpenCase && (
                               <button
                                 type="button"
@@ -2022,7 +2022,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                                   setUsageSource(null);
                                   onOpenCase(cs.id);
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white font-semibold"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                               >
                                 <Eye className="w-3 h-3" /> Abrir Caso
                               </button>
@@ -2042,13 +2042,13 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
       {/* Modal Histórico + Comparação Lado a Lado + Restauração */}
       {historySource && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white rounded-xl max-w-4xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-4xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E2E47] pb-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Histórico e Comparação de Versões — {historySource.titulo}</h2>
-                <p className="text-xs text-slate-500">Versão atual: {historySource.versao}</p>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Histórico e Comparação de Versões — {historySource.titulo}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Versão atual: {historySource.versao}</p>
               </div>
-              <button type="button" onClick={() => setHistorySource(null)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={() => setHistorySource(null)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -2061,7 +2061,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                       type="button"
                       onClick={() => setCompareHistIdx(idx)}
                       className={`px-3 py-1.5 rounded-lg border font-semibold ${
-                        compareHistIdx === idx ? 'border-[var(--color-primary)] bg-slate-900 text-white' : 'border-slate-300 text-slate-700'
+                        compareHistIdx === idx ? 'border-[var(--color-primary)] bg-slate-900 text-white' : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       v{h.versao} ({formatDateBR(h.data)})
@@ -2074,13 +2074,13 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   return (
                     <>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                          <p className="font-bold text-slate-700">Versão Anterior (v{sel.versao} · {formatDateBR(sel.data)})</p>
-                          <p className="text-slate-600 whitespace-pre-wrap">{sel.resumo}</p>
+                        <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-2">
+                          <p className="font-bold text-slate-700 dark:text-slate-200">Versão Anterior (v{sel.versao} · {formatDateBR(sel.data)})</p>
+                          <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{sel.resumo}</p>
                         </div>
-                        <div className="p-4 rounded-xl bg-emerald-50/40 border border-emerald-200 space-y-2">
-                          <p className="font-bold text-emerald-900">Versão Atual Publicada (v{historySource.versao})</p>
-                          <p className="text-slate-800 whitespace-pre-wrap">{historySource.resumoPortugues}</p>
+                        <div className="p-4 rounded-xl bg-emerald-50/40 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
+                          <p className="font-bold text-emerald-900 dark:text-emerald-300">Versão Atual Publicada (v{historySource.versao})</p>
+                          <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap">{historySource.resumoPortugues}</p>
                         </div>
                       </div>
                       <div className="flex justify-end">

@@ -135,7 +135,7 @@ export const SermigSimulatorShowcase: React.FC<SermigSimulatorShowcaseProps> = (
               type="button"
               onMouseEnter={() => prefetchRouteChunk('/acompanhar')}
               onClick={() => onNavigateAction('/acompanhar')}
-              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 hover:bg-white/10 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 hover:bg-white/10 dark:hover:bg-[#162238] text-sm font-semibold text-white transition-colors whitespace-nowrap"
             >
               <Lock className="w-3.5 h-3.5 text-[#C9A86A]" />
               {isEsCL ? 'Ya soy cliente · Entrar al Portal' : 'Já sou cliente · Entrar no Portal'}

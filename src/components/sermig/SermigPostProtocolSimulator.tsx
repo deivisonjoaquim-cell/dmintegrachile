@@ -200,7 +200,7 @@ export const SermigPostProtocolSimulator: React.FC<SermigPostProtocolSimulatorPr
               <button
                 type="button"
                 onClick={onGoToPortal}
-                className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold text-white whitespace-nowrap transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-white/15 dark:bg-[#0D1422]/15 hover:bg-white/25 dark:hover:bg-[#162238] text-xs font-semibold text-white whitespace-nowrap transition-colors"
               >
                 Simular Entrada (Etapas 0–6)
               </button>
@@ -208,7 +208,7 @@ export const SermigPostProtocolSimulator: React.FC<SermigPostProtocolSimulatorPr
             <button
               type="button"
               onClick={handleResetPostFlow}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/30 text-xs font-semibold text-white hover:bg-white/10 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/30 text-xs font-semibold text-white hover:bg-white/10 dark:hover:bg-[#162238] whitespace-nowrap transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Reiniciar ciclo
@@ -243,7 +243,7 @@ export const SermigPostProtocolSimulator: React.FC<SermigPostProtocolSimulatorPr
                     <span
                       className={`w-6 h-6 rounded-full text-xs font-mono font-bold flex items-center justify-center shrink-0 ${
                         active
-                          ? 'bg-white text-[#0039A6]'
+                          ? 'bg-white dark:bg-[#0D1422] text-[#0039A6]'
                           : isDone
                             ? 'bg-emerald-600 text-white'
                             : 'bg-[#F1F5F9] dark:bg-[#090F1A] text-[#475569] dark:text-slate-300'
@@ -675,7 +675,7 @@ export const SermigPostProtocolSimulator: React.FC<SermigPostProtocolSimulatorPr
                           Folio {folio} · Verificador {codigoVerif}
                         </p>
                       </div>
-                      <div className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] shrink-0">
+                      <div className="p-1.5 rounded-lg bg-white dark:bg-[#0D1422] border border-[#E2E8F0] dark:border-[#1E2E47] shrink-0">
                         <QrCodeSvg value={`ESTAMPADO|${folio}|${codigoVerif}`} size={58} />
                       </div>
                     </div>

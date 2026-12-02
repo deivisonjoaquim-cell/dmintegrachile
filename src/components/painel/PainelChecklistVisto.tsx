@@ -522,8 +522,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       {/* Cabeçalho e Ações Primárias */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Checklist de Documentos por Visto</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Checklist de Documentos por Visto</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Consulte os documentos exigidos para cada categoria migratória e marque o status de conclusão diretamente no processo.
           </p>
         </div>
@@ -533,7 +533,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
               type="button"
               disabled={bulkBusy}
               onClick={() => void handleGenerateMissingDocs()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ListChecks className="w-3.5 h-3.5" />}
               Registrar {missingInCaseCount} pendente(s) no caso
@@ -557,7 +557,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center justify-between gap-3"
+          className="rounded-xl border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-800 dark:text-red-300 flex items-center justify-between gap-3"
         >
           <span className="inline-flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -570,7 +570,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       )}
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-300 flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
             <span>{feedback}</span>
@@ -583,19 +583,19 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
 
       {/* Barra de Seleção de Caso, Categoria de Visto e Pessoa */}
       <section
-        className="border border-slate-200 p-5 space-y-4"
+        className="border border-slate-200 dark:border-[#1E2E47] p-5 space-y-4"
         style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--card-radius, 12px)' }}
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label htmlFor="checklist-case-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor="checklist-case-select" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
               Caso / Cliente vinculado
             </label>
             <select
               id="checklist-case-select"
               value={localCaseId}
               onChange={(e) => handleCaseSelectChange(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-900 dark:text-slate-100"
             >
               <option value="">Somente consulta por categoria (sem vínculo)</option>
               {activeCases.map((c) => {
@@ -610,7 +610,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
           </div>
 
           <div>
-            <label htmlFor="checklist-visa-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor="checklist-visa-select" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
               Categoria de Visto (Subcategoria)
             </label>
             <select
@@ -621,7 +621,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                 setErrorMsg(null);
                 setSelectedVisaId(e.target.value);
               }}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-900 dark:text-slate-100"
             >
               {visaCategories.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -632,14 +632,14 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
           </div>
 
           <div>
-            <label htmlFor="checklist-pessoa-select" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label htmlFor="checklist-pessoa-select" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
               Pessoa do Dossiê
             </label>
             <select
               id="checklist-pessoa-select"
               value={selectedPessoa}
               onChange={(e) => setSelectedPessoa(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-900 dark:text-slate-100"
             >
               {pessoaOptions.map((p) => (
                 <option key={p} value={p}>
@@ -652,7 +652,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
 
         {/* Aviso quando visualizando categoria diferente do caso ativo */}
         {activeCase && !canPersistToCase && selectedVisa && (
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs text-amber-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-[#1E2E47] text-xs text-amber-800 dark:text-amber-300">
             <span>
               Você está consultando os requisitos de <strong>{selectedVisa.nomePortugues}</strong>. O caso{' '}
               <strong>{activeCase.titulo}</strong> usa atualmente outra categoria.
@@ -661,7 +661,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedVisaId(activeCaseVisaId)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
               >
                 Voltar à categoria do caso
               </button>
@@ -679,7 +679,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
         )}
 
         {!activeCase && (
-          <div className="pt-3 border-t border-slate-100 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
             <span>
               Modo de consulta: as marcações abaixo servem para conferência rápida nesta tela. Selecione um caso acima para persistir o checklist no Firestore.
             </span>
@@ -697,13 +697,13 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
 
         {/* Resumo da Categoria & Barra de Progresso */}
         {selectedVisa && (
-          <div className="pt-4 border-t border-slate-200 space-y-3">
+          <div className="pt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-3">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-sm font-bold text-slate-900">
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Cód. {selectedVisa.codigo} — {selectedVisa.nomePortugues}
                 </p>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                   <span>{selectedVisa.nomeEspanhol}</span>
                   <span aria-hidden="true">·</span>
                   <span>Vigência: {selectedVisa.vigenciaMeses} meses</span>
@@ -722,19 +722,19 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
 
               <div className="flex items-center gap-5 shrink-0 text-xs">
                 <div>
-                  <p className="text-slate-500">Concluídos</p>
-                  <p className="text-sm font-bold text-slate-900 tabular-nums">
+                  <p className="text-slate-500 dark:text-slate-400">Concluídos</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                     {summary.completed} / {summary.total}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Obrigatórios</p>
-                  <p className="text-sm font-bold text-slate-900 tabular-nums">
+                  <p className="text-slate-500 dark:text-slate-400">Obrigatórios</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                     {summary.completedObrigatorios} / {summary.totalObrigatorios}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Progresso</p>
+                  <p className="text-slate-500 dark:text-slate-400">Progresso</p>
                   <p
                     className="text-sm font-bold tabular-nums"
                     style={{
@@ -748,7 +748,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
             </div>
 
             <div
-              className="h-2 w-full rounded-full bg-slate-200 overflow-hidden"
+              className="h-2 w-full rounded-full bg-slate-200 dark:bg-[#1E2E47] overflow-hidden"
               role="progressbar"
               aria-valuenow={progressPercent}
               aria-valuemin={0}
@@ -771,16 +771,16 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       {expiringEntries.length > 0 && (
         <section
           aria-label="Lembretes de vencimento do checklist"
-          className="border border-amber-200 bg-amber-50/70 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/40 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           style={{ borderRadius: 'var(--card-radius, 12px)' }}
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs space-y-0.5">
-              <p className="font-bold text-slate-900">
+              <p className="font-bold text-slate-900 dark:text-slate-100">
                 Lembretes de Vencimento: {expiringEntries.length} item(ns) expira(m) em menos de 30 dias
               </p>
-              <p className="text-slate-700">
+              <p className="text-slate-700 dark:text-slate-200">
                 {expiringEntries
                   .slice(0, 3)
                   .map((e) => `${e.nomeDocumento} (${expirationByKey.get(e.key)?.statusLabel || 'Vencendo'})`)
@@ -792,7 +792,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
           <button
             type="button"
             onClick={() => setStatusFilter(statusFilter === 'vencendo' ? 'todos' : 'vencendo')}
-            className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-100/60 whitespace-nowrap shrink-0"
+            className="px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-[#0D1422] text-xs font-semibold text-amber-900 dark:text-amber-300 hover:bg-amber-100/60 dark:hover:bg-amber-950/60 whitespace-nowrap shrink-0"
           >
             {statusFilter === 'vencendo'
               ? 'Mostrar todos'
@@ -804,7 +804,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
       {/* Filtros & Busca */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg" role="group" aria-label="Filtrar por conclusão">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#162238] rounded-lg" role="group" aria-label="Filtrar por conclusão">
             {(
               [
                 { id: 'todos', label: `Todos (${summary.total})` },
@@ -819,8 +819,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                 onClick={() => setStatusFilter(btn.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap tabular-nums ${
                   statusFilter === btn.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
                 {btn.label}
@@ -828,7 +828,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg" role="group" aria-label="Filtrar por obrigatoriedade">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#162238] rounded-lg" role="group" aria-label="Filtrar por obrigatoriedade">
             {(
               [
                 { id: 'todos', label: 'Todos os níveis' },
@@ -842,8 +842,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                 onClick={() => setPriorityFilter(btn.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
                   priorityFilter === btn.id
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
                 {btn.label}
@@ -860,24 +860,24 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filtrar documento, categoria ou órgão..."
             aria-label="Filtrar itens do checklist"
-            className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/30"
+            className="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/30"
           />
         </div>
       </div>
 
       {/* Lista do Checklist */}
       <section
-        className="border border-slate-200 overflow-hidden"
+        className="border border-slate-200 dark:border-[#1E2E47] overflow-hidden"
         style={{ backgroundColor: 'var(--color-surface)', borderRadius: 'var(--card-radius, 12px)' }}
       >
         {entries.length === 0 ? (
           <div className="p-8 text-center space-y-3">
             <ClipboardCheck className="w-8 h-8 text-slate-400 mx-auto" />
             <div className="space-y-1">
-              <p className="text-sm font-bold text-slate-900">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Nenhum requisito padrão cadastrado para esta categoria ainda
               </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 Cadastre os documentos exigidos em Base Legal &amp; Vistos ou adicione documentos manualmente dentro do dossiê do caso.
               </p>
             </div>
@@ -886,7 +886,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigateSection('legal')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   Configurar em Base Legal &amp; Vistos
@@ -906,7 +906,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
           </div>
         ) : filteredEntries.length === 0 ? (
           <div className="p-8 text-center space-y-2">
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               Nenhum item corresponde aos filtros aplicados.
             </p>
             <button
@@ -922,7 +922,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
             {filteredEntries.map((entry) => {
               const isBusy = busyKey === entry.key;
               const isExpanded = expandedKey === entry.key;
@@ -935,7 +935,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                 <div
                   key={entry.key}
                   className={`px-4 py-3.5 transition-colors ${
-                    entry.completed ? 'bg-slate-50/60' : 'hover:bg-slate-50/80'
+                    entry.completed ? 'bg-slate-50/60 dark:bg-[#111C30]/60' : 'hover:bg-slate-50/80 dark:hover:bg-[#162238]'
                   }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -951,11 +951,11 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                         className={`mt-0.5 w-6 h-6 rounded-md border flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${
                           entry.completed
                             ? 'bg-[#16A34A] border-[#16A34A] text-white'
-                            : 'bg-white border-slate-300 text-transparent hover:border-slate-500'
+                            : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-transparent hover:border-slate-500'
                         } disabled:opacity-50`}
                       >
                         {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500 dark:text-slate-400" />
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
@@ -972,8 +972,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                             disabled={isBusy}
                             className={`text-left text-sm font-semibold transition-colors ${
                               entry.completed
-                                ? 'text-slate-500 line-through'
-                                : 'text-slate-900 hover:text-[var(--color-primary)]'
+                                ? 'text-slate-500 dark:text-slate-400 line-through'
+                                : 'text-slate-900 dark:text-slate-100 hover:text-[var(--color-primary)]'
                             }`}
                           >
                             {entry.nomeDocumento}
@@ -993,10 +993,10 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
                           <span>{entry.categoriaDoc}</span>
                           <span aria-hidden="true">·</span>
-                          <span className={entry.obrigatorio ? 'font-medium text-slate-700' : 'text-slate-500'}>
+                          <span className={entry.obrigatorio ? 'font-medium text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}>
                             {entry.obrigatorio ? 'Obrigatório' : 'Opcional'}
                           </span>
                           {entry.orgaoEmissor && (
@@ -1018,7 +1018,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           {expEval?.dataValidadeEfetiva && !isExpiring && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="tabular-nums text-slate-600">
+                              <span className="tabular-nums text-slate-600 dark:text-slate-300">
                                 Válido até {expEval.dataValidadeBR}
                               </span>
                             </>
@@ -1046,7 +1046,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                     {/* Coluna Direita: Emissão, Apostila, Tradução, Status, Detalhes */}
                     <div className="flex flex-wrap items-center gap-2 pl-0 sm:pl-9 md:pl-0 min-w-0">
                       {canPersistToCase && (entry.validadeDias > 0 || entry.dataEmissao || entry.dataValidadeCalculada) && (
-                        <label className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-600 max-w-full">
+                        <label className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 max-w-full">
                           <span>Emissão:</span>
                           <input
                             type="date"
@@ -1054,7 +1054,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                             value={entry.dataEmissao ? entry.dataEmissao.slice(0, 10) : ''}
                             disabled={isBusy}
                             onChange={(e) => handleEmissionDateChange(entry, e.target.value)}
-                            className="min-w-0 max-w-full px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 tabular-nums disabled:opacity-50"
+                            className="min-w-0 max-w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-800 dark:text-slate-100 tabular-nums disabled:opacity-50"
                           />
                         </label>
                       )}
@@ -1067,8 +1067,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           onClick={() => handleToggleApostilado(entry)}
                           className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                             entry.apostilado
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]'
                           } disabled:opacity-50`}
                         >
                           {entry.apostilado ? 'Apostila OK' : 'Marcar Apostila'}
@@ -1083,8 +1083,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           onClick={() => handleToggleTraduzido(entry)}
                           className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
                             entry.traduzido
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]'
                           } disabled:opacity-50`}
                         >
                           {entry.traduzido ? 'Tradução OK' : 'Marcar Tradução'}
@@ -1115,7 +1115,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           type="button"
                           onClick={() => setExpandedKey(isExpanded ? null : entry.key)}
                           aria-expanded={isExpanded}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                         >
                           <span>Instruções</span>
                           {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -1129,7 +1129,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           onClick={() => setDeleteTargetDoc(entry.document!)}
                           title={`Excluir "${entry.nomeDocumento}" do dossiê do caso`}
                           aria-label={`Excluir "${entry.nomeDocumento}" do dossiê`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-xs font-semibold text-[#C82333] hover:bg-red-50 disabled:opacity-50 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 disabled:opacity-50 whitespace-nowrap"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Excluir</span>
@@ -1140,8 +1140,8 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
 
                   {/* Motivo rápido de reprovação em 1 clique */}
                   {canPersistToCase && entry.document && entry.status === 'Reprovado' && (
-                    <div className="mt-2.5 ml-9 p-2.5 rounded-lg border border-red-200 bg-red-50/60 space-y-1.5">
-                      <p className="text-[11px] font-bold text-[#C82333]">
+                    <div className="mt-2.5 ml-9 p-2.5 rounded-lg border border-red-200 dark:border-red-800/60 bg-red-50/60 dark:bg-red-950/40 space-y-1.5">
+                      <p className="text-[11px] font-bold text-[#C82333] dark:text-red-400">
                         Motivo da reprovação (clique para selecionar ou personalize abaixo):
                       </p>
                       <div className="flex flex-wrap gap-1">
@@ -1154,7 +1154,7 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                             className={`px-2 py-0.5 rounded-md border text-[11px] transition-colors ${
                               entry.document?.motivoReprovacao === opt.value
                                 ? 'border-[#C82333] bg-[#C82333] text-white font-semibold'
-                                : 'border-red-200 bg-white text-[#C82333] hover:bg-red-50'
+                                : 'border-red-200 dark:border-red-800/60 bg-white dark:bg-[#0D1422] text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60'
                             }`}
                           >
                             {opt.label}
@@ -1170,30 +1170,30 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
                           }
                         }}
                         placeholder="Ou digite um motivo específico para o cliente..."
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-red-300 bg-white text-xs text-[#C82333]"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800/60 bg-white dark:bg-[#0D1422] text-xs text-[#C82333] dark:text-red-400"
                       />
                     </div>
                   )}
 
                   {/* Painel Expandido de Instruções */}
                   {isExpanded && hasDetails && (
-                    <div className="mt-3 ml-9 pt-3 border-t border-slate-200/80 text-xs text-slate-600 space-y-1.5">
+                    <div className="mt-3 ml-9 pt-3 border-t border-slate-200/80 dark:border-[#1E2E47] text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
                       {entry.requirement?.descricao && (
                         <p>
-                          <strong className="text-slate-800">Descrição:</strong> {entry.requirement.descricao}
+                          <strong className="text-slate-800 dark:text-slate-100">Descrição:</strong> {entry.requirement.descricao}
                         </p>
                       )}
                       {entry.comoObterInstrucoes && (
                         <p>
-                          <strong className="text-slate-800">Como obter:</strong> {entry.comoObterInstrucoes}
+                          <strong className="text-slate-800 dark:text-slate-100">Como obter:</strong> {entry.comoObterInstrucoes}
                         </p>
                       )}
                       <div className="flex flex-wrap items-center gap-4 pt-1">
                         {entry.exigeApostila && (
-                          <span className="text-slate-600">Exige Apostila de Haia</span>
+                          <span className="text-slate-600 dark:text-slate-300">Exige Apostila de Haia</span>
                         )}
                         {entry.exigeTraducao && (
-                          <span className="text-slate-600">Exige Tradução Juramentada (Espanhol)</span>
+                          <span className="text-slate-600 dark:text-slate-300">Exige Tradução Juramentada (Espanhol)</span>
                         )}
                         {entry.comoObterUrl && (
                           <a

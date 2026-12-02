@@ -330,7 +330,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               <p className="text-sm text-slate-400 leading-relaxed max-w-md">
                 {translateText(lc.rodapeSubtitulo) || t.footer.defaultSubtitle}
               </p>
-              <div className="pt-1 space-y-1 text-xs text-slate-500">
+              <div className="pt-1 space-y-1 text-xs text-slate-500 dark:text-slate-400">
                 <p>{translateText(empresa.endereco_cidade)}</p>
                 <p>{translateText(empresa.razao_social_cnpj_rut)}</p>
               </div>
@@ -375,7 +375,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                       e.preventDefault();
                       onNavigate(isStaff ? '/painel' : '/entrar-equipe');
                     }}
-                    className="text-slate-500 hover:text-slate-200 transition-colors text-xs"
+                    className="text-slate-500 dark:text-slate-400 hover:text-slate-200 transition-colors text-xs"
                   >
                     {t.footer.teamArea}
                   </a>
@@ -438,7 +438,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   type="button"
                   onClick={toggleTheme}
                   aria-pressed={isDark}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/10 text-xs font-medium text-slate-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/10 dark:hover:bg-[#162238] text-xs font-medium text-slate-300 transition-colors"
                 >
                   {isDark ? <Sun className="w-3.5 h-3.5 text-[#C9A86A]" /> : <Moon className="w-3.5 h-3.5 text-slate-400" />}
                   {isDark ? 'Modo claro' : locale === 'es-CL' ? 'Modo oscuro' : 'Modo escuro'}
@@ -446,18 +446,18 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               </div>
 
               {empresa.ultimaRevisaoNormativa && (
-                <p className="text-xs text-slate-500 tabular-nums">
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {t.footer.lastLegalReview} {formatDateBR(empresa.ultimaRevisaoNormativa)}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="pt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="pt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <p className="leading-relaxed max-w-4xl">
               {translateText(empresa.avisoLegal) || t.footer.defaultLegalNotice}
             </p>
-            <p className="whitespace-nowrap shrink-0 text-slate-500">
+            <p className="whitespace-nowrap shrink-0 text-slate-500 dark:text-slate-400">
               © {new Date().getFullYear()} {brandShortName} · {translateText(lc.rodapeCopyright) || t.footer.defaultCopyright}
             </p>
           </div>

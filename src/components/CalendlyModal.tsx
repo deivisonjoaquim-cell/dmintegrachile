@@ -81,7 +81,7 @@ export const CalendlyModal: React.FC<CalendlyModalProps> = ({
         <BrandRibbon className="h-[3px] w-full" />
         <div className="bg-[#0B1F33] text-white flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center shrink-0">
               <Calendar className="w-4 h-4 text-[#E5C76B]" />
             </div>
             <div className="min-w-0">
@@ -95,7 +95,7 @@ export const CalendlyModal: React.FC<CalendlyModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar agendamento"
-            className="p-2 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+            className="p-2 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

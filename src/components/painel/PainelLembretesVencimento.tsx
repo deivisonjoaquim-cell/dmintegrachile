@@ -555,7 +555,7 @@ export const PainelLembretesVencimento: React.FC<PainelLembretesVencimentoProps>
               type="checkbox"
               checked={autoSweepEnabled}
               onChange={handleToggleAutoSweep}
-              className="rounded border-slate-300 text-[var(--color-primary)]"
+              className="rounded border-slate-300 dark:border-[#2C3F5E] text-[var(--color-primary)]"
             />
             Envio automático (≤ {alertDays}d)
           </label>
@@ -565,7 +565,7 @@ export const PainelLembretesVencimento: React.FC<PainelLembretesVencimentoProps>
               type="checkbox"
               checked={copyConsultant}
               onChange={(e) => setCopyConsultant(e.target.checked)}
-              className="rounded border-slate-300 text-[var(--color-primary)]"
+              className="rounded border-slate-300 dark:border-[#2C3F5E] text-[var(--color-primary)]"
             />
             Cópia para mim
           </label>
@@ -745,7 +745,7 @@ export const PainelLembretesVencimento: React.FC<PainelLembretesVencimentoProps>
                         ? 'bg-red-50 dark:bg-red-950/50 text-[#DC2626] dark:text-red-400'
                         : isWarning
                           ? 'bg-amber-50 dark:bg-amber-950/50 text-[#D97706] dark:text-amber-400'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                     }`}
                     title={item.statusLabel}
                   >
@@ -896,7 +896,7 @@ export const PainelLembretesVencimento: React.FC<PainelLembretesVencimentoProps>
                 type="button"
                 onClick={() => setPreviewModal(null)}
                 aria-label="Fechar pré-visualização"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -906,7 +906,7 @@ export const PainelLembretesVencimento: React.FC<PainelLembretesVencimentoProps>
                 title="Pré-visualização do e-mail automático"
                 srcDoc={previewModal.html}
                 sandbox=""
-                className="w-full min-h-[460px] bg-white rounded-lg border border-slate-200"
+                className="w-full min-h-[460px] bg-white dark:bg-[#0D1422] rounded-lg border border-slate-200 dark:border-[#1E2E47]"
               />
             </div>
           </div>

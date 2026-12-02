@@ -61,7 +61,7 @@ export const SermigPortalChrome: React.FC<SermigPortalChromeProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-md bg-white text-[#0039A6] flex flex-col items-center justify-center shrink-0 font-bold leading-none select-none"
+              className="w-10 h-10 rounded-md bg-white dark:bg-[#0D1422] text-[#0039A6] flex flex-col items-center justify-center shrink-0 font-bold leading-none select-none"
               aria-hidden="true"
             >
               <span className="text-[9px] tracking-tight text-[#D52B1E] font-extrabold">GOB</span>
@@ -89,7 +89,7 @@ export const SermigPortalChrome: React.FC<SermigPortalChromeProps> = ({
                   <button
                     type="button"
                     onClick={onLogoutSimulated}
-                    className="px-2.5 py-1 rounded border border-white/30 text-[11px] font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap"
+                    className="px-2.5 py-1 rounded border border-white/30 text-[11px] font-semibold text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors whitespace-nowrap"
                   >
                     Cerrar sesión
                   </button>
@@ -129,7 +129,7 @@ export const SermigPortalChrome: React.FC<SermigPortalChromeProps> = ({
                     <span
                       className={`w-5 h-5 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 ${
                         isActive
-                          ? 'bg-white text-[#0039A6]'
+                          ? 'bg-white dark:bg-[#0D1422] text-[#0039A6]'
                           : isDone
                             ? 'bg-emerald-600 text-white'
                             : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'

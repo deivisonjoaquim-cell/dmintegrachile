@@ -146,7 +146,7 @@ export const ChileArrivalProjectionPanel: React.FC<ChileArrivalProjectionPanelPr
             type="checkbox"
             checked={withoutLocalGuarantor}
             onChange={(e) => onToggleWithoutLocalGuarantor(e.target.checked)}
-            className="mt-0.5 rounded border-[#D1D5DB]"
+            className="mt-0.5 rounded border-[#D1D5DB] dark:border-[#2C3F5E]"
           />
           <span className="text-[#0B1628] dark:text-slate-200 leading-snug">
             <strong>Chegada sem aval (fiador) ou histórico de RUT chileno</strong> — simula 2 meses de garantia em vez de 1 mês.
@@ -297,7 +297,7 @@ export const ChileArrivalProjectionPanel: React.FC<ChileArrivalProjectionPanelPr
         <div className="w-full h-64 min-w-0">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
               <XAxis dataKey="month" interval={0} tick={{ fontSize: 11 }} />
               <YAxis
                 tick={{ fontSize: 11 }}
@@ -328,19 +328,19 @@ export const ChileArrivalProjectionPanel: React.FC<ChileArrivalProjectionPanelPr
               <Area
                 type="monotone"
                 dataKey={primaryName}
-                stroke="#0F3D91"
-                fill="#0F3D91"
-                fillOpacity={0.14}
-                strokeWidth={2}
+                stroke="#3B82F6"
+                fill="#3B82F6"
+                fillOpacity={0.2}
+                strokeWidth={2.2}
               />
               {comparison.compare && compareName && (
                 <Area
                   type="monotone"
                   dataKey={compareName}
-                  stroke="#C9A86A"
-                  fill="#C9A86A"
-                  fillOpacity={0.12}
-                  strokeWidth={2}
+                  stroke="#D4B475"
+                  fill="#D4B475"
+                  fillOpacity={0.18}
+                  strokeWidth={2.2}
                 />
               )}
             </AreaChart>

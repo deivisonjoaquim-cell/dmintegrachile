@@ -2107,19 +2107,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     return (
       <div className="space-y-6">
         {/* Sticky Case Header com atalhos e Base Legal */}
-        <div className="sticky top-14 z-20 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-4 py-3 shadow-xs space-y-2 no-print">
+        <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-xs border border-slate-200 dark:border-[#1E2E47] rounded-xl px-4 py-3 shadow-xs space-y-2 no-print">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => onSelectCase(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Voltar
               </button>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-900 truncate">{activeCase.titulo}</p>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{activeCase.titulo}</p>
                 {activeClient && (
                   <button
                     type="button"
@@ -2140,7 +2140,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 value={activeCase.etapaPipeline}
                 onChange={(e) => void handleStageChange(Number(e.target.value))}
                 aria-label="Sub-etapa operacional"
-                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
+                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium"
               >
                 {PIPELINE_STAGES.map((st) => (
                   <option key={st.numero} value={st.numero}>
@@ -2152,7 +2152,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 value={activeCase.statusSermig}
                 onChange={(e) => void handleSermigStatusChange(e.target.value as Case['statusSermig'])}
                 aria-label="Status SERMIG"
-                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
+                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium"
               >
                 {SERMIG_STATUSES.map((s) => (
                   <option key={s} value={s}>
@@ -2166,7 +2166,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
                   setContractModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
               >
                 <FileSignature className="w-3.5 h-3.5" />
                 Contrato / PDF
@@ -2174,7 +2174,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <button
                 type="button"
                 onClick={() => setLegalModalOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-[var(--color-primary)] hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[var(--color-primary)] hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 Base Legal
@@ -2183,7 +2183,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           </div>
 
           {/* Barra Interativa dos 5 Marcos do Processo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
             {MACRO_FUNNEL_STAGES.map((stage) => {
               const currentMacro = getMacroStageForCase(activeCase);
               const isCurrent = currentMacro.id === stage.id;
@@ -2203,8 +2203,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     isCurrent
                       ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)] font-semibold'
                       : isDone
-                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900 hover:bg-emerald-100/70'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60'
+                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2E47]'
                   }`}
                 >
                   <span className="block leading-snug break-words">
@@ -2216,15 +2216,15 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4 overflow-hidden">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-4 overflow-hidden">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 break-words">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 break-words">
                 Cliente: {activeClient?.nomeCompleto || '—'} · {activeClient?.email} · {activeClient?.whatsapp}
               </p>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 break-words">{activeCase.titulo}</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5 break-words">{activeCase.titulo}</h1>
               {activeCase.encerradoEm && (
-                <p className="text-xs text-slate-600 mt-1 break-words">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 break-words">
                   Caso encerrado em {formatDateTimeBR(activeCase.encerradoEm)} · Motivo: {activeCase.motivoEncerramento}
                 </p>
               )}
@@ -2235,7 +2235,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   aria-label="Modalidade de consultoria"
                   value={normalizePaidModality(activeClient.modalidadeConsultoria || activeCase.modalidadeConsultoria)}
                   onChange={(e) => void handleChangeClientModality(activeClient, e.target.value as PaidConsultancyModality)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white text-slate-800 max-w-full"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 max-w-full"
                 >
                   <option value="orientativa">Consultoria Orientativa</option>
                   <option value="completa">Consultoria Completa</option>
@@ -2252,8 +2252,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border max-w-full ${
                   (activeClient ? activeClient.portalLiberado : activeCase.portalLiberado)
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-white border-slate-300 text-slate-700'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
+                    : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 {(activeClient ? activeClient.portalLiberado : activeCase.portalLiberado)
@@ -2282,7 +2282,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   }
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border max-w-full ${
-                  activeCase.relatorioViabilidadeLiberado ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-white border-slate-300 text-slate-700'
+                  activeCase.relatorioViabilidadeLiberado ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300' : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 {activeCase.relatorioViabilidadeLiberado ? 'Parecer Visível ao Cliente' : 'Liberar Parecer ao Cliente'}
@@ -2297,7 +2297,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       label: activeCase.titulo,
                     })
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 text-[#C82333] bg-white hover:bg-red-50 shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
                   Excluir Processo
@@ -2307,7 +2307,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           </div>
 
           {/* 8 Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 pt-2 no-print">
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-[#1E2E47] pt-2 no-print">
             {visibleTabs.map((t) => (
               <button
                 key={t.id}
@@ -2316,7 +2316,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                   caseTab === t.id
                     ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800'
                 }`}
               >
                 {t.label}
@@ -2325,12 +2325,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           </div>
 
           {feedback && (
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium no-print">
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium no-print">
               {feedback}
             </div>
           )}
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium no-print">
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium no-print">
               {errorMsg}
             </div>
           )}
@@ -2339,7 +2339,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {caseTab === 'resumo' && (
             <div className="space-y-6 pt-2">
               {/* Ações operacionais rápidas do caso */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] no-print">
                 <div className="flex flex-wrap gap-2">
                   <UiButton type="button" size="sm" variant="outline" onClick={() => void handleGenerateAutomaticDeadlines()}>
                     <Calendar className="w-3.5 h-3.5" />
@@ -2395,11 +2395,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Subcategoria SERMIG</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Subcategoria SERMIG</label>
                   <select
                     value={activeCase.visaCategoryId || 'visa_15_mercosul'}
                     onChange={(e) => void handleSaveCaseField({ visaCategoryId: e.target.value }, 'visaCategoryId')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     {visaCategories.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -2409,7 +2409,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Número do Pedido SERMIG</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Número do Pedido SERMIG</label>
                   <input
                     defaultValue={activeCase.numeroPedidoSermig || ''}
                     onBlur={(e) => {
@@ -2418,11 +2418,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       }
                     }}
                     placeholder="Ex.: SOL-2026-000123"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Data do Protocolo</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data do Protocolo</label>
                   <input
                     type="date"
                     defaultValue={activeCase.dataProtocolo || ''}
@@ -2431,11 +2431,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         void handleSaveCaseField({ dataProtocolo: e.target.value }, 'dataProtocolo');
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Data Limite Entrada (90d Estampado)</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data Limite Entrada (90d Estampado)</label>
                   <input
                     type="date"
                     defaultValue={activeCase.dataLimiteEntrada || ''}
@@ -2444,11 +2444,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         void handleSaveCaseField({ dataLimiteEntrada: e.target.value }, 'dataLimiteEntrada');
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Vencimento da Residência (Janela Prorrogação)</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Vencimento da Residência (Janela Prorrogação)</label>
                   <input
                     type="date"
                     defaultValue={activeCase.dataVencimentoResidencia || ''}
@@ -2457,11 +2457,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         void handleSaveCaseField({ dataVencimentoResidencia: e.target.value }, 'dataVencimentoResidencia');
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Prazo Requerimento / Descargos</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Prazo Requerimento / Descargos</label>
                   <input
                     type="date"
                     defaultValue={activeCase.prazoRequerimento || ''}
@@ -2470,28 +2470,28 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         void handleSaveCaseField({ prazoRequerimento: e.target.value }, 'prazoRequerimento');
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
               </div>
 
               {/* Comprovante de protocolo SERMIG & Histórico de mudanças de status */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 no-print">
-                <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
-                  <p className="text-xs font-bold text-slate-900">Comprovante Oficial de Protocolo SERMIG</p>
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] space-y-2.5">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Comprovante Oficial de Protocolo SERMIG</p>
                   <div className="flex flex-wrap items-center gap-2">
                     {activeCase.comprovanteProtocoloUrl && (
                       <a
                         href={activeCase.comprovanteProtocoloUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         Ver Comprovante
                       </a>
                     )}
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer hover:bg-slate-100">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
                       <Upload className="w-3.5 h-3.5" />
                       {uploadingProtocolo ? 'Enviando...' : activeCase.comprovanteProtocoloUrl ? 'Substituir PDF/Comprovante' : 'Anexar Comprovante SERMIG'}
                       <input
@@ -2534,7 +2534,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </UiButton>
                   </div>
                   {(activeCase.historicoStatusSermig || []).length > 0 && (
-                    <div className="max-h-28 overflow-y-auto space-y-1 pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+                    <div className="max-h-28 overflow-y-auto space-y-1 pt-1 border-t border-slate-100 dark:border-[#1E2E47] text-[11px] text-slate-600 dark:text-slate-300">
                       {[...(activeCase.historicoStatusSermig || [])].reverse().map((h, idx) => (
                         <p key={idx}>
                           <strong>{h.status}</strong> ({formatDateTimeBR(h.data)} · {h.autor}){h.nota ? ` — ${h.nota}` : ''}
@@ -2546,7 +2546,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {activeCase.overrideProtocoloMinimo && (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-300">
                   <p className="font-semibold">Override de Protocolo Mínimo Registrado</p>
                   <p>
                     Autorizado por {activeCase.overrideProtocoloMinimo.autorizadoPor} em{' '}
@@ -2556,11 +2556,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               )}
 
               {!isAssistente && (
-                <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
+                <div className="p-5 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">Parecer Técnico &amp; Viabilidade (Confrontado com Base Legal)</h3>
-                      <p className="text-xs text-slate-500">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Parecer Técnico &amp; Viabilidade (Confrontado com Base Legal)</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         A IA gera um rascunho citando exclusivamente a Base Legal cadastrada. Edite e aprove antes de liberar ao cliente.
                       </p>
                     </div>
@@ -2585,25 +2585,25 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       value={parecerFoco}
                       onChange={(e) => setParecerFoco(e.target.value)}
                       placeholder="Foco opcional para a IA (ex.: destacar dependente menor, prazo de entrada em 90 dias, contrato remoto)..."
-                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-800"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-800 dark:text-slate-100"
                     />
                   </div>
 
                   {aiParecerLoading && aiParecerProgress && (
-                    <p className="text-xs font-medium text-slate-600" role="status" aria-live="polite">
+                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300" role="status" aria-live="polite">
                       {aiParecerProgress}
                     </p>
                   )}
 
                   {aiParecerError && (
-                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium flex flex-wrap items-center justify-between gap-2">
+                    <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 flex-1 break-words">{aiParecerError}</span>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                           type="button"
                           disabled={aiParecerLoading}
                           onClick={() => void handleGenerateAiParecer(true)}
-                          className="px-2.5 py-1 rounded border border-red-300 bg-white text-[#C82333] font-semibold hover:bg-red-50 disabled:opacity-50"
+                          className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800/60 bg-white dark:bg-[#0D1422] text-[#C82333] dark:text-red-400 font-semibold hover:bg-red-50 dark:hover:bg-red-950/60 disabled:opacity-50"
                         >
                           Tentar novamente com IA
                         </button>
@@ -2611,7 +2611,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           type="button"
                           disabled={aiParecerLoading}
                           onClick={handleApplyLocalParecerFallback}
-                          className="px-2.5 py-1 rounded border border-amber-300 bg-amber-50 text-amber-950 font-semibold hover:bg-amber-100 disabled:opacity-50"
+                          className="px-2.5 py-1 rounded border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-300 font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/60 disabled:opacity-50"
                         >
                           Preencher pelas regras locais
                         </button>
@@ -2620,23 +2620,23 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   )}
 
                   {parecerDraft && (
-                    <form onSubmit={handleSaveParecerDraft} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                    <form onSubmit={handleSaveParecerDraft} className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="space-y-1 min-w-0">
                           {parecerDraft.fallback || parecerDraft.origem === 'regras' ? (
                             <>
-                              <p className="text-xs font-semibold text-amber-950">
+                              <p className="text-xs font-semibold text-amber-950 dark:text-amber-300">
                                 {parecerDraft.origemLabel || 'Rascunho estruturado pelas regras SERMIG/BCN'}
                               </p>
                               {parecerDraft.mensagemUsuario && (
-                                <p className="text-xs text-amber-900">{parecerDraft.mensagemUsuario}</p>
+                                <p className="text-xs text-amber-900 dark:text-amber-300">{parecerDraft.mensagemUsuario}</p>
                               )}
                             </>
                           ) : (
-                            <p className="text-xs font-semibold text-emerald-900">
+                            <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-300">
                               {parecerDraft.origemLabel || 'Rascunho editável gerado pela IA'} — revise e ajuste antes de aprovar.
                               {parecerDraft.fromCache && (
-                                <span className="ml-1.5 font-normal text-emerald-800">
+                                <span className="ml-1.5 font-normal text-emerald-800 dark:text-emerald-300">
                                   (Cache local{parecerDraft.cacheExpiresAt ? ` · válido até ${formatCacheExpiryTimeBR(parecerDraft.cacheExpiresAt)}` : ''})
                                 </span>
                               )}
@@ -2647,7 +2647,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           <button
                             type="button"
                             onClick={() => void handleCopyParecerText('draft', parecerDraft)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                           >
                             <Copy className="w-3.5 h-3.5" />
                             {copiedParecerId === 'draft' ? 'Copiado!' : 'Copiar'}
@@ -2656,7 +2656,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             type="button"
                             disabled={aiParecerLoading || savingParecer}
                             onClick={() => void handleGenerateAiParecer(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             {aiParecerLoading ? aiParecerProgress || 'Atualizando...' : 'Regerar com IA'}
@@ -2665,45 +2665,45 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">Enquadramento Legal</label>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Enquadramento Legal</label>
                           <textarea
                             rows={4}
                             value={parecerDraft.enquadramentoLegal}
                             onChange={(e) => updateParecerDraft({ ...parecerDraft, enquadramentoLegal: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">Elegibilidade &amp; Riscos</label>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Elegibilidade &amp; Riscos</label>
                           <textarea
                             rows={4}
                             value={parecerDraft.elegibilidadeRiscos}
                             onChange={(e) => updateParecerDraft({ ...parecerDraft, elegibilidadeRiscos: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">Fundamentação Normativa</label>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Fundamentação Normativa</label>
                           <textarea
                             rows={3}
                             value={parecerDraft.fundamentacaoNormativa}
                             onChange={(e) => updateParecerDraft({ ...parecerDraft, fundamentacaoNormativa: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">Recomendações ao Cliente</label>
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Recomendações ao Cliente</label>
                           <textarea
                             rows={3}
                             value={parecerDraft.recomendacoes}
                             onChange={(e) => updateParecerDraft({ ...parecerDraft, recomendacoes: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                           />
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-[#1E2E47]">
                         <div className="flex flex-wrap items-center gap-4">
-                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                             <span>Nota de Viabilidade (0–100):</span>
                             <input
                               type="number"
@@ -2716,10 +2716,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   notaGeral: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                                 })
                               }
-                              className="w-20 px-2 py-1 rounded border border-slate-300 font-mono tabular-nums text-xs"
+                              className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-mono tabular-nums text-xs"
                             />
                           </label>
-                          <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                          <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                             <input
                               type="checkbox"
                               checked={parecerDraft.liberadoAoCliente}
@@ -2733,7 +2733,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             type="button"
                             disabled={savingParecer}
                             onClick={() => updateParecerDraft(null)}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium disabled:opacity-50"
                           >
                             Descartar
                           </button>
@@ -2751,21 +2751,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
                   {caseAssessments.length > 0 && (
                     <div className="space-y-2">
-                      <p className="text-xs font-semibold text-slate-700">Versões Salvas:</p>
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Versões Salvas:</p>
                       {caseAssessments.map((va) => (
-                        <div key={va.id} className="bg-white border border-slate-200 rounded-lg p-3.5 text-xs space-y-1.5">
+                        <div key={va.id} className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-lg p-3.5 text-xs space-y-1.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-bold text-slate-900 dark:text-slate-100">
                               Versão {va.versao} · Nota {va.notaGeral}/100 · {formatDateTimeBR(va.createdAt)} · {va.autorNome}
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className={va.liberadoAoCliente ? 'text-[#1E7E34] font-semibold' : 'text-slate-500'}>
+                              <span className={va.liberadoAoCliente ? 'text-[#1E7E34] font-semibold' : 'text-slate-500 dark:text-slate-400'}>
                                 {va.liberadoAoCliente ? 'Liberado ao cliente' : 'Uso interno'}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => void handleCopyParecerText(va.id, va)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] text-[11px] font-semibold whitespace-nowrap shrink-0"
                               >
                                 <Copy className="w-3 h-3" />
                                 {copiedParecerId === va.id ? 'Copiado!' : 'Copiar'}
@@ -2784,7 +2784,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                     liberadoAoCliente: va.liberadoAoCliente,
                                   })
                                 }
-                                className="px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] text-[11px] font-semibold whitespace-nowrap shrink-0"
                               >
                                 Nova versão desta
                               </button>
@@ -2813,7 +2813,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                         : `Parecer v${va.versao} ocultado do Portal do Cliente.`,
                                     );
                                   }}
-                                  className="px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                  className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] text-[11px] font-semibold whitespace-nowrap shrink-0"
                                 >
                                   {va.liberadoAoCliente ? 'Ocultar do Portal' : 'Liberar no Portal'}
                                 </button>
@@ -2828,7 +2828,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                       label: `Versão ${va.versao}`,
                                     })
                                   }
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 text-[#C82333] hover:bg-red-50 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-[11px] font-semibold whitespace-nowrap shrink-0"
                                   aria-label={`Excluir parecer versão ${va.versao}`}
                                 >
                                   <Trash2 className="w-3 h-3" />
@@ -2837,8 +2837,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               )}
                             </div>
                           </div>
-                          <p className="text-slate-700 whitespace-pre-wrap">{va.enquadramentoLegal}</p>
-                          <p className="text-slate-600 whitespace-pre-wrap">{va.recomendacoes}</p>
+                          <p className="text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{va.enquadramentoLegal}</p>
+                          <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{va.recomendacoes}</p>
                         </div>
                       ))}
                     </div>
@@ -2852,22 +2852,22 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {caseTab === 'dependentes' && (
             <div className="space-y-5 pt-2">
               {canManageClients && (
-                <form onSubmit={handleAddDependent} className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+                <form onSubmit={handleAddDependent} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nome completo do dependente</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome completo do dependente</label>
                     <input
                       required
                       value={depForm.nomeCompleto}
                       onChange={(e) => setDepForm({ ...depForm, nomeCompleto: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Parentesco</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Parentesco</label>
                     <select
                       value={depForm.parentesco}
                       onChange={(e) => setDepForm({ ...depForm, parentesco: e.target.value as Dependent['parentesco'] })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                     >
                       <option value="Cônjuge">Cônjuge</option>
                       <option value="Companheiro(a)">Companheiro(a)</option>
@@ -2878,7 +2878,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Idade</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Idade</label>
                     <input
                       type="number"
                       min={0}
@@ -2886,29 +2886,29 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       value={depForm.idade}
                       onChange={(e) => setDepForm({ ...depForm, idade: e.target.value })}
                       placeholder="Ex.: 12"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white tabular-nums"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Passaporte</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Passaporte</label>
                     <input
                       value={depForm.passaporteNumero}
                       onChange={(e) => setDepForm({ ...depForm, passaporteNumero: e.target.value })}
                       placeholder="Nº passaporte"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Validade Passaporte</label>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Validade Passaporte</label>
                     <input
                       type="date"
                       value={depForm.passaporteValidade}
                       onChange={(e) => setDepForm({ ...depForm, passaporteValidade: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div className="sm:col-span-4">
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                       <input
                         type="checkbox"
                         checked={depForm.estudante}
@@ -2930,27 +2930,27 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               )}
 
               {caseDependents.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4">Nenhum dependente vinculado a este cliente.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400 py-4">Nenhum dependente vinculado a este cliente.</p>
               ) : (
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
                   {caseDependents.map((dep) => {
                     const passDays = daysUntilDate(dep.passaporteValidade);
                     const depDocsCount = caseDocs.filter((d) => d.pessoa === dep.nomeCompleto).length;
                     return (
                       <div key={dep.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div>
-                          <p className="text-sm font-semibold text-slate-900">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                             {dep.nomeCompleto}
                             {dep.idade !== undefined ? ` (${dep.idade} anos)` : ''}
                             {dep.estudante ? ' · Estudante' : ''}
                           </p>
-                          <p className="text-slate-500">
+                          <p className="text-slate-500 dark:text-slate-400">
                             {dep.parentesco}
                             {dep.passaporteNumero ? ` · Passaporte ${dep.passaporteNumero}` : ''}
                             {dep.passaporteValidade ? ` · Val. ${formatDateBR(dep.passaporteValidade)}` : ''}
                           </p>
                           {passDays !== null && passDays < 365 && (
-                            <p className="text-[11px] font-semibold text-amber-800 mt-0.5">
+                            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 mt-0.5">
                               Alerta: passaporte com menos de 12 meses de validade ({passDays} dias).
                             </p>
                           )}
@@ -2962,7 +2962,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               setDocPersonFilter(dep.nomeCompleto);
                               setCaseTab('documentos');
                             }}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                           >
                             Ver Documentos ({depDocsCount})
                           </button>
@@ -2976,7 +2976,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   label: dep.nomeCompleto,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-[#C82333] hover:bg-red-50 text-xs font-semibold whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-xs font-semibold whitespace-nowrap shrink-0"
                               aria-label={`Remover ${dep.nomeCompleto}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -2997,20 +2997,20 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             <div className="space-y-6 pt-2">
               {/* Termômetro e ações em lote */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 no-print">
-                <div className="lg:col-span-2 p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                <div className="lg:col-span-2 p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-slate-900">
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                       Termômetro Ponderado (mínimo para protocolo: {empresa.bloqueioProtocoloMinimo || 100}%)
                     </p>
                     <span className="text-base font-bold tabular-nums" style={{ color: thermo.corHex }}>
                       {thermo.notaGeral}% · {thermo.faixa}
                     </span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div className="h-2.5 rounded-full bg-slate-200 dark:bg-[#1E2E47] overflow-hidden">
                     <div className="h-full rounded-full" style={{ width: `${thermo.notaGeral}%`, backgroundColor: thermo.corHex }} />
                   </div>
                   {thermo.porPessoa.length > 0 && (
-                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-600">
+                    <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-300">
                       {thermo.porPessoa.map((p) => (
                         <span key={p.pessoa}>
                           <strong>{p.pessoa}:</strong> {p.nota}% ({p.aprovados}/{p.totalObrigatorios} obrig.)
@@ -3020,7 +3020,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl border border-slate-200 bg-white flex flex-col justify-center gap-2">
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] flex flex-col justify-center gap-2">
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
@@ -3034,7 +3034,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       type="button"
                       disabled={zipBusy || caseDocs.length === 0}
                       onClick={() => void handleDownloadCaseZip(docPersonFilter)}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                     >
                       <FolderArchive className="w-3.5 h-3.5" />
                       {zipBusy ? 'Gerando...' : 'Baixar ZIP'}
@@ -3044,21 +3044,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <button
                       type="button"
                       onClick={() => setPrintMode('relacao')}
-                      className="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       Relação A4
                     </button>
                     <button
                       type="button"
                       onClick={() => setPrintMode('apostila')}
-                      className="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       Checklist Haia
                     </button>
                     <button
                       type="button"
                       onClick={() => setPrintMode('pacote')}
-                      className="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       Pacote SERMIG
                     </button>
@@ -3067,11 +3067,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {/* Cronograma Reverso de Emissões */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3 no-print">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] space-y-3 no-print">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Cronograma Inteligente de Emissão Reversa</h3>
-                    <p className="text-xs text-slate-500">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Cronograma Inteligente de Emissão Reversa</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Calcula datas sugeridas a partir da data-alvo do protocolo para evitar vencimento de certidões (ex.: Antecedentes PF 60d).
                     </p>
                   </div>
@@ -3081,12 +3081,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       value={dataAlvoProtocolo}
                       onChange={(e) => setDataAlvoProtocolo(e.target.value)}
                       aria-label="Data alvo do protocolo"
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                     />
                     <button
                       type="button"
                       onClick={handleApplyCronogramaDatas}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       Aplicar datas ao checklist
                     </button>
@@ -3095,11 +3095,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 {schedulePreview.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {schedulePreview.map((item) => (
-                      <div key={item.requirement.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                        <p className="font-semibold text-slate-900">
+                      <div key={item.requirement.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
                           #{item.ordem} {item.requirement.nomeDocumento}
                         </p>
-                        <p className="text-slate-600 mt-0.5">
+                        <p className="text-slate-600 dark:text-slate-300 mt-0.5">
                           Emitir até <strong className="tabular-nums">{item.dataSugeridaBR}</strong> · {item.janelaObservacao}
                         </p>
                       </div>
@@ -3109,13 +3109,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {/* Filtros por Pessoa/Status + Modal Documento Completo + Adição rápida */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] no-print">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     value={docPersonFilter}
                     onChange={(e) => setDocPersonFilter(e.target.value)}
                     aria-label="Filtrar documentos por pessoa"
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold"
                   >
                     <option value="Todos">Pessoa: Todos ({caseDocs.length})</option>
                     {allDocPessoas.map((p) => (
@@ -3128,7 +3128,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     value={docStatusFilter}
                     onChange={(e) => setDocStatusFilter(e.target.value)}
                     aria-label="Filtrar documentos por status"
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold"
                   >
                     <option value="Todos">Status: Todos</option>
                     <option value="Pendente">Pendente</option>
@@ -3141,7 +3141,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <button
                     type="button"
                     onClick={() => setLegalModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-[var(--color-primary)]"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[var(--color-primary)]"
                   >
                     <BookOpen className="w-3.5 h-3.5" />
                     Ver Base Legal
@@ -3176,12 +3176,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {aiDocError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium flex items-center justify-between gap-2 no-print">
+                <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium flex items-center justify-between gap-2 no-print">
                   <span>{aiDocError}</span>
                   <button
                     type="button"
                     onClick={() => setAiDocError(null)}
-                    className="p-1 rounded hover:bg-red-100"
+                    className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/60"
                     aria-label="Fechar aviso"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -3207,14 +3207,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleBatchDocAction('apostilado')}
-                      className="px-2.5 py-1 rounded bg-white text-slate-900 font-semibold"
+                      className="px-2.5 py-1 rounded bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold"
                     >
                       Marcar Apostilado
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleBatchDocAction('traduzido')}
-                      className="px-2.5 py-1 rounded bg-white text-slate-900 font-semibold"
+                      className="px-2.5 py-1 rounded bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold"
                     >
                       Marcar Traduzido
                     </button>
@@ -3242,12 +3242,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   value={newDocName}
                   onChange={(e) => setNewDocName(e.target.value)}
                   placeholder="Adicionar documento extra rápido ao checklist..."
-                  className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
                 <select
                   value={newDocPessoa}
                   onChange={(e) => setNewDocPessoa(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Titular">Titular</option>
                   {caseDependents.map((d) => (
@@ -3258,7 +3258,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </select>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   + Incluir rápido
                 </button>
@@ -3266,7 +3266,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
               {/* Lista de documentos na esteira */}
               {filteredCaseDocs.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4 text-center">
+                <p className="text-sm text-slate-500 dark:text-slate-400 py-4 text-center">
                   Nenhum documento correspondente aos filtros. Clique em &ldquo;Gerar Checklist&rdquo; ou &ldquo;Novo Documento Completo&rdquo;.
                 </p>
               ) : (
@@ -3289,7 +3289,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     }`;
 
                     return (
-                      <div key={d.id} className={`border rounded-xl p-4 space-y-3 ${isSelected ? 'border-[var(--color-primary)] bg-slate-50/70' : 'border-slate-200'}`}>
+                      <div key={d.id} className={`border rounded-xl p-4 space-y-3 ${isSelected ? 'border-[var(--color-primary)] bg-slate-50/70 dark:bg-[#111C30]/70' : 'border-slate-200 dark:border-[#1E2E47]'}`}>
                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
                           <div className="flex items-start gap-2.5">
                             <input
@@ -3304,23 +3304,23 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               className="mt-1"
                             />
                             <div>
-                              <p className="text-xs text-slate-500">
+                              <p className="text-xs text-slate-500 dark:text-slate-400">
                                 Ordem #{d.ordemEmissao} · {d.pessoa} · {d.categoriaDoc} · Peso {d.peso}/5 ·{' '}
                                 {d.obrigatorio ? 'Obrigatório' : 'Opcional'}
                                 {d.prazoSugeridoEmissao ? ` · Emitir até ${formatDateBR(d.prazoSugeridoEmissao)}` : ''}
                               </p>
-                              <p className="text-sm font-bold text-slate-900">{d.nomeDocumento}</p>
+                              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{d.nomeDocumento}</p>
                               <div className="flex flex-wrap gap-2 mt-1 text-[11px]">
                                 {d.dataValidadeCalculada && (
                                   <span
                                     className={`font-semibold ${
                                       expDays !== null && expDays <= 0
-                                        ? 'text-[#C82333]'
+                                        ? 'text-[#C82333] dark:text-red-400'
                                         : expDays !== null && expDays <= 7
-                                          ? 'text-[#C82333]'
+                                          ? 'text-[#C82333] dark:text-red-400'
                                           : expDays !== null && expDays <= 30
-                                            ? 'text-amber-700'
-                                            : 'text-slate-600'
+                                            ? 'text-amber-700 dark:text-amber-300'
+                                            : 'text-slate-600 dark:text-slate-300'
                                     }`}
                                   >
                                     {expDays !== null && expDays <= 0
@@ -3335,32 +3335,32 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   </span>
                                 )}
                                 {expiresBeforeProtocol && (
-                                  <span className="font-semibold text-[#C82333]">
+                                  <span className="font-semibold text-[#C82333] dark:text-red-400">
                                     Vence antes do protocolo estimado ({formatDateBR(dataAlvoProtocolo)})
                                   </span>
                                 )}
-                                {d.orgaoEmissor && <span className="text-slate-500">Órgão: {d.orgaoEmissor}</span>}
+                                {d.orgaoEmissor && <span className="text-slate-500 dark:text-slate-400">Órgão: {d.orgaoEmissor}</span>}
                                 {(d.anexos?.length || 0) > 1 && (
-                                  <span className="text-slate-500">{d.anexos!.length} anexo(s)</span>
+                                  <span className="text-slate-500 dark:text-slate-400">{d.anexos!.length} anexo(s)</span>
                                 )}
                                 {d.arquivoTamanhoBytes && (
-                                  <span className="text-slate-500 tabular-nums">
+                                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                                     {formatFileSizeBytes(d.arquivoTamanhoBytes)}
                                   </span>
                                 )}
                                 {d.storageBackend === 'firebase_storage' && (
-                                  <span className="text-emerald-700 font-medium">Firebase Storage</span>
+                                  <span className="text-emerald-700 dark:text-emerald-300 font-medium">Firebase Storage</span>
                                 )}
                               </div>
                               {d.metadataTags && d.metadataTags.length > 0 && (
-                                <p className="text-[11px] text-slate-600 mt-1">
-                                  <span className="font-semibold text-slate-700">Triagem automática:</span>{' '}
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                                  <span className="font-semibold text-slate-700 dark:text-slate-200">Triagem automática:</span>{' '}
                                   {d.metadataTags.map((tag) => formatReviewTagLabel(tag)).join(' · ')}
                                   {d.reviewMetadata?.uploadedByEmail ? ` · Enviado por ${d.reviewMetadata.uploadedByEmail}` : ''}
                                 </p>
                               )}
                               {d.analiseIaSugestao && (
-                                <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 mt-1.5">
+                                <p className="text-xs text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] rounded-lg px-2.5 py-1.5 mt-1.5">
                                   {d.analiseIaSugestao}
                                 </p>
                               )}
@@ -3376,7 +3376,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                     void logSensitiveDocumentAccess(d, 'visualizar', role);
                                     setPreviewDocModal(d);
                                   }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                   Preview v{d.versao}
@@ -3387,14 +3387,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                   Baixar
                                 </a>
                               </>
                             )}
-                            <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 cursor-pointer hover:bg-slate-50">
+                            <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-[#162238]">
                               <Upload className="w-3.5 h-3.5" />
                               {uploadingDocId === d.id ? 'Enviando...' : 'Anexar'}
                               <input
@@ -3413,7 +3413,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 setEditingDoc(d);
                                 setDocModalOpen(true);
                               }}
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                             >
                               Editar
                             </button>
@@ -3421,7 +3421,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               type="button"
                               disabled={aiDocLoadingId !== null}
                               onClick={() => void handleAnalyzeDocIa(d)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                             >
                               <Sparkles className="w-3.5 h-3.5 text-[var(--color-accent)]" />
                               {aiDocLoadingId === d.id ? aiDocProgress || 'Analisando...' : 'Sugestão IA'}
@@ -3442,7 +3442,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs pt-2 border-t border-slate-100 no-print">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-[#1E2E47] no-print">
                           <select
                             value={d.status}
                             onChange={(e) => {
@@ -3457,7 +3457,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               }
                             }}
                             aria-label="Status do documento"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                           >
                             <option value="Pendente">Pendente</option>
                             <option value="Enviado">Enviado</option>
@@ -3470,7 +3470,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             value={d.etapaEsteira}
                             onChange={(e) => void handleUpdateDoc(d, { etapaEsteira: e.target.value as DocumentStep })}
                             aria-label="Etapa da esteira"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                           >
                             {DOCUMENT_STEPS.map((st) => (
                               <option key={st} value={st}>
@@ -3483,9 +3483,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             value={d.dataEmissao || ''}
                             onChange={(e) => void handleUpdateDoc(d, { dataEmissao: e.target.value })}
                             title="Data de emissão"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                           />
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30]">
                             <input
                               type="checkbox"
                               checked={d.apostilado}
@@ -3493,7 +3493,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             />
                             Apostilado{d.exigeApostila && !d.apostilado ? ' (obrig.)' : ''}
                           </label>
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30]">
                             <input
                               type="checkbox"
                               checked={d.traduzido}
@@ -3511,7 +3511,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   label: `${d.nomeDocumento} (${d.pessoa})`,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 text-[#C82333] bg-white hover:bg-red-50 font-semibold whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60 font-semibold whitespace-nowrap shrink-0"
                               aria-label={`Excluir documento ${d.nomeDocumento}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -3522,7 +3522,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
                         {d.status === 'Reprovado' && (
                           <div className="space-y-1.5">
-                            <label className="block text-[11px] font-bold text-[#C82333]">
+                            <label className="block text-[11px] font-bold text-[#C82333] dark:text-red-400">
                               Motivo da reprovação (obrigatório — exibido ao cliente no Portal):
                             </label>
                             <div className="flex flex-wrap gap-1">
@@ -3534,7 +3534,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   className={`px-2 py-0.5 rounded-md border text-[11px] transition-colors ${
                                     d.motivoReprovacao === opt.value
                                       ? 'border-[#C82333] bg-[#C82333] text-white font-semibold'
-                                      : 'border-red-200 bg-white text-[#C82333] hover:bg-red-50'
+                                      : 'border-red-200 dark:border-red-800/60 bg-white dark:bg-[#0D1422] text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60'
                                   }`}
                                 >
                                   {opt.label}
@@ -3551,7 +3551,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 }
                               }}
                               placeholder="Ou digite um motivo personalizado..."
-                              className="w-full px-3 py-1.5 rounded-lg border border-red-300 bg-red-50 text-xs text-[#C82333]"
+                              className="w-full px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 text-xs text-[#C82333] dark:text-red-400"
                             />
                           </div>
                         )}
@@ -3564,9 +3564,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               {/* Área de impressão A4 / Checklist Haia / Pacote SERMIG / Dossiê Caso */}
               {printMode && (
                 <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-                  <div className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-                    <div className="flex items-center justify-between border-b border-slate-200 pb-3 no-print">
-                      <h3 className="text-base font-bold text-slate-900">
+                  <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E2E47] pb-3 no-print">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                         {printMode === 'relacao'
                           ? 'Relação Priorizada de Documentos (A4)'
                           : printMode === 'apostila'
@@ -3614,7 +3614,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <button
                           type="button"
                           onClick={() => window.print()}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           Imprimir
@@ -3622,7 +3622,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <button
                           type="button"
                           onClick={() => setPrintMode(null)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium"
                         >
                           Fechar
                         </button>
@@ -3630,21 +3630,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </div>
 
                     <div className="space-y-3 text-xs">
-                      <p className="font-bold text-sm text-slate-900">{empresa.nome_empresa}</p>
+                      <p className="font-bold text-sm text-slate-900 dark:text-slate-100">{empresa.nome_empresa}</p>
                       <p>
                         <strong>Cliente:</strong> {activeClient?.nomeCompleto} · <strong>Processo:</strong> {activeCase.titulo} ·{' '}
                         <strong>SERMIG:</strong> {activeCase.statusSermig} ({activeCase.numeroPedidoSermig || 'S/Nº'})
                       </p>
                       <div className="overflow-x-auto max-w-full">
-                        <table className="w-full min-w-[600px] border-collapse border border-slate-300 text-left">
+                        <table className="w-full min-w-[600px] border-collapse border border-slate-300 dark:border-[#2C3F5E] text-left">
                           <thead>
-                            <tr className="bg-slate-100">
-                              <th className="p-2 border border-slate-300">Ordem</th>
-                              <th className="p-2 border border-slate-300">Pessoa</th>
-                              <th className="p-2 border border-slate-300">Documento</th>
-                              <th className="p-2 border border-slate-300">Prazo Sugerido</th>
-                              <th className="p-2 border border-slate-300">Apostila / Tradução</th>
-                              <th className="p-2 border border-slate-300">Status</th>
+                            <tr className="bg-slate-100 dark:bg-[#162238]">
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Ordem</th>
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Pessoa</th>
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Documento</th>
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Prazo Sugerido</th>
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Apostila / Tradução</th>
+                              <th className="p-2 border border-slate-300 dark:border-[#2C3F5E]">Status</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -3657,15 +3657,15 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               .sort((a, b) => a.ordemEmissao - b.ordemEmissao)
                               .map((d) => (
                                 <tr key={d.id}>
-                                  <td className="p-2 border border-slate-300 tabular-nums">#{d.ordemEmissao}</td>
-                                  <td className="p-2 border border-slate-300">{d.pessoa}</td>
-                                  <td className="p-2 border border-slate-300">{d.nomeDocumento}</td>
-                                  <td className="p-2 border border-slate-300 tabular-nums">{formatDateBR(d.prazoSugeridoEmissao)}</td>
-                                  <td className="p-2 border border-slate-300">
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E] tabular-nums">#{d.ordemEmissao}</td>
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E]">{d.pessoa}</td>
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E]">{d.nomeDocumento}</td>
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E] tabular-nums">{formatDateBR(d.prazoSugeridoEmissao)}</td>
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E]">
                                     {d.exigeApostila ? (d.apostilado ? 'Apostilado' : 'Pendente Apostila') : 'Não exige'} /{' '}
                                     {d.exigeTraducao ? (d.traduzido ? 'Traduzido' : 'Pendente Trad.') : 'Não exige'}
                                   </td>
-                                  <td className="p-2 border border-slate-300">{d.status}</td>
+                                  <td className="p-2 border border-slate-300 dark:border-[#2C3F5E]">{d.status}</td>
                                 </tr>
                               ))}
                           </tbody>
@@ -3679,7 +3679,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           ))}
                         </div>
                       )}
-                      <p className="text-[11px] text-slate-500 pt-2">{empresa.avisoLegal}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-2">{empresa.avisoLegal}</p>
                     </div>
                   </div>
                 </div>
@@ -3690,31 +3690,31 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {/* ABA 4: ORÇAMENTO & FINANCEIRO (OCULTO PARA ASSISTENTE) */}
           {caseTab === 'financeiro' && !isAssistente && (
             <div className="space-y-6 pt-2">
-              <form onSubmit={handleSaveCaseFinancial} className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <form onSubmit={handleSaveCaseFinancial} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Valor do Contrato</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Valor do Contrato</label>
                   <input
                     type="number"
                     step="0.01"
                     value={finContractValor || (caseFinancial ? String(caseFinancial.valorContrato) : '')}
                     onChange={(e) => setFinContractValor(e.target.value)}
                     placeholder="0,00"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Moeda</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Moeda</label>
                   <select
                     value={finContractMoeda}
                     onChange={(e) => setFinContractMoeda(e.target.value as CurrencyCode)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="BRL">BRL (R$)</option>
                     <option value="CLP">CLP</option>
                     <option value="USD">USD</option>
                   </select>
                 </div>
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 pb-2">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 pb-2">
                   <input
                     type="checkbox"
                     checked={finContractLiberado}
@@ -3732,16 +3732,16 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="border border-slate-200 rounded-xl p-4 space-y-2">
-                  <h3 className="text-sm font-bold text-slate-900">Orçamentos do Cliente ({caseBudgets.length})</h3>
+                <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Orçamentos do Cliente ({caseBudgets.length})</h3>
                   {caseBudgets.length === 0 ? (
-                    <p className="text-xs text-slate-500">Crie ou envie orçamentos na aba Financeiro do menu lateral.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Crie ou envie orçamentos na aba Financeiro do menu lateral.</p>
                   ) : (
                     caseBudgets.map((b) => (
-                      <div key={b.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div key={b.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 break-words">{b.titulo}</p>
-                          <p className="text-slate-500">Nº {b.numeroOrcamento} · {b.status}</p>
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">{b.titulo}</p>
+                          <p className="text-slate-500 dark:text-slate-400">Nº {b.numeroOrcamento} · {b.status}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold tabular-nums">{formatCurrency(b.totalGeral, b.moedaPrincipal)}</span>
@@ -3756,7 +3756,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 })
                               }
                               aria-label={`Excluir orçamento ${b.titulo}`}
-                              className="p-1.5 rounded border border-red-200 text-[#C82333] hover:bg-red-50"
+                              className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -3767,16 +3767,16 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   )}
                 </div>
 
-                <div className="border border-slate-200 rounded-xl p-4 space-y-2">
-                  <h3 className="text-sm font-bold text-slate-900">Parcelas &amp; Lançamentos ({caseFinRecords.length})</h3>
+                <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Parcelas &amp; Lançamentos ({caseFinRecords.length})</h3>
                   {caseFinRecords.length === 0 ? (
-                    <p className="text-xs text-slate-500">Nenhum lançamento financeiro vinculado.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum lançamento financeiro vinculado.</p>
                   ) : (
                     caseFinRecords.map((f) => (
-                      <div key={f.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div key={f.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 break-words">{f.descricao}</p>
-                          <p className="text-slate-500">Venc. {formatDateBR(f.vencimento)} · {f.status}</p>
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">{f.descricao}</p>
+                          <p className="text-slate-500 dark:text-slate-400">Venc. {formatDateBR(f.vencimento)} · {f.status}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold tabular-nums">{formatCurrency(f.valor, f.moeda)}</span>
@@ -3791,7 +3791,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 })
                               }
                               aria-label={`Excluir lançamento ${f.descricao}`}
-                              className="p-1.5 rounded border border-red-200 text-[#C82333] hover:bg-red-50"
+                              className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -3809,21 +3809,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {caseTab === 'agenda' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-2">
               {/* Tarefas */}
-              <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900">Tarefas Operacionais</h3>
+              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Tarefas Operacionais</h3>
                 <form onSubmit={handleAddTask} className="space-y-2">
                   <input
                     value={newTaskTitle}
                     onChange={(e) => setNewTaskTitle(e.target.value)}
                     placeholder="Nova tarefa..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="date"
                       value={newTaskPrazo}
                       onChange={(e) => setNewTaskPrazo(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                     />
                     <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
                       Criar
@@ -3832,10 +3832,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </form>
                 <div className="space-y-2">
                   {caseTasks.map((t) => (
-                    <div key={t.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                    <div key={t.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className={t.status === 'Concluída' ? 'line-through text-slate-400 break-words' : 'font-semibold text-slate-800 break-words'}>{t.titulo}</p>
-                        {t.prazo && <p className="text-[11px] text-slate-500">Prazo: {formatDateBR(t.prazo)}</p>}
+                        <p className={t.status === 'Concluída' ? 'line-through text-slate-400 break-words' : 'font-semibold text-slate-800 dark:text-slate-100 break-words'}>{t.titulo}</p>
+                        {t.prazo && <p className="text-[11px] text-slate-500 dark:text-slate-400">Prazo: {formatDateBR(t.prazo)}</p>}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
@@ -3851,7 +3851,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             );
                             await onRefresh();
                           }}
-                          className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-medium"
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-medium"
                         >
                           {t.status === 'Concluída' ? 'Reabrir' : 'Concluir'}
                         </button>
@@ -3865,7 +3865,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             })
                           }
                           aria-label={`Excluir tarefa ${t.titulo}`}
-                          className="p-1 rounded border border-red-200 text-[#C82333] bg-white hover:bg-red-50"
+                          className="p-1 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -3876,19 +3876,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {/* Prazos */}
-              <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900">Prazos Legais</h3>
+              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Prazos Legais</h3>
                 <form onSubmit={handleAddDeadline} className="space-y-2">
                   <input
                     value={newDeadlineTitle}
                     onChange={(e) => setNewDeadlineTitle(e.target.value)}
                     placeholder="Título do prazo..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                   <select
                     value={newDeadlineTipo}
                     onChange={(e) => setNewDeadlineTipo(e.target.value as Deadline['tipo'])}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="Validade Documento">Validade Documento</option>
                     <option value="Entrada no Chile 90d">Entrada no Chile 90d</option>
@@ -3902,7 +3902,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       type="date"
                       value={newDeadlineDate}
                       onChange={(e) => setNewDeadlineDate(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                     />
                     <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
                       Criar
@@ -3911,9 +3911,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </form>
                 <div className="space-y-2">
                   {caseDeadlines.map((dl) => (
-                    <div key={dl.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                      <p className="font-semibold text-slate-900">{dl.titulo}</p>
-                      <p className="text-[11px] text-slate-500">
+                    <div key={dl.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{dl.titulo}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {dl.tipo} · {formatDateBR(dl.dataLimite)}
                       </p>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -3931,7 +3931,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               await saveDocumentAudited('deadlines', dl.id, { ...dl, concluido: !dl.concluido }, false, role, 'prazo');
                               await onRefresh();
                             }}
-                            className="text-[11px] underline text-slate-600"
+                            className="text-[11px] underline text-slate-600 dark:text-slate-300"
                           >
                             {dl.concluido ? 'Concluído' : 'Marcar concluído'}
                           </button>
@@ -3945,7 +3945,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               label: dl.titulo,
                             })
                           }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
                           aria-label={`Excluir prazo ${dl.titulo}`}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -3958,19 +3958,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
 
               {/* Reuniões */}
-              <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900">Reuniões &amp; Agenda</h3>
+              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Reuniões &amp; Agenda</h3>
                 <form onSubmit={handleAddAppointment} className="space-y-2">
                   <input
                     value={newAptTitle}
                     onChange={(e) => setNewAptTitle(e.target.value)}
                     placeholder="Assunto da reunião..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                   <select
                     value={newAptTipo}
                     onChange={(e) => setNewAptTipo(e.target.value as Appointment['tipo'])}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="Diagnóstico">Diagnóstico</option>
                     <option value="Reunião de Onboarding">Reunião de Onboarding</option>
@@ -3982,7 +3982,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       type="datetime-local"
                       value={newAptDate}
                       onChange={(e) => setNewAptDate(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                     />
                     <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
                       Agendar
@@ -3991,9 +3991,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </form>
                 <div className="space-y-2">
                   {caseAppointments.map((apt) => (
-                    <div key={apt.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                      <p className="font-semibold text-slate-900">{apt.titulo}</p>
-                      <p className="text-[11px] text-slate-500">{formatDateTimeBR(apt.dataHoraInicio)} · {apt.status}</p>
+                    <div key={apt.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{apt.titulo}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatDateTimeBR(apt.dataHoraInicio)} · {apt.status}</p>
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-2">
                           <a
@@ -4007,7 +4007,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           <button
                             type="button"
                             onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                            className="text-[11px] underline text-slate-600"
+                            className="text-[11px] underline text-slate-600 dark:text-slate-300"
                           >
                             Baixar .ics
                           </button>
@@ -4021,7 +4021,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               label: apt.titulo,
                             })
                           }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
                           aria-label={`Excluir reunião ${apt.titulo}`}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -4259,22 +4259,22 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     setPushSending(false);
                   }
                 }}
-                className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+                className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-[var(--color-primary)]" />
                       Enviar Notificação Push &amp; Alerta no Portal (FCM)
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Envia push via Firebase Cloud Messaging (se ativado pelo cliente) e registra alerta em tempo real no Portal.
                     </p>
                   </div>
                   <select
                     value={pushTipo}
                     onChange={(e) => setPushTipo(e.target.value as ClientNotificationType)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] font-semibold"
                   >
                     <option value="geral">Comunicado Geral</option>
                     <option value="etapa_pipeline">Atualização de Etapa</option>
@@ -4304,7 +4304,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   value={pushTitle}
                   onChange={(e) => setPushTitle(e.target.value)}
                   placeholder="Título da notificação (ou escolha um modelo pronto acima)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 />
                 <textarea
                   required
@@ -4312,7 +4312,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   value={pushMessage}
                   onChange={(e) => setPushMessage(e.target.value)}
                   placeholder="Mensagem objetiva para o cliente visualizar no dispositivo e no Portal..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 />
                 <button
                   type="submit"
@@ -4325,12 +4325,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </button>
               </form>
 
-              <form onSubmit={handleSendComm} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <form onSubmit={handleSendComm} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
                 <div className="flex flex-wrap gap-3">
                   <select
                     value={commTplId}
                     onChange={(e) => handleApplyMsgTemplate(e.target.value)}
-                    className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="">Selecionar modelo pronto...</option>
                     {messageTemplates.map((t) => (
@@ -4342,7 +4342,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <select
                     value={commCanal}
                     onChange={(e) => setCommCanal(e.target.value as CommunicationLog['canal'])}
-                    className="px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="WhatsApp">WhatsApp</option>
                     <option value="E-mail">E-mail</option>
@@ -4355,7 +4355,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   value={commMsg}
                   onChange={(e) => setCommMsg(e.target.value)}
                   placeholder="Escreva a mensagem ou selecione um modelo acima..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 />
                 <button
                   type="submit"
@@ -4367,11 +4367,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </form>
 
               <div className="space-y-2">
-                <h4 className="text-xs font-bold text-slate-700">Histórico Completo de Comunicações ({caseComms.length})</h4>
+                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Histórico Completo de Comunicações ({caseComms.length})</h4>
                 {caseComms.map((log) => (
-                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 text-xs space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500">
-                      <span className="font-semibold text-slate-800">
+                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">
                         {log.canal === 'Chat Portal'
                           ? `Chat Portal (${log.origem === 'cliente' ? 'Cliente' : 'Equipe'})`
                           : log.canal}{' '}
@@ -4389,7 +4389,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 label: log.assunto || log.canal,
                               })
                             }
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
                             aria-label={`Excluir comunicação ${log.assunto}`}
                           >
                             <Trash2 className="w-3 h-3" />
@@ -4403,7 +4403,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         Documento: {log.documentNome}
                       </p>
                     )}
-                    <p className="text-slate-700 whitespace-pre-wrap">{log.mensagem}</p>
+                    <p className="text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{log.mensagem}</p>
                   </div>
                 ))}
               </div>
@@ -4415,8 +4415,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             <div className="space-y-5 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Trilha Pós-Chegada no Chile</h3>
-                  <p className="text-xs text-slate-500">Estampado Electrónico, Cédula de Identidade (RUT), ClaveÚnica e Rede de Parceiros</p>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Trilha Pós-Chegada no Chile</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Estampado Electrónico, Cédula de Identidade (RUT), ClaveÚnica e Rede de Parceiros</p>
                 </div>
                 <button
                   type="button"
@@ -4431,8 +4431,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 {caseTasks
                   .filter((t) => t.titulo.startsWith('[Relocation]'))
                   .map((t) => (
-                    <div key={t.id} className="p-3 rounded-lg border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className={`min-w-0 flex-1 break-words ${t.status === 'Concluída' ? 'line-through text-slate-400' : 'font-medium text-slate-800'}`}>
+                    <div key={t.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className={`min-w-0 flex-1 break-words ${t.status === 'Concluída' ? 'line-through text-slate-400' : 'font-medium text-slate-800 dark:text-slate-100'}`}>
                         {t.titulo.replace('[Relocation] ', '')}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -4449,7 +4449,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             );
                             await onRefresh();
                           }}
-                          className="px-3 py-1 rounded-lg border border-slate-300 bg-white font-semibold"
+                          className="px-3 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                         >
                           {t.status === 'Concluída' ? 'Concluído' : 'Concluir'}
                         </button>
@@ -4463,7 +4463,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             })
                           }
                           aria-label={`Excluir etapa relocation ${t.titulo}`}
-                          className="p-1.5 rounded-lg border border-red-200 text-[#C82333] bg-white hover:bg-red-50"
+                          className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -4471,13 +4471,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </div>
                   ))}
               </div>
-              <div className="pt-2 border-t border-slate-200">
-                <p className="text-xs font-bold text-slate-900 mb-2">Parceiros Recomendados para Indicação ao Cliente</p>
+              <div className="pt-2 border-t border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 mb-2">Parceiros Recomendados para Indicação ao Cliente</p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   {partnersPublic.map((p) => (
-                    <div key={p.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                      <p className="font-semibold text-slate-900">{p.nome}</p>
-                      <p className="text-slate-500">{p.categoria} · {p.pais}</p>
+                    <div key={p.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{p.nome}</p>
+                      <p className="text-slate-500 dark:text-slate-400">{p.categoria} · {p.pais}</p>
                     </div>
                   ))}
                 </div>
@@ -4489,12 +4489,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           {caseTab === 'historico' && (
             <div className="space-y-2 pt-2">
               {caseLogs.length === 0 ? (
-                <p className="text-xs text-slate-500">Nenhuma alteração auditada vinculada diretamente ainda.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhuma alteração auditada vinculada diretamente ainda.</p>
               ) : (
                 caseLogs.map((log) => (
-                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 text-xs">
-                    <div className="flex justify-between text-slate-500">
-                      <span className="font-semibold text-slate-800">
+                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs">
+                    <div className="flex justify-between text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">
                         {log.acao} · {log.entidade} ({log.campo || 'registro'})
                       </span>
                       <span>{formatDateTimeBR(log.createdAt)} · {log.actorEmail}</span>
@@ -4509,13 +4509,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         {/* Modal de Override do Bloqueio Mínimo de Protocolo */}
         {overrideModal && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleConfirmOverride} className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-              <div className="flex items-center gap-2 text-[#C82333]">
+            <form onSubmit={handleConfirmOverride} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+              <div className="flex items-center gap-2 text-[#C82333] dark:text-red-400">
                 <Lock className="w-5 h-5" />
                 <h3 className="text-base font-bold">Bloqueio de Protocolo Mínimo ({empresa.bloqueioProtocoloMinimo || 100}%)</h3>
               </div>
-              <div className="text-xs text-slate-700 space-y-1 bg-red-50 border border-red-200 rounded-lg p-3">
-                <p className="font-semibold text-[#C82333]">Pendências impeditivas para Etapa {overrideModal.targetStage}:</p>
+              <div className="text-xs text-slate-700 dark:text-slate-200 space-y-1 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-lg p-3">
+                <p className="font-semibold text-[#C82333] dark:text-red-400">Pendências impeditivas para Etapa {overrideModal.targetStage}:</p>
                 {overrideModal.reasons.map((r, i) => (
                   <p key={i}>• {r}</p>
                 ))}
@@ -4526,13 +4526,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 value={overrideModal.justificativa}
                 onChange={(e) => setOverrideModal({ ...overrideModal, justificativa: e.target.value })}
                 placeholder="Justificativa técnica do administrador..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
               />
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setOverrideModal(null)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold"
                 >
                   Cancelar
                 </button>
@@ -4547,9 +4547,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         {/* Modal Encerrar Caso */}
         {closeCaseModalOpen && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleCloseCaseConfirm} className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-              <h3 className="text-base font-bold text-slate-900">Encerrar Caso Migratório</h3>
-              <p className="text-xs text-slate-600">
+            <form onSubmit={handleCloseCaseConfirm} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Encerrar Caso Migratório</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 O caso avançará para a Etapa 15 (Encerrado) mantendo todo o dossiê, documentos e auditoria preservados.
               </p>
               <QuickPresetInput
@@ -4562,7 +4562,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 placeholder="Selecione um motivo frequente acima ou descreva..."
               />
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={() => setCloseCaseModalOpen(false)} className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
+                <button type="button" onClick={() => setCloseCaseModalOpen(false)} className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
                   Cancelar
                 </button>
                 <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#C82333]">
@@ -4576,21 +4576,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         {/* Modal Preview Documento (PDF/Imagem) */}
         {previewDocModal && previewDocModal.arquivoUrl && (
           <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+            <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+              <div className="px-5 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 truncate">{previewDocModal.nomeDocumento}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{previewDocModal.pessoa} · Versão {previewDocModal.versao}</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{previewDocModal.nomeDocumento}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{previewDocModal.pessoa} · Versão {previewDocModal.versao}</p>
                 </div>
-                <button type="button" onClick={() => setPreviewDocModal(null)} aria-label="Fechar pré-visualização" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0">
+                <button type="button" onClick={() => setPreviewDocModal(null)} aria-label="Fechar pré-visualização" className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47] shrink-0">
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex-1 bg-slate-100 p-4 overflow-auto flex items-center justify-center min-h-[380px]">
+              <div className="flex-1 bg-slate-100 dark:bg-[#162238] p-4 overflow-auto flex items-center justify-center min-h-[380px]">
                 {/\.(png|jpg|jpeg|webp)(\?|$)/i.test(previewDocModal.arquivoUrl) ? (
                   <img src={previewDocModal.arquivoUrl} alt={previewDocModal.nomeDocumento} className="max-h-[70vh] object-contain rounded" />
                 ) : (
-                  <iframe src={previewDocModal.arquivoUrl} title={previewDocModal.nomeDocumento} className="w-full h-[70vh] bg-white rounded border border-slate-200" />
+                  <iframe src={previewDocModal.arquivoUrl} title={previewDocModal.nomeDocumento} className="w-full h-[70vh] bg-white dark:bg-[#0D1422] rounded border border-slate-200 dark:border-[#1E2E47]" />
                 )}
               </div>
             </div>
@@ -4600,8 +4600,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         {/* Modal Completo de Documento */}
         {docModalOpen && editingDoc && (
           <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleSaveFullDocModal} className="bg-white rounded-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-              <h3 className="text-base font-bold text-slate-900">Detalhes do Documento</h3>
+            <form onSubmit={handleSaveFullDocModal} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Detalhes do Documento</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="sm:col-span-2">
                   <SmartCombobox
@@ -4614,11 +4614,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Pessoa</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Pessoa</label>
                   <select
                     value={editingDoc.pessoa || 'Titular'}
                     onChange={(e) => setEditingDoc({ ...editingDoc, pessoa: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="Titular">Titular</option>
                     {caseDependents.map((dep) => (
@@ -4627,11 +4627,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Categoria</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria</label>
                   <select
                     value={editingDoc.categoriaDoc || 'Identidade'}
                     onChange={(e) => setEditingDoc({ ...editingDoc, categoriaDoc: e.target.value as DocCategory })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     {['Identidade', 'Antecedentes', 'Familiares', 'Profissional/Financeiro', 'Apostilas', 'Traduções', 'Fotos', 'Taxas'].map((c) => (
                       <option key={c} value={c}>{c}</option>
@@ -4639,22 +4639,22 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Data de emissão</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
                   <input
                     type="date"
                     value={editingDoc.dataEmissao || ''}
                     onChange={(e) => setEditingDoc({ ...editingDoc, dataEmissao: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Validade (dias, 0 = não vence)</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Validade (dias, 0 = não vence)</label>
                   <input
                     type="number"
                     min={0}
                     value={editingDoc.validadeDias ?? 0}
                     onChange={(e) => setEditingDoc({ ...editingDoc, validadeDias: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] tabular-nums"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -4684,17 +4684,17 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   Exige Tradução Juramentada
                 </label>
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Observações</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Observações</label>
                   <textarea
                     rows={2}
                     value={editingDoc.observacoes || ''}
                     onChange={(e) => setEditingDoc({ ...editingDoc, observacoes: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={() => setDocModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
+                <button type="button" onClick={() => setDocModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
                   Cancelar
                 </button>
                 <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: 'var(--color-primary)' }}>
@@ -4784,14 +4784,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             {mode === 'clientes'
               ? 'Clientes (CRM & Dossiê 360°)'
               : mode === 'casos'
                 ? 'Casos Migratórios & Pipeline'
                 : 'Clientes & Casos Migratórios'}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {mode === 'clientes'
               ? 'Cadastre clientes, importe CSV, gerencie acesso ao Portal, dependentes e consentimento LGPD'
               : mode === 'casos'
@@ -4801,18 +4801,18 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
         <div className="flex flex-wrap gap-2">
           {mode === 'ambos' && (
-            <div className="flex flex-wrap items-center p-1 bg-slate-200/70 rounded-lg max-w-full">
+            <div className="flex flex-wrap items-center p-1 bg-slate-200/70 dark:bg-[#1E2E47] rounded-lg max-w-full">
               <button
                 type="button"
                 onClick={() => setSubView('casos')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold ${subView === 'casos' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold ${subView === 'casos' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
               >
                 Casos ({cases.length})
               </button>
               <button
                 type="button"
                 onClick={() => setSubView('clientes')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold ${subView === 'clientes' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold ${subView === 'clientes' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
               >
                 Clientes ({clients.filter((c) => !c.arquivado).length})
               </button>
@@ -4835,7 +4835,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
                   mode === 'clientes'
                     ? 'text-white'
-                    : 'border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6]'
+                    : 'border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238]'
                 }`}
                 style={mode === 'clientes' ? { backgroundColor: 'var(--color-primary)' } : undefined}
               >
@@ -4941,7 +4941,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     ]),
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 CSV
@@ -5053,7 +5053,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     ]),
                   )
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 CSV
@@ -5066,7 +5066,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       {subView === 'clientes' ? (
         <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
           {filteredClients.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">Nenhum cliente encontrado com os filtros atuais.</div>
+            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum cliente encontrado com os filtros atuais.</div>
           ) : (
             <table className="w-full min-w-[920px] text-left border-collapse text-sm">
               <thead>
@@ -5190,7 +5190,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       ) : casesLayout === 'lista' ? (
         <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
           {filteredCases.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">Nenhum caso encontrado.</div>
+            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum caso encontrado.</div>
           ) : (
             <table className="w-full min-w-[940px] text-left border-collapse text-sm">
               <thead>
@@ -5348,11 +5348,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
             <p>
               <strong>Funil Simplificado (5 Marcos de Conversão):</strong> etapas operacionais consolidadas para visão executiva sem excesso de colunas.
             </p>
-            <span className="tabular-nums font-semibold text-slate-800">
+            <span className="tabular-nums font-semibold text-slate-800 dark:text-slate-100">
               {filteredCases.length} caso(s) no quadro
             </span>
           </div>
@@ -5363,26 +5363,26 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               return (
                 <div
                   key={macro.id}
-                  className="w-[295px] sm:w-[308px] max-w-[calc(100vw-2rem)] 2xl:flex-1 2xl:min-w-[274px] shrink-0 bg-slate-100/80 border border-slate-200 rounded-xl overflow-hidden flex flex-col"
+                  className="w-[295px] sm:w-[308px] max-w-[calc(100vw-2rem)] 2xl:flex-1 2xl:min-w-[274px] shrink-0 bg-slate-100/80 dark:bg-[#162238]/80 border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden flex flex-col"
                 >
                   <div className="h-1.5 w-full" style={{ backgroundColor: macro.corHex }} />
                   <div className="p-3 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 leading-snug break-words">
+                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                           {macro.ordem}. {macro.nome}
                         </p>
-                        <p className="text-[10px] text-slate-500 leading-snug mt-0.5 break-words">
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 break-words">
                           {macro.marcoConversao}
                         </p>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-xs font-bold tabular-nums text-slate-800 shrink-0">
+                      <span className="px-2 py-0.5 rounded bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100 shrink-0">
                         {colCases.length}
                       </span>
                     </div>
 
                     {colCases.length === 0 ? (
-                      <div className="py-6 text-center text-[11px] text-slate-400 border border-dashed border-slate-300 rounded-lg bg-white/50">
+                      <div className="py-6 text-center text-[11px] text-slate-400 border border-dashed border-slate-300 dark:border-[#2C3F5E] rounded-lg bg-white/50 dark:bg-[#0D1422]/50">
                         Nenhum caso neste marco
                       </div>
                     ) : (
@@ -5479,8 +5479,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                       }
                                       className={`text-[10px] font-semibold px-2 py-1 rounded border transition-colors whitespace-nowrap ${
                                         blockedForTramite
-                                          ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                                          : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
+                                          ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/60'
+                                          : 'border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1E2E47]'
                                       }`}
                                     >
                                       {blockedForTramite ? 'Validar p/ Trâmite' : `→ ${nextMacro.nomeCurto}`}
@@ -5498,7 +5498,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                       }
                                       title="Excluir processo desta etapa"
                                       aria-label={`Excluir processo ${c.titulo}`}
-                                      className="p-1 rounded border border-red-200 text-[#C82333] bg-white hover:bg-red-50 shrink-0"
+                                      className="p-1 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
                                     >
                                       <Trash2 className="w-3 h-3" />
                                     </button>
@@ -5521,10 +5521,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       {/* Modal Novo/Editar Cliente */}
       {clientModalOpen && editingClient && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleSaveClient} className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">Cadastro de Cliente</h2>
+          <form onSubmit={handleSaveClient} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Cadastro de Cliente</h2>
             {editingClientDuplicate && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
                 <span>
                   Possível duplicado encontrado: <strong>{editingClientDuplicate.nomeCompleto}</strong> ({editingClientDuplicate.email}).
                 </span>
@@ -5542,53 +5542,53 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nome completo *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome completo *</label>
                 <input
                   required
                   value={editingClient.nomeCompleto || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, nomeCompleto: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">E-mail Google *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail Google *</label>
                 <input
                   required
                   type="email"
                   value={editingClient.email || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp *</label>
                 <input
                   required
                   value={editingClient.whatsapp || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, whatsapp: maskPhoneBR(e.target.value) })}
                   placeholder="+55 (00) 00000-0000"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">CPF</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">CPF</label>
                 <input
                   value={editingClient.cpf || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, cpf: maskCPF(e.target.value) })}
                   placeholder="000.000.000-00"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Profissão</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Profissão</label>
                 <input
                   value={editingClient.profissao || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, profissao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Modalidade de Consultoria *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Modalidade de Consultoria *</label>
                 <select
                   value={normalizePaidModality(editingClient.modalidadeConsultoria)}
                   onChange={(e) =>
@@ -5597,7 +5597,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       modalidadeConsultoria: e.target.value as PaidConsultancyModality,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                 >
                   <option value="orientativa">Consultoria Orientativa (cliente protocola com nossa orientação e revisão)</option>
                   <option value="completa">Consultoria Completa (nossa equipe executa todo o processo SERMIG)</option>
@@ -5605,7 +5605,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
             </div>
             <div className="space-y-2">
-              <label className="flex items-center gap-2 text-xs text-slate-700">
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                 <input
                   type="checkbox"
                   checked={Boolean(editingClient.portalLiberado)}
@@ -5613,7 +5613,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 />
                 Liberar acesso ao Portal do Cliente imediatamente (sincroniza automaticamente com a conta Google)
               </label>
-              <label className="flex items-center gap-2 text-xs text-slate-700">
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                 <input
                   type="checkbox"
                   checked={Boolean(editingClient.simuladorSermigLiberado)}
@@ -5626,7 +5626,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <button
                 type="button"
                 onClick={() => setClientModalOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold"
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold"
               >
                 Cancelar
               </button>
@@ -5645,14 +5645,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       {/* Modal Importar Clientes CSV */}
       {csvImportOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Importar Clientes via CSV</h2>
-              <button type="button" onClick={() => setCsvImportOpen(false)} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Importar Clientes via CSV</h2>
+              <button type="button" onClick={() => setCsvImportOpen(false)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Formato esperado (separado por ponto e vírgula ou vírgula): <code>Nome;Email;WhatsApp;CPF</code>
             </p>
             <input
@@ -5670,10 +5670,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               value={csvRawText}
               onChange={(e) => setCsvRawText(e.target.value)}
               placeholder="Maria Silva;maria@email.com;+55 11 99999-0000;000.000.000-00"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono"
             />
             {parsedCsvPreview.length > 0 && (
-              <div className="border border-slate-200 rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-100 text-xs">
+              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1E2E47] text-xs">
                 {parsedCsvPreview.map((r) => (
                   <div key={r.rowNum} className="px-3 py-2 flex items-center justify-between gap-2">
                     <span className="truncate">
@@ -5687,7 +5687,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setCsvImportOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">
+              <button type="button" onClick={() => setCsvImportOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
                 Cancelar
               </button>
               <button

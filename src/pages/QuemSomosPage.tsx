@@ -393,7 +393,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('/diagnostico')}
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold bg-white text-[#0B1628] hover:bg-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-slate-100 hover:bg-slate-200 transition-colors whitespace-nowrap"
             >
               Iniciar Diagnóstico Gratuito
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -402,7 +402,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 text-sm font-medium text-white hover:bg-white/10 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 text-sm font-medium text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-[#C9A86A]" aria-hidden="true" />
               Falar no WhatsApp

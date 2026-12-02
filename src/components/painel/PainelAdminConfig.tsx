@@ -518,7 +518,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
   if (effectiveRole !== 'admin') {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-600">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-8 text-center text-sm text-slate-600 dark:text-slate-300">
         Área exclusiva de Administradores.
       </div>
     );
@@ -905,7 +905,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
           {sectionGroup === 'site'
             ? 'Site, Logos & Studio CMS'
             : sectionGroup === 'regras'
@@ -914,7 +914,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 ? 'Equipe, Backups Automáticos & Auditoria'
                 : 'Administração, Studio Visual, Mídias & Auditoria'}
         </h1>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           {sectionGroup === 'site'
             ? 'Personalize identidade visual, logos, fontes, layout completo, seções do site e textos legais'
             : sectionGroup === 'regras'
@@ -925,7 +925,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         </p>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto">
+      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#1E2E47] overflow-x-auto">
         {[
           ...(sectionGroup === 'todos' || sectionGroup === 'site'
             ? [
@@ -959,7 +959,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               if (t.id === 'regras' && !rulesLoaded) void loadRuleVersions();
             }}
             className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap ${
-              tab === t.id ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-slate-500 hover:text-slate-800'
+              tab === t.id ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800'
             }`}
           >
             {t.label}
@@ -968,12 +968,12 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       </div>
 
       {feedback && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium">
           {feedback}
         </div>
       )}
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#A61C2B] font-medium flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#A61C2B] dark:text-red-400 font-medium flex flex-wrap items-center justify-between gap-3">
           <span className="leading-relaxed">{errorMsg}</span>
         </div>
       )}
@@ -994,14 +994,14 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           <BrandLogoDownloadKit compact />
 
           {/* Bloco 1: Importação de Logos & Favicon */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[var(--color-accent)]" />
                   Logos, Marca &amp; Favicon (Importação + Galeria)
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Importe arquivos PNG (com fundo transparente), SVG vetorial, WEBP, JPG ou ICO. As imagens otimizadas ficam salvas com segurança no banco de dados.
                 </p>
               </div>
@@ -1041,9 +1041,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   hint="Ícone quadrado (PNG, SVG ou ICO 128×128px) exibido na aba do navegador."
                 />
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
+              <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70 p-4 space-y-3 text-xs">
                 <div>
-                  <div className="flex items-center justify-between font-semibold text-slate-800 mb-1">
+                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-100 mb-1">
                     <span>Altura do Logo no Cabeçalho</span>
                     <span className="tabular-nums text-[var(--color-primary)]">{layoutCfg.logoAlturaPx ?? 36} px</span>
                   </div>
@@ -1057,7 +1057,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     className="w-full"
                   />
                 </div>
-                <label className="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+                <label className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={layoutCfg.mostrarNomeComLogo !== false}
@@ -1070,13 +1070,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </section>
 
           {/* Bloco 2: Paleta de Cores, Tipografia & Geometria */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-5">
             <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Palette className="w-4 h-4 text-[var(--color-primary)]" />
                 Tema Visual, Cores, Fontes &amp; Geometria
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Aplique um tema completo em 1 clique ou ajuste cada cor e fonte individualmente.
               </p>
             </div>
@@ -1087,7 +1087,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => applyThemePreset(preset)}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:border-slate-400 text-left transition-all"
+                  className="p-3 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#111C30]/50 hover:border-slate-400 text-left transition-all"
                 >
                   <div className="flex items-center gap-1.5 mb-2">
                     <span className="w-4 h-4 rounded-full border border-black/10" style={{ backgroundColor: preset.corPrimaria }} />
@@ -1095,76 +1095,76 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     <span className="w-4 h-4 rounded-full border border-black/10" style={{ backgroundColor: preset.corFundo }} />
                     <span className="w-4 h-4 rounded-full border border-black/10" style={{ backgroundColor: preset.corRodapeBg }} />
                   </div>
-                  <p className="text-xs font-bold text-slate-900">{preset.nome}</p>
-                  <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{preset.descricao}</p>
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{preset.nome}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{preset.descricao}</p>
                 </button>
               ))}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Cor Primária</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Cor Primária</label>
                 <input
                   type="color"
                   value={cfg.corPrimaria}
                   onChange={(e) => setCfg({ ...cfg, corPrimaria: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Cor Destaque</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Cor Destaque</label>
                 <input
                   type="color"
                   value={cfg.corDestaque}
                   onChange={(e) => setCfg({ ...cfg, corDestaque: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Fundo da Página</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Fundo da Página</label>
                 <input
                   type="color"
                   value={cfg.corFundo}
                   onChange={(e) => setCfg({ ...cfg, corFundo: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Cards / Superfícies</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Cards / Superfícies</label>
                 <input
                   type="color"
                   value={cfg.corSuperficie || '#FFFFFF'}
                   onChange={(e) => setCfg({ ...cfg, corSuperficie: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Cor do Texto</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Cor do Texto</label>
                 <input
                   type="color"
                   value={cfg.corTexto || '#0F172A'}
                   onChange={(e) => setCfg({ ...cfg, corTexto: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Rodapé Escuro</label>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Rodapé Escuro</label>
                 <input
                   type="color"
                   value={cfg.corRodapeBg || '#0B1B29'}
                   onChange={(e) => setCfg({ ...cfg, corRodapeBg: e.target.value })}
-                  className="w-full h-10 rounded-lg border border-slate-300 cursor-pointer"
+                  className="w-full h-10 rounded-lg border border-slate-300 dark:border-[#2C3F5E] cursor-pointer"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Fonte dos Títulos (Display)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Fonte dos Títulos (Display)</label>
                 <select
                   value={cfg.fonteDisplay || 'Plus Jakarta Sans'}
                   onChange={(e) => setCfg({ ...cfg, fonteDisplay: e.target.value as DisplayFontChoice })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
                   <option value="Outfit">Outfit (Moderno Geométrico)</option>
@@ -1174,11 +1174,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Fonte dos Textos (Corpo)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Fonte dos Textos (Corpo)</label>
                 <select
                   value={cfg.fontePrincipal}
                   onChange={(e) => setCfg({ ...cfg, fontePrincipal: e.target.value as FontChoice })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
                   <option value="DM Sans">DM Sans</option>
@@ -1190,11 +1190,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Geometria / Raio das Bordas</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Geometria / Raio das Bordas</label>
                 <select
                   value={layoutCfg.raioBordas || 'editorial'}
                   onChange={(e) => updateLayout({ raioBordas: e.target.value as SiteLayoutConfig['raioBordas'] })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="sharp">Retas &amp; Precisas (Sharp)</option>
                   <option value="editorial">Editorial Equilibrado (Padrão)</option>
@@ -1202,11 +1202,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Espaçamento das Seções</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Espaçamento das Seções</label>
                 <select
                   value={layoutCfg.densidadeSecoes || 'equilibrada'}
                   onChange={(e) => updateLayout({ densidadeSecoes: e.target.value as SiteLayoutConfig['densidadeSecoes'] })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="compacta">Compacto (Mais denso)</option>
                   <option value="equilibrada">Equilibrado (Padrão)</option>
@@ -1217,24 +1217,24 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </section>
 
           {/* Bloco 3: Estrutura do Cabeçalho, Menu de Navegação e Rodapé */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-5">
             <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Layout className="w-4 h-4 text-[var(--color-primary)]" />
                 Cabeçalho, Menu de Navegação, Rodapé &amp; Botões Flutuantes
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Controle rótulos do menu superior, botão de destaque do cabeçalho, textos do rodapé e ações móveis.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Estilo do Cabeçalho</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Estilo do Cabeçalho</label>
                 <select
                   value={layoutCfg.estiloCabecalho || 'sticky_vidro'}
                   onChange={(e) => updateLayout({ estiloCabecalho: e.target.value as SiteLayoutConfig['estiloCabecalho'] })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="sticky_vidro">Fixo com Efeito Vidro (Sticky Glass)</option>
                   <option value="solido">Fixo Sólido com Sombra</option>
@@ -1242,31 +1242,31 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Texto do Botão do Cabeçalho</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Texto do Botão do Cabeçalho</label>
                 <input
                   value={layoutCfg.textoCtaCabecalho ?? 'Área da equipe'}
                   onChange={(e) => updateLayout({ textoCtaCabecalho: e.target.value })}
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Destino do Botão do Cabeçalho</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Destino do Botão do Cabeçalho</label>
                 <input
                   value={layoutCfg.destinoCtaCabecalho ?? '/entrar-equipe'}
                   onChange={(e) => updateLayout({ destinoCtaCabecalho: e.target.value })}
                   placeholder="/entrar-equipe ou /diagnostico"
-                  className="w-full h-10 px-3 rounded-lg border border-slate-300 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <p className="text-xs font-semibold text-slate-800">Links do Menu Principal (Cabeçalho &amp; Rodapé)</p>
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">Links do Menu Principal (Cabeçalho &amp; Rodapé)</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
                 {navLinks.map((lnk, idx) => (
-                  <div key={lnk.path} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1.5 text-xs min-w-0">
+                  <div key={lnk.path} className="p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70 space-y-1.5 text-xs min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-slate-500 truncate min-w-0" title={lnk.path}>{lnk.path}</span>
+                      <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate min-w-0" title={lnk.path}>{lnk.path}</span>
                       <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer shrink-0">
                         <input
                           type="checkbox"
@@ -1289,35 +1289,35 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         );
                         updateLayout({ linksNavegacao: updated });
                       }}
-                      className="w-full min-w-0 px-2 py-1 rounded border border-slate-300 bg-white text-xs"
+                      className="w-full min-w-0 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
                     />
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Subtítulo Institucional do Rodapé</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Subtítulo Institucional do Rodapé</label>
                 <input
                   value={layoutCfg.rodapeSubtitulo ?? ''}
                   onChange={(e) => updateLayout({ rodapeSubtitulo: e.target.value })}
                   placeholder="Consultoria especializada em imigração..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Texto de Copyright do Rodapé</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Texto de Copyright do Rodapé</label>
                 <input
                   value={layoutCfg.rodapeCopyright ?? 'Todos os direitos reservados.'}
                   onChange={(e) => updateLayout({ rodapeCopyright: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap gap-6 pt-1 text-xs">
-              <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={layoutCfg.mostrarBotaoWhatsappFlutuante !== false}
@@ -1325,7 +1325,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 />
                 Exibir botão flutuante do WhatsApp (Desktop)
               </label>
-              <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={layoutCfg.mostrarBarraCtaMobile !== false}
@@ -1337,112 +1337,112 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </section>
 
           {/* Bloco 4: Dados Institucionais, Contatos, Câmbio, Parâmetros & Textos Jurídicos */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-6">
-            <h2 className="text-base font-bold text-slate-900">Dados Institucionais, Canais &amp; Parâmetros Operacionais</h2>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+          <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-6">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Dados Institucionais, Canais &amp; Parâmetros Operacionais</h2>
+            <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
               Atuação como <strong>Pessoa Física</strong> com a marca de exposição <strong>D&amp;M Integra Chile</strong> (sem necessidade de CNPJ ou RUT). Preencha seu nome completo e CPF opcional nos campos abaixo quando desejar exibir nos contratos e recibos.
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nome de Exposição / Marca (Pessoa Física)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome de Exposição / Marca (Pessoa Física)</label>
                 <input
                   value={cfg.nome_empresa}
                   onChange={(e) => setCfg({ ...cfg, nome_empresa: e.target.value })}
                   placeholder="D&M Integra Chile – Relocation & Assessoria"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Identificação Pessoa Física / Marca (CPF opcional)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Identificação Pessoa Física / Marca (CPF opcional)</label>
                 <input
                   value={cfg.razao_social_cnpj_rut}
                   onChange={(e) => setCfg({ ...cfg, razao_social_cnpj_rut: e.target.value })}
                   placeholder="Atuação como Pessoa Física · Marca própria D&M Integra Chile"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Titular / Responsável (Pessoa Física)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Titular / Responsável (Pessoa Física)</label>
                 <input
                   value={cfg.responsavel_tecnico}
                   onChange={(e) => setCfg({ ...cfg, responsavel_tecnico: e.target.value })}
                   placeholder="Seu nome completo (Pessoa Física)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Base / Cidades de Atendimento</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Base / Cidades de Atendimento</label>
                 <input
                   value={cfg.endereco_cidade}
                   onChange={(e) => setCfg({ ...cfg, endereco_cidade: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Foro / Comarca</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Foro / Comarca</label>
                 <input
                   value={cfg.foro_comarca}
                   onChange={(e) => setCfg({ ...cfg, foro_comarca: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Oficial</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp Oficial</label>
                 <input
                   value={cfg.whatsapp}
                   onChange={(e) => setCfg({ ...cfg, whatsapp: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Instagram / Rede Social</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Instagram / Rede Social</label>
                 <input
                   value={cfg.siteInstagram}
                   onChange={(e) => setCfg({ ...cfg, siteInstagram: e.target.value })}
                   placeholder="https://instagram.com/..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">LinkedIn Oficial (Opcional)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">LinkedIn Oficial (Opcional)</label>
                 <input
                   value={cfg.siteLinkedIn || ''}
                   onChange={(e) => setCfg({ ...cfg, siteLinkedIn: e.target.value })}
                   placeholder="https://linkedin.com/company/..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Link Calendly</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Link Calendly</label>
                 <input
                   value={cfg.linkCalendly}
                   onChange={(e) => setCfg({ ...cfg, linkCalendly: e.target.value })}
                   placeholder="https://calendly.com/..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Chave Pix</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Chave Pix</label>
                 <input
                   value={cfg.chavePix}
                   onChange={(e) => setCfg({ ...cfg, chavePix: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Link Pagamento Cartão</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Link Pagamento Cartão</label>
                 <input
                   value={cfg.linkPagamentoCartao}
                   onChange={(e) => setCfg({ ...cfg, linkPagamentoCartao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">E-mail Oficial</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail Oficial</label>
                 <input
                   value={cfg.email}
                   onChange={(e) => setCfg({ ...cfg, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
             </div>
@@ -1451,14 +1451,14 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             {(() => {
               const dir = resolveDirectorIdentity(cfg);
               return (
-                <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                        <PenTool className="w-4 h-4 text-[#0F3D91]" />
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <PenTool className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
                         Assinatura Oficial do Diretor Técnico (Contratos, Recibos &amp; Laudos PDF)
                       </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         Configure sua assinatura institucional para constar automaticamente nos contratos bilaterais, procurações, termos e dossiês PDF.
                       </p>
                     </div>
@@ -1472,47 +1472,47 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
                     <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nome do Diretor Técnico</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome do Diretor Técnico</label>
                         <input
                           value={cfg.diretorTecnicoNome ?? cfg.responsavel_tecnico ?? ''}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoNome: e.target.value })}
                           placeholder="Deivison Joaquim"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cargo Oficial</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Cargo Oficial</label>
                         <input
                           value={cfg.diretorTecnicoCargo ?? 'Diretor Técnico'}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoCargo: e.target.value })}
                           placeholder="Diretor Técnico"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">CPF / RUN / Registro (opcional)</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">CPF / RUN / Registro (opcional)</label>
                         <input
                           value={cfg.diretorTecnicoDocumento ?? ''}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoDocumento: e.target.value })}
                           placeholder="000.000.000-00"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-mono text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">E-mail de Auditoria</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">E-mail de Auditoria</label>
                         <input
                           value={cfg.diretorTecnicoEmail ?? cfg.email ?? ''}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoEmail: e.target.value })}
                           placeholder="deivisonjoaquim@gmail.com"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-mono text-slate-900 dark:text-slate-100"
                         />
                       </div>
                     </div>
 
-                    <div className="md:col-span-5 bg-white border border-slate-200 rounded-lg p-3 text-center">
+                    <div className="md:col-span-5 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-lg p-3 text-center">
                       {dir.signatureDataUrl ? (
                         <>
                           <img
@@ -1520,11 +1520,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             alt={`Assinatura oficial de ${dir.nome}`}
                             className="h-14 mx-auto object-contain"
                           />
-                          <div className="border-t border-slate-300 mt-1.5 pt-1">
-                            <p className="text-xs font-bold text-slate-900">{dir.nome}</p>
-                            <p className="text-[10px] font-semibold text-[#8C6D14]">{dir.cargo}</p>
+                          <div className="border-t border-slate-300 dark:border-[#2C3F5E] mt-1.5 pt-1">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{dir.nome}</p>
+                            <p className="text-[10px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">{dir.cargo}</p>
                             {dir.atualizadaEm && (
-                              <p className="text-[10px] font-mono text-slate-500 mt-0.5">
+                              <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                                 Atualizada em {formatDateTimeBR(dir.atualizadaEm)}
                               </p>
                             )}
@@ -1532,8 +1532,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         </>
                       ) : (
                         <div className="py-3 space-y-1">
-                          <p className="text-xs font-semibold text-amber-800">Assinatura ainda não cadastrada</p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Assinatura ainda não cadastrada</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             Clique em &ldquo;Configurar Assinatura do Diretor&rdquo; para desenhar ou gerar sua assinatura tipográfica.
                           </p>
                         </div>
@@ -1544,119 +1544,119 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               );
             })()}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-200">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-200 dark:border-[#1E2E47]">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Bloqueio Mínimo Protocolo (%)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Bloqueio Mínimo Protocolo (%)</label>
                 <input
                   type="number"
                   min={50}
                   max={100}
                   value={cfg.bloqueioProtocoloMinimo}
                   onChange={(e) => setCfg({ ...cfg, bloqueioProtocoloMinimo: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Alerta Revisão Legal (dias)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Alerta Revisão Legal (dias)</label>
                 <input
                   type="number"
                   min={15}
                   max={365}
                   value={cfg.diasAlertaRevisaoLegal}
                   onChange={(e) => setCfg({ ...cfg, diasAlertaRevisaoLegal: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Expiração Link Diagnóstico (dias)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Expiração Link Diagnóstico (dias)</label>
                 <input
                   type="number"
                   min={1}
                   max={90}
                   value={cfg.diasExpiracaoLinkDiagnostico ?? 30}
                   onChange={(e) => setCfg({ ...cfg, diasExpiracaoLinkDiagnostico: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Câmbio Referência: 1 BRL = ? CLP</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Câmbio Referência: 1 BRL = ? CLP</label>
                 <input
                   type="number"
                   min={10}
                   step="0.5"
                   value={cfg.taxaCambioBrlClp ?? 175}
                   onChange={(e) => setCfg({ ...cfg, taxaCambioBrlClp: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Câmbio Referência: 1 USD = ? BRL</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Câmbio Referência: 1 USD = ? BRL</label>
                 <input
                   type="number"
                   min={1}
                   step="0.05"
                   value={cfg.taxaCambioUsdBrl ?? 5.7}
                   onChange={(e) => setCfg({ ...cfg, taxaCambioUsdBrl: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Retenção LGPD (dias)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Retenção LGPD (dias)</label>
                 <input
                   type="number"
                   min={180}
                   max={3650}
                   value={cfg.retencaoDadosDias ?? 1825}
                   onChange={(e) => setCfg({ ...cfg, retencaoDadosDias: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Referência Interna Honorários Mín (BRL)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Referência Interna Honorários Mín (BRL)</label>
                 <input
                   type="number"
                   min={0}
                   value={cfg.honorariosPadraoMinBrl ?? 2900}
                   onChange={(e) => setCfg({ ...cfg, honorariosPadraoMinBrl: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Referência Interna Honorários Máx (BRL)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Referência Interna Honorários Máx (BRL)</label>
                 <input
                   type="number"
                   min={0}
                   value={cfg.honorariosPadraoMaxBrl ?? 5800}
                   onChange={(e) => setCfg({ ...cfg, honorariosPadraoMaxBrl: Number(e.target.value) })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Aviso Legal no Rodapé</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Aviso Legal no Rodapé</label>
                 <input
                   value={cfg.avisoLegal}
                   onChange={(e) => setCfg({ ...cfg, avisoLegal: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
             </div>
 
             {/* SEO Padrão */}
-            <div className="pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="pt-4 border-t border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Título SEO Padrão</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Título SEO Padrão</label>
                 <input
                   value={cfg.seoTituloPadrao || ''}
                   onChange={(e) => setCfg({ ...cfg, seoTituloPadrao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Descrição SEO Padrão</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Descrição SEO Padrão</label>
                 <input
                   value={cfg.seoDescricaoPadrao || ''}
                   onChange={(e) => setCfg({ ...cfg, seoDescricaoPadrao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
             </div>
@@ -1669,21 +1669,21 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 ? validateVapidPublicKey(trimmedAdminVapid)
                 : null;
               return (
-                <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="pt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                         <Bell className="w-4 h-4 text-[var(--color-primary)]" />
                         Notificações Push para Clientes (Firebase Cloud Messaging)
                       </p>
-                      <p className="text-xs text-slate-500">
-                        Configure via variável de ambiente <code className="font-mono text-slate-700">VITE_FIREBASE_VAPID_KEY</code> na Vercel (prioridade) ou preencha a chave pública Web Push abaixo.
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Configure via variável de ambiente <code className="font-mono text-slate-700 dark:text-slate-200">VITE_FIREBASE_VAPID_KEY</code> na Vercel (prioridade) ou preencha a chave pública Web Push abaixo.
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        Firebase conectado: <span className="font-mono text-slate-700">{firebaseConfigSummary.projectId}</span>
-                        {' · '}Banco Firestore: <span className="font-mono text-slate-700">{firebaseConfigSummary.firestoreDatabaseId}</span>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Firebase conectado: <span className="font-mono text-slate-700 dark:text-slate-200">{firebaseConfigSummary.projectId}</span>
+                        {' · '}Banco Firestore: <span className="font-mono text-slate-700 dark:text-slate-200">{firebaseConfigSummary.firestoreDatabaseId}</span>
                         {' · '}Origem VAPID ativa:{' '}
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">
                           {effectiveVapid.source === 'env'
                             ? 'Variável de Ambiente (VITE_FIREBASE_VAPID_KEY)'
                             : effectiveVapid.source === 'admin'
@@ -1739,14 +1739,14 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           setFcmChecking(false);
                         }
                       }}
-                      className="px-3 py-2 min-h-[38px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="px-3 py-2 min-h-[38px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
                       {fcmChecking ? 'Verificando...' : 'Verificar Status FCM'}
                     </button>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                       Chave Pública Web Push (VAPID Key — Painel Admin / Fallback)
                     </label>
                     <input
@@ -1755,29 +1755,29 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       placeholder="Ex.: BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8"
                       className={`w-full px-3 py-2 rounded-lg border text-xs font-mono ${
                         adminVapidCheck && !adminVapidCheck.valid
-                          ? 'border-rose-400 bg-rose-50/40 text-rose-900'
-                          : 'border-slate-300'
+                          ? 'border-rose-400 bg-rose-50/40 dark:bg-red-950/40 text-rose-900 dark:text-red-300'
+                          : 'border-slate-300 dark:border-[#2C3F5E]'
                       }`}
                     />
                     {effectiveVapid.source === 'env' && (
-                      <p className="text-[11px] text-slate-600 mt-1">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
                         A variável de ambiente <code className="font-mono">VITE_FIREBASE_VAPID_KEY</code> está ativa e tem prioridade sobre este campo.
                       </p>
                     )}
                     {adminVapidCheck && !adminVapidCheck.valid && (
-                      <p className="text-[11px] font-medium text-rose-700 mt-1">
+                      <p className="text-[11px] font-medium text-rose-700 dark:text-red-300 mt-1">
                         {adminVapidCheck.error}
                       </p>
                     )}
                     {adminVapidCheck && adminVapidCheck.valid && (
-                      <p className="text-[11px] font-medium text-emerald-700 mt-1">
+                      <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 mt-1">
                         Formato de chave pública VAPID válido ({adminVapidCheck.normalized.length} caracteres Base64URL).
                       </p>
                     )}
                   </div>
 
                   {fcmHealthMsg && (
-                    <p className="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] rounded-lg px-3 py-2">
                       {fcmHealthMsg}
                     </p>
                   )}
@@ -1786,11 +1786,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             })()}
 
             {/* Textos-Base Editáveis com Versionamento & Vigência */}
-            <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="pt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">Textos-Base Jurídicos e Termos (Versionados)</p>
-                  <p className="text-[11px] text-amber-800">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Textos-Base Jurídicos e Termos (Versionados)</p>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300">
                     Nota jurídica interna: modelos de contrato, recibo e termo LGPD devem ser revisados por advogado antes do uso.
                   </p>
                 </div>
@@ -1801,7 +1801,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       type="button"
                       onClick={() => setLegalTextTab(legalTextTab === k ? null : k)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                        legalTextTab === k ? 'border-[var(--color-primary)] bg-slate-900 text-white' : 'border-slate-300 text-slate-700'
+                        legalTextTab === k ? 'border-[var(--color-primary)] bg-slate-900 text-white' : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {k === 'contrato' ? 'Contrato Padrão' : k === 'recibo' ? 'Recibo Padrão' : 'Termo LGPD'}
@@ -1811,23 +1811,23 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               </div>
 
               {legalTextTab === 'contrato' && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Versão do Contrato</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Contrato</label>
                       <input
                         value={cfg.textoContratoVersao || '1.0'}
                         onChange={(e) => setCfg({ ...cfg, textoContratoVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Data de Vigência</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
                       <input
                         type="date"
                         value={cfg.textoContratoVigencia || ''}
                         onChange={(e) => setCfg({ ...cfg, textoContratoVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                   </div>
@@ -1835,29 +1835,29 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     rows={8}
                     value={cfg.textoContratoPadrao}
                     onChange={(e) => setCfg({ ...cfg, textoContratoPadrao: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono bg-white dark:bg-[#0D1422]"
                   />
                 </div>
               )}
 
               {legalTextTab === 'recibo' && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Versão do Recibo</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Recibo</label>
                       <input
                         value={cfg.textoReciboVersao || '1.0'}
                         onChange={(e) => setCfg({ ...cfg, textoReciboVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Data de Vigência</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
                       <input
                         type="date"
                         value={cfg.textoReciboVigencia || ''}
                         onChange={(e) => setCfg({ ...cfg, textoReciboVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                   </div>
@@ -1865,29 +1865,29 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     rows={6}
                     value={cfg.textoReciboPadrao}
                     onChange={(e) => setCfg({ ...cfg, textoReciboPadrao: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono bg-white dark:bg-[#0D1422]"
                   />
                 </div>
               )}
 
               {legalTextTab === 'lgpd' && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Versão do Termo LGPD</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Termo LGPD</label>
                       <input
                         value={cfg.termoLgpdVersao}
                         onChange={(e) => setCfg({ ...cfg, termoLgpdVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Data de Vigência</label>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
                       <input
                         type="date"
                         value={cfg.termoLgpdVigencia || ''}
                         onChange={(e) => setCfg({ ...cfg, termoLgpdVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                   </div>
@@ -1895,7 +1895,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     rows={6}
                     value={cfg.termoLgpd}
                     onChange={(e) => setCfg({ ...cfg, termoLgpd: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono bg-white dark:bg-[#0D1422]"
                   />
                 </div>
               )}
@@ -1913,7 +1913,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadBackupJson}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100"
               >
                 <Download className="w-3.5 h-3.5" />
                 Exportar Backup JSON
@@ -1926,12 +1926,12 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       {/* CMS DO SITE STUDIO */}
       {tab === 'cms' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Studio do Site Público (Versão publicada: {cfg.siteVersaoAtual || 'v1'})
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Crie blocos personalizados, escolha variantes de layout, edite itens internos, importe imagens e teste na prévia real antes de publicar.
               </p>
             </div>
@@ -1939,7 +1939,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               <button
                 type="button"
                 onClick={handleCreateCustomBlock}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Nova Seção (Bloco Livre)
@@ -1947,7 +1947,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               <button
                 type="button"
                 onClick={() => setShowLivePreview((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
               >
                 <Eye className="w-3.5 h-3.5" />
                 {showLivePreview ? 'Ocultar Prévia' : 'Prévia ao Vivo'}
@@ -1955,7 +1955,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSaveDraftToServer()}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
               >
                 Salvar Rascunho
               </button>
@@ -1980,7 +1980,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     type="button"
                     onClick={() => setPreviewMode('desktop')}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
-                      previewMode === 'desktop' ? 'bg-white text-slate-900 font-semibold' : 'bg-slate-800 text-slate-300'
+                      previewMode === 'desktop' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold' : 'bg-slate-800 text-slate-300'
                     }`}
                   >
                     <Monitor className="w-3.5 h-3.5" /> Desktop
@@ -1989,7 +1989,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     type="button"
                     onClick={() => setPreviewMode('mobile')}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
-                      previewMode === 'mobile' ? 'bg-white text-slate-900 font-semibold' : 'bg-slate-800 text-slate-300'
+                      previewMode === 'mobile' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold' : 'bg-slate-800 text-slate-300'
                     }`}
                   >
                     <Smartphone className="w-3.5 h-3.5" /> 390px
@@ -2003,7 +2003,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 style={computePreviewCssVars(cfg)}
               >
                 {/* Mini Header fiel */}
-                <div className="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-4">
+                <div className="px-4 py-3 bg-white dark:bg-[#0D1422] border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2 min-w-0">
                     <BrandLogo
                       src={cfg.logoUrl}
@@ -2019,7 +2019,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     )}
                   </div>
                   {previewMode === 'desktop' && (
-                    <div className="hidden md:flex items-center gap-4 text-[11px] font-medium text-slate-600">
+                    <div className="hidden md:flex items-center gap-4 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                       {navLinks
                         .filter((l) => l.visivel !== false)
                         .map((l) => (
@@ -2076,8 +2076,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 return (
                   <div
                     key={sec.id}
-                    className={`bg-white border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                      sec.ativo ? 'border-slate-200' : 'border-dashed border-slate-300 opacity-75'
+                    className={`bg-white dark:bg-[#0D1422] border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      sec.ativo ? 'border-slate-200 dark:border-[#1E2E47]' : 'border-dashed border-slate-300 dark:border-[#2C3F5E] opacity-75'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -2085,18 +2085,18 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         <img
                           src={sec.imagemUrl}
                           alt=""
-                          className="w-14 h-12 rounded-lg object-cover border border-slate-200 shrink-0 hidden sm:block"
+                          className="w-14 h-12 rounded-lg object-cover border border-slate-200 dark:border-[#1E2E47] shrink-0 hidden sm:block"
                         />
                       )}
                       <div className="space-y-0.5 min-w-0">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           #{sec.ordem} · {sec.secao}
                           {secMeta.varianteLayout ? ` · ${String(secMeta.varianteLayout)}` : ''}
                           {' · '}
                           {sec.ativo ? 'Visível' : 'Oculta'}
                         </p>
-                        <p className="text-sm font-bold text-slate-900 truncate">{sec.titulo}</p>
-                        <p className="text-xs text-slate-600 line-clamp-1">{sec.subtitulo}</p>
+                        <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{sec.titulo}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">{sec.subtitulo}</p>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -2105,7 +2105,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         disabled={idx === 0}
                         onClick={() => handleMoveDraftSection(sec.id, -1)}
                         aria-label={`Subir seção ${sec.secao}`}
-                        className="p-1.5 rounded-lg border border-slate-300 text-slate-600 disabled:opacity-40"
+                        className="p-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-slate-600 dark:text-slate-300 disabled:opacity-40"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -2114,7 +2114,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         disabled={idx === siteDraft.length - 1}
                         onClick={() => handleMoveDraftSection(sec.id, 1)}
                         aria-label={`Descer seção ${sec.secao}`}
-                        className="p-1.5 rounded-lg border border-slate-300 text-slate-600 disabled:opacity-40"
+                        className="p-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-slate-600 dark:text-slate-300 disabled:opacity-40"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -2125,7 +2125,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             prev.map((x) => (x.id === sec.id ? { ...x, ativo: !x.ativo } : x)),
                           )
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200"
                       >
                         {sec.ativo ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         {sec.ativo ? 'Ocultar' : 'Ativar'}
@@ -2135,7 +2135,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           type="button"
                           onClick={() => handleDuplicateSection(sec)}
                           title="Duplicar como Bloco Livre"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -2152,7 +2152,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             })
                           }
                           title="Excluir seção do rascunho"
-                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-red-200 text-[#C82333] hover:bg-red-50 text-xs font-semibold"
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-xs font-semibold"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Excluir
@@ -2161,7 +2161,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditingCms(sec)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         Editar
                       </button>
@@ -2172,11 +2172,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </div>
 
           {/* Depoimentos Autorizados */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Depoimentos de Clientes (Exibição Condicional)</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Depoimentos de Clientes (Exibição Condicional)</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Apenas depoimentos marcados como &ldquo;Autorizado pelo cliente&rdquo; aparecem no site público quando a seção Depoimentos estiver ativa.
                 </p>
               </div>
@@ -2199,7 +2199,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     ],
                   }))
                 }
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Novo Depoimento
@@ -2207,11 +2207,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             </div>
 
             {(cfg.depoimentosAutorizados || []).length === 0 ? (
-              <p className="text-xs text-slate-500">Nenhum depoimento cadastrado (a seção fica oculta automaticamente ao público).</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum depoimento cadastrado (a seção fica oculta automaticamente ao público).</p>
             ) : (
               <div className="space-y-3">
                 {(cfg.depoimentosAutorizados || []).map((dep, idx) => (
-                  <div key={dep.id} className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                  <div key={dep.id} className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
                     <input
                       value={dep.nome}
                       onChange={(e) => {
@@ -2220,7 +2220,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         setCfg({ ...cfg, depoimentosAutorizados: list });
                       }}
                       placeholder="Nome ou iniciais"
-                      className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                     <input
                       value={dep.cidadeOrigem || ''}
@@ -2230,7 +2230,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         setCfg({ ...cfg, depoimentosAutorizados: list });
                       }}
                       placeholder="Cidade/UF de origem"
-                      className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                     <input
                       value={dep.subcategoria || ''}
@@ -2240,7 +2240,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         setCfg({ ...cfg, depoimentosAutorizados: list });
                       }}
                       placeholder="Subcategoria do processo"
-                      className="px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                     <textarea
                       rows={2}
@@ -2251,10 +2251,10 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         setCfg({ ...cfg, depoimentosAutorizados: list });
                       }}
                       placeholder="Texto do depoimento real..."
-                      className="md:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="md:col-span-2 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                     <div className="flex items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                         <input
                           type="checkbox"
                           checked={dep.autorizado}
@@ -2272,7 +2272,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = (cfg.depoimentosAutorizados || []).filter((x) => x.id !== dep.id);
                           setCfg({ ...cfg, depoimentosAutorizados: list });
                         }}
-                        className="p-1.5 rounded border border-red-200 text-[#C82333]"
+                        className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400"
                         aria-label="Excluir depoimento"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -2285,9 +2285,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </div>
 
           {/* Linha do Tempo Quem Somos */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Linha do Tempo (/quem-somos)</h3>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Linha do Tempo (/quem-somos)</h3>
               <button
                 type="button"
                 onClick={() =>
@@ -2299,13 +2299,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     ],
                   }))
                 }
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100"
               >
                 <Plus className="w-3.5 h-3.5" /> Adicionar Marco
               </button>
             </div>
             {(cfg.quemSomosMarcoHistorico || []).map((marco, idx) => (
-              <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
                 <input
                   value={marco.ano}
                   onChange={(e) => {
@@ -2314,7 +2314,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     setCfg({ ...cfg, quemSomosMarcoHistorico: list });
                   }}
                   placeholder="Ano"
-                  className="w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                  className="w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
                 <input
                   value={marco.titulo}
@@ -2324,7 +2324,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     setCfg({ ...cfg, quemSomosMarcoHistorico: list });
                   }}
                   placeholder="Título"
-                  className="lg:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                  className="lg:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
                 <input
                   value={marco.descricao}
@@ -2334,7 +2334,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     setCfg({ ...cfg, quemSomosMarcoHistorico: list });
                   }}
                   placeholder="Descrição"
-                  className="sm:col-span-2 lg:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                  className="sm:col-span-2 lg:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
                 <button
                   type="button"
@@ -2344,7 +2344,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       quemSomosMarcoHistorico: (cfg.quemSomosMarcoHistorico || []).filter((_, i) => i !== idx),
                     })
                   }
-                  className="sm:col-span-2 lg:col-span-1 px-2.5 py-1.5 rounded border border-red-200 text-[#C82333] font-semibold hover:bg-red-50"
+                  className="sm:col-span-2 lg:col-span-1 px-2.5 py-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 font-semibold hover:bg-red-50 dark:hover:bg-red-950/60"
                 >
                   Remover
                 </button>
@@ -2354,22 +2354,22 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
           {/* Histórico de Versões Publicadas + Restaurar */}
           {(cfg.siteHistorico || []).length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 space-y-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <History className="w-4 h-4 text-[var(--color-primary)]" />
                 Histórico de Versões do Site ({cfg.siteHistorico?.length})
               </h3>
-              <div className="divide-y divide-slate-200 text-xs">
+              <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
                 {(cfg.siteHistorico || []).map((h, i) => (
                   <div key={`${h.versao}_${i}`} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-bold text-slate-900">{h.versao}</span> · Publicado por {h.publicadoPor} em{' '}
+                      <span className="font-bold text-slate-900 dark:text-slate-100">{h.versao}</span> · Publicado por {h.publicadoPor} em{' '}
                       {formatDateTimeBR(h.publicadoEm)}
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleRestoreSiteVersion(h)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Restaurar versão anterior
@@ -2384,38 +2384,38 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
       {/* DADOS BANCÁRIOS */}
       {tab === 'bancario' && (
-        <form onSubmit={handleSaveBancario} className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <form onSubmit={handleSaveBancario} className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Shield className="w-5 h-5 text-[var(--color-primary)]" />
-            <h2 className="text-base font-bold text-slate-900">Dados Bancários Confidenciais (Somente Admin)</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Dados Bancários Confidenciais (Somente Admin)</h2>
           </div>
           {bancario ? (
             <>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dados Bancários Brasil (Banco / Agência / Conta — Titular Pessoa Física)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Bancários Brasil (Banco / Agência / Conta — Titular Pessoa Física)</label>
                 <textarea
                   rows={3}
                   value={bancario.dados_bancarios_br}
                   onChange={(e) => setBancario({ ...bancario, dados_bancarios_br: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dados Bancários no Chile (Opcional — Cuenta Vista / Corriente / RUT, se aplicável)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Bancários no Chile (Opcional — Cuenta Vista / Corriente / RUT, se aplicável)</label>
                 <textarea
                   rows={3}
                   value={bancario.dados_bancarios_cl}
                   onChange={(e) => setBancario({ ...bancario, dados_bancarios_cl: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dados Wise / Remessa Internacional</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Wise / Remessa Internacional</label>
                 <textarea
                   rows={2}
                   value={bancario.dados_wise}
                   onChange={(e) => setBancario({ ...bancario, dados_wise: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
               <button
@@ -2427,7 +2427,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               </button>
             </>
           ) : (
-            <p className="text-xs text-slate-500">Carregando dados bancários...</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Carregando dados bancários...</p>
           )}
         </form>
       )}
@@ -2458,10 +2458,10 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               Permissões sincronizadas automaticamente no login
             </div>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto">
             <table className="w-full min-w-[820px] text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500 bg-slate-50">
+                <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-[#111C30]">
                   <th className="py-3 px-4 font-semibold">Usuário</th>
                   <th className="py-3 px-4 font-semibold">E-mail</th>
                   <th className="py-3 px-4 font-semibold">Papel (Role)</th>
@@ -2469,22 +2469,22 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Perfil Quem Somos</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
+              <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
                 {usersList.map((u) => {
                   const isProtectedPrimaryAdmin = isPrimaryAdminEmail(u.email);
                   return (
                   <tr key={u.uid}>
-                    <td className="py-3 px-4 font-semibold text-slate-900">
+                    <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">
                       <div className="flex items-center gap-2">
                         <span>{u.nome}</span>
                         {isProtectedPrimaryAdmin && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
                             Admin principal
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-600">{u.email}</td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{u.email}</td>
                     <td className="py-3 px-4">
                       <select
                         value={u.role}
@@ -2508,7 +2508,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             setErrorMsg(formatActionError(err, 'Erro ao alterar papel do usuário.'));
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-semibold disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                       >
                         <option value="admin">admin</option>
                         <option value="consultor">consultor</option>
@@ -2535,7 +2535,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             setErrorMsg(formatActionError(err, 'Erro ao alterar status do usuário.'));
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
                       >
                         <option value="ativo">ativo</option>
                         <option value="pendente">pendente</option>
@@ -2548,7 +2548,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           <button
                             type="button"
                             onClick={() => setEditingMember(u)}
-                            className="px-3 py-1 rounded-lg border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                            className="px-3 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                           >
                             Editar Bio / Credenciais
                           </button>
@@ -2564,7 +2564,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                                 item: u,
                               });
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 font-semibold text-[#C82333] hover:bg-red-50 whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-800/60 font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 whitespace-nowrap"
                           >
                             <Trash2 className="w-3 h-3" />
                             Excluir
@@ -2580,59 +2580,59 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           </div>
 
           {/* Monitoramento em tempo real das alterações de role na subcoleção `logs` */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-4 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-[#111C30]/70">
               <div>
-                <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                   <History className="w-4 h-4 text-[var(--color-primary)]" />
                   Monitoramento Automático de Alterações de Permissão (Role)
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Eventos gravados automaticamente em{' '}
-                  <code className="font-mono text-slate-700">adminAudit/painel/logs</code> e{' '}
-                  <code className="font-mono text-slate-700">users/{'{uid}'}/logs</code> com UID do administrador, data e transição de papel.
+                  <code className="font-mono text-slate-700 dark:text-slate-200">adminAudit/painel/logs</code> e{' '}
+                  <code className="font-mono text-slate-700 dark:text-slate-200">users/{'{uid}'}/logs</code> com UID do administrador, data e transição de papel.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                 {roleChangeEvents.length} {roleChangeEvents.length === 1 ? 'evento registrado' : 'eventos registrados'}
               </span>
             </div>
 
             {!roleMonitorLoaded ? (
-              <div className="p-6 text-center text-xs text-slate-500">Conectando monitoramento de permissões...</div>
+              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">Conectando monitoramento de permissões...</div>
             ) : roleChangeEvents.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
+              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 Nenhuma alteração de role registrada até o momento. Qualquer mudança de papel na tabela acima aparecerá aqui automaticamente.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[11px] text-slate-500 bg-white">
+                    <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-[#0D1422]">
                       <th className="py-2.5 px-4 font-semibold">Data da Alteração</th>
                       <th className="py-2.5 px-4 font-semibold">Usuário Alterado</th>
                       <th className="py-2.5 px-4 font-semibold">Permissão Antiga → Nova</th>
                       <th className="py-2.5 px-4 font-semibold">Administrador (UID)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
                     {roleChangeEvents.slice(0, 25).map((ev) => (
-                      <tr key={ev.id} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-4 tabular-nums text-slate-600 whitespace-nowrap">
+                      <tr key={ev.id} className="hover:bg-slate-50/70 dark:hover:bg-[#162238]">
+                        <td className="py-2.5 px-4 tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {formatDateTimeBR(ev.changedAt || ev.createdAt)}
                         </td>
                         <td className="py-2.5 px-4">
-                          <p className="font-semibold text-slate-900">{ev.targetEmail || ev.targetNome || ev.targetUid}</p>
-                          <p className="text-[10px] font-mono text-slate-500">UID: {ev.targetUid}</p>
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">{ev.targetEmail || ev.targetNome || ev.targetUid}</p>
+                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">UID: {ev.targetUid}</p>
                         </td>
                         <td className="py-2.5 px-4 whitespace-nowrap">
-                          <span className="font-mono font-semibold text-slate-600">{ev.oldRole}</span>
+                          <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">{ev.oldRole}</span>
                           <span className="mx-1.5 text-slate-400">→</span>
-                          <span className="font-mono font-bold text-[#0B1F33]">{ev.newRole}</span>
+                          <span className="font-mono font-bold text-[#0B1F33] dark:text-slate-100">{ev.newRole}</span>
                         </td>
                         <td className="py-2.5 px-4">
-                          <p className="text-slate-700 font-medium">{ev.adminEmail || ev.adminNome}</p>
-                          <p className="text-[10px] font-mono text-slate-500">UID: {ev.adminUid}</p>
+                          <p className="text-slate-700 dark:text-slate-200 font-medium">{ev.adminEmail || ev.adminNome}</p>
+                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">UID: {ev.adminUid}</p>
                         </td>
                       </tr>
                     ))}
@@ -2652,16 +2652,16 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       {/* AUDITORIA GLOBAL (SUBCOLEÇÃO FIRESTORE adminAudit/painel/logs) */}
       {tab === 'auditoria' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Shield className="w-4 h-4 text-[var(--color-primary)]" />
                   Trilha Imutável de Auditoria Administrativa
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Registra criações, edições, exclusões e alterações de permissões/dados sensíveis na subcoleção Firestore{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[11px]">adminAudit/painel/logs</code>.
+                  <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-800 dark:text-slate-100 text-[11px]">adminAudit/painel/logs</code>.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2676,7 +2676,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       setRefreshingAudit(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {refreshingAudit ? 'Atualizando...' : 'Atualizar'}
@@ -2701,7 +2701,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       ]),
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Exportar CSV
@@ -2710,20 +2710,20 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="text-[11px] font-medium text-slate-500">Total de registros</p>
-                <p className="text-lg font-bold tabular-nums text-slate-900">{auditStats.total}</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total de registros</p>
+                <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{auditStats.total}</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="text-[11px] font-medium text-slate-500">Permissões &amp; Sensíveis</p>
-                <p className="text-lg font-bold tabular-nums text-amber-800">{auditStats.permissionsOrSensitive}</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Permissões &amp; Sensíveis</p>
+                <p className="text-lg font-bold tabular-nums text-amber-800 dark:text-amber-300">{auditStats.permissionsOrSensitive}</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="text-[11px] font-medium text-slate-500">Exclusões registradas</p>
-                <p className="text-lg font-bold tabular-nums text-[#C82333]">{auditStats.deletes}</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Exclusões registradas</p>
+                <p className="text-lg font-bold tabular-nums text-[#C82333] dark:text-red-400">{auditStats.deletes}</p>
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <p className="text-[11px] font-medium text-slate-500">Subcoleção logs</p>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Subcoleção logs</p>
                 <p className="text-lg font-bold tabular-nums text-[var(--color-primary)]">{auditStats.fromLogsSubcollection}</p>
               </div>
             </div>
@@ -2733,7 +2733,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 value={auditFilter}
                 onChange={(e) => setAuditFilter(e.target.value)}
                 placeholder="Buscar por usuário, entidade, ID, ação ou resumo..."
-                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               />
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -2753,7 +2753,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
                       auditOpFilter === op.id
                         ? 'border-[var(--color-primary)] bg-slate-900 text-white'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        : 'border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]'
                     }`}
                   >
                     {op.label}
@@ -2763,9 +2763,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl divide-y divide-slate-200 dark:divide-[#1E2E47] overflow-hidden">
             {filteredLogs.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 Nenhum registro de auditoria encontrado para os filtros atuais.
               </div>
             ) : (
@@ -2785,37 +2785,37 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   l.resolvedOp === 'delete'
                     ? 'text-[#C82333]'
                     : l.resolvedOp === 'permission' || l.resolvedOp === 'sensitive'
-                      ? 'text-amber-800'
+                      ? 'text-amber-800 dark:text-amber-300'
                       : l.resolvedOp === 'create'
-                        ? 'text-emerald-800'
-                        : 'text-slate-700';
+                        ? 'text-emerald-800 dark:text-emerald-300'
+                        : 'text-slate-700 dark:text-slate-200';
                 const hasDiff = l.antes !== undefined || l.depois !== undefined;
                 return (
-                  <div key={l.id} className="p-3.5 text-xs space-y-2 hover:bg-slate-50/60 transition-colors">
+                  <div key={l.id} className="p-3.5 text-xs space-y-2 hover:bg-slate-50/60 dark:hover:bg-[#162238] transition-colors">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className={`font-bold tracking-wide text-[11px] ${opTone}`}>{opLabel}</span>
                           {l.resolvedSensitive && (
-                            <span className="text-[11px] font-semibold text-amber-800">· Dado sensível</span>
+                            <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">· Dado sensível</span>
                           )}
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-slate-900 dark:text-slate-100">
                             {formatEntityLabel(l.entidade)}
                           </span>
-                          <span className="text-slate-500 font-mono text-[11px]">({l.entidadeId})</span>
+                          <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">({l.entidadeId})</span>
                         </div>
-                        <p className="text-slate-700">{l.resolvedResumo}</p>
+                        <p className="text-slate-700 dark:text-slate-200">{l.resolvedResumo}</p>
                         {(l.oldRole || l.newRole) && (
-                          <p className="text-[11px] text-slate-600 font-mono pt-0.5">
-                            Permissão: <span className="text-slate-500">{l.oldRole || 'nenhuma'}</span> →{' '}
-                            <strong className="text-[#0B1F33]">{l.newRole}</strong>
-                            {' · '}Admin UID: <span className="text-slate-700">{l.adminUid || l.actorUid}</span>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono pt-0.5">
+                            Permissão: <span className="text-slate-500 dark:text-slate-400">{l.oldRole || 'nenhuma'}</span> →{' '}
+                            <strong className="text-[#0B1F33] dark:text-slate-100">{l.newRole}</strong>
+                            {' · '}Admin UID: <span className="text-slate-700 dark:text-slate-200">{l.adminUid || l.actorUid}</span>
                           </p>
                         )}
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right text-slate-500">
-                          <p className="font-medium text-slate-700">
+                        <div className="text-right text-slate-500 dark:text-slate-400">
+                          <p className="font-medium text-slate-700 dark:text-slate-200">
                             {l.actorNome ? `${l.actorNome} · ` : ''}
                             {l.actorEmail} ({l.actorRole})
                           </p>
@@ -2828,7 +2828,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           <button
                             type="button"
                             onClick={() => setExpandedAuditId(isExpanded ? null : l.id)}
-                            className="px-2.5 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                            className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E47] whitespace-nowrap"
                           >
                             {isExpanded ? 'Ocultar detalhes' : 'Ver detalhes'}
                           </button>
@@ -2836,16 +2836,16 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       </div>
                     </div>
                     {isExpanded && hasDiff && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 overflow-x-auto">
-                          <p className="text-[11px] font-bold text-slate-600 mb-1">Antes</p>
-                          <pre className="text-[11px] text-slate-700 whitespace-pre-wrap break-all font-mono">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
+                        <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] overflow-x-auto">
+                          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Antes</p>
+                          <pre className="text-[11px] text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-all font-mono">
                             {l.antes !== undefined ? JSON.stringify(l.antes, null, 2) : '— (novo registro)'}
                           </pre>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 overflow-x-auto">
-                          <p className="text-[11px] font-bold text-slate-600 mb-1">Depois</p>
-                          <pre className="text-[11px] text-slate-700 whitespace-pre-wrap break-all font-mono">
+                        <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] overflow-x-auto">
+                          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Depois</p>
+                          <pre className="text-[11px] text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-all font-mono">
                             {l.depois !== undefined ? JSON.stringify(l.depois, null, 2) : '— (registro excluído)'}
                           </pre>
                         </div>
@@ -2863,9 +2863,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       {tab === 'regras' && (
         <div className="space-y-6">
           {staleLegalAlerts.length > 0 && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2 text-xs text-amber-950">
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-2 text-xs text-amber-950 dark:text-amber-300">
               <p className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-700" />
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300" />
                 Alerta de Revisão Normativa ({staleLegalAlerts.length} norma(s) ligada(s) às regras)
               </p>
               <ul className="space-y-1">
@@ -2878,14 +2878,14 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             </div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-[var(--color-primary)]" />
                   Editor Estruturado das Regras do Diagnóstico (Ativa: {activeDiagnosticRules.versao})
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Edite pesos, notas base e justificativas sem código. A publicação é liberada somente após aprovação nos 30 testes.
                 </p>
               </div>
@@ -2893,7 +2893,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 <button
                   type="button"
                   onClick={handleRunDraftTests}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   <Play className="w-3.5 h-3.5 text-[var(--color-primary)]" />
                   Rodar 30 Testes neste Rascunho
@@ -2916,28 +2916,28 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Nova Versão *</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nova Versão *</label>
                 <input
                   value={draftRules.versao}
                   onChange={(e) => setDraftRules({ ...draftRules, versao: e.target.value })}
                   placeholder="Ex.: v2.2"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Resumo da Mudança (Auditoria)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Resumo da Mudança (Auditoria)</label>
                 <input
                   value={draftRules.resumoMudanca}
                   onChange={(e) => setDraftRules({ ...draftRules, resumoMudanca: e.target.value })}
                   placeholder="Ex.: Ajuste de pontuação Mercosul / tabela de honorários"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
               </div>
-              <div className="p-2.5 rounded-lg bg-white border border-slate-200">
-                <p className="text-[11px] text-slate-500">Pré-visualização de impacto (30 perfis)</p>
-                <p className="font-bold text-slate-900 mt-0.5">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47]">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Pré-visualização de impacto (30 perfis)</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                   {impactPreview.changedTop} troca(s) de líder · Δ médio {impactPreview.avgDelta} pts
                 </p>
               </div>
@@ -2947,10 +2947,10 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               <div
                 className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
                   draftTestGate.testedHash !== draftHash
-                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-300'
                     : draftTestGate.allPassed
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-red-50 border-red-200 text-[#C82333]'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
+                      : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400'
                 }`}
               >
                 <span className="font-semibold">
@@ -2965,12 +2965,12 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
             <div className="space-y-3">
               {draftRules.regras.map((rule) => (
-                <div key={rule.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3 text-xs">
+                <div key={rule.id} className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#111C30]/50 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-200 font-bold text-slate-800">{rule.codigo}</span>
-                      <span className="font-bold text-slate-900">{rule.nome}</span>
-                      <span className="text-slate-500">({rule.condicao} → {rule.categoriaAlvo})</span>
+                      <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-[#1E2E47] font-bold text-slate-800 dark:text-slate-100">{rule.codigo}</span>
+                      <span className="font-bold text-slate-900 dark:text-slate-100">{rule.nome}</span>
+                      <span className="text-slate-500 dark:text-slate-400">({rule.condicao} → {rule.categoriaAlvo})</span>
                     </div>
                     <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
                       <input
@@ -2984,33 +2984,33 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Nota Base (0-100)</label>
+                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nota Base (0-100)</label>
                       <input
                         type="number"
                         min={0}
                         max={100}
                         value={rule.notaBase}
                         onChange={(e) => updateDraftRuleItem(rule.id, { notaBase: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] tabular-nums"
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold text-slate-600 mb-1">Ajuste (-50 a +30)</label>
+                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Ajuste (-50 a +30)</label>
                       <input
                         type="number"
                         min={-50}
                         max={30}
                         value={rule.ajusteNota}
                         onChange={(e) => updateDraftRuleItem(rule.id, { ajusteNota: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white tabular-nums"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] tabular-nums"
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 mb-1">Norma vinculada (Biblioteca Legal)</label>
+                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Norma vinculada (Biblioteca Legal)</label>
                       <select
                         value={rule.legalSourceId || ''}
                         onChange={(e) => updateDraftRuleItem(rule.id, { legalSourceId: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                       >
                         <option value="">Sem vínculo direto</option>
                         {legalSources.map((s) => (
@@ -3021,19 +3021,19 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 mb-1">Explicação para o cliente</label>
+                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Explicação para o cliente</label>
                       <input
                         value={rule.explicacaoCliente}
                         onChange={(e) => updateDraftRuleItem(rule.id, { explicacaoCliente: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 mb-1">Explicação técnica do consultor</label>
+                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Explicação técnica do consultor</label>
                       <input
                         value={rule.explicacaoTecnica}
                         onChange={(e) => updateDraftRuleItem(rule.id, { explicacaoTecnica: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                       />
                     </div>
                   </div>
@@ -3042,24 +3042,24 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <History className="w-4 h-4 text-[var(--color-primary)]" />
               Histórico de Versões Publicadas ({ruleVersions.length})
             </h3>
-            <div className="divide-y divide-slate-200 text-xs">
+            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
               {ruleVersions.map((v) => (
                 <div key={v.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-bold text-slate-900">{v.versao}</span>{' '}
+                    <span className="font-bold text-slate-900 dark:text-slate-100">{v.versao}</span>{' '}
                     {v.ativa && (
-                      <span className="ml-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[#1E7E34] font-bold text-[10px]">
+                      <span className="ml-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[#1E7E34] dark:text-emerald-400 font-bold text-[10px]">
                         ATIVA
                       </span>
                     )}
-                    <p className="text-slate-600 mt-0.5">{v.resumoMudanca}</p>
+                    <p className="text-slate-600 dark:text-slate-300 mt-0.5">{v.resumoMudanca}</p>
                   </div>
-                  <div className="flex items-center gap-3 text-slate-500 text-right">
+                  <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400 text-right">
                     <div>
                       <p>{v.publicadoPor}</p>
                       <p>{formatDateBR(v.dataPublicacao)}</p>
@@ -3075,7 +3075,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                             item: v,
                           });
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 font-semibold text-[#C82333] hover:bg-red-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-800/60 font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
                       >
                         <Trash2 className="w-3 h-3" />
                         Excluir
@@ -3092,11 +3092,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       {/* TESTAR DIAGNÓSTICO (30 PERFIS) + CACHE LOCAL DE IA */}
       {tab === 'testes' && (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-slate-900">Verificação do Motor de Diagnóstico (30 Perfis Obrigatórios)</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Verificação do Motor de Diagnóstico (30 Perfis Obrigatórios)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Valida Mercosul, turista sem vínculo, humanitário, flags isoladas, opção consultor, menor, casal, contradições, passaporte vencido, prorrogação/definitiva e regressão de regra.
                 </p>
               </div>
@@ -3113,26 +3113,26 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
             {testResults && (
               <div className="space-y-3">
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800">
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs font-semibold text-slate-800 dark:text-slate-100">
                   Resultado: {testResults.filter((r) => r.pass).length} / {testResults.length} aprovado(s) (versão ativa: {activeDiagnosticRules.versao})
                 </div>
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
                   {testResults.map((r) => (
                     <div key={r.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                       <div className="flex items-start gap-2.5 min-w-0">
                         {r.pass ? (
-                          <CheckCircle2 className="w-4 h-4 text-[#1E7E34] shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-4 h-4 text-[#1E7E34] dark:text-emerald-400 shrink-0 mt-0.5" />
                         ) : (
-                          <XCircle className="w-4 h-4 text-[#C82333] shrink-0 mt-0.5" />
+                          <XCircle className="w-4 h-4 text-[#C82333] dark:text-red-400 shrink-0 mt-0.5" />
                         )}
                         <div className="space-y-0.5 min-w-0">
-                          <p className="font-semibold text-slate-900">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">
                             #{r.id} — {r.nome}
                           </p>
-                          <p className="text-slate-600">
+                          <p className="text-slate-600 dark:text-slate-300">
                             <strong>Esperado:</strong> {r.esperado}
                           </p>
-                          <p className="text-slate-700">
+                          <p className="text-slate-700 dark:text-slate-200">
                             <strong>Obtido:</strong> {r.obtido}
                           </p>
                         </div>
@@ -3140,8 +3140,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       <span
                         className={`px-2.5 py-1 rounded border font-bold shrink-0 self-start sm:self-center ${
                           r.pass
-                            ? 'bg-emerald-50 border-emerald-200 text-[#1E7E34]'
-                            : 'bg-red-50 border-red-200 text-[#C82333]'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-[#1E7E34] dark:text-emerald-400'
+                            : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400'
                         }`}
                       >
                         {r.pass ? 'APROVADO' : 'REPROVADO'}
@@ -3153,11 +3153,11 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-slate-900">Cache Local de Consultas de IA (IndexedDB)</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Cache Local de Consultas de IA (IndexedDB)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Armazena respostas válidas da IA no navegador por hash SHA-256 dos dados enviados, com expiração automática por funcionalidade e sem consumir cota do Firestore.
                 </p>
               </div>
@@ -3179,7 +3179,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       setAiCacheBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Limpar Expirados
@@ -3197,7 +3197,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       setAiCacheBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 text-xs font-semibold text-[#C82333] hover:bg-red-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-800/60 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Limpar Todo o Cache
@@ -3207,52 +3207,52 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
             {aiCacheSummary && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500">Consultas em Cache</p>
-                  <p className="text-lg font-bold text-slate-900 tabular-nums">{aiCacheSummary.activeEntries}</p>
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                  <p className="text-slate-500 dark:text-slate-400">Consultas em Cache</p>
+                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">{aiCacheSummary.activeEntries}</p>
                   <p className="text-[11px] text-slate-400">
                     {aiCacheSummary.expiredEntries} expirada(s) · {aiCacheSummary.storageBackend === 'indexeddb' ? 'IndexedDB' : 'Memória'}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500">Chamadas Economizadas</p>
-                  <p className="text-lg font-bold text-[#1E7E34] tabular-nums">{aiCacheSummary.savedCalls}</p>
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                  <p className="text-slate-500 dark:text-slate-400">Chamadas Economizadas</p>
+                  <p className="text-lg font-bold text-[#1E7E34] dark:text-emerald-400 tabular-nums">{aiCacheSummary.savedCalls}</p>
                   <p className="text-[11px] text-slate-400">
                     {aiCacheSummary.hits + aiCacheSummary.misses > 0
                       ? `${Math.round((aiCacheSummary.hits / (aiCacheSummary.hits + aiCacheSummary.misses)) * 100)}% taxa de reaproveitamento`
                       : 'Sem consultas registradas'}
                   </p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500">Espaço Utilizado</p>
-                  <p className="text-lg font-bold text-slate-900 tabular-nums">
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                  <p className="text-slate-500 dark:text-slate-400">Espaço Utilizado</p>
+                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                     {(aiCacheSummary.totalBytes / 1024).toFixed(1)} KB
                   </p>
                   <p className="text-[11px] text-slate-400">Limite LRU: 180 entradas</p>
                 </div>
-                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500">Política de Segurança</p>
-                  <p className="text-sm font-bold text-slate-900 mt-1">Isolado por usuário</p>
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                  <p className="text-slate-500 dark:text-slate-400">Política de Segurança</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">Isolado por usuário</p>
                   <p className="text-[11px] text-slate-400">Fallbacks de regras nunca entram em cache</p>
                 </div>
               </div>
             )}
 
-            <div className="overflow-x-auto max-w-full border border-slate-200 rounded-lg">
+            <div className="overflow-x-auto max-w-full border border-slate-200 dark:border-[#1E2E47] rounded-lg">
               <table className="w-full min-w-[520px] text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                  <tr className="bg-slate-50 dark:bg-[#111C30] border-b border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-400">
                     <th className="py-2.5 px-3 font-semibold">Endpoint de IA</th>
                     <th className="py-2.5 px-3 font-semibold">Expiração (TTL)</th>
                     <th className="py-2.5 px-3 font-semibold text-right">Entradas Ativas</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
                   {Object.entries(AI_CACHE_TTL_BY_ENDPOINT).map(([ep, ttlMs]) => (
                     <tr key={ep}>
-                      <td className="py-2 px-3 font-mono text-slate-800">{ep}</td>
-                      <td className="py-2 px-3 text-slate-600 tabular-nums">{Math.round(ttlMs / (60 * 60 * 1000))}h</td>
-                      <td className="py-2 px-3 text-right font-semibold text-slate-900 tabular-nums">
+                      <td className="py-2 px-3 font-mono text-slate-800 dark:text-slate-100">{ep}</td>
+                      <td className="py-2 px-3 text-slate-600 dark:text-slate-300 tabular-nums">{Math.round(ttlMs / (60 * 60 * 1000))}h</td>
+                      <td className="py-2 px-3 text-right font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                         {aiCacheSummary?.byEndpoint[ep] || 0}
                       </td>
                     </tr>
@@ -3267,22 +3267,22 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       {/* MODAL COMPLETO DE EDIÇÃO DE SEÇÃO CMS + LAYOUT + SUB-ITENS + MÍDIA */}
       {editingCms && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleSaveCmsDraftItem} className="bg-white rounded-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <form onSubmit={handleSaveCmsDraftItem} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#1E2E47] pb-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Editar Seção no Rascunho: {editingCms.secao}</h2>
-                <p className="text-xs text-slate-500">Personalize layout, tema, textos, imagem/banner e itens internos desta seção.</p>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Editar Seção no Rascunho: {editingCms.secao}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Personalize layout, tema, textos, imagem/banner e itens internos desta seção.</p>
               </div>
             </div>
 
             {/* Aparência & Variante da Seção */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Fundo / Tema da Seção</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Fundo / Tema da Seção</label>
                 <select
                   value={(editMeta.temaSecao as string) || ''}
                   onChange={(e) => updateEditingMeta({ temaSecao: e.target.value })}
-                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 >
                   <option value="">Padrão da seção</option>
                   <option value="claro">Claro (Superfície)</option>
@@ -3292,12 +3292,12 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Variante de Layout</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Variante de Layout</label>
                 {editingCms.secao === 'hero' ? (
                   <select
                     value={(editMeta.varianteLayout as string) || 'split-direita'}
                     onChange={(e) => updateEditingMeta({ varianteLayout: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="split-direita">Dividido (Imagem à Direita)</option>
                     <option value="split-esquerda">Dividido Invertido (Imagem à Esquerda)</option>
@@ -3308,7 +3308,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <select
                     value={(editMeta.varianteLayout as string) || 'grade-2'}
                     onChange={(e) => updateEditingMeta({ varianteLayout: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="grade-2">Grade 2 Colunas</option>
                     <option value="grade-4">Grade 4 Colunas</option>
@@ -3318,7 +3318,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <select
                     value={(editMeta.varianteLayout as string) || 'imagem-esquerda'}
                     onChange={(e) => updateEditingMeta({ varianteLayout: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="imagem-esquerda">Imagem à Esquerda</option>
                     <option value="imagem-direita">Imagem à Direita</option>
@@ -3328,7 +3328,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <select
                     value={(editMeta.varianteLayout as string) || 'texto-imagem-direita'}
                     onChange={(e) => updateEditingMeta({ varianteLayout: e.target.value })}
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="texto-imagem-direita">Texto + Imagem à Direita</option>
                     <option value="texto-imagem-esquerda">Imagem à Esquerda + Texto</option>
@@ -3339,18 +3339,18 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <input
                     disabled
                     value="Padrão responsivo"
-                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-100 text-slate-500"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-100 dark:bg-[#162238] text-slate-500 dark:text-slate-400"
                   />
                 )}
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Eyebrow (Rótulo Superior)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Eyebrow (Rótulo Superior)</label>
                 <input
                   value={(editMeta.eyebrow as string) || ''}
                   onChange={(e) => updateEditingMeta({ eyebrow: e.target.value })}
                   placeholder="Ex.: Assessoria Brasil – Chile"
-                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 />
               </div>
             </div>
@@ -3358,64 +3358,64 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             {/* Textos e CTAs Principais */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Título *</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Título *</label>
                 <input
                   required
                   value={editingCms.titulo}
                   onChange={(e) => setEditingCms({ ...editingCms, titulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Subtítulo</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Subtítulo</label>
                 <textarea
                   rows={2}
                   value={editingCms.subtitulo}
                   onChange={(e) => setEditingCms({ ...editingCms, subtitulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Texto / Conteúdo</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Texto / Conteúdo</label>
                 <textarea
                   rows={3}
                   value={editingCms.conteudoHtml}
                   onChange={(e) => setEditingCms({ ...editingCms, conteudoHtml: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Texto Botão CTA Principal</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Texto Botão CTA Principal</label>
                 <input
                   value={editingCms.ctaTexto || ''}
                   onChange={(e) => setEditingCms({ ...editingCms, ctaTexto: e.target.value })}
                   placeholder="Ex.: Fazer Diagnóstico Gratuito"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Destino Botão CTA Principal</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Destino Botão CTA Principal</label>
                 <input
                   value={editingCms.ctaDestino || ''}
                   onChange={(e) => setEditingCms({ ...editingCms, ctaDestino: e.target.value })}
                   placeholder="Ex.: /diagnostico ou https://..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">SEO Título (Opcional)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">SEO Título (Opcional)</label>
                 <input
                   value={editingCms.seoTitulo || ''}
                   onChange={(e) => setEditingCms({ ...editingCms, seoTitulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Enquadramento da Imagem</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Enquadramento da Imagem</label>
                 <select
                   value={(editMeta.imagemObjectFit as string) || 'cover'}
                   onChange={(e) => updateEditingMeta({ imagemObjectFit: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                 >
                   <option value="cover">Preencher quadro (Cover / Crop)</option>
                   <option value="contain">Imagem inteira sem cortes (Contain)</option>
@@ -3436,37 +3436,37 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
             {/* SUB-EDITORES ESPECÍFICOS POR SEÇÃO */}
             {editingCms.secao === 'hero' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                <p className="font-bold text-slate-900">Configurações Exclusivas do Hero</p>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
+                <p className="font-bold text-slate-900 dark:text-slate-100">Configurações Exclusivas do Hero</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Texto CTA Secundário</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Texto CTA Secundário</label>
                     <input
                       value={(editMeta.ctaSecundario as string) || 'Falar no WhatsApp'}
                       onChange={(e) => updateEditingMeta({ ctaSecundario: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Legenda Foto (Título)</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Legenda Foto (Título)</label>
                     <input
                       value={(editMeta.badgeTitulo as string) || 'Operação Brasil & Santiago'}
                       onChange={(e) => updateEditingMeta({ badgeTitulo: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Legenda Foto (Subtítulo)</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Legenda Foto (Subtítulo)</label>
                     <input
                       value={(editMeta.badgeSubtitulo as string) || ''}
                       onChange={(e) => updateEditingMeta({ badgeSubtitulo: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                 </div>
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-700">Destaques Inferiores do Hero</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">Destaques Inferiores do Hero</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -3474,7 +3474,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         list.push('Novo destaque institucional');
                         updateEditingMeta({ destaques: list });
                       }}
-                      className="px-2 py-1 rounded border border-slate-300 bg-white font-semibold"
+                      className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                     >
                       + Destaque
                     </button>
@@ -3488,7 +3488,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           list[i] = e.target.value;
                           updateEditingMeta({ destaques: list });
                         }}
-                        className="flex-1 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                        className="flex-1 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                       />
                       <button
                         type="button"
@@ -3496,7 +3496,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = ((editMeta.destaques as string[]) || []).filter((_, idx) => idx !== i);
                           updateEditingMeta({ destaques: list });
                         }}
-                        className="px-2 py-1 rounded border border-red-200 text-red-700 bg-white"
+                        className="px-2 py-1 rounded border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 bg-white dark:bg-[#0D1422]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -3507,9 +3507,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
 
             {editingCms.secao === 'servicos' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-bold text-slate-900">Cartões de Serviços &amp; Comparador</p>
+                  <p className="font-bold text-slate-900 dark:text-slate-100">Cartões de Serviços &amp; Comparador</p>
                   <div className="flex items-center gap-3">
                     <label className="inline-flex items-center gap-1.5 font-medium cursor-pointer">
                       <input
@@ -3530,14 +3530,14 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         });
                         updateEditingMeta({ itens: list });
                       }}
-                      className="px-2.5 py-1 rounded border border-slate-300 bg-white font-semibold"
+                      className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                     >
                       + Serviço
                     </button>
                   </div>
                 </div>
                 {((editMeta.itens as Record<string, string>[]) || []).map((srv, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                  <div key={i} className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
                       <input
                         value={srv.numero || ''}
@@ -3547,7 +3547,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ itens: list });
                         }}
                         placeholder="01"
-                        className="w-full min-w-0 px-2 py-1.5 rounded border border-slate-300"
+                        className="w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
                       />
                       <input
                         value={srv.titulo || ''}
@@ -3557,7 +3557,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ itens: list });
                         }}
                         placeholder="Título do serviço"
-                        className="sm:col-span-2 lg:col-span-4 w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 font-semibold"
+                        className="sm:col-span-2 lg:col-span-4 w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold"
                       />
                       <button
                         type="button"
@@ -3565,7 +3565,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = ((editMeta.itens as Record<string, string>[]) || []).filter((_, idx) => idx !== i);
                           updateEditingMeta({ itens: list });
                         }}
-                        className="sm:col-span-2 lg:col-span-1 px-2 py-1.5 rounded border border-red-200 text-red-700 hover:bg-red-50"
+                        className="sm:col-span-2 lg:col-span-1 px-2 py-1.5 rounded border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60"
                       >
                         Remover
                       </button>
@@ -3579,7 +3579,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         updateEditingMeta({ itens: list });
                       }}
                       placeholder="Descrição exibida no card"
-                      className="w-full px-2 py-1 rounded border border-slate-300"
+                      className="w-full px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E]"
                     />
                   </div>
                 ))}
@@ -3587,9 +3587,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
 
             {editingCms.secao === 'diferenciais' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <p className="font-bold text-slate-900">Lista de Diferenciais</p>
+                  <p className="font-bold text-slate-900 dark:text-slate-100">Lista de Diferenciais</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -3597,13 +3597,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       list.push({ titulo: 'Novo Diferencial', descricao: '' });
                       updateEditingMeta({ itens: list });
                     }}
-                    className="px-2.5 py-1 rounded border border-slate-300 bg-white font-semibold"
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                   >
                     + Diferencial
                   </button>
                 </div>
                 {((editMeta.itens as { titulo: string; descricao: string }[]) || []).map((d, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                  <div key={i} className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                     <div className="flex gap-2">
                       <input
                         value={d.titulo}
@@ -3613,7 +3613,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ itens: list });
                         }}
                         placeholder="Título"
-                        className="flex-1 px-2 py-1 rounded border border-slate-300 font-semibold"
+                        className="flex-1 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold"
                       />
                       <button
                         type="button"
@@ -3621,7 +3621,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = ((editMeta.itens as { titulo: string; descricao: string }[]) || []).filter((_, idx) => idx !== i);
                           updateEditingMeta({ itens: list });
                         }}
-                        className="px-2 py-1 rounded border border-red-200 text-red-700"
+                        className="px-2 py-1 rounded border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300"
                       >
                         Remover
                       </button>
@@ -3635,7 +3635,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         updateEditingMeta({ itens: list });
                       }}
                       placeholder="Descrição"
-                      className="w-full px-2 py-1 rounded border border-slate-300"
+                      className="w-full px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E]"
                     />
                   </div>
                 ))}
@@ -3643,9 +3643,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
 
             {editingCms.secao === 'como_funciona' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <p className="font-bold text-slate-900">Etapas da Jornada</p>
+                  <p className="font-bold text-slate-900 dark:text-slate-100">Etapas da Jornada</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -3653,13 +3653,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       list.push({ passo: String(list.length + 1).padStart(2, '0'), titulo: 'Nova Etapa', descricao: '' });
                       updateEditingMeta({ passos: list });
                     }}
-                    className="px-2.5 py-1 rounded border border-slate-300 bg-white font-semibold"
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                   >
                     + Passo
                   </button>
                 </div>
                 {((editMeta.passos as { passo: string; titulo: string; descricao: string }[]) || []).map((p, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                  <div key={i} className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
                       <input
                         value={p.passo}
@@ -3669,7 +3669,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ passos: list });
                         }}
                         placeholder="01"
-                        className="w-full min-w-0 px-2 py-1.5 rounded border border-slate-300"
+                        className="w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
                       />
                       <input
                         value={p.titulo}
@@ -3679,7 +3679,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ passos: list });
                         }}
                         placeholder="Título da etapa"
-                        className="sm:col-span-2 lg:col-span-4 w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 font-semibold"
+                        className="sm:col-span-2 lg:col-span-4 w-full min-w-0 px-2 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold"
                       />
                       <button
                         type="button"
@@ -3687,7 +3687,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = ((editMeta.passos as { passo: string; titulo: string; descricao: string }[]) || []).filter((_, idx) => idx !== i);
                           updateEditingMeta({ passos: list });
                         }}
-                        className="sm:col-span-2 lg:col-span-1 px-2 py-1.5 rounded border border-red-200 text-red-700 hover:bg-red-50"
+                        className="sm:col-span-2 lg:col-span-1 px-2 py-1.5 rounded border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60"
                       >
                         Remover
                       </button>
@@ -3701,7 +3701,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         updateEditingMeta({ passos: list });
                       }}
                       placeholder="Descrição"
-                      className="w-full px-2 py-1 rounded border border-slate-300"
+                      className="w-full px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E]"
                     />
                   </div>
                 ))}
@@ -3709,62 +3709,62 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
 
             {editingCms.secao === 'quem_somos' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-                <p className="font-bold text-slate-900">Metadados da Página /quem-somos</p>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-2.5 text-xs">
+                <p className="font-bold text-slate-900 dark:text-slate-100">Metadados da Página /quem-somos</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Responsável / Diretoria</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Responsável / Diretoria</label>
                     <input
                       value={(editMeta.responsavel as string) || ''}
                       onChange={(e) => updateEditingMeta({ responsavel: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Credenciais &amp; Conformidade</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Credenciais &amp; Conformidade</label>
                     <input
                       value={(editMeta.credenciais as string) || ''}
                       onChange={(e) => updateEditingMeta({ credenciais: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 mb-1">Título da Formação Acadêmica</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Título da Formação Acadêmica</label>
                     <input
                       value={(editMeta.formacaoTitulo as string) || 'Formação Acadêmica e Qualificação Jurídica'}
                       onChange={(e) => updateEditingMeta({ formacaoTitulo: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white mb-2"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] mb-2"
                     />
-                    <label className="block font-semibold text-slate-700 mb-1">Formação Acadêmica &amp; Qualificação Jurídica</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Formação Acadêmica &amp; Qualificação Jurídica</label>
                     <textarea
                       rows={4}
                       value={(editMeta.formacao as string) || ''}
                       onChange={(e) => updateEditingMeta({ formacao: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 mb-1">Título da Especialização / Escopo</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Título da Especialização / Escopo</label>
                     <input
                       value={(editMeta.experienciaTitulo as string) || 'Especialização e Escopo de Atuação'}
                       onChange={(e) => updateEditingMeta({ experienciaTitulo: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white mb-2"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] mb-2"
                     />
-                    <label className="block font-semibold text-slate-700 mb-1">Especialização e Escopo de Atuação</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Especialização e Escopo de Atuação</label>
                     <textarea
                       rows={4}
                       value={(editMeta.experiencia as string) || ''}
                       onChange={(e) => updateEditingMeta({ experiencia: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 mb-1">Missão &amp; Ética</label>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Missão &amp; Ética</label>
                     <textarea
                       rows={2}
                       value={(editMeta.missao as string) || ''}
                       onChange={(e) => updateEditingMeta({ missao: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                      className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                     />
                   </div>
                 </div>
@@ -3772,23 +3772,23 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             )}
 
             {editingCms.secao === 'parceiros' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <label className="block font-semibold text-slate-700 mb-1">Quantidade máxima de parceiros exibidos na Home</label>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Quantidade máxima de parceiros exibidos na Home</label>
                 <input
                   type="number"
                   min={1}
                   max={12}
                   value={Number(editMeta.maxItens || 3)}
                   onChange={(e) => updateEditingMeta({ maxItens: Number(e.target.value) })}
-                  className="w-32 px-2.5 py-1.5 rounded border border-slate-300 bg-white tabular-nums"
+                  className="w-32 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] tabular-nums"
                 />
               </div>
             )}
 
             {editingCms.secao === 'faq' && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <p className="font-bold text-slate-900">Perguntas e Respostas (FAQ)</p>
+                  <p className="font-bold text-slate-900 dark:text-slate-100">Perguntas e Respostas (FAQ)</p>
                   <button
                     type="button"
                     onClick={() => {
@@ -3796,13 +3796,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       list.push({ pergunta: 'Nova pergunta frequente?', resposta: '' });
                       updateEditingMeta({ perguntas: list });
                     }}
-                    className="px-2.5 py-1 rounded border border-slate-300 bg-white font-semibold"
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
                   >
                     + Pergunta
                   </button>
                 </div>
                 {((editMeta.perguntas as { pergunta: string; resposta: string }[]) || []).map((faqItem, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                  <div key={i} className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                     <div className="flex gap-2">
                       <input
                         value={faqItem.pergunta}
@@ -3812,7 +3812,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           updateEditingMeta({ perguntas: list });
                         }}
                         placeholder="Pergunta"
-                        className="flex-1 px-2 py-1 rounded border border-slate-300 font-semibold"
+                        className="flex-1 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold"
                       />
                       <button
                         type="button"
@@ -3820,7 +3820,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                           const list = ((editMeta.perguntas as { pergunta: string; resposta: string }[]) || []).filter((_, idx) => idx !== i);
                           updateEditingMeta({ perguntas: list });
                         }}
-                        className="px-2 py-1 rounded border border-red-200 text-red-700"
+                        className="px-2 py-1 rounded border border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300"
                       >
                         Remover
                       </button>
@@ -3834,15 +3834,15 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                         updateEditingMeta({ perguntas: list });
                       }}
                       placeholder="Resposta"
-                      className="w-full px-2 py-1 rounded border border-slate-300"
+                      className="w-full px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E]"
                     />
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200">
-              <button type="button" onClick={() => setEditingCms(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs">
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#1E2E47]">
+              <button type="button" onClick={() => setEditingCms(null)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs">
                 Cancelar
               </button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: 'var(--color-primary)' }}>
@@ -3876,9 +3876,9 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 setErrorMsg(formatActionError(err, 'Erro ao atualizar perfil institucional.'));
               }
             }}
-            className="bg-white rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4"
+            className="bg-white dark:bg-[#0D1422] rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">Perfil Institucional: {editingMember.nome}</h2>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Perfil Institucional: {editingMember.nome}</h2>
             <div className="space-y-3 text-xs">
               <MediaAssetPicker
                 label="Foto Oficial do Membro da Equipe"
@@ -3890,44 +3890,44 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 compact
               />
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Formação Acadêmica e Jurídica</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Formação Acadêmica e Jurídica</label>
                 <textarea
                   rows={2}
                   value={editingMember.quemSomosFormacao || ''}
                   onChange={(e) => setEditingMember({ ...editingMember, quemSomosFormacao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Experiência Migratória Brasil ↔ Chile</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Experiência Migratória Brasil ↔ Chile</label>
                 <textarea
                   rows={2}
                   value={editingMember.quemSomosExperiencia || ''}
                   onChange={(e) => setEditingMember({ ...editingMember, quemSomosExperiencia: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Biografia / Missão</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Biografia / Missão</label>
                 <textarea
                   rows={3}
                   value={editingMember.quemSomosBio || ''}
                   onChange={(e) => setEditingMember({ ...editingMember, quemSomosBio: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Credenciais Comprovadas (opcional)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Credenciais Comprovadas (opcional)</label>
                 <input
                   value={editingMember.quemSomosCredenciais || ''}
                   onChange={(e) => setEditingMember({ ...editingMember, quemSomosCredenciais: e.target.value })}
                   placeholder="Somente credenciais reais e comprovadas"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                 />
               </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditingMember(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-xs">
+              <button type="button" onClick={() => setEditingMember(null)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs">
                 Cancelar
               </button>
               <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: 'var(--color-primary)' }}>

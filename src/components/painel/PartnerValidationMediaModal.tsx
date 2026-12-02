@@ -161,7 +161,7 @@ export const PartnerValidationMediaModal: React.FC<PartnerValidationMediaModalPr
             disabled={saving}
             onClick={onClose}
             aria-label="Fechar modal de selos e foto"
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -402,7 +402,7 @@ export const PartnerValidationMediaModal: React.FC<PartnerValidationMediaModalPr
               <div className="p-4 space-y-3">
                 <div className="flex items-center gap-2.5">
                   {safeLogo && (
-                    <div className="w-10 h-10 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="w-10 h-10 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0D1422] flex items-center justify-center overflow-hidden shrink-0">
                       <img
                         src={safeLogo}
                         alt={partner.nome}

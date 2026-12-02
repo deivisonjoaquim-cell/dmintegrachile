@@ -850,7 +850,7 @@ export const ClientTestimonialsCarousel: React.FC<ClientTestimonialsCarouselProp
                       type="checkbox"
                       checked={autorizado}
                       onChange={(e) => setAutorizado(e.target.checked)}
-                      className="mt-0.5 rounded border-slate-300"
+                      className="mt-0.5 rounded border-slate-300 dark:border-[#2C3F5E]"
                     />
                     <span>
                       {isEs
@@ -862,7 +862,7 @@ export const ClientTestimonialsCarousel: React.FC<ClientTestimonialsCarouselProp
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#C8A236] hover:bg-[#b5912c] text-[#0B1F33] text-xs font-bold disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#C8A236] hover:bg-[#b5912c] text-[#0B1F33] dark:text-slate-100 text-xs font-bold disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     {submitting ? (
                       <>

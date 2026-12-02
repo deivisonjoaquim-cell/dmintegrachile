@@ -317,13 +317,13 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Ferramentas da Consultoria</h1>
-          <p className="text-xs text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Ferramentas da Consultoria</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Calculadoras operacionais exclusivas para prazos migratórios Chile/BR, câmbio multi-moeda e simulação de checklist
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#162238] rounded-lg border border-slate-200 dark:border-[#1E2E47]">
           {(
             [
               { id: 'prazos', label: 'Prazos Migratórios', icon: <CalendarPlus className="w-3.5 h-3.5" /> },
@@ -336,7 +336,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
               type="button"
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                tab === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                tab === t.id ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
               }`}
             >
               {t.icon}
@@ -347,7 +347,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
       </div>
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center justify-between">
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
           <span>{feedback}</span>
           <button type="button" onClick={() => setFeedback(null)} className="underline">
             Fechar
@@ -358,19 +358,19 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
       {/* 1. Calculadora de Prazos Migratórios */}
       {tab === 'prazos' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-[var(--color-surface)] border border-slate-200 card-radius p-6 space-y-4">
+          <div className="lg:col-span-7 bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Calculator className="w-4 h-4 text-[var(--color-primary)]" />
-              <h2 className="text-base font-bold text-slate-900">Calculadora de Prazos Chile / SERMIG</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Calculadora de Prazos Chile / SERMIG</h2>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Regra / Marco Migratório</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Regra / Marco Migratório</label>
                 <select
                   value={ruleKey}
                   onChange={(e) => setRuleKey(e.target.value as DeadlineRuleKey)}
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs font-medium"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium"
                 >
                   {DEADLINE_RULES.map((r) => (
                     <option key={r.key} value={r.key}>
@@ -378,11 +378,11 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-slate-500 mt-1">{deadlineCalc.rule.descricao}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{deadlineCalc.rule.descricao}</p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                   {deadlineCalc.rule.modo === 'anteceder'
                     ? 'Data de Vencimento da Residência Atual'
                     : 'Data de Referência (Emissão / Entrada / Notificação)'}
@@ -391,20 +391,20 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   type="date"
                   value={baseDate}
                   onChange={(e) => setBaseDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-[11px] font-medium text-slate-500">
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] p-4">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {deadlineCalc.rule.modo === 'anteceder' ? 'Abertura da Janela Legal' : 'Data Limite Calculada'}
                 </p>
-                <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+                <p className="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
                   {deadlineCalc.targetIso ? formatDateBR(deadlineCalc.targetIso) : '—'}
                 </p>
-                <p className="text-xs text-slate-600 mt-1 tabular-nums">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 tabular-nums">
                   {deadlineCalc.daysLeft === null
                     ? '—'
                     : deadlineCalc.daysLeft < 0
@@ -413,27 +413,27 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-[11px] font-medium text-slate-500">Margem Operacional Recomendada</p>
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] p-4">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Margem Operacional Recomendada</p>
                 <p className="text-xl font-bold text-[var(--color-primary)] mt-1 tabular-nums">
                   {deadlineCalc.safeIso ? formatDateBR(deadlineCalc.safeIso) : '—'}
                 </p>
-                <p className="text-xs text-slate-600 mt-1">10 dias de folga preventiva antes do limite</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">10 dias de folga preventiva antes do limite</p>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-[var(--color-surface)] border border-slate-200 card-radius p-6 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Registrar Prazo Direto no Caso</h3>
-            <p className="text-xs text-slate-600">
+          <div className="lg:col-span-5 bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-6 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Registrar Prazo Direto no Caso</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Vincule o prazo calculado diretamente a um caso ativo para acionar alertas automáticos na Central de Urgências.
             </p>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Selecionar Caso Ativo</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Selecionar Caso Ativo</label>
               <select
                 value={linkCaseId}
                 onChange={(e) => setLinkCaseId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
               >
                 <option value="">Escolha um caso...</option>
                 {activeCases.map((c) => (
@@ -582,9 +582,9 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-[var(--color-surface)] border border-slate-200 card-radius p-6 space-y-4">
+          <div className="lg:col-span-7 bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900">Estimador Rápido de Custos Familiares</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Estimador Rápido de Custos Familiares</h2>
               <UiButton
                 type="button"
                 variant="outline"
@@ -603,11 +603,11 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Enquadramento</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Enquadramento</label>
                 <select
                   value={simType}
                   onChange={(e) => setSimType(e.target.value as 'mercosul' | 'temporal' | 'definitiva')}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
                 >
                   <option value="mercosul">Mercosul</option>
                   <option value="temporal">Temporal Geral</option>
@@ -615,60 +615,60 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Adultos</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Adultos</label>
                 <input
                   type="number"
                   min={1}
                   max={10}
                   value={simAdults}
                   onChange={(e) => setSimAdults(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Menores</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Menores</label>
                 <input
                   type="number"
                   min={0}
                   max={10}
                   value={simMinors}
                   onChange={(e) => setSimMinors(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Honorários (BRL)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Honorários (BRL)</label>
                 <input
                   type="number"
                   min={0}
                   step={100}
                   value={simHonorariosBrl}
                   onChange={(e) => setSimHonorariosBrl(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl text-xs">
+            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl text-xs">
               <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600">Taxas SERMIG ({costSimulation.pessoas}x)</span>
+                <span className="text-slate-600 dark:text-slate-300">Taxas SERMIG ({costSimulation.pessoas}x)</span>
                 <span className="font-semibold tabular-nums">
                   {formatCurrency(costSimulation.sermigUsd, 'USD')} ({formatCurrency(costSimulation.sermigBrl, 'BRL')})
                 </span>
               </div>
               <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600">Apostilas CNJ estimadas (~3 docs/pessoa)</span>
+                <span className="text-slate-600 dark:text-slate-300">Apostilas CNJ estimadas (~3 docs/pessoa)</span>
                 <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.apostilasBrl, 'BRL')}</span>
               </div>
               <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600">Traduções Juramentadas estimadas</span>
+                <span className="text-slate-600 dark:text-slate-300">Traduções Juramentadas estimadas</span>
                 <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.traducoesBrl, 'BRL')}</span>
               </div>
               <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600">Cédulas de Identidade Chile</span>
+                <span className="text-slate-600 dark:text-slate-300">Cédulas de Identidade Chile</span>
                 <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.cedulasClp, 'CLP')}</span>
               </div>
-              <div className="px-4 py-3 flex justify-between bg-slate-50 font-bold text-slate-900">
+              <div className="px-4 py-3 flex justify-between bg-slate-50 dark:bg-[#111C30] font-bold text-slate-900 dark:text-slate-100">
                 <span>Total Estimado (Taxas + Terceiros + Honorários)</span>
                 <span className="tabular-nums text-[var(--color-primary)]">
                   {formatCurrency(costSimulation.totalGeralBrl, 'BRL')} · {formatCurrency(costSimulation.totalGeralClp, 'CLP')}
@@ -682,15 +682,15 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
 
       {/* 3. Simulador de Checklist Documental */}
       {tab === 'checklist' && (
-        <div className="bg-[var(--color-surface)] border border-slate-200 card-radius p-6 space-y-5">
+        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-6 space-y-5">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Subcategoria / Visto</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Subcategoria / Visto</label>
                 <select
                   value={selectedVisaId}
                   onChange={(e) => setSelectedVisaId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
                 >
                   {activeVisas.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -700,22 +700,22 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Dependentes</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dependentes</label>
                 <input
                   type="number"
                   min={0}
                   max={8}
                   value={chkDependents}
                   onChange={(e) => setChkDependents(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Onde iniciará</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Onde iniciará</label>
                 <select
                   value={chkLocation}
                   onChange={(e) => setChkLocation(e.target.value as 'brasil' | 'chile')}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
                 >
                   <option value="brasil">Do Brasil (Consular/Online)</option>
                   <option value="chile">Já no Chile</option>
@@ -735,8 +735,8 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
 
           {checklistSimulation.visa && (
             <div className="space-y-3">
-              <div className="text-xs text-slate-600 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-                <span className="font-bold text-slate-900">
+              <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-[#1E2E47] pb-3">
+                <span className="font-bold text-slate-900 dark:text-slate-100">
                   {checklistSimulation.visa.codigo} — {checklistSimulation.visa.nomePortugues}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -748,13 +748,13 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
               </div>
 
               {checklistSimulation.reqs.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-4">
                   Nenhum requisito específico cadastrado para esta subcategoria ainda. Cadastre na aba Base Legal &amp; Vistos.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 text-slate-500">
+                    <thead className="border-b border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-400">
                       <tr>
                         <th className="py-2 pr-3 font-semibold">Ordem</th>
                         <th className="py-2 pr-3 font-semibold">Documento</th>
@@ -763,15 +763,15 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                         <th className="py-2 text-right font-semibold">Validade</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
                       {checklistSimulation.reqs.map((req) => (
-                        <tr key={req.id} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 pr-3 tabular-nums font-semibold text-slate-700">
+                        <tr key={req.id} className="hover:bg-slate-50/70 dark:hover:bg-[#162238]">
+                          <td className="py-2.5 pr-3 tabular-nums font-semibold text-slate-700 dark:text-slate-200">
                             {String(req.ordemPrioridadeEmissao).padStart(2, '0')}
                           </td>
-                          <td className="py-2.5 pr-3 font-medium text-slate-900">{req.nomeDocumento}</td>
-                          <td className="py-2.5 pr-3 text-slate-600">{req.categoriaDoc}</td>
-                          <td className="py-2.5 pr-3 text-slate-600">
+                          <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-slate-100">{req.nomeDocumento}</td>
+                          <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{req.categoriaDoc}</td>
+                          <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
                             {[
                               req.obrigatorio ? 'Obrigatório' : 'Opcional',
                               req.exigeApostila ? 'Apostila' : null,
@@ -780,7 +780,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                               .filter(Boolean)
                               .join(' · ')}
                           </td>
-                          <td className="py-2.5 text-right tabular-nums text-slate-600">
+                          <td className="py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                             {req.validadeDias > 0 ? `${req.validadeDias} dias` : 'Sem vencimento'}
                           </td>
                         </tr>

@@ -186,7 +186,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
             type="button"
             disabled={pdfBusy}
             onClick={() => void handleDownloadBasicDiagnosticPdf(basic)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
             {pdfBusy ? 'Gerando PDF...' : 'Exportar Dossiê em PDF'}
@@ -244,7 +244,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   rel="noopener noreferrer"
                   className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                     isFull
-                      ? 'bg-[#C8A236] text-[#0B1523] hover:bg-[#B89228]'
+                      ? 'bg-[#C8A236] text-[#0B1523] dark:text-slate-100 hover:bg-[#B89228]'
                       : 'bg-[#0B1F33] dark:bg-[#1B3A5C] text-white hover:opacity-95'
                   }`}
                 >
@@ -324,7 +324,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                       variant="dark"
                       imgClassName="h-12 w-auto max-w-[220px] object-contain"
                       fallbackNode={
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-white/10 text-[#C9A86A]">
+                        <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-white/10 dark:bg-[#0D1422]/10 text-[#C9A86A]">
                           <ShieldCheck className="w-5 h-5" />
                         </div>
                       }

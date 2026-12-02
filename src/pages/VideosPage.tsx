@@ -388,7 +388,7 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                     href={whatsappConsultUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-white/20 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-white/20 text-xs font-semibold text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors"
                   >
                     {isEs ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
                   </a>

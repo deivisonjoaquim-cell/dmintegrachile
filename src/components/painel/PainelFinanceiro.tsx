@@ -1695,7 +1695,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void openReceiptFromRecord(f)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100 whitespace-nowrap"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 whitespace-nowrap"
                               >
                                 <FileText className="w-3 h-3" />
                                 {f.reciboNumero ? `Recibo ${f.reciboNumero}` : 'Gerar Recibo'}
@@ -1893,7 +1893,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                               item: gd,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 font-semibold hover:bg-red-50 ml-auto"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 font-semibold hover:bg-red-50 dark:hover:bg-red-950/60 ml-auto"
                         >
                           <Trash2 className="w-3 h-3" />
                           Excluir
@@ -1958,7 +1958,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                 type="button"
                 onClick={() => setBudgetModal(false)}
                 aria-label="Fechar modal de orçamento"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2143,7 +2143,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Adicionar Etapa / Item
@@ -2211,7 +2211,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                           type="button"
                           onClick={() => setBItems((prev) => prev.filter((x) => x.id !== it.id))}
                           aria-label={`Remover item ${idx + 1}`}
-                          className="p-1.5 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 shrink-0"
+                          className="p-1.5 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2333,7 +2333,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                 type="button"
                 onClick={() => setFinModal(false)}
                 aria-label="Fechar modal de lançamento"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>

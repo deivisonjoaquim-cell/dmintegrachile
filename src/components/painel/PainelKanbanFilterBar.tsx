@@ -178,7 +178,7 @@ export const PainelKanbanFilterBar: React.FC<PainelKanbanFilterBarProps> = ({
             <button
               type="button"
               onClick={onClearFocusedStage}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
             >
               Limpar etapa
               <X className="w-3 h-3" />
@@ -188,7 +188,7 @@ export const PainelKanbanFilterBar: React.FC<PainelKanbanFilterBarProps> = ({
             <button
               type="button"
               onClick={onClearAll}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
             >
               Limpar filtros
             </button>

@@ -370,7 +370,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
               type="checkbox"
               checked={policy.enabled}
               onChange={(e) => setPolicy((prev) => ({ ...prev, enabled: e.target.checked }))}
-              className="w-4 h-4 rounded border-slate-300 text-[var(--color-primary)]"
+              className="w-4 h-4 rounded border-slate-300 dark:border-[#2C3F5E] text-[var(--color-primary)]"
             />
             Automação periódica ativa
           </label>
@@ -453,7 +453,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
                 onChange={(e) =>
                   setPolicy((prev) => ({ ...prev, includeFinancials: e.target.checked }))
                 }
-                className="w-4 h-4 rounded border-slate-300 text-[var(--color-primary)]"
+                className="w-4 h-4 rounded border-slate-300 dark:border-[#2C3F5E] text-[var(--color-primary)]"
               />
               Incluir registros financeiros dos casos (orçamentos, parcelas e histórico financeiro)
             </label>

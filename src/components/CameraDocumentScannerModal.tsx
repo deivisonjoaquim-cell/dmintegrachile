@@ -428,7 +428,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
             onClick={handleCloseModal}
             disabled={saving}
             aria-label="Fechar scanner de documento"
-            className="p-2 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors disabled:opacity-50 shrink-0"
+            className="p-2 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white transition-colors disabled:opacity-50 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -523,7 +523,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                 {/* Idle (upload-first mode) or Error state */}
                 {(cameraStatus === 'idle' || cameraStatus === 'error') && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
-                    <div className="w-12 h-12 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#E5C76B]">
+                    <div className="w-12 h-12 rounded-xl bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center text-[#E5C76B]">
                       {cameraStatus === 'error' ? (
                         <AlertTriangle className="w-6 h-6 text-amber-400" />
                       ) : (
@@ -545,7 +545,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                       <button
                         type="button"
                         onClick={() => void startCameraStream(facingMode)}
-                        className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] transition-colors"
+                        className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100 transition-colors"
                       >
                         <Camera className="w-4 h-4" />
                         {cameraStatus === 'error' ? 'Tentar ativar câmera novamente' : 'Ativar câmera agora'}
@@ -553,7 +553,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition-colors"
+                        className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-white/25 bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] text-xs font-semibold text-white transition-colors"
                       >
                         <Upload className="w-4 h-4" />
                         Selecionar foto do dispositivo
@@ -603,7 +603,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                   <button
                     type="button"
                     onClick={handleCaptureFromVideo}
-                    className="inline-flex items-center gap-2 px-5 min-h-[46px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-sm font-bold text-[#0B1523] shadow-md transition-colors"
+                    className="inline-flex items-center gap-2 px-5 min-h-[46px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-sm font-bold text-[#0B1523] dark:text-slate-100 shadow-md transition-colors"
                   >
                     <Camera className="w-4 h-4" />
                     Capturar documento
@@ -819,7 +819,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                     checked={alsoAttachToCase}
                     onChange={(e) => setAlsoAttachToCase(e.target.checked)}
                     disabled={saving}
-                    className="mt-0.5 rounded border-slate-300"
+                    className="mt-0.5 rounded border-slate-300 dark:border-[#2C3F5E]"
                   />
                   <span className="text-xs text-[#0B1F33] dark:text-slate-200 leading-relaxed">
                     Além de salvar no meu perfil no Firestore, também anexar esta digitalização ao item do checklist{' '}

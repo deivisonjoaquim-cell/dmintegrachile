@@ -96,7 +96,7 @@ export const LanguageFlagSelector: React.FC<LanguageFlagSelectorProps> = ({
         const btnClass = isFooter
           ? active
             ? 'bg-white text-[#0B1628] shadow-xs'
-            : 'text-slate-300 hover:text-white hover:bg-white/10'
+            : 'text-slate-300 hover:text-white hover:bg-white/10 dark:hover:bg-[#162238]'
           : active
             ? 'bg-white dark:bg-[#1B2A44] text-[#0B1628] dark:text-white shadow-xs ring-1 ring-[#0F3D91]/20 dark:ring-[#60A5FA]/35'
             : 'text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white hover:bg-white/60 dark:hover:bg-[#151F32]';

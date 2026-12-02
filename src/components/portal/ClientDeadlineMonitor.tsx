@@ -749,12 +749,12 @@ export const ClientDeadlineMonitor: React.FC<ClientDeadlineMonitorProps> = ({
               </button>
             </div>
 
-            <div className="flex-1 bg-[#F1F5F9] p-3 min-h-[380px]">
+            <div className="flex-1 bg-[#F1F5F9] dark:bg-[#162238] p-3 min-h-[380px]">
               <iframe
                 title="Prévia do e-mail de alerta de vencimentos"
                 sandbox=""
                 srcDoc={previewModal.html}
-                className="w-full h-[55vh] rounded-lg border border-[#E2E8F0] bg-white"
+                className="w-full h-[55vh] rounded-lg border border-[#E2E8F0] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]"
               />
             </div>
 

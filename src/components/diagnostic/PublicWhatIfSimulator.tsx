@@ -140,7 +140,7 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
       {/* Cabeçalho executivo em azul marinho corporativo */}
       <div className="bg-[#070E1C] text-white px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center shrink-0">
             <SlidersHorizontal className="w-4 h-4 text-[#C9A86A]" />
           </div>
           <div>
@@ -157,7 +157,7 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-xs font-semibold text-white transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Restaurar perfil original
@@ -199,7 +199,7 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#0D1422] transition-transform ${
                       active ? 'translate-x-[18px]' : 'translate-x-[3px]'
                     }`}
                   />

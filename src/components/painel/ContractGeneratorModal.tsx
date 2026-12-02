@@ -656,16 +656,16 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-4 print-modal-backdrop" role="dialog" aria-modal="true">
-      <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden shadow-2xl print-modal-dialog">
+      <div className="bg-white dark:bg-[#0D1422] rounded-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden shadow-2xl print-modal-dialog">
         {/* Topbar */}
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <FileText className="w-5 h-5 text-[var(--color-primary)] shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-900 truncate">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
                 {currentDoc ? `${currentDoc.titulo} (v${currentDoc.versao})` : 'Gerador de Contratos, Recibos & Documentos'}
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 13 modelos oficiais · Versionamento com histórico · Código verificador QR · Aviso de revisão jurídica
               </p>
             </div>
@@ -679,13 +679,13 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 disabled={(m === 'historico' || m === 'assinar') && !currentDoc}
                 onClick={() => setViewMode(m)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 ${
-                  viewMode === m ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'
+                  viewMode === m ? 'bg-slate-900 text-white border-slate-900' : 'bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2C3F5E]'
                 }`}
               >
                 {m === 'editor' ? 'Editar' : m === 'preview' ? 'Prévia A4 / PDF' : m === 'historico' ? `Versões (${currentDoc?.historicoVersoes?.length || 0})` : 'Assinatura'}
               </button>
             ))}
-            <button type="button" onClick={onClose} aria-label="Fechar gerador" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+            <button type="button" onClick={onClose} aria-label="Fechar gerador" className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -694,18 +694,18 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 print-modal-scroll">
           {feedback && (
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium no-print">
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium no-print">
               {feedback}
             </div>
           )}
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium no-print">
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium no-print">
               {errorMsg}
             </div>
           )}
 
           {isCancelled && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 shrink-0" />
               <span>
                 <strong>DOCUMENTO CANCELADO</strong> em {formatDateTimeBR(currentDoc?.canceladoEm)} — Motivo: {currentDoc?.motivoCancelamento}
@@ -715,13 +715,13 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
           {viewMode === 'editor' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 dark:bg-[#111C30] p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47]">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Modelo (13 disponíveis)</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Modelo (13 disponíveis)</label>
                   <select
                     value={tplId}
                     onChange={(e) => fillTemplate(e.target.value, clientId, caseId)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     {availableTemplates.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -731,7 +731,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Cliente *</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Cliente *</label>
                   <select
                     value={clientId}
                     onChange={(e) => {
@@ -741,7 +741,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                       setCaseId(firstCase);
                       if (!currentDoc) fillTemplate(tplId, nextCid, firstCase);
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="">Selecione...</option>
                     {clients.filter((c) => !c.arquivado).map((c) => (
@@ -752,14 +752,14 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Caso vinculado</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Caso vinculado</label>
                   <select
                     value={caseId}
                     onChange={(e) => {
                       setCaseId(e.target.value);
                       if (!currentDoc) fillTemplate(tplId, clientId, e.target.value);
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="">Nenhum / Geral</option>
                     {clientCases.map((c) => (
@@ -770,12 +770,12 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Ciclo de vida / Status</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Ciclo de vida / Status</label>
                   <select
                     value={status}
                     disabled={isCancelled}
                     onChange={(e) => setStatus(e.target.value as GeneratedDocument['status'])}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] font-semibold"
                   >
                     <option value="Rascunho">Rascunho</option>
                     <option value="Revisado">Revisado</option>
@@ -787,33 +787,33 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
               </div>
 
               {!isAssistente && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white dark:bg-[#0D1422] p-3.5 rounded-xl border border-slate-200 dark:border-[#1E2E47]">
                   <div className="flex gap-2">
                     <div className="w-24">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Moeda</label>
-                      <select value={moeda} onChange={(e) => setMoeda(e.target.value as CurrencyCode)} className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Moeda</label>
+                      <select value={moeda} onChange={(e) => setMoeda(e.target.value as CurrencyCode)} className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]">
                         <option value="BRL">BRL</option>
                         <option value="CLP">CLP</option>
                         <option value="USD">USD</option>
                       </select>
                     </div>
                     <div className="flex-1">
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Valor (com extenso auto)</label>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Valor (com extenso auto)</label>
                       <input
                         type="number"
                         step="0.01"
                         value={valorNumerico}
                         onChange={(e) => setValorNumerico(Number(e.target.value))}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs tabular-nums"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Forma de pagamento</label>
+                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">Forma de pagamento</label>
                     <input
                       value={formaPagamento}
                       onChange={(e) => setFormaPagamento(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                     />
                   </div>
                   <div className="flex items-end">
@@ -830,8 +830,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
               )}
 
               {tipo === 'contrato' && (
-                <div className="flex flex-wrap gap-4 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                  <span className="font-semibold text-slate-700">Cláusulas opcionais:</span>
+                <div className="flex flex-wrap gap-4 p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">Cláusulas opcionais:</span>
                   <label className="inline-flex items-center gap-1.5">
                     <input
                       type="checkbox"
@@ -869,18 +869,18 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Título do documento</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Título do documento</label>
                 <input
                   value={titulo}
                   onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-700">Corpo do documento</label>
-                  <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Corpo do documento</label>
+                  <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-2 py-0.5 rounded">
                     Nota jurídica: Revisar com advogado antes do uso
                   </span>
                 </div>
@@ -889,15 +889,15 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   value={conteudoHtml}
                   onChange={(e) => setConteudoHtml(e.target.value)}
                   className={`w-full px-3 py-2 rounded-lg border text-xs font-mono ${
-                    hasPendingPlaceholders ? 'border-amber-400 bg-amber-50/30' : 'border-slate-300'
+                    hasPendingPlaceholders ? 'border-amber-400 bg-amber-50/30 dark:bg-amber-950/40' : 'border-slate-300 dark:border-[#2C3F5E]'
                   }`}
                 />
                 {hasPendingPlaceholders && (
-                  <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <div className="mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 flex flex-wrap items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
                     <span>Campos pendentes bloqueando finalização:</span>
                     {missingPlaceholders.map((m) => (
-                      <span key={m} className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 font-mono font-bold text-[11px]">
+                      <span key={m} className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 dark:text-amber-300 font-mono font-bold text-[11px]">
                         {m}
                       </span>
                     ))}
@@ -907,20 +907,20 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
               {currentDoc && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Motivo da revisão (para histórico de versões)</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Motivo da revisão (para histórico de versões)</label>
                   <input
                     value={editMotivo}
                     onChange={(e) => setEditMotivo(e.target.value)}
                     placeholder="Ex.: Ajuste de parcelas e endereço atualizado do titular"
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
               )}
 
               <div className="space-y-2.5 pt-1 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
                   {directorIdentity.isConfigured ? (
-                    <label className="inline-flex items-center gap-2 font-semibold text-slate-900 cursor-pointer">
+                    <label className="inline-flex items-center gap-2 font-semibold text-slate-900 dark:text-slate-100 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={autoSignDirector}
@@ -933,7 +933,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                     </label>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-                      <span className="text-amber-800 font-medium">
+                      <span className="text-amber-800 dark:text-amber-300 font-medium">
                         Assinatura do Diretor Técnico ainda não configurada. Configure para assinar contratos e documentos automaticamente.
                       </span>
                       <button
@@ -972,7 +972,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 </div>
               </div>
               {liberadoAoCliente && selectedClient && !selectedClient.portalLiberado && (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
+                <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-300 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span>
                     Atenção: o acesso ao Portal do Cliente de <strong>{selectedClient.nomeCompleto}</strong> ainda está bloqueado (o cliente verá apenas &ldquo;Diagnóstico Gratuito&rdquo; até o portal ser liberado).
                   </span>
@@ -1008,7 +1008,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           {viewMode === 'preview' && (
             <div className="space-y-4">
               <div className="flex flex-wrap justify-between items-center gap-2 no-print">
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   Pré-visualização A4 institucional pronta para impressão ou exportação em PDF pelo navegador.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -1049,7 +1049,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                       href={`mailto:${selectedClient.email}?subject=${encodeURIComponent(titulo)}&body=${encodeURIComponent(
                         `Olá ${selectedClient.nomeCompleto},\n\nSegue o documento "${titulo}" (Código de verificação: ${verCode}) disponível no seu Portal do Cliente.`,
                       )}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       E-mail
@@ -1091,30 +1091,30 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
 
           {viewMode === 'historico' && currentDoc && (
             <div className="space-y-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <History className="w-4 h-4 text-[var(--color-primary)]" />
                 Histórico de Versões — Comparação com Versão Atual (v{currentDoc.versao})
               </h3>
               {(currentDoc.historicoVersoes || []).length === 0 ? (
-                <p className="text-xs text-slate-500">Esta é a versão inicial (v1) deste documento.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Esta é a versão inicial (v1) deste documento.</p>
               ) : (
                 <div className="space-y-4">
                   {[...(currentDoc.historicoVersoes || [])].reverse().map((hv, idx) => (
-                    <div key={idx} className="border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div key={idx} className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-slate-900">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">
                           Versão {hv.versao} · {formatDateTimeBR(hv.data)} · {hv.autor}
                         </span>
-                        <span className="text-slate-600">{hv.motivo}</span>
+                        <span className="text-slate-600 dark:text-slate-300">{hv.motivo}</span>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                          <p className="font-semibold text-slate-600 mb-1">Versão {hv.versao} (Anterior)</p>
-                          <pre className="whitespace-pre-wrap font-mono text-slate-700 max-h-48 overflow-y-auto">{hv.conteudoHtml}</pre>
+                        <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+                          <p className="font-semibold text-slate-600 dark:text-slate-300 mb-1">Versão {hv.versao} (Anterior)</p>
+                          <pre className="whitespace-pre-wrap font-mono text-slate-700 dark:text-slate-200 max-h-48 overflow-y-auto">{hv.conteudoHtml}</pre>
                         </div>
-                        <div className="p-3 rounded-lg bg-emerald-50/40 border border-emerald-200">
-                          <p className="font-semibold text-emerald-800 mb-1">Versão Atual (v{currentDoc.versao})</p>
-                          <pre className="whitespace-pre-wrap font-mono text-slate-800 max-h-48 overflow-y-auto">{currentDoc.conteudoHtml}</pre>
+                        <div className="p-3 rounded-lg bg-emerald-50/40 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+                          <p className="font-semibold text-emerald-800 dark:text-emerald-300 mb-1">Versão Atual (v{currentDoc.versao})</p>
+                          <pre className="whitespace-pre-wrap font-mono text-slate-800 dark:text-slate-100 max-h-48 overflow-y-auto">{currentDoc.conteudoHtml}</pre>
                         </div>
                       </div>
                     </div>
@@ -1145,18 +1145,18 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
               )}
 
               {/* Bloco 1: Assinatura Oficial do Diretor Técnico (Contratada) */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/80 space-y-3">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30]/80 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14]">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14] dark:text-[#E5C76B]">
                       1. Assinatura da Contratada · {directorIdentity.cargo}
                     </p>
-                    <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                       {currentDoc.diretorAssinadoEm
                         ? `Assinado por ${currentDoc.diretorAssinadoPorNome || directorIdentity.nome}`
                         : `Pendente assinatura de ${directorIdentity.nome}`}
                     </h3>
-                    <p className="text-xs text-slate-600 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                       {currentDoc.diretorAssinadoEm
                         ? `Registrado em ${formatDateTimeBR(currentDoc.diretorAssinadoEm)} com selo SHA-256 dedicado.`
                         : 'Aplique sua assinatura oficial de Diretor Técnico neste documento com registro de data/hora e hash SHA-256.'}
@@ -1186,7 +1186,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                         setSignDocAfterDirectorSetup(true);
                         setDirectorModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-100 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1E2E47] whitespace-nowrap"
                     >
                       Editar Traço Padrão
                     </button>
@@ -1194,17 +1194,17 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 </div>
 
                 {(currentDoc.diretorAssinaturaDataUrl || directorIdentity.signatureDataUrl) && (
-                  <div className="bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-4">
+                  <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-lg px-4 py-2.5 flex items-center justify-between gap-4">
                     <img
                       src={currentDoc.diretorAssinaturaDataUrl || directorIdentity.signatureDataUrl}
                       alt={`Assinatura de ${currentDoc.diretorAssinadoPorNome || directorIdentity.nome}`}
                       className="h-12 object-contain"
                     />
-                    <div className="text-right text-[11px] text-slate-600">
-                      <p className="font-bold text-slate-900">
+                    <div className="text-right text-[11px] text-slate-600 dark:text-slate-300">
+                      <p className="font-bold text-slate-900 dark:text-slate-100">
                         {currentDoc.diretorAssinadoPorNome || directorIdentity.nome}
                       </p>
-                      <p className="text-[#8C6D14] font-semibold">
+                      <p className="text-[#8C6D14] dark:text-[#E5C76B] font-semibold">
                         {currentDoc.diretorAssinadoPorCargo || directorIdentity.cargo}
                       </p>
                     </div>
@@ -1212,13 +1212,13 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 )}
               </div>
 
-              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0F3D91] pt-1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#60A5FA] pt-1">
                 2. Assinatura do Cliente / Contratante
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     Nome do signatário (para o certificado)
                   </label>
                   <input
@@ -1226,11 +1226,11 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                     value={adminSignerName}
                     onChange={(e) => setAdminSignerName(e.target.value)}
                     placeholder={selectedClient?.nomeCompleto || userProfile.nome || 'Nome completo'}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
                     CPF / Passaporte / RUN do signatário
                   </label>
                   <input
@@ -1238,15 +1238,15 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                     value={adminSignerDoc}
                     onChange={(e) => setAdminSignerDoc(e.target.value)}
                     placeholder={selectedClient?.cpf || 'Opcional'}
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono tabular-nums bg-white"
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono tabular-nums bg-white dark:bg-[#0D1422]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="p-4 rounded-xl border border-slate-200 space-y-3">
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                       {adminSignTab === 'desenhar' ? (
                         <PenTool className="w-4 h-4 text-[var(--color-primary)]" />
                       ) : (
@@ -1254,12 +1254,12 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                       )}
                       Assinatura Eletrônica no Aplicativo
                     </h3>
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] p-0.5">
                       <button
                         type="button"
                         onClick={() => setAdminSignTab('desenhar')}
                         className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                          adminSignTab === 'desenhar' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                          adminSignTab === 'desenhar' ? 'bg-slate-900 text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                         }`}
                       >
                         Desenhar
@@ -1268,7 +1268,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                         type="button"
                         onClick={() => setAdminSignTab('digitar')}
                         className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                          adminSignTab === 'digitar' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                          adminSignTab === 'digitar' ? 'bg-slate-900 text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                         }`}
                       >
                         Digitar
@@ -1286,7 +1286,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   ) : (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-slate-600">Estilo caligráfico</span>
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Estilo caligráfico</span>
                         <div className="inline-flex items-center gap-1.5">
                           {(
                             [
@@ -1300,8 +1300,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                               onClick={() => setAdminTypedInk(ink.id)}
                               className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
                                 adminTypedInk === ink.id
-                                  ? 'border-slate-900 bg-slate-100 text-slate-900'
-                                  : 'border-slate-200 text-slate-500'
+                                  ? 'border-slate-900 bg-slate-100 dark:bg-[#162238] text-slate-900 dark:text-slate-100'
+                                  : 'border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {ink.label}
@@ -1319,10 +1319,10 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                               type="button"
                               onClick={() => setAdminTypedStyle(st.id)}
                               className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-colors ${
-                                active ? 'border-[#0F3D91] bg-blue-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
+                                active ? 'border-[#0F3D91] bg-blue-50/40 dark:bg-blue-950/40' : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-slate-300'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                 <span>{st.label}</span>
                                 <span>{active ? 'Selecionado' : ''}</span>
                               </div>
@@ -1372,15 +1372,15 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl border border-slate-200 space-y-4">
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] space-y-4">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                     <Upload className="w-4 h-4 text-[var(--color-primary)]" />
                     Anexar PDF Assinado ou Link Externo (Gov.br / Autentique)
                   </h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     Use esta opção se o contrato foi assinado no assinador Gov.br, Autentique, DocuSign ou fisicamente digitalizado.
                   </p>
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 cursor-pointer hover:bg-slate-50">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer hover:bg-slate-50 dark:hover:bg-[#162238]">
                     <Upload className="w-3.5 h-3.5" />
                     {saving ? 'Enviando...' : 'Anexar documento já assinado (PDF/Imagem)'}
                     <input
@@ -1394,8 +1394,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                       }}
                     />
                   </label>
-                  <div className="space-y-2 pt-2 border-t border-slate-200">
-                    <label className="block text-xs font-semibold text-slate-700">
+                  <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-[#1E2E47]">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
                       Link de assinatura externa (exibido automaticamente no Portal do Cliente)
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1403,7 +1403,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                         value={externalSignLink}
                         onChange={(e) => setExternalSignLink(e.target.value)}
                         placeholder="https://assinador.gov.br/..."
-                        className="flex-1 min-w-0 w-full sm:w-auto px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        className="flex-1 min-w-0 w-full sm:w-auto px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                       />
                       <UiButton type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>
                         Salvar Link
@@ -1416,13 +1416,13 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           )}
 
           {showCancelBox && currentDoc && (
-            <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-2 no-print">
-              <p className="text-xs font-bold text-[#C82333]">Cancelar documento emitido (nunca excluir — mantém histórico auditado)</p>
+            <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 space-y-2 no-print">
+              <p className="text-xs font-bold text-[#C82333] dark:text-red-400">Cancelar documento emitido (nunca excluir — mantém histórico auditado)</p>
               <input
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 placeholder="Informe o motivo formal do cancelamento..."
-                className="w-full px-3 py-2 rounded-lg border border-red-300 text-xs bg-white"
+                className="w-full px-3 py-2 rounded-lg border border-red-300 dark:border-red-800/60 text-xs bg-white dark:bg-[#0D1422]"
               />
               <div className="flex flex-wrap justify-end gap-2">
                 <UiButton type="button" size="sm" variant="outline" onClick={() => setShowCancelBox(false)}>
@@ -1437,7 +1437,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
         </div>
 
         {/* Footer actions */}
-        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 no-print">
+        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] flex flex-wrap items-center justify-between gap-2 no-print">
           <div className="flex flex-wrap items-center gap-2">
             {currentDoc && !isCancelled && (
               <UiButton type="button" size="sm" variant="danger" onClick={() => setShowCancelBox(true)}>

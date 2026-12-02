@@ -440,7 +440,7 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     {safeLogo && (
-                      <div className="w-11 h-11 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="w-11 h-11 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0D1422] flex items-center justify-center overflow-hidden shrink-0">
                         <OptimizedImage
                           src={safeLogo}
                           alt={p.nome_empresa}
@@ -590,7 +590,7 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => onChangeStatus(p, 'Em Análise')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/30 text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/60 disabled:opacity-50 whitespace-nowrap"
                       >
                         <Clock className="w-3 h-3" />
                         Iniciar Análise

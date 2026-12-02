@@ -364,7 +364,7 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
             <button
               type="button"
               onClick={handleImportDiagnostic}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/25 hover:bg-white/10 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 self-start lg:self-end"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/25 hover:bg-white/10 dark:hover:bg-[#162238] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 self-start lg:self-end"
             >
               <Wand2 className="w-3.5 h-3.5 text-[#E5C76B]" />
               {importedDiagnostic

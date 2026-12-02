@@ -92,7 +92,7 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
 
   if (compact) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BrandLogo
@@ -103,8 +103,8 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
               imgClassName="h-10 w-auto max-w-[180px] object-contain shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900">Kit Oficial de Logotipos (PNG + SVG)</p>
-              <p className="text-xs text-slate-500">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">Kit Oficial de Logotipos (PNG + SVG)</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Suas logos oficiais aplicadas no site, painel, portal e disponíveis para download
               </p>
             </div>
@@ -113,7 +113,7 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
             <a
               href={BRAND_ASSETS.logoLightPng}
               download="logo-dm-integra-completa-clara.png"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               PNG Claro
@@ -130,7 +130,7 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
             <a
               href={BRAND_ASSETS.avatarPng}
               download="logo-dm-integra-avatar-whatsapp-instagram.png"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               Avatar Social
@@ -147,11 +147,11 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
         {OFFICIAL_KIT_ITEMS.map((item) => (
           <div
             key={item.id}
-            className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
+            className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden flex flex-col justify-between"
           >
             <div
-              className={`h-40 px-5 flex items-center justify-center border-b border-slate-200 ${
-                item.darkSurface ? 'bg-[#081726]' : 'bg-[#F7F5F0]'
+              className={`h-40 px-5 flex items-center justify-center border-b border-slate-200 dark:border-[#1E2E47] ${
+                item.darkSurface ? 'bg-[#081726]' : 'bg-[#F7F5F0] dark:bg-[#111C30]'
               }`}
             >
               {item.previewWebpSrc ? (
@@ -186,8 +186,8 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
 
             <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">{item.titulo}</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{item.descricao}</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{item.titulo}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{item.descricao}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
@@ -202,7 +202,7 @@ export const BrandLogoDownloadKit: React.FC<BrandLogoDownloadKitProps> = ({ comp
                 <a
                   href={item.svgUrl}
                   download={item.svgFileName}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Baixar SVG

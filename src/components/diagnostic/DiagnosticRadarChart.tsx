@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTheme } from '../../contexts/ThemeContext';
 import type { BasicDiagnosticDimension } from '../../utils/portalAccess';
 
 interface LiveViabilityGaugeProps {
@@ -102,6 +103,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
   dimensions,
   simulatedDimensions,
 }) => {
+  const { isDark } = useTheme();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const safeDims = useMemo(() => {
@@ -124,6 +126,19 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
   const maxRadius = 104;
   const rings = [25, 50, 75, 100];
   const count = safeDims.length;
+
+  const ringOuterFill = isDark ? 'rgba(17, 28, 48, 0.72)' : 'rgba(247, 245, 240, 0.7)';
+  const ringStroke = isDark ? '#263652' : '#DDD6C7';
+  const axisStroke = isDark ? '#1E2E47' : '#E5DFD2';
+  const baseFill = isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(11, 31, 51, 0.16)';
+  const baseStroke = isDark ? '#60A5FA' : '#0B1F33';
+  const simFill = isDark ? 'rgba(52, 211, 153, 0.22)' : 'rgba(20, 107, 67, 0.16)';
+  const simStroke = isDark ? '#34D399' : '#146B43';
+  const nodeStroke = isDark ? '#0D1422' : '#FFFFFF';
+  const labelDefaultColor = isDark ? '#CBD5E1' : '#4A5A6D';
+  const labelActiveColor = isDark ? '#FFFFFF' : '#0B1F33';
+  const pctDefaultColor = isDark ? '#F8FAFC' : '#0B1F33';
+  const pctActiveColor = isDark ? '#E5C76B' : '#8C6D14';
 
   const getPoint = (index: number, pct: number) => {
     const angle = (Math.PI * 2 * index) / count - Math.PI / 2;
@@ -183,8 +198,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
               <polygon
                 key={ring}
                 points={ringPts}
-                fill={ring === 100 ? 'rgba(247, 245, 240, 0.7)' : 'none'}
-                stroke="#DDD6C7"
+                fill={ring === 100 ? ringOuterFill : 'none'}
+                stroke={ringStroke}
                 strokeWidth={ring === 100 ? 1.2 : 0.8}
                 strokeDasharray={ring === 100 ? undefined : '2.5 2.5'}
               />
@@ -202,7 +217,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                 y1={cy}
                 x2={end.x}
                 y2={end.y}
-                stroke={isSelected ? '#C8A236' : '#E5DFD2'}
+                stroke={isSelected ? '#E5C76B' : axisStroke}
                 strokeWidth={isSelected ? 1.6 : 1}
               />
             );
@@ -211,8 +226,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
           {/* Polígono Base (Perfil Atual) */}
           <polygon
             points={basePolygonPoints}
-            fill="rgba(11, 31, 51, 0.16)"
-            stroke="#0B1F33"
+            fill={baseFill}
+            stroke={baseStroke}
             strokeWidth={2.2}
             strokeLinejoin="round"
             style={{ transition: 'all 200ms ease' }}
@@ -222,8 +237,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
           {simPolygonPoints && (
             <polygon
               points={simPolygonPoints}
-              fill="rgba(20, 107, 67, 0.16)"
-              stroke="#146B43"
+              fill={simFill}
+              stroke={simStroke}
               strokeWidth={2.2}
               strokeDasharray="5 3"
               strokeLinejoin="round"
@@ -248,8 +263,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                   cx={pt.x}
                   cy={pt.y}
                   r={isSelected ? 5.5 : 4}
-                  fill={isSelected ? '#C8A236' : '#0B1F33'}
-                  stroke="#FFFFFF"
+                  fill={isSelected ? '#E5C76B' : baseStroke}
+                  stroke={nodeStroke}
                   strokeWidth={1.8}
                 />
               </g>
@@ -268,8 +283,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                   cx={pt.x}
                   cy={pt.y}
                   r={3.5}
-                  fill="#146B43"
-                  stroke="#FFFFFF"
+                  fill={simStroke}
+                  stroke={nodeStroke}
                   strokeWidth={1.5}
                 />
               );
@@ -302,7 +317,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                   textAnchor={anchor}
                   dominantBaseline="middle"
                   className="text-[10px] font-semibold"
-                  fill={isSelected ? '#0B1F33' : '#4A5A6D'}
+                  fill={isSelected ? labelActiveColor : labelDefaultColor}
                 >
                   {abbreviateAxisLabel(dim.nome)}
                 </text>
@@ -312,7 +327,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                   textAnchor={anchor}
                   dominantBaseline="middle"
                   className="text-[9.5px] font-mono font-bold tabular-nums"
-                  fill={isSelected ? '#8C6D14' : '#0B1F33'}
+                  fill={isSelected ? pctActiveColor : pctDefaultColor}
                 >
                   {dim.percentual}%
                 </text>
@@ -322,14 +337,14 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
         </svg>
 
         {/* Legenda limpa */}
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-600 pt-1">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F33]">
-            <span className="w-3 h-0.5 bg-[#0B1F33] inline-block" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F33] dark:text-slate-100">
+            <span className="w-3 h-0.5 bg-[#0B1F33] dark:bg-[#60A5FA] inline-block" aria-hidden="true" />
             Perfil atual
           </span>
           {simPolygonPoints && (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-[#146B43]">
-              <span className="w-3 h-0.5 border-t-2 border-dashed border-[#146B43] inline-block" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#146B43] dark:text-emerald-400">
+              <span className="w-3 h-0.5 border-t-2 border-dashed border-[#146B43] dark:border-emerald-400 inline-block" aria-hidden="true" />
               Cenário simulado (&ldquo;E se...&rdquo;)
             </span>
           )}
@@ -337,17 +352,19 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
       </div>
 
       {/* Painel de inspeção interativo do eixo selecionado */}
-      <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] px-4 py-3 text-xs min-h-[68px] flex flex-col justify-center">
+      <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] px-4 py-3 text-xs min-h-[68px] flex flex-col justify-center">
         {selectedDim ? (
           <div className="space-y-1">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-bold text-[#0B1F33]">{selectedDim.nome}</span>
-              <span className="font-mono font-bold text-[#0B1F33] tabular-nums">
+              <span className="font-bold text-[#0B1F33] dark:text-slate-100">{selectedDim.nome}</span>
+              <span className="font-mono font-bold text-[#0B1F33] dark:text-slate-100 tabular-nums">
                 {selectedDim.pontos}/{selectedDim.maximo} pts ({selectedDim.percentual}%)
                 {selectedSimDim && selectedSimDim.percentual !== selectedDim.percentual && (
                   <span
                     className={`ml-1.5 ${
-                      selectedSimDim.percentual > selectedDim.percentual ? 'text-[#146B43]' : 'text-[#A61C2B]'
+                      selectedSimDim.percentual > selectedDim.percentual
+                        ? 'text-[#146B43] dark:text-emerald-400'
+                        : 'text-[#A61C2B] dark:text-red-400'
                     }`}
                   >
                     → {selectedSimDim.percentual}%
@@ -355,10 +372,10 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                 )}
               </span>
             </div>
-            <p className="text-slate-600 leading-relaxed">{selectedDim.observacao}</p>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{selectedDim.observacao}</p>
           </div>
         ) : (
-          <p className="text-slate-500 text-center">
+          <p className="text-slate-500 dark:text-slate-400 text-center">
             Passe o cursor ou toque em qualquer vértice do gráfico radar para inspecionar o detalhamento do pilar.
           </p>
         )}

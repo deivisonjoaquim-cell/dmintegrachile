@@ -257,7 +257,7 @@ export const ImmigrationJourneyStepper: React.FC<ImmigrationJourneyStepperProps>
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-lg bg-white/10 text-[#C9A86A] flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 text-[#C9A86A] flex items-center justify-center shrink-0">
                 <Stamp className="w-4 h-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">

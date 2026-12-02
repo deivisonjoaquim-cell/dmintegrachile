@@ -552,7 +552,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                           type="button"
                           title="Editar selos de validação e foto"
                           onClick={() => onOpenValidationMedia(p)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C9A86A]/60 bg-amber-50/50 dark:bg-amber-950/20 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70 whitespace-nowrap tabular-nums"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C9A86A]/60 bg-amber-50/50 dark:bg-amber-950/20 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70 dark:hover:bg-amber-950/60 whitespace-nowrap tabular-nums"
                         >
                           <Camera className="w-3 h-3" />
                           {seals.length}

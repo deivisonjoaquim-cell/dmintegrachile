@@ -346,15 +346,15 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Save Action */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
             Estúdio de Vídeos Explicativos · Home &amp; /videos
           </p>
-          <h2 className="text-lg font-bold text-slate-900">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
             Gerenciar Série Guias em Vídeo com o Especialista
           </h2>
-          <p className="text-xs text-slate-600 max-w-2xl">
+          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl">
             O Episódio 01 já utiliza o seu vídeo padrão enviado como referência. Para os demais episódios, grave direto com teleprompter integrado ou envie novos arquivos MP4/WebM para publicar no site.
           </p>
         </div>
@@ -363,7 +363,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
           <button
             type="button"
             onClick={handleAddEpisode}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] hover:bg-slate-50 dark:hover:bg-[#162238] text-xs font-semibold text-slate-800 dark:text-slate-100"
           >
             <Plus className="w-3.5 h-3.5" />
             Novo episódio
@@ -381,12 +381,12 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
       </div>
 
       {feedback && (
-        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium">
           {feedback}
         </div>
       )}
       {errorMsg && (
-        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 font-medium">
+        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-red-900 dark:text-red-300 font-medium">
           {errorMsg}
         </div>
       )}
@@ -394,17 +394,17 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
       {/* 12-Col Studio Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Episode Selector List */}
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-900">
+        <div className="lg:col-span-4 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
               Episódios ({episodes.length})
             </span>
-            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
               {episodes.filter(hasPlayableVideo).length} publicado(s)
             </span>
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
             {episodes.map((ep) => {
               const isSelected = ep.id === selectedEpisode?.id;
               const playable = hasPlayableVideo(ep);
@@ -414,18 +414,18 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                   type="button"
                   onClick={() => setSelectedId(ep.id)}
                   className={`w-full text-left px-4 py-3.5 transition-colors space-y-1 ${
-                    isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                    isSelected ? 'bg-blue-50/70 dark:bg-blue-950/40' : 'hover:bg-slate-50 dark:hover:bg-[#162238]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                     <span>
                       EP. {String(ep.ordem).padStart(2, '0')} · {EXPLAINER_CATEGORY_META[ep.categoria].pt}
                     </span>
-                    <span className={playable ? 'text-emerald-700 font-semibold' : 'text-amber-700'}>
+                    <span className={playable ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-amber-700 dark:text-amber-300'}>
                       {playable ? 'Vídeo ativo' : ep.status === 'rascunho' ? 'Rascunho' : 'Roteiro'}
                     </span>
                   </div>
-                  <p className="text-xs font-semibold text-slate-900 line-clamp-2">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 line-clamp-2">
                     {ep.pt.titulo}
                   </p>
                 </button>
@@ -436,19 +436,19 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
 
         {/* Episode Editor + Teleprompter + Uploader */}
         {selectedEpisode && (
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+          <div className="lg:col-span-8 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 sm:p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1E2E47]">
               <div>
-                <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                   EP. {String(selectedEpisode.ordem).padStart(2, '0')} · {selectedEpisode.slug}
                 </p>
-                <h3 className="text-base font-bold text-slate-900">{selectedEpisode.pt.titulo}</h3>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{selectedEpisode.pt.titulo}</h3>
               </div>
 
               <button
                 type="button"
                 onClick={() => handleRemoveEpisode(selectedEpisode.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 text-xs font-medium text-red-700 hover:bg-red-50"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 dark:border-red-800/60 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Remover
@@ -459,7 +459,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                 <div className="md:col-span-7">
-                  <div className="aspect-video rounded-lg overflow-hidden bg-[#070E1C] border border-slate-200 relative">
+                  <div className="aspect-video rounded-lg overflow-hidden bg-[#070E1C] border border-slate-200 dark:border-[#1E2E47] relative">
                     {recorderOpen ? (
                       <>
                         <video
@@ -500,8 +500,8 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                 </div>
 
                 <div className="md:col-span-5 space-y-3">
-                  <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
-                    <p className="text-xs font-bold text-slate-900">Arquivo do Episódio</p>
+                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-2.5">
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Arquivo do Episódio</p>
 
                     {!recorderOpen ? (
                       <div className="flex flex-col gap-2">
@@ -521,7 +521,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                           type="button"
                           disabled={uploading}
                           onClick={() => void handleOpenRecorder()}
-                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800"
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] hover:bg-slate-100 dark:hover:bg-[#1E2E47] text-xs font-semibold text-slate-800 dark:text-slate-100"
                         >
                           <Camera className="w-3.5 h-3.5" />
                           Gravar com Teleprompter
@@ -538,7 +538,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                                   status: 'roteiro_pronto',
                                 }))
                               }
-                              className="text-[11px] font-medium text-red-700 hover:underline text-left pt-1"
+                              className="text-[11px] font-medium text-red-700 dark:text-red-300 hover:underline text-left pt-1"
                             >
                               Desvincular vídeo atual
                             </button>
@@ -571,7 +571,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                             stopCameraStream();
                             setRecorderOpen(false);
                           }}
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700"
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-700 dark:text-slate-200"
                         >
                           Cancelar câmera
                         </button>
@@ -582,7 +582,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="studio-video-url"
-                      className="block text-[11px] font-semibold text-slate-700"
+                      className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
                       Ou URL direta do vídeo (HTTPS ou /uploads/...)
                     </label>
@@ -599,7 +599,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                         }));
                       }}
                       placeholder="/uploads/explainers/... ou https://..."
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -611,7 +611,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
               <div>
                 <label
                   htmlFor="studio-ep-category"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Categoria
                 </label>
@@ -624,7 +624,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       categoria: e.target.value as ExplainerVideoCategory,
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
                   {(Object.keys(EXPLAINER_CATEGORY_META) as ExplainerVideoCategory[]).map((catKey) => (
                     <option key={catKey} value={catKey}>
@@ -637,7 +637,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
               <div>
                 <label
                   htmlFor="studio-ep-status"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Status público
                 </label>
@@ -650,7 +650,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       status: e.target.value as ExplainerVideoStatus,
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
                   <option value="publicado">Publicado (exige vídeo válido)</option>
                   <option value="roteiro_pronto">Guia escrito + Roteiro pronto</option>
@@ -661,7 +661,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
               <div>
                 <label
                   htmlFor="studio-ep-duration"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Duração (segundos)
                 </label>
@@ -677,7 +677,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       duracaoSegundos: Math.max(5, Number(e.target.value) || 10),
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 tabular-nums"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 tabular-nums"
                 />
               </div>
             </div>
@@ -686,7 +686,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
               <div>
                 <label
                   htmlFor="studio-ep-title"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Título do episódio (PT-BR)
                 </label>
@@ -701,14 +701,14 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       pt: { ...ep.pt, titulo },
                     }));
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="studio-ep-summary"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Resumo exibido abaixo do player
                 </label>
@@ -722,7 +722,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       pt: { ...ep.pt, resumo: e.target.value },
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -730,14 +730,14 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <label
                     htmlFor="studio-ep-script"
-                    className="block text-[11px] font-semibold text-slate-700"
+                    className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                   >
                     Roteiro de fala / Teleprompter (estimativa: ~{estimatedSecs}s)
                   </label>
                   <button
                     type="button"
                     onClick={handleCopyScript}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3D91] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
                   >
                     {copiedScript ? (
                       <>
@@ -760,14 +760,14 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       pt: { ...ep.pt, transcricao: e.target.value },
                     }))
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 leading-relaxed"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 leading-relaxed"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="studio-ep-points"
-                  className="block text-[11px] font-semibold text-slate-700 mb-1"
+                  className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   Pontos-chave (um por linha)
                 </label>
@@ -785,7 +785,7 @@ export const PainelVideosStudio: React.FC<PainelVideosStudioProps> = ({
                       pt: { ...ep.pt, pontosChave: lines },
                     }));
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white text-slate-900 leading-relaxed"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 leading-relaxed"
                 />
               </div>
             </div>

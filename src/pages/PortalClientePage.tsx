@@ -1088,17 +1088,27 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </button>
             </div>
 
-            <div className="md:hidden relative shrink-0" ref={mobileUtilityRef}>
+            <div className="md:hidden flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                data-testid="mobile-portal-utility-btn"
-                onClick={() => setMobileUtilityOpen((prev) => !prev)}
-                aria-label="Menu de opções do portal"
-                aria-expanded={mobileUtilityOpen}
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+                aria-pressed={isDark}
                 className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
               >
-                <MoreVertical className="w-4 h-4" />
+                {isDark ? <Sun className="w-4 h-4 text-[#C9A86A]" /> : <Moon className="w-4 h-4 text-[#0F3D91]" />}
               </button>
+              <div className="relative" ref={mobileUtilityRef}>
+                <button
+                  type="button"
+                  data-testid="mobile-portal-utility-btn"
+                  onClick={() => setMobileUtilityOpen((prev) => !prev)}
+                  aria-label="Menu de opções do portal"
+                  aria-expanded={mobileUtilityOpen}
+                  className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
               {mobileUtilityOpen && (
                 <div
                   role="menu"
@@ -1166,6 +1176,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </button>
                 </div>
               )}
+              </div>
             </div>
           </div>
 
@@ -2144,6 +2155,15 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           <div className="flex md:hidden items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+              aria-pressed={isDark}
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
+            >
+              {isDark ? <Sun className="w-4 h-4 text-[#C9A86A]" /> : <Moon className="w-4 h-4 text-[#0F3D91]" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setNotifDrawerOpen(true)}
               aria-label="Abrir central de notificações do processo"
               className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-100"
@@ -2423,7 +2443,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     if (pushToast.tab) setTab(pushToast.tab);
                     setPushToast(null);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1.5 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/20 dark:hover:bg-[#162238] text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 >
                   {pushToast.kind === 'critical_doc' ? 'Ir para Documentos' : 'Abrir aba'}
                 </button>
@@ -2431,7 +2451,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               <button
                 type="button"
                 onClick={() => setPushToast(null)}
-                className="p-1 rounded hover:bg-white/10 text-slate-300 shrink-0"
+                className="p-1 rounded hover:bg-white/10 dark:hover:bg-[#162238] text-slate-300 shrink-0"
                 aria-label="Fechar aviso"
               >
                 <X className="w-4 h-4" />
@@ -2441,7 +2461,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         )}
 
         {feedbackMsg && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex items-center justify-between gap-2">
+          <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-sm text-emerald-900 dark:text-emerald-300 flex items-center justify-between gap-2">
             <span>{feedbackMsg}</span>
             <button type="button" onClick={() => setFeedbackMsg(null)} className="text-xs underline shrink-0">
               Fechar
@@ -2450,7 +2470,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         )}
 
         {loading ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             Carregando informações do seu processo...
           </div>
         ) : (
@@ -2522,7 +2542,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                             onClick={() => setPdfMenuOpen((v) => !v)}
                             disabled={pdfBusy !== null}
                             aria-expanded={pdfMenuOpen}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                           >
                             <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
                             <span>{pdfBusy ? 'Gerando PDF...' : 'Relatórios PDF'}</span>
@@ -2555,7 +2575,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                 }}
                                 className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
                               >
-                                <FileText className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                <FileText className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400 shrink-0" />
                                 Resumo do Diagnóstico
                               </button>
                               <button
@@ -2567,7 +2587,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                 }}
                                 className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
                               >
-                                <Download className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                <Download className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400 shrink-0" />
                                 Dossiê de Imigração (Visto &amp; RUT)
                               </button>
                               <button
@@ -2579,7 +2599,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                 }}
                                 className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
                               >
-                                <Eye className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                <Eye className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400 shrink-0" />
                                 Relatório de Progresso
                               </button>
                             </div>
@@ -2604,7 +2624,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           {thermo.notaGeral}%
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-white/15 dark:bg-[#0D1422]/15 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
@@ -2636,6 +2656,86 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         }
                       }}
                     />
+
+                    {/* Atalhos Rápidos Inteligentes do Cliente */}
+                    <div
+                      className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 no-print"
+                      data-testid="portal-quick-shortcuts"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDocsSection('checklist');
+                          setTab('documentos');
+                        }}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
+                            Enviar Documentos
+                          </span>
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            Checklist &amp; upload seguro
+                          </span>
+                        </span>
+                        <FileText className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setTab('custos')}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
+                            Custos no Chile
+                          </span>
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            Câmbio CLP/BRL ao vivo
+                          </span>
+                        </span>
+                        <Compass className="w-4 h-4 text-[#C9A86A] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={pdfBusy !== null}
+                        onClick={() => void handlePreviewClientConsolidatedPdf()}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors disabled:opacity-50"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
+                            {pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo Completo'}
+                          </span>
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            Processo + custos em PDF
+                          </span>
+                        </span>
+                        <FileDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickChatIntent({
+                            nonce: Date.now(),
+                            topic: 'processo_visto',
+                            prefillMessage: 'Olá! Gostaria de tirar uma dúvida sobre o andamento do meu processo.',
+                          });
+                        }}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
+                      >
+                        <span className="min-w-0">
+                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
+                            Falar com Consultor
+                          </span>
+                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            Canal direto no portal
+                          </span>
+                        </span>
+                        <MessageCircle className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                      </button>
+                    </div>
 
                     {/* Aviso compacto apenas se modalidade Orientativa */}
                     {isOrientativa && (
@@ -3199,7 +3299,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                         <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
                                           {docMeta.shortLabel}
                                           {' · '}
-                                          <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}>
+                                          <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-400'}>
                                             {statusLabel}
                                           </span>
                                         </p>
@@ -3891,7 +3991,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                                 }`}
                               >
                                 <span
-                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white dark:bg-[#0D1422] transition-transform ${
                                     checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
                                   }`}
                                 />
@@ -4004,7 +4104,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       {/* Modal Visualização / Impressão A4 Documento Oficial */}
       {viewingGenDoc && (
         <div className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4 print-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="bg-white border border-[#E5DFD2] rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl print-modal-dialog">
+          <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl print-modal-dialog">
             <BrandRibbon className="h-[3px] w-full shrink-0 no-print" />
             <div className="px-5 py-4 bg-[#0B1F33] text-white flex flex-wrap items-center justify-between gap-3 no-print shrink-0">
               <div className="min-w-0">
@@ -4023,7 +4123,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       setViewingGenDoc(null);
                       setSigningGenDoc(target);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] text-xs font-bold whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] dark:text-slate-100 text-xs font-bold whitespace-nowrap"
                   >
                     <FileSignature className="w-3.5 h-3.5" />
                     Assinar Contrato
@@ -4033,7 +4133,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   <button
                     type="button"
                     onClick={() => void handleConfirmGenDocRead(viewingGenDoc)}
-                    className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/20 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238] whitespace-nowrap"
                   >
                     Confirmar leitura
                   </button>
@@ -4043,8 +4143,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   onClick={() => void exportOfficialDocToPdf(viewingGenDoc)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                     viewingGenDoc.status === 'Assinado'
-                      ? 'bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523]'
-                      : 'bg-white/10 border border-white/20 text-white hover:bg-white/20'
+                      ? 'bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] dark:text-slate-100'
+                      : 'bg-white/10 dark:bg-[#0D1422]/10 border border-white/20 text-white hover:bg-white/20 dark:hover:bg-[#162238]'
                   }`}
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -4058,13 +4158,13 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   type="button"
                   aria-label="Fechar visualização"
                   onClick={() => setViewingGenDoc(null)}
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="p-4 sm:p-6 overflow-y-auto bg-[#F4F1EA] print-modal-scroll">
+            <div className="p-4 sm:p-6 overflow-y-auto bg-[#F4F1EA] dark:bg-[#162238] print-modal-scroll">
               <ContractDocumentSheet
                 doc={viewingGenDoc}
                 empresa={empresa}
@@ -4108,7 +4208,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       {/* Modal obrigatório LGPD no 1º acesso */}
       {needsLgpdAccept && (
         <div className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white border border-[#E5DFD2] rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl">
+          <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl">
             <BrandRibbon className="h-[3px] w-full" />
             <div className="px-6 py-4 bg-[#0B1F33] text-white flex items-center gap-2.5">
               <CheckCircle2 className="w-5 h-5 text-[#E5C76B] shrink-0" />
@@ -4120,7 +4220,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             </div>
             <div className="p-6 space-y-4">
-              <div className="max-h-60 overflow-y-auto p-4 rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] text-xs text-[#0B1F33] whitespace-pre-wrap leading-relaxed">
+              <div className="max-h-60 overflow-y-auto p-4 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] text-xs text-[#0B1F33] dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
                 {empresa.termoLgpd}
               </div>
               <div className="flex justify-end">
@@ -4174,7 +4274,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       {/* Central de Notificações do Processo */}
       {notifDrawerOpen && (
         <div className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white border border-[#E5DFD2] rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+          <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
             <BrandRibbon className="h-[3px] w-full shrink-0" />
             <div className="px-5 py-4 bg-[#0B1F33] text-white flex items-center justify-between gap-3 shrink-0">
               <div>
@@ -4192,7 +4292,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   <button
                     type="button"
                     onClick={() => void handleMarkAllNotificationsRead()}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 text-xs font-semibold text-white hover:bg-white/20"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/20 bg-white/10 dark:bg-[#0D1422]/10 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238]"
                   >
                     <Check className="w-3.5 h-3.5 text-[#E5C76B]" />
                     Marcar todas como lidas
@@ -4201,7 +4301,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 <button
                   type="button"
                   onClick={() => setNotifDrawerOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white"
                   aria-label="Fechar central de notificações"
                 >
                   <X className="w-4 h-4" />
@@ -4209,9 +4309,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-3 bg-[#FAF9F6]">
+            <div className="p-5 overflow-y-auto space-y-3 bg-[#FAF9F6] dark:bg-[#111C30]">
               {notifications.length === 0 ? (
-                <p className="text-sm text-[#4A5A6D] py-8 text-center">
+                <p className="text-sm text-[#4A5A6D] dark:text-slate-300 py-8 text-center">
                   Nenhuma notificação registrada para o seu processo até o momento.
                 </p>
               ) : (
@@ -4219,30 +4319,30 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   <div
                     key={notif.id}
                     className={`p-4 rounded-xl border transition-colors ${
-                      notif.lida ? 'bg-white border-[#E5DFD2]' : 'bg-white border-[#C8A236]/70 shadow-xs'
+                      notif.lida ? 'bg-white dark:bg-[#0D1422] border-[#E5DFD2] dark:border-[#1E2E47]' : 'bg-white dark:bg-[#0D1422] border-[#C8A236]/70 shadow-xs'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C6D14]">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C6D14] dark:text-[#E5C76B]">
                             {getNotificationTypeLabel(notif.tipo)}
                           </span>
-                          <span className="text-[11px] font-mono text-[#4A5A6D] tabular-nums">
+                          <span className="text-[11px] font-mono text-[#4A5A6D] dark:text-slate-300 tabular-nums">
                             {formatDateTimeBR(notif.createdAt)}
                           </span>
                           {!notif.lida && (
-                            <span className="text-[10px] font-bold text-[#A61C2B] uppercase">Nova</span>
+                            <span className="text-[10px] font-bold text-[#A61C2B] dark:text-red-400 uppercase">Nova</span>
                           )}
                         </div>
-                        <p className="text-sm font-bold text-[#0B1F33]">{notif.titulo}</p>
-                        <p className="text-xs text-[#4A5A6D] whitespace-pre-wrap leading-relaxed">{notif.mensagem}</p>
+                        <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">{notif.titulo}</p>
+                        <p className="text-xs text-[#4A5A6D] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{notif.mensagem}</p>
                       </div>
                       <div className="shrink-0 flex flex-col sm:flex-row items-end sm:items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => void handleOpenNotificationItem(notif)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] bg-white text-[11px] font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap"
                         >
                           Abrir aba
                         </button>
@@ -4250,7 +4350,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           <button
                             type="button"
                             onClick={() => void handleMarkNotificationRead(notif.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] bg-[#FAF9F6] text-[11px] font-semibold text-[#0B1F33] hover:bg-white whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-[#FAF9F6] dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-white dark:hover:bg-[#162238] whitespace-nowrap"
                           >
                             <Check className="w-3 h-3" />
                             Marcar lida

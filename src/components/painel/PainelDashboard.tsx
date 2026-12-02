@@ -628,8 +628,11 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         >
           <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Urgências &amp; Prazos</p>
           <p
-            className="text-2xl font-bold tracking-tight mt-1.5 tabular-nums"
-            style={{ color: urgencias.length > 0 ? '#C82333' : '#1E7E34' }}
+            className={`text-2xl font-bold tracking-tight mt-1.5 tabular-nums ${
+              urgencias.length > 0
+                ? 'text-[#C82333] dark:text-red-400'
+                : 'text-[#1E7E34] dark:text-emerald-400'
+            }`}
           >
             {urgencias.length}
           </p>
@@ -745,6 +748,14 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                   Parceiros{pendingPartnerProposalsCount > 0 ? ` (${pendingPartnerProposalsCount})` : ''}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => onNavigateSection('simulador')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Rocket className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Simulador SERMIG
+              </button>
             </>
           )}
         </div>
@@ -1011,7 +1022,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-3">
                 <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-[#C82333]" />
+                  <AlertTriangle className="w-4 h-4 text-[#C82333] dark:text-red-400" />
                   Urgências e Prazos Críticos ({filteredUrgencias.length})
                 </h3>
 
@@ -1305,7 +1316,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                       {topReprovados.map(([nome, qtd]) => (
                         <li key={nome} className="py-2 flex items-start justify-between gap-2">
                           <span className="text-slate-700 dark:text-slate-300 leading-snug break-words">{nome}</span>
-                          <span className="font-bold tabular-nums text-[#C82333] shrink-0">{qtd}</span>
+                          <span className="font-bold tabular-nums text-[#C82333] dark:text-red-400 shrink-0">{qtd}</span>
                         </li>
                       ))}
                     </ul>

@@ -1233,21 +1233,21 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             className="max-w-6xl mx-auto px-4 sm:px-6 space-y-5"
           >
           {isAdmin && (
-            <div className="no-print bg-white border border-[#E5DFD2] rounded-xl overflow-hidden shadow-xs">
+            <div className="no-print bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl overflow-hidden shadow-xs">
               <BrandRibbon className="h-[2.5px] w-full" />
               <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2 text-[#0B1F33]">
-                  <ShieldCheck className="w-4 h-4 text-[#146B43] shrink-0" />
+                <div className="flex items-center gap-2 text-[#0B1F33] dark:text-slate-100">
+                  <ShieldCheck className="w-4 h-4 text-[#146B43] dark:text-emerald-400 shrink-0" />
                   <span>
                     <strong>Acesso Administrador:</strong> o cliente final visualiza apenas o resumo básico; você pode alternar para conferir o relatório completo.
                   </span>
                 </div>
-                <div className="inline-flex rounded-lg border border-[#DDD6C7] bg-[#F7F5F0] p-0.5">
+                <div className="inline-flex rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-[#F7F5F0] dark:bg-[#111C30] p-0.5">
                   <button
                     type="button"
                     onClick={() => setAdminViewFull(false)}
                     className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-                      !adminViewFull ? 'bg-[#0B1F33] text-white' : 'text-slate-700 hover:text-[#0B1F33]'
+                      !adminViewFull ? 'bg-[#0B1F33] text-white' : 'text-slate-700 dark:text-slate-200 hover:text-[#0B1F33]'
                     }`}
                   >
                     Visão do Cliente (Básica)
@@ -1256,7 +1256,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     type="button"
                     onClick={() => setAdminViewFull(true)}
                     className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-                      adminViewFull ? 'bg-[#0B1F33] text-white' : 'text-slate-700 hover:text-[#0B1F33]'
+                      adminViewFull ? 'bg-[#0B1F33] text-white' : 'text-slate-700 dark:text-slate-200 hover:text-[#0B1F33]'
                     }`}
                   >
                     Diagnóstico Completo (Admin)
@@ -1342,7 +1342,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             </div>
 
             <div
-              className="h-1 rounded-full bg-white/15 overflow-hidden"
+              className="h-1 rounded-full bg-white/15 dark:bg-[#0D1422]/15 overflow-hidden"
               role="progressbar"
               aria-valuenow={adaptiveMeta.percentualProgresso}
               aria-valuemin={0}
@@ -1374,12 +1374,12 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     }}
                     className={`px-3 py-2.5 rounded-lg border text-left text-xs transition-colors ${
                       isCurrent
-                        ? 'bg-white text-[#0B1628] border-white font-semibold'
+                        ? 'bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-slate-100 border-white font-semibold'
                         : isDone
-                          ? 'bg-white/10 text-white border-white/25 hover:bg-white/15 font-medium'
+                          ? 'bg-white/10 dark:bg-[#0D1422]/10 text-white border-white/25 hover:bg-white/15 dark:hover:bg-[#162238] font-medium'
                           : isReachable
-                            ? 'bg-white/[0.04] text-slate-200 border-white/15 hover:bg-white/10'
-                            : 'bg-white/[0.02] text-slate-500 border-white/10 cursor-not-allowed'
+                            ? 'bg-white/[0.04] text-slate-200 border-white/15 hover:bg-white/10 dark:hover:bg-[#162238]'
+                            : 'bg-white/[0.02] text-slate-500 dark:text-slate-400 border-white/10 cursor-not-allowed'
                     }`}
                   >
                     <span className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums opacity-80">
@@ -1545,7 +1545,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.98, y: -6 }}
                   transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-[#A61C2B]"
+                  className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs font-medium text-[#A61C2B] dark:text-red-400"
                 >
                   {stepError}
                 </motion.div>
@@ -1554,20 +1554,20 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
             {/* Contradições com correção automática em 1 clique */}
             {step > 1 && contradictions.length > 0 && (
-              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2.5">
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 space-y-2.5">
                 <p className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
                   Inconsistência detectada — revise ou corrija em 1 clique
                 </p>
                 <div className="space-y-2">
                   {contradictions.map((c) => (
                     <div
                       key={c.codigo}
-                      className="p-3 rounded-lg bg-white border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-amber-200/80 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                     >
                       <div className="space-y-0.5">
-                        <p className="font-semibold text-slate-900">{c.titulo}</p>
-                        <p className="text-slate-600">{c.perguntaEsclarecimento}</p>
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">{c.titulo}</p>
+                        <p className="text-slate-600 dark:text-slate-300">{c.perguntaEsclarecimento}</p>
                       </div>
                       {c.fixPatch && c.fixLabel && (
                         <button
@@ -1768,9 +1768,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
                 {/* Perguntas dinâmicas SERMIG exclusivas para quem já reside no Chile */}
                 {answers.localizacao === 'No Chile com residência' && (
-                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-slate-900">
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                         Detalhamento da Residência Vigente (Base SERMIG · Legislação Chilena)
                       </p>
                       <ContextualHelp
@@ -1782,14 +1782,14 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-res-subcat">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-subcat">
                           Subcategoria atual da residência
                         </label>
                         <select
                           id="diag-res-subcat"
                           value={answers.residenteSubcategoriaAtual || ''}
                           onChange={(e) => updateAnswers({ residenteSubcategoriaAtual: e.target.value || undefined })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                         >
                           <option value="">Selecione sua subcategoria atual...</option>
                           {residentSubcatOptions.map((opt) => (
@@ -1799,14 +1799,14 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           ))}
                         </select>
                         {selectedResidentSubcat && !selectedResidentSubcat.levaDefinitiva && (
-                          <p className="text-[11px] text-amber-800 mt-1">
+                          <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
                             Atenção SERMIG: esta subcategoria não conduz diretamente à Residência Definitiva — avaliamos mudança de subcategoria dentro do Chile.
                           </p>
                         )}
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-meses-res">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-meses-res">
                           Há quantos meses possui residência vigente?
                         </label>
                         <input
@@ -1816,15 +1816,15 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           max={240}
                           value={answers.mesesResidenciaChile ?? 0}
                           onChange={(e) => updateAnswers({ mesesResidenciaChile: Number(e.target.value) })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums bg-white dark:bg-[#0D1422]"
                         />
-                        <p className="text-[11px] text-slate-500 mt-1">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                           Menos de 24 meses: Prorrogação · 24 meses ou mais: análise de Residência Definitiva.
                         </p>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-res-vence">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-vence">
                           Prazo até o vencimento da residência atual
                         </label>
                         <select
@@ -1835,7 +1835,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                               residenteVenceEmDias: (e.target.value || undefined) as DiagnosticAnswers['residenteVenceEmDias'],
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                         >
                           <option value="">Selecione o prazo...</option>
                           <option value="mais_90">Mais de 90 dias para vencer</option>
@@ -1847,7 +1847,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
                       {(answers.mesesResidenciaChile ?? 0) >= 24 && (
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-res-fora">
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-fora">
                             Meses fora do Chile nos últimos 12 meses
                           </label>
                           <input
@@ -1857,9 +1857,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                             max={12}
                             value={answers.residenteMesesForaUltimoAno ?? 0}
                             onChange={(e) => updateAnswers({ residenteMesesForaUltimoAno: Number(e.target.value) })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums bg-white"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums bg-white dark:bg-[#0D1422]"
                           />
-                          <p className="text-[11px] text-slate-500 mt-1">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                             Art. 79 da Ley chilena Nº 21.325: ausências longas podem exigir mais tempo de residência antes da Definitiva.
                           </p>
                         </div>
@@ -1880,14 +1880,14 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-faixa-etaria">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-faixa-etaria">
                     Faixa etária do solicitante
                   </label>
                   <select
                     id="diag-faixa-etaria"
                     value={answers.faixaEtaria || 'maior_18'}
                     onChange={(e) => updateAnswers({ faixaEtaria: e.target.value as DiagnosticAnswers['faixaEtaria'] })}
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                   >
                     <option value="maior_18">Maior de 18 anos</option>
                     <option value="menor_18_com_pais">Menor de 18 anos acompanhado dos pais</option>
@@ -1912,7 +1912,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
                 {answers.possuiSegundaNacionalidade && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700" htmlFor="diag-seg-nac">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="diag-seg-nac">
                       Qual segunda nacionalidade?
                     </label>
                     <input
@@ -1920,10 +1920,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       value={answers.segundaNacionalidadeQual || ''}
                       onChange={(e) => updateAnswers({ segundaNacionalidadeQual: e.target.value })}
                       placeholder="Ex.: Argentina, Uruguaia, Italiana, Portuguesa"
-                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm"
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                     />
                     {mercosulViaSegundaNac && (
-                      <p className="text-xs text-[#1E7E34] font-medium flex items-center gap-1.5">
+                      <p className="text-xs text-[#1E7E34] dark:text-emerald-400 font-medium flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                         Nacionalidade reconhecida no Acordo Internacional Mercosul (elegível à Subcategoria 15).
                       </p>
@@ -1997,10 +1997,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 />
 
                 {answers.vinculoFamiliarChile && (
-                  <div className="space-y-4 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="space-y-4 p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-vinc-tipo">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-vinc-tipo">
                           Tipo de vínculo familiar
                         </label>
                         <select
@@ -2009,7 +2009,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           onChange={(e) =>
                             updateAnswers({ vinculoTipo: e.target.value as DiagnosticAnswers['vinculoTipo'] })
                           }
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                         >
                           <option value="Cônjuge/União Civil">Cônjuge / União Civil</option>
                           <option value="Filho(a) chileno(a)">Filho(a) chileno(a)</option>
@@ -2019,7 +2019,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-fam-status">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-fam-status">
                           Status migratório desse familiar no Chile
                         </label>
                         <select
@@ -2030,7 +2030,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                               familiarStatusChile: (e.target.value || undefined) as DiagnosticAnswers['familiarStatusChile'],
                             })
                           }
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                         >
                           <option value="">Selecione o status...</option>
                           <option value="chileno">Cidadão chileno</option>
@@ -2041,7 +2041,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     </div>
 
                     {answers.familiarStatusChile === 'residente_temporal' && (
-                      <p className="text-xs text-slate-700 bg-white border border-slate-200 rounded-lg p-3 leading-relaxed">
+                      <p className="text-xs text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-lg p-3 leading-relaxed">
                         <strong>Diferença normativa (legislação chilena — Decreto Nº 177/2022):</strong> quando o familiar possui apenas Residência Temporal, o enquadramento costuma ocorrer como <strong>Dependente (DEP)</strong> — e não Reunificação Familiar (Cód. 01), que exige familiar chileno ou Residente Definitivo.
                       </p>
                     )}
@@ -2158,7 +2158,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       sourceLabel={legalSourceText('leg_dec_177_2022')}
                     />
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-renda">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-renda">
                         Faixa aproximada da renda passiva mensal (USD)
                       </label>
                       <select
@@ -2169,7 +2169,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                             faixaRendaMensalUsd: e.target.value as DiagnosticAnswers['faixaRendaMensalUsd'],
                           })
                         }
-                        className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                        className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                       >
                         <option value="abaixo_1000">Abaixo de USD 1.000/mês</option>
                         <option value="1000_2500">Entre USD 1.000 e USD 2.500/mês</option>
@@ -2236,9 +2236,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 )}
 
                 {answers.objetivo === 'humanitario' && (
-                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-semibold text-slate-700" htmlFor="diag-hum-tipo">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="diag-hum-tipo">
                         Qual hipótese humanitária se aplica ao seu caso?
                       </label>
                       <ContextualHelp
@@ -2255,7 +2255,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           motivoHumanitarioTipo: (e.target.value || undefined) as DiagnosticAnswers['motivoHumanitarioTipo'],
                         })
                       }
-                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                     >
                       <option value="">Selecione a hipótese...</option>
                       <option value="gestante">Gestante em acompanhamento de saúde no Chile</option>
@@ -2400,10 +2400,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 />
 
                 {answers.familiaAcompanhante && (
-                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-4">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-comp-fam">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-comp-fam">
                           Composição do grupo
                         </label>
                         <select
@@ -2414,14 +2414,14 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                               composicaoFamiliar: e.target.value as DiagnosticAnswers['composicaoFamiliar'],
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
                         >
                           <option value="casal">Casal (Titular + Cônjuge)</option>
                           <option value="familia_com_filhos">Família com filhos / dependentes</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="diag-deps">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-deps">
                           Quantidade de dependentes
                         </label>
                         <input
@@ -2431,20 +2431,20 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           max={12}
                           value={answers.quantidadeDependentes || 1}
                           onChange={(e) => updateAnswers({ quantidadeDependentes: Number(e.target.value) })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums bg-white"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums bg-white dark:bg-[#0D1422]"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-700">
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                           Detalhamento por pessoa (opcional, gera checklist individual)
                         </p>
                         <button
                           type="button"
                           onClick={addFamilyMember}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E47]"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Adicionar familiar
@@ -2453,18 +2453,18 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       {(answers.pessoasFamilia || []).map((p, idx) => (
                         <div
                           key={idx}
-                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-slate-200 text-xs"
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-[#0D1422] p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs"
                         >
                           <input
                             value={p.nome}
                             onChange={(e) => updateFamilyMember(idx, { nome: e.target.value })}
                             placeholder="Nome"
-                            className="sm:col-span-4 px-2.5 py-1.5 rounded border border-slate-300"
+                            className="sm:col-span-4 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
                           />
                           <select
                             value={p.papel}
                             onChange={(e) => updateFamilyMember(idx, { papel: e.target.value as 'Titular' | 'Dependente' })}
-                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 bg-white"
+                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                           >
                             <option value="Titular">Titular</option>
                             <option value="Dependente">Dependente</option>
@@ -2473,7 +2473,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                             value={p.parentesco}
                             onChange={(e) => updateFamilyMember(idx, { parentesco: e.target.value })}
                             placeholder="Parentesco (Cônjuge, Filho)"
-                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300"
+                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
                           />
                           <div className="sm:col-span-2 flex items-center justify-end gap-2">
                             <label className="flex items-center gap-1 text-[11px]">
@@ -2488,7 +2488,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                               type="button"
                               onClick={() => removeFamilyMember(idx)}
                               aria-label="Remover familiar"
-                              className="p-1 text-[#C82333] hover:bg-red-50 rounded"
+                              className="p-1 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 rounded"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -2674,7 +2674,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="bg-white rounded-2xl border border-[#E5DFD2] max-w-2xl w-full overflow-hidden max-h-[82vh] flex flex-col shadow-[0_24px_64px_rgba(11,31,51,0.28)]"
+            className="bg-white dark:bg-[#0D1422] rounded-2xl border border-[#E5DFD2] dark:border-[#1E2E47] max-w-2xl w-full overflow-hidden max-h-[82vh] flex flex-col shadow-[0_24px_64px_rgba(11,31,51,0.28)]"
           >
             <BrandRibbon className="h-[3px] w-full shrink-0" />
             <div className="bg-[#0B1F33] text-white px-6 py-4">
@@ -2686,7 +2686,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               </h2>
             </div>
             <div className="p-6 flex flex-col min-h-0 flex-1">
-              <div className="overflow-y-auto text-xs text-[#334155] whitespace-pre-wrap leading-relaxed border border-[#E5DFD2] rounded-xl p-4 bg-[#FAF9F6]">
+              <div className="overflow-y-auto text-xs text-[#334155] dark:text-slate-200 whitespace-pre-wrap leading-relaxed border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl p-4 bg-[#FAF9F6] dark:bg-[#111C30]">
                 {empresa.termoLgpd}
               </div>
               <div className="mt-4 flex justify-end">

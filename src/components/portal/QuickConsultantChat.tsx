@@ -306,7 +306,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
         {messages.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <div className="relative flex-1 min-w-[160px]">
-              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 value={searchQuery}
@@ -465,7 +465,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
             type="button"
             disabled={resyncing || sending}
             onClick={() => void handleResyncAndRetry()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-300 dark:border-red-700 bg-white dark:bg-red-950/60 text-[11px] font-semibold text-red-800 dark:text-red-200 hover:bg-red-100/60 disabled:opacity-50 shrink-0"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-300 dark:border-red-700 bg-white dark:bg-red-950/60 text-[11px] font-semibold text-red-800 dark:text-red-200 hover:bg-red-100/60 dark:hover:bg-red-950/60 disabled:opacity-50 shrink-0"
           >
             <RefreshCw className={`w-3 h-3 ${resyncing ? 'animate-spin' : ''}`} />
             {resyncing ? 'Sincronizando...' : 'Tentar novamente'}
@@ -523,7 +523,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
       >
         <div className="px-5 py-4 bg-[#070E1C] text-white flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center shrink-0">
               <MessageCircle className="w-4 h-4 text-[#C9A86A]" />
             </div>
             <div className="min-w-0">
@@ -563,7 +563,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
         >
           <div className="px-3.5 py-2.5 bg-[#070E1C] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 flex items-center justify-center shrink-0">
                 <MessageCircle className="w-4 h-4 text-[#C9A86A]" />
               </div>
               <div className="min-w-0">
@@ -580,7 +580,7 @@ export const QuickConsultantChat: React.FC<QuickConsultantChatProps> = ({
               onClick={() => setOpen(false)}
               aria-label="Fechar Chat Rápido"
               title="Fechar Chat Rápido (Esc)"
-              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/12 hover:bg-white/25 border border-white/20 text-white text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white/12 dark:bg-[#0D1422]/12 hover:bg-white/25 dark:hover:bg-[#162238] border border-white/20 text-white text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               <span>Fechar</span>

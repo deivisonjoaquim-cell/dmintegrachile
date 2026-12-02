@@ -189,7 +189,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-medium text-white border border-white/25 bg-white/[0.05] hover:bg-white/12 backdrop-blur-sm transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-medium text-white border border-white/25 bg-white/[0.05] hover:bg-white/12 dark:hover:bg-[#162238] backdrop-blur-sm transition-colors whitespace-nowrap shrink-0"
               >
                 <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
                 {ctaSecundario}

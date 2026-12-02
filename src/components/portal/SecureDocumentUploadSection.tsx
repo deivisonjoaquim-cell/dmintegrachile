@@ -82,37 +82,37 @@ function getDocStatusMeta(status: CaseDocument['status']) {
     case 'Aprovado':
       return {
         label: 'Aprovado',
-        colorClass: 'text-emerald-700',
+        colorClass: 'text-emerald-700 dark:text-emerald-300',
         icon: CheckCircle2,
       };
     case 'Reprovado':
       return {
         label: 'Reprovado · Reenvio necessário',
-        colorClass: 'text-red-700',
+        colorClass: 'text-red-700 dark:text-red-300',
         icon: XCircle,
       };
     case 'Vencido':
       return {
         label: 'Vencido · Atualizar documento',
-        colorClass: 'text-red-700',
+        colorClass: 'text-red-700 dark:text-red-300',
         icon: AlertTriangle,
       };
     case 'Enviado':
       return {
         label: 'Enviado · Aguardando conferência',
-        colorClass: 'text-sky-800',
+        colorClass: 'text-sky-800 dark:text-blue-300',
         icon: Clock,
       };
     case 'Em análise':
       return {
         label: 'Em análise técnica',
-        colorClass: 'text-amber-800',
+        colorClass: 'text-amber-800 dark:text-amber-300',
         icon: Clock,
       };
     default:
       return {
         label: 'Pendente de envio',
-        colorClass: 'text-slate-700',
+        colorClass: 'text-slate-700 dark:text-slate-200',
         icon: Upload,
       };
   }
@@ -342,16 +342,16 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   return (
     <div className="space-y-5">
       {/* Cabeçalho e métricas rápidas */}
-      <section className="bg-white border border-[#E5DFD2] rounded-2xl p-5 sm:p-6 space-y-5 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
+      <section className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-5 sm:p-6 space-y-5 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div>
             <p className="brand-kicker">
               Envio seguro · Cofre Documental · Revisão técnica automatizada
             </p>
-            <h2 className="text-lg sm:text-xl font-bold text-[#0B1F33] font-brand-sans mt-0.5">
+            <h2 className="text-lg sm:text-xl font-bold text-[#0B1F33] dark:text-slate-100 font-brand-sans mt-0.5">
               Central de Documentos do Processo
             </h2>
-            <p className="text-xs text-[#4A5A6D] mt-1 max-w-2xl leading-relaxed">
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
               Envie arquivos PDF, JPG, PNG ou WEBP de até 10 MB. Cada documento recebe metadados automáticos de prioridade, categoria, versão e requisitos de apostila/tradução para agilizar a conferência da equipe.
             </p>
           </div>
@@ -360,47 +360,47 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               type="button"
               disabled={pdfBusy !== null}
               onClick={() => void onExportPdf()}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] bg-white text-xs font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 text-[#8C6D14]" aria-hidden="true" />
+              <Download className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
               {pdfBusy === 'progresso' ? 'Gerando PDF...' : 'Exportar Relatório (PDF)'}
             </button>
             <button
               type="button"
               onClick={onOpenBiblioteca}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] bg-white text-xs font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
             >
-              <Scale className="w-3.5 h-3.5 text-[#0B1F33]" aria-hidden="true" />
+              <Scale className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" aria-hidden="true" />
               Biblioteca Legal
             </button>
             <button
               type="button"
               onClick={onOpenLaw}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] bg-white text-xs font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#0B1F33]" aria-hidden="true" />
+              <BookOpen className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" aria-hidden="true" />
               Entenda a Lei
             </button>
           </div>
         </div>
 
         {/* Faixa de indicadores (single-elevation) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-[#F1EDE4]">
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD2]">
-            <p className="text-xs text-[#4A5A6D]">Total do checklist</p>
-            <p className="text-xl font-bold font-mono text-[#0B1F33] tabular-nums mt-0.5">{summaryCounts.total}</p>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-[#F1EDE4] dark:border-[#1E2E47]">
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Total do checklist</p>
+            <p className="text-xl font-bold font-mono text-[#0B1F33] dark:text-slate-100 tabular-nums mt-0.5">{summaryCounts.total}</p>
           </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD2]">
-            <p className="text-xs text-[#4A5A6D]">Aprovados</p>
-            <p className="text-xl font-bold font-mono text-[#146B43] tabular-nums mt-0.5">{summaryCounts.approved}</p>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Aprovados</p>
+            <p className="text-xl font-bold font-mono text-[#146B43] dark:text-emerald-400 tabular-nums mt-0.5">{summaryCounts.approved}</p>
           </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD2]">
-            <p className="text-xs text-[#4A5A6D]">Em conferência</p>
-            <p className="text-xl font-bold font-mono text-[#0B1F33] tabular-nums mt-0.5">{summaryCounts.inReview}</p>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Em conferência</p>
+            <p className="text-xl font-bold font-mono text-[#0B1F33] dark:text-slate-100 tabular-nums mt-0.5">{summaryCounts.inReview}</p>
           </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5DFD2]">
-            <p className="text-xs text-[#4A5A6D]">Pendentes / Ajustes</p>
-            <p className="text-xl font-bold font-mono text-[#8C6D14] tabular-nums mt-0.5">{summaryCounts.pending}</p>
+          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Pendentes / Ajustes</p>
+            <p className="text-xl font-bold font-mono text-[#8C6D14] dark:text-[#E5C76B] tabular-nums mt-0.5">{summaryCounts.pending}</p>
           </div>
         </div>
 
@@ -409,14 +409,14 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
           <div
             role="region"
             aria-label="Lembretes de vencimento dos documentos"
-            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex items-start gap-2.5"
+            className="rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 flex items-start gap-2.5"
           >
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs space-y-0.5">
-              <p className="font-semibold text-[#0B1F33]">
+              <p className="font-semibold text-[#0B1F33] dark:text-slate-100">
                 Atenção de validade: {expiringClientDocs.length} documento(s) vence(m) em menos de 30 dias
               </p>
-              <p className="text-slate-700">
+              <p className="text-slate-700 dark:text-slate-200">
                 {expiringClientDocs
                   .map((d) => `${d.nomeDocumento} (${evalByDocId.get(d.id)?.statusLabel})`)
                   .join(' · ')}
@@ -427,16 +427,16 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
 
         {/* Área dedicada de envio seguro (Drag & Drop) */}
         {sortedDocs.length > 0 && (
-          <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] p-4 sm:p-5 space-y-4 no-print">
+          <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-4 sm:p-5 space-y-4 no-print">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#146B43] shrink-0" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-[#0B1F33]">
+                <ShieldCheck className="w-4 h-4 text-[#146B43] dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
                   Enviar documento com validação e etiquetagem automática
                 </h3>
               </div>
               {activeCase?.titulo && (
-                <span className="text-xs text-slate-500">Processo: {activeCase.titulo}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Processo: {activeCase.titulo}</span>
               )}
             </div>
 
@@ -444,7 +444,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               <div className="md:col-span-2">
                 <label
                   htmlFor="portal-upload-doc-select"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   1. Selecione o documento do checklist
                 </label>
@@ -456,7 +456,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                     setUploadFeedback(null);
                   }}
                   disabled={uploadingDocId !== null}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                 >
                   {sortedDocs.map((d) => (
                     <option key={d.id} value={d.id}>
@@ -468,7 +468,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               <div>
                 <label
                   htmlFor="portal-upload-issue-date"
-                  className="block text-xs font-semibold text-slate-700 mb-1"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
                 >
                   2. Data de emissão (opcional)
                 </label>
@@ -478,7 +478,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
                   disabled={uploadingDocId !== null}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                 />
               </div>
             </div>
@@ -493,15 +493,15 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 onDrop={handleDropFile}
                 className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
                   dragActive
-                    ? 'border-[var(--color-primary)] bg-sky-50/60'
-                    : 'border-slate-300 bg-white hover:border-slate-400'
+                    ? 'border-[var(--color-primary)] bg-sky-50/60 dark:bg-blue-950/40'
+                    : 'border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] hover:border-slate-400'
                 }`}
               >
-                <CloudUpload className="w-7 h-7 mx-auto text-slate-500 mb-2" aria-hidden="true" />
-                <p className="text-sm font-semibold text-slate-900">
+                <CloudUpload className="w-7 h-7 mx-auto text-slate-500 dark:text-slate-400 mb-2" aria-hidden="true" />
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Arraste o arquivo aqui ou selecione no dispositivo
                 </p>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Destino: <strong>{selectedDoc.nomeDocumento}</strong> ({selectedDoc.pessoa}) · PDF, JPG, PNG ou WEBP até 10 MB
                 </p>
 
@@ -528,9 +528,9 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                         setCameraTargetDoc(selectedDoc);
                         setCameraModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
                     >
-                      <Camera className="w-4 h-4 text-[#8C6D14]" aria-hidden="true" />
+                      <Camera className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
                       Escanear com Câmera
                     </button>
                   )}
@@ -552,11 +552,11 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 {/* Barra de progresso ao vivo */}
                 {uploadingDocId !== null && (
                   <div className="mt-4 max-w-md mx-auto space-y-1.5" role="status" aria-live="polite">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
                       <span>Enviando arquivo e gravando metadados de revisão...</span>
                       <span className="tabular-nums">{uploadProgress}%</span>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-200 overflow-hidden">
+                    <div className="h-2 rounded-full bg-slate-200 dark:bg-[#1E2E47] overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-200"
                         style={{
@@ -570,9 +570,9 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
 
                 {/* Prévia dos metadados automáticos aplicados ao envio */}
                 {previewAutoTags.length > 0 && (
-                  <div className="mt-4 pt-3 border-t border-slate-100 text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                      <Tag className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-[#1E2E47] text-left flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
+                      <Tag className="w-3 h-3 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                       Etiquetas automáticas para revisão interna:
                     </span>
                     <span>
@@ -588,14 +588,14 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 role={uploadFeedback.type === 'error' ? 'alert' : 'status'}
                 className={`rounded-lg border px-4 py-3 text-xs flex items-start gap-2 ${
                   uploadFeedback.type === 'success'
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
-                    : 'border-red-300 bg-red-50 text-red-950'
+                    ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-300'
+                    : 'border-red-300 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 text-red-950 dark:text-red-300'
                 }`}
               >
                 {uploadFeedback.type === 'success' ? (
-                  <FileCheck2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <FileCheck2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0 mt-0.5" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" aria-hidden="true" />
+                  <AlertTriangle className="w-4 h-4 text-red-700 dark:text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
                 )}
                 <span className="leading-relaxed">{uploadFeedback.text}</span>
               </div>
@@ -605,11 +605,11 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
       </section>
 
       {/* Lista estruturada do checklist com busca, filtro e envio direto por linha */}
-      <section className="bg-white border border-[#E5DFD2] rounded-2xl p-5 sm:p-6 space-y-4 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
+      <section className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-5 sm:p-6 space-y-4 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-[#0B1F33]">Relação Priorizada de Documentos</h3>
-            <p className="text-xs text-[#4A5A6D]">
+            <h3 className="text-base font-bold text-[#0B1F33] dark:text-slate-100">Relação Priorizada de Documentos</h3>
+            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">
               Siga a ordem sugerida para preservar documentos com validade curta (ex.: Antecedentes de 60 dias).
             </p>
           </div>
@@ -622,7 +622,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Filtrar documento..."
                 aria-label="Filtrar documentos"
-                className="pl-8 pr-3 min-h-[40px] rounded-lg border border-[#DDD6C7] bg-white text-xs text-[#0B1F33] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
+                className="pl-8 pr-3 min-h-[40px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-[#0B1F33] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
               />
             </div>
             {(
@@ -640,7 +640,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 className={`px-3 min-h-[40px] rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 tabular-nums transition-colors ${
                   statusFilter === opt.key
                     ? 'bg-[#0B1F33] text-white border-[#0B1F33]'
-                    : 'bg-white text-[#0B1F33] border-[#DDD6C7] hover:bg-[#FAF9F6]'
+                    : 'bg-white dark:bg-[#0D1422] text-[#0B1F33] dark:text-slate-100 border-[#DDD6C7] dark:border-[#2C3F5E] hover:bg-[#FAF9F6] dark:hover:bg-[#162238]'
                 }`}
               >
                 {opt.label}
@@ -650,15 +650,15 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
         </div>
 
         {sortedDocs.length === 0 ? (
-          <p className="text-sm text-slate-600 py-8 text-center">
+          <p className="text-sm text-slate-600 dark:text-slate-300 py-8 text-center">
             Nenhum item documental gerado ainda para este processo.
           </p>
         ) : filteredDocs.length === 0 ? (
-          <p className="text-sm text-slate-600 py-8 text-center">
+          <p className="text-sm text-slate-600 dark:text-slate-300 py-8 text-center">
             Nenhum documento encontrado para o filtro aplicado.
           </p>
         ) : (
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
             {filteredDocs.map((d) => {
               const statusMeta = getDocStatusMeta(d.status);
               const StatusIcon = statusMeta.icon;
@@ -678,7 +678,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                         type="button"
                         onClick={() => setPreviewDoc(d)}
                         title={`Visualizar ${d.nomeDocumento}`}
-                        className="w-20 h-16 sm:w-24 sm:h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-900 shrink-0 group relative focus:outline-none focus:ring-2 focus:ring-[#C8A236]"
+                        className="w-20 h-16 sm:w-24 sm:h-20 rounded-lg overflow-hidden border border-slate-200 dark:border-[#1E2E47] bg-slate-900 shrink-0 group relative focus:outline-none focus:ring-2 focus:ring-[#C8A236]"
                       >
                         <img
                           src={d.arquivoUrl}
@@ -691,27 +691,27 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                       </button>
                     )}
                     <div className="space-y-1.5 min-w-0 flex-1">
-                      <p className="text-xs text-slate-500 tabular-nums">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         Ordem #{d.ordemEmissao} · {d.pessoa} · {d.categoriaDoc}
                         {d.obrigatorio ? ' · Obrigatório' : ' · Opcional'}
                         {d.prazoSugeridoEmissao ? ` · Emitir até ${formatDateBR(d.prazoSugeridoEmissao)}` : ''}
                       </p>
-                      <p className="text-sm font-bold text-slate-900">{d.nomeDocumento}</p>
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{d.nomeDocumento}</p>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       <span className={`inline-flex items-center gap-1.5 font-semibold ${statusMeta.colorClass}`}>
                         <StatusIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>{statusMeta.label}</span>
                       </span>
-                      <span className="text-slate-500 tabular-nums">
+                      <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                         Etapa: {d.etapaEsteira} · Versão {d.versao}
                       </span>
                       {d.arquivoTamanhoBytes && (
-                        <span className="text-slate-500 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                           {formatFileSizeBytes(d.arquivoTamanhoBytes)}
                         </span>
                       )}
                       {d.enviadoEm && (
-                        <span className="text-slate-500 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                           Enviado em {formatDateTimeBR(d.enviadoEm)}
                         </span>
                       )}
@@ -731,7 +731,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                     )}
 
                     {d.metadataTags && d.metadataTags.length > 0 && (
-                      <p className="text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5 flex-wrap">
                         <Tag className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
                         <span>
                           {d.metadataTags.map((t) => formatReviewTagLabel(t)).join(' · ')}
@@ -744,7 +744,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                     </p>
 
                     {d.motivoReprovacao && (
-                      <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                      <p className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-lg px-3 py-1.5">
                         Motivo da pendência: {d.motivoReprovacao}
                       </p>
                     )}
@@ -756,9 +756,9 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                       <button
                         type="button"
                         onClick={() => setPreviewDoc(d)}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#0B1F33]" aria-hidden="true" />
+                        <Eye className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" aria-hidden="true" />
                         Ver enviado
                       </button>
                     )}
@@ -772,9 +772,9 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                           setCameraModalOpen(true);
                         }}
                         title="Escanear documento com a câmera e salvar no perfil"
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
-                        <Camera className="w-3.5 h-3.5 text-[#8C6D14]" aria-hidden="true" />
+                        <Camera className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
                         Câmera
                       </button>
                     )}
@@ -816,7 +816,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
           onClick={() => setPreviewDoc(null)}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-[#0B1F33] text-white flex items-center justify-between gap-3 shrink-0">
@@ -840,7 +840,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                       isImageCaseDoc(previewDoc) ? 'webp' : 'pdf',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Baixar arquivo
@@ -849,7 +849,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                   type="button"
                   onClick={() => setPreviewDoc(null)}
                   aria-label="Fechar visualização"
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -866,11 +866,11 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 <iframe
                   src={previewDoc.arquivoUrl}
                   title={previewDoc.nomeDocumento}
-                  className="w-full h-[66vh] rounded-lg bg-white border border-white/15"
+                  className="w-full h-[66vh] rounded-lg bg-white dark:bg-[#0D1422] border border-white/15"
                 />
               )}
             </div>
-            <div className="px-5 py-3 bg-[#FAF9F6] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-mono">
+            <div className="px-5 py-3 bg-[#FAF9F6] dark:bg-[#111C30] border-t border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 font-mono">
               <span className="truncate">{previewDoc.arquivoNome || previewDoc.nomeDocumento}</span>
               <span className="tabular-nums">
                 {previewDoc.arquivoTamanhoBytes ? `${formatFileSizeBytes(previewDoc.arquivoTamanhoBytes)} · ` : ''}

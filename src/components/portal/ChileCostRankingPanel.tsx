@@ -129,17 +129,17 @@ export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
           </span>
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#0F3D91] inline-block" aria-hidden="true" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#2563EB] inline-block" aria-hidden="true" />
               Cidade principal
             </span>
             {compareCityId && (
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#C9A86A] inline-block" aria-hidden="true" />
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#D4B475] inline-block" aria-hidden="true" />
                 Cidade comparada
               </span>
             )}
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#94A3B8] inline-block" aria-hidden="true" />
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#64748B] inline-block" aria-hidden="true" />
               Demais localidades
             </span>
           </div>
@@ -152,7 +152,7 @@ export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
               layout="vertical"
               margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" horizontal={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" horizontal={false} />
               <XAxis
                 type="number"
                 tick={{ fontSize: 11 }}
@@ -181,10 +181,10 @@ export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
                     key={entry.id}
                     fill={
                       entry.id === simulatorInput.cityId
-                        ? '#0F3D91'
+                        ? '#2563EB'
                         : entry.id === compareCityId
-                          ? '#C9A86A'
-                          : '#94A3B8'
+                          ? '#D4B475'
+                          : '#64748B'
                     }
                   />
                 ))}
@@ -278,7 +278,7 @@ export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
                               ? 'text-emerald-700 dark:text-emerald-400'
                               : item.diffVsPrimaryPercent > 0
                                 ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-[#64748B]'
+                                : 'text-[#64748B] dark:text-slate-400'
                           }`}
                         >
                           {item.diffVsPrimaryPercent > 0 ? '+' : ''}

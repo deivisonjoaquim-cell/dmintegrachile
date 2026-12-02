@@ -351,7 +351,7 @@ export const CentralAlertasDocumentos: React.FC<CentralAlertasDocumentosProps> =
                       <button
                         type="button"
                         onClick={onGoToDocuments}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0D1422]/90 border border-black/10 dark:border-white/15 text-[11px] font-semibold text-[#070E1C] dark:text-white hover:bg-white whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0D1422]/90 border border-black/10 dark:border-white/15 text-[11px] font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#162238] whitespace-nowrap"
                       >
                         <FileUp className="w-3 h-3" />
                         Atualizar
@@ -366,7 +366,7 @@ export const CentralAlertasDocumentos: React.FC<CentralAlertasDocumentosProps> =
                             prefillMessage: `Olá! Preciso de orientação sobre o prazo de "${card.titulo}" (vencimento em ${card.dataVencimentoBR} · ${card.countdownLabel}).`,
                           })
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0D1422]/90 border border-black/10 dark:border-white/15 text-[11px] font-semibold text-[#070E1C] dark:text-white hover:bg-white whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-[#0D1422]/90 border border-black/10 dark:border-white/15 text-[11px] font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#162238] whitespace-nowrap"
                       >
                         <MessageSquare className="w-3 h-3" />
                         Consultar

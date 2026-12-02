@@ -171,7 +171,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                         {item.compatibilityPct}%
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-white/10 dark:bg-[#0D1422]/10 overflow-hidden">
                       <motion.div
                         className="h-full rounded-full"
                         initial={false}
@@ -215,7 +215,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                           {dim.pontos}/{dim.maximo}
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-white/10 dark:bg-[#0D1422]/10 overflow-hidden">
                         <motion.div
                           className="h-full rounded-full"
                           initial={false}

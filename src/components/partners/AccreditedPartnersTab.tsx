@@ -312,7 +312,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                             type="button"
                             onClick={() => removeFavorite(partner.id)}
                             aria-label={`Remover ${partner.nome}`}
-                            className="p-1 text-[#B91C1C]"
+                            className="p-1 text-[#B91C1C] dark:text-red-400"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -496,7 +496,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                               <div className="p-5 space-y-3.5">
                                 <div className="flex items-center gap-3 min-w-0">
                                   {safeLogo && displayPhoto.source !== 'logo' ? (
-                                    <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
+                                    <div className="w-10 h-10 rounded-lg bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
                                       <OptimizedImage
                                         src={safeLogo}
                                         alt={partner.nome}
@@ -1015,7 +1015,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                   )}
                   <div className="bg-[#0B1628] text-white p-6 flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="w-12 h-12 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
                         {modalLogo ? (
                           <OptimizedImage
                             src={modalLogo}
@@ -1053,7 +1053,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         type="button"
                         onClick={() => setSelectedPartner(null)}
                         aria-label="Fechar detalhes"
-                        className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+                        className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white transition-colors shrink-0"
                       >
                         <X className="w-5 h-5" />
                       </button>

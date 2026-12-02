@@ -129,7 +129,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar ficha do parceiro"
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -257,7 +257,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenValidationMedia(partner)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C9A86A]/70 bg-amber-50/50 dark:bg-amber-950/20 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C9A86A]/70 bg-amber-50/50 dark:bg-amber-950/20 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70 dark:hover:bg-amber-950/60"
               >
                 <Award className="w-3.5 h-3.5" />
                 Editar Selos &amp; Foto
@@ -389,7 +389,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
               type="button"
               onClick={() => onDuplicate(partner)}
               aria-label={`Duplicar ${partner.nome}`}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
             >
               <CopyPlus className="w-3.5 h-3.5" />
               Duplicar

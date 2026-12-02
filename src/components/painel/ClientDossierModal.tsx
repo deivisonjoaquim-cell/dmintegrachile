@@ -404,28 +404,28 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/65 flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
-      <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="bg-white dark:bg-[#0D1422] rounded-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <User className="w-5 h-5 text-[var(--color-primary)] shrink-0" />
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">Dossiê do Cliente — {form.nomeCompleto}</h2>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">Dossiê do Cliente — {form.nomeCompleto}</h2>
               {form.arquivado && (
-                <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0">ARQUIVADO</span>
+                <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-[#1E2E47] text-slate-700 dark:text-slate-200 text-[10px] font-bold shrink-0">ARQUIVADO</span>
               )}
             </div>
-            <p className="text-xs text-slate-500 truncate">
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
               {form.email} · {form.whatsapp} · Portal: {form.portalLiberado ? 'Liberado' : form.statusAcessoPortal}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar dossiê do cliente" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0">
+          <button type="button" onClick={onClose} aria-label="Fechar dossiê do cliente" className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47] shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab nav */}
-        <div className="flex items-center gap-1 px-4 border-b border-slate-200 overflow-x-auto bg-slate-50">
+        <div className="flex items-center gap-1 px-4 border-b border-slate-200 dark:border-[#1E2E47] overflow-x-auto bg-slate-50 dark:bg-[#111C30]">
           {tabs
             .filter((t) => !t.hidden)
             .map((t) => (
@@ -434,7 +434,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
-                  tab === t.id ? 'border-[var(--color-primary)] text-[var(--color-primary)] bg-white' : 'border-transparent text-slate-600 hover:text-slate-900'
+                  tab === t.id ? 'border-[var(--color-primary)] text-[var(--color-primary)] bg-white dark:bg-[#0D1422]' : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
                 {t.label}
@@ -444,13 +444,13 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {feedback && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium">{feedback}</div>}
-          {errorMsg && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#C82333] font-medium">{errorMsg}</div>}
+          {feedback && <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium">{feedback}</div>}
+          {errorMsg && <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium">{errorMsg}</div>}
 
           {duplicates.length > 0 && canEdit && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
                 <span>
                   Possível duplicidade detectada com: <strong>{duplicates.map((d) => d.nomeCompleto).join(', ')}</strong> (mesmo CPF, e-mail ou WhatsApp).
                 </span>
@@ -471,83 +471,83 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
             <form onSubmit={handleSaveClient} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Nome completo *</label>
-                  <input required disabled={!canEdit} value={form.nomeCompleto} onChange={(e) => setForm({ ...form, nomeCompleto: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome completo *</label>
+                  <input required disabled={!canEdit} value={form.nomeCompleto} onChange={(e) => setForm({ ...form, nomeCompleto: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">CPF (validado)</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">CPF (validado)</label>
                   <input
                     disabled={!canEdit}
                     value={form.cpf || ''}
                     onChange={(e) => setForm({ ...form, cpf: maskCPF(e.target.value) })}
                     placeholder="000.000.000-00"
                     className={`w-full px-3 py-2 rounded-lg border tabular-nums ${
-                      form.cpf && form.cpf.replace(/\D/g, '').length === 11 && !isValidCPF(form.cpf) ? 'border-red-400 bg-red-50' : 'border-slate-300'
+                      form.cpf && form.cpf.replace(/\D/g, '').length === 11 && !isValidCPF(form.cpf) ? 'border-red-400 bg-red-50 dark:bg-red-950/40' : 'border-slate-300 dark:border-[#2C3F5E]'
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">E-mail Google *</label>
-                  <input required type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail Google *</label>
+                  <input required type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">WhatsApp *</label>
-                  <input required disabled={!canEdit} value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: maskPhoneBR(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp *</label>
+                  <input required disabled={!canEdit} value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: maskPhoneBR(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] tabular-nums" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Preferência de contato</label>
-                  <select disabled={!canEdit} value={form.preferenciaContato || 'WhatsApp'} onChange={(e) => setForm({ ...form, preferenciaContato: e.target.value as Client['preferenciaContato'] })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Preferência de contato</label>
+                  <select disabled={!canEdit} value={form.preferenciaContato || 'WhatsApp'} onChange={(e) => setForm({ ...form, preferenciaContato: e.target.value as Client['preferenciaContato'] })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
                     <option value="WhatsApp">WhatsApp</option>
                     <option value="E-mail">E-mail</option>
                     <option value="Ligação">Ligação</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Data de nascimento</label>
-                  <input type="date" disabled={!canEdit} value={form.dataNascimento || ''} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de nascimento</label>
+                  <input type="date" disabled={!canEdit} value={form.dataNascimento || ''} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Estado civil</label>
-                  <input disabled={!canEdit} value={form.estadoCivil || ''} onChange={(e) => setForm({ ...form, estadoCivil: e.target.value })} placeholder="Solteiro(a), Casado(a)..." className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Estado civil</label>
+                  <input disabled={!canEdit} value={form.estadoCivil || ''} onChange={(e) => setForm({ ...form, estadoCivil: e.target.value })} placeholder="Solteiro(a), Casado(a)..." className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nacionalidade</label>
-                  <input disabled={!canEdit} value={form.nacionalidade || ''} onChange={(e) => setForm({ ...form, nacionalidade: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nacionalidade</label>
+                  <input disabled={!canEdit} value={form.nacionalidade || ''} onChange={(e) => setForm({ ...form, nacionalidade: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Naturalidade</label>
-                  <input disabled={!canEdit} value={form.naturalidade || ''} onChange={(e) => setForm({ ...form, naturalidade: e.target.value })} placeholder="Cidade / UF" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Naturalidade</label>
+                  <input disabled={!canEdit} value={form.naturalidade || ''} onChange={(e) => setForm({ ...form, naturalidade: e.target.value })} placeholder="Cidade / UF" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Profissão</label>
-                  <input disabled={!canEdit} value={form.profissao || ''} onChange={(e) => setForm({ ...form, profissao: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Profissão</label>
+                  <input disabled={!canEdit} value={form.profissao || ''} onChange={(e) => setForm({ ...form, profissao: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Escolaridade</label>
-                  <input disabled={!canEdit} value={form.escolaridade || ''} onChange={(e) => setForm({ ...form, escolaridade: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Escolaridade</label>
+                  <input disabled={!canEdit} value={form.escolaridade || ''} onChange={(e) => setForm({ ...form, escolaridade: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Idiomas</label>
-                  <input disabled={!canEdit} value={form.idiomas || ''} onChange={(e) => setForm({ ...form, idiomas: e.target.value })} placeholder="Português, Espanhol..." className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Idiomas</label>
+                  <input disabled={!canEdit} value={form.idiomas || ''} onChange={(e) => setForm({ ...form, idiomas: e.target.value })} placeholder="Português, Espanhol..." className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">Filiação (para certidões / SERMIG)</label>
-                  <input disabled={!canEdit} value={form.filiacao || ''} onChange={(e) => setForm({ ...form, filiacao: e.target.value })} placeholder="Nome dos pais" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Filiação (para certidões / SERMIG)</label>
+                  <input disabled={!canEdit} value={form.filiacao || ''} onChange={(e) => setForm({ ...form, filiacao: e.target.value })} placeholder="Nome dos pais" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Contato de emergência</label>
-                  <input disabled={!canEdit} value={form.contatoEmergencia || ''} onChange={(e) => setForm({ ...form, contatoEmergencia: e.target.value })} placeholder="Nome e telefone" className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Contato de emergência</label>
+                  <input disabled={!canEdit} value={form.contatoEmergencia || ''} onChange={(e) => setForm({ ...form, contatoEmergencia: e.target.value })} placeholder="Nome e telefone" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-semibold text-slate-700 mb-1">Endereço completo</label>
-                  <input disabled={!canEdit} value={form.enderecoCompleto || ''} onChange={(e) => setForm({ ...form, enderecoCompleto: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Endereço completo</label>
+                  <input disabled={!canEdit} value={form.enderecoCompleto || ''} onChange={(e) => setForm({ ...form, enderecoCompleto: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
                 </div>
                 <div className="sm:col-span-3">
-                  <label className="block font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-amber-700" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
                     Observações internas da equipe (NUNCA exibidas no Portal do Cliente)
                   </label>
-                  <textarea rows={3} disabled={!canEdit} value={form.observacoesInternas || ''} onChange={(e) => setForm({ ...form, observacoesInternas: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-amber-200 bg-amber-50/40" />
+                  <textarea rows={3} disabled={!canEdit} value={form.observacoesInternas || ''} onChange={(e) => setForm({ ...form, observacoesInternas: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/40" />
                 </div>
               </div>
               {canEdit && (
@@ -564,7 +564,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           {tab === 'passaporte' && (
             <form onSubmit={handleSaveClient} className="space-y-4">
               {passportRisk && (
-                <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#C82333] flex items-center gap-2">
+                <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
                     {passportDays !== null && passportDays <= 0
@@ -575,33 +575,33 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
               )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Número do Passaporte</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Número do Passaporte</label>
                   <input
                     disabled={!canEdit}
                     value={form.passaporte?.numero || ''}
                     onChange={(e) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), numero: e.target.value.toUpperCase() } })}
                     placeholder="Ex.: FX123456"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Data de emissão</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
                   <input
                     type="date"
                     disabled={!canEdit}
                     value={form.passaporte?.emissao || ''}
                     onChange={(e) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), emissao: e.target.value } })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Data de validade</label>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de validade</label>
                   <input
                     type="date"
                     disabled={!canEdit}
                     value={form.passaporte?.validade || ''}
                     onChange={(e) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), validade: e.target.value } })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
               </div>
@@ -638,15 +638,15 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                     setDepForm({ nomeCompleto: '', parentesco: 'Cônjuge', idade: '', estudante: false, passaporteNumero: '', passaporteValidade: '' });
                     await onRefresh();
                   }}
-                  className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs items-end"
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs items-end"
                 >
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 mb-1">Nome do dependente *</label>
-                    <input required value={depForm.nomeCompleto} onChange={(e) => setDepForm({ ...depForm, nomeCompleto: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome do dependente *</label>
+                    <input required value={depForm.nomeCompleto} onChange={(e) => setDepForm({ ...depForm, nomeCompleto: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Parentesco</label>
-                    <select value={depForm.parentesco} onChange={(e) => setDepForm({ ...depForm, parentesco: e.target.value as Dependent['parentesco'] })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Parentesco</label>
+                    <select value={depForm.parentesco} onChange={(e) => setDepForm({ ...depForm, parentesco: e.target.value as Dependent['parentesco'] })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
                       <option value="Cônjuge">Cônjuge</option>
                       <option value="Companheiro(a)">Companheiro(a)</option>
                       <option value="Filho(a)">Filho(a)</option>
@@ -656,12 +656,12 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Idade</label>
-                    <input type="number" min={0} max={120} value={depForm.idade} onChange={(e) => setDepForm({ ...depForm, idade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Idade</label>
+                    <input type="number" min={0} max={120} value={depForm.idade} onChange={(e) => setDepForm({ ...depForm, idade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Val. Passaporte</label>
-                    <input type="date" value={depForm.passaporteValidade} onChange={(e) => setDepForm({ ...depForm, passaporteValidade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Val. Passaporte</label>
+                    <input type="date" value={depForm.passaporteValidade} onChange={(e) => setDepForm({ ...depForm, passaporteValidade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <label className="inline-flex items-center gap-1.5 text-[11px]">
@@ -676,24 +676,24 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
               )}
 
               {clientDeps.length === 0 ? (
-                <p className="text-xs text-slate-500">Nenhum dependente cadastrado.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum dependente cadastrado.</p>
               ) : (
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
                   {clientDeps.map((dep) => {
                     const depDays = daysUntilDate(dep.passaporteValidade);
                     return (
                       <div key={dep.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="min-w-0 flex-1">
-                          <p className="font-bold text-slate-900 break-words">
+                          <p className="font-bold text-slate-900 dark:text-slate-100 break-words">
                             {dep.nomeCompleto} ({dep.parentesco})
                           </p>
-                          <p className="text-slate-500 break-words">
+                          <p className="text-slate-500 dark:text-slate-400 break-words">
                             {dep.idade !== undefined ? `${dep.idade} anos · ` : ''}
                             {dep.estudante ? 'Estudante · ' : ''}
                             {dep.passaporteNumero ? `Passaporte ${dep.passaporteNumero} · ` : ''}
                             {dep.passaporteValidade ? `Validade ${formatDateBR(dep.passaporteValidade)}` : ''}
                             {depDays !== null && depDays < 365 && (
-                              <span className="text-[#C82333] font-semibold ml-1">(Passaporte &lt; 12 meses!)</span>
+                              <span className="text-[#C82333] dark:text-red-400 font-semibold ml-1">(Passaporte &lt; 12 meses!)</span>
                             )}
                           </p>
                         </div>
@@ -704,7 +704,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                               await deleteDocumentAudited('dependents', dep.id, role, dep);
                               await onRefresh();
                             }}
-                            className="p-1.5 rounded border border-red-200 text-[#C82333] shrink-0"
+                            className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 shrink-0"
                             aria-label="Remover dependente"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -722,13 +722,13 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           {tab === 'casos' && (
             <div className="space-y-3">
               {clientCases.length === 0 ? (
-                <p className="text-xs text-slate-500">Nenhum processo migratório aberto para este cliente ainda.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum processo migratório aberto para este cliente ainda.</p>
               ) : (
                 clientCases.map((c) => (
-                  <div key={c.id} className="p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div key={c.id} className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-slate-900 break-words">{c.titulo}</p>
-                      <p className="text-slate-500 break-words">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">{c.titulo}</p>
+                      <p className="text-slate-500 dark:text-slate-400 break-words">
                         {c.tipoServico} · Etapa {c.etapaPipeline}/15 · SERMIG: {c.statusSermig}
                       </p>
                     </div>
@@ -773,16 +773,16 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 />
               )}
 
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                <p className="font-bold text-slate-900">Adicionar / Anexar Documento na Ficha do Cliente</p>
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
+                <p className="font-bold text-slate-900 dark:text-slate-100">Adicionar / Anexar Documento na Ficha do Cliente</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <input
                     value={docForm.nomeDocumento}
                     onChange={(e) => setDocForm({ ...docForm, nomeDocumento: e.target.value })}
                     placeholder="Nome do documento (ex.: Certidão de Casamento)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   />
-                  <select value={docForm.categoriaDoc} onChange={(e) => setDocForm({ ...docForm, categoriaDoc: e.target.value as CaseDocument['categoriaDoc'] })} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <select value={docForm.categoriaDoc} onChange={(e) => setDocForm({ ...docForm, categoriaDoc: e.target.value as CaseDocument['categoriaDoc'] })} className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
                     <option value="Identidade">Identidade</option>
                     <option value="Antecedentes">Antecedentes</option>
                     <option value="Familiares">Familiares</option>
@@ -790,7 +790,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                     <option value="Apostilas">Apostilas</option>
                     <option value="Traduções">Traduções</option>
                   </select>
-                  <select value={docForm.pessoa} onChange={(e) => setDocForm({ ...docForm, pessoa: e.target.value })} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <select value={docForm.pessoa} onChange={(e) => setDocForm({ ...docForm, pessoa: e.target.value })} className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
                     <option value="Titular">Titular</option>
                     {clientDeps.map((d) => (
                       <option key={d.id} value={d.nomeCompleto}>
@@ -820,9 +820,9 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
               </div>
 
               {clientDocs.length === 0 ? (
-                <p className="text-xs text-slate-500">Nenhum documento vinculado a este cliente.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum documento vinculado a este cliente.</p>
               ) : (
-                <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl">
+                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
                   {clientDocs.map((d) => {
                     const isImg =
                       Boolean(d.arquivoUrl) &&
@@ -839,17 +839,17 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                                 void logSensitiveDocumentAccess(d, 'visualizar', role);
                                 setPreviewCaseDoc(d);
                               }}
-                              className="w-14 h-11 rounded-md overflow-hidden border border-slate-200 bg-slate-900 shrink-0"
+                              className="w-14 h-11 rounded-md overflow-hidden border border-slate-200 dark:border-[#1E2E47] bg-slate-900 shrink-0"
                               title="Ampliar imagem"
                             >
                               <img src={d.arquivoUrl} alt={d.nomeDocumento} className="w-full h-full object-cover" />
                             </button>
                           )}
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 break-words">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">
                               [{d.pessoa}] {d.nomeDocumento}
                             </p>
-                            <p className="text-slate-500">
+                            <p className="text-slate-500 dark:text-slate-400">
                               {d.categoriaDoc} · {d.status} · Emissão: {formatDateBR(d.dataEmissao)} · Validade: {formatDateBR(d.dataValidadeCalculada)}
                             </p>
                           </div>
@@ -862,7 +862,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                                 void logSensitiveDocumentAccess(d, 'visualizar', role);
                                 setPreviewCaseDoc(d);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               Visualizar
@@ -871,7 +871,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                               href={d.arquivoUrl}
                               download={d.arquivoNome || formatStandardDocFilename(d.pessoa, d.nomeDocumento, d.dataEmissao, isImg ? 'webp' : 'pdf')}
                               onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                             >
                               <Download className="w-3.5 h-3.5" />
                               Baixar
@@ -892,7 +892,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                   onClick={() => setPreviewCaseDoc(null)}
                 >
                   <div
-                    className="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200"
+                    className="bg-white dark:bg-[#0D1422] rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-[#1E2E47]"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="px-4 py-3 bg-[#0B1F33] text-white flex items-center justify-between gap-2">
@@ -902,7 +902,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setPreviewCaseDoc(null)}
-                        className="p-1.5 rounded hover:bg-white/10"
+                        className="p-1.5 rounded hover:bg-white/10 dark:hover:bg-[#162238]"
                         aria-label="Fechar pré-visualização"
                       >
                         <X className="w-4 h-4" />
@@ -921,7 +921,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                         <iframe
                           src={previewCaseDoc.arquivoUrl}
                           title={previewCaseDoc.nomeDocumento}
-                          className="w-full h-[64vh] rounded-lg bg-white"
+                          className="w-full h-[64vh] rounded-lg bg-white dark:bg-[#0D1422]"
                         />
                       )}
                     </div>
@@ -935,7 +935,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           {tab === 'financeiro' && !isAssistente && (
             <div className="space-y-4 text-xs">
               <div className="flex justify-between items-center">
-                <p className="font-bold text-slate-900">Orçamentos ({clientBudgets.length}) &amp; Lançamentos ({clientFins.length})</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100">Orçamentos ({clientBudgets.length}) &amp; Lançamentos ({clientFins.length})</p>
                 {onOpenContractModal && (
                   <UiButton type="button" size="sm" variant="primary" onClick={() => onOpenContractModal(client.id, clientCases[0]?.id)}>
                     <FileText className="w-3.5 h-3.5" />
@@ -944,7 +944,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 )}
               </div>
               {clientBudgets.map((b) => (
-                <div key={b.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex justify-between">
+                <div key={b.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] flex justify-between">
                   <span>
                     <strong>{b.numeroOrcamento}</strong> — {b.titulo} ({b.status})
                   </span>
@@ -952,21 +952,21 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 </div>
               ))}
               {clientFins.map((f) => (
-                <div key={f.id} className="p-3 rounded-lg border border-slate-200 flex justify-between">
+                <div key={f.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] flex justify-between">
                   <span>
                     {f.descricao} · Venc. {formatDateBR(f.vencimento)} ({f.status})
                   </span>
                   <span className="font-bold tabular-nums">{formatCurrency(f.valor, f.moeda)}</span>
                 </div>
               ))}
-              {clientBudgets.length === 0 && clientFins.length === 0 && <p className="text-slate-500">Nenhum registro financeiro para este cliente.</p>}
+              {clientBudgets.length === 0 && clientFins.length === 0 && <p className="text-slate-500 dark:text-slate-400">Nenhum registro financeiro para este cliente.</p>}
             </div>
           )}
 
           {/* TAB 7: COMUNICAÇÃO */}
           {tab === 'comunicacao' && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={commTplId}
@@ -984,7 +984,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                         );
                       }
                     }}
-                    className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white"
+                    className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   >
                     <option value="">Selecionar modelo pronto...</option>
                     {messageTemplates.map((t) => (
@@ -993,14 +993,14 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       </option>
                     ))}
                   </select>
-                  <select value={commCanal} onChange={(e) => setCommCanal(e.target.value as CommunicationLog['canal'])} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+                  <select value={commCanal} onChange={(e) => setCommCanal(e.target.value as CommunicationLog['canal'])} className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
                     <option value="WhatsApp">WhatsApp</option>
                     <option value="E-mail">E-mail</option>
                     <option value="Ligação">Ligação</option>
                     <option value="Sistema">Nota interna</option>
                   </select>
                 </div>
-                <textarea rows={3} value={commMsg} onChange={(e) => setCommMsg(e.target.value)} placeholder="Escreva a mensagem..." className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+                <textarea rows={3} value={commMsg} onChange={(e) => setCommMsg(e.target.value)} placeholder="Escreva a mensagem..." className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
                 <div className="flex flex-wrap gap-2">
                   <UiButton
                     type="button"
@@ -1026,12 +1026,12 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
 
               <div className="space-y-2">
                 {clientComms.map((log) => (
-                  <div key={log.id} className="p-3 rounded-lg border border-slate-200">
-                    <div className="flex justify-between text-slate-500">
-                      <span className="font-bold text-slate-800">{log.canal} · {log.assunto}</span>
+                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47]">
+                    <div className="flex justify-between text-slate-500 dark:text-slate-400">
+                      <span className="font-bold text-slate-800 dark:text-slate-100">{log.canal} · {log.assunto}</span>
                       <span>{formatDateTimeBR(log.createdAt)} · {log.autorNome}</span>
                     </div>
-                    <p className="text-slate-700 mt-1 whitespace-pre-wrap">{log.mensagem}</p>
+                    <p className="text-slate-700 dark:text-slate-200 mt-1 whitespace-pre-wrap">{log.mensagem}</p>
                   </div>
                 ))}
               </div>
@@ -1041,11 +1041,11 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           {/* TAB 8: PORTAL & LGPD */}
           {tab === 'portal_lgpd' && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl border border-slate-200 space-y-4">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Acesso ao Portal do Cliente &amp; Modalidade</h3>
-                    <p className="text-slate-500 mt-0.5">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Acesso ao Portal do Cliente &amp; Modalidade</h3>
+                    <p className="text-slate-500 dark:text-slate-400 mt-0.5">
                       Status atual: <strong>{form.portalLiberado ? 'Liberado' : form.statusAcessoPortal}</strong>
                       {' · '}
                       Modalidade: <strong>{CONSULTANCY_PLANS[normalizePaidModality(form.modalidadeConsultoria)].nome}</strong>
@@ -1090,10 +1090,10 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 </div>
 
                 {canEdit && (
-                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-800">Modalidade contratada pelo cliente</p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="font-semibold text-slate-800 dark:text-slate-100">Modalidade contratada pelo cliente</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Define quais recursos e etapas aparecem no Portal do Cliente (Orientativa vs Completa).
                       </p>
                     </div>
@@ -1112,7 +1112,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                         setFeedback(`Modalidade atualizada para ${CONSULTANCY_PLANS[nextMod].nome}.`);
                         await onRefresh();
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-slate-800 dark:text-slate-100"
                     >
                       <option value="orientativa">Consultoria Orientativa (cliente protocola)</option>
                       <option value="completa">Consultoria Completa (equipe faz todo o processo)</option>
@@ -1121,10 +1121,10 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 )}
 
                 {canEdit && (
-                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-semibold text-slate-800">Simulador SERMIG no Portal do Cliente</p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="font-semibold text-slate-800 dark:text-slate-100">Simulador SERMIG no Portal do Cliente</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Status atual: <strong>{form.simuladorSermigLiberado ? 'Liberado ao cliente' : 'Bloqueado'}</strong>. Libera a aba interativa de simulação de prazos e taxas SERMIG.
                       </p>
                     </div>
@@ -1163,16 +1163,16 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 )}
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                   <Shield className="w-4 h-4 text-[var(--color-primary)]" />
                   Conformidade LGPD &amp; Retenção de Dados
                 </h3>
-                <p className="text-slate-600">
+                <p className="text-slate-600 dark:text-slate-300">
                   Consentimento: {form.lgpdAceito ? `Aceito (versão ${form.lgpdVersao || '1.0'}) em ${formatDateTimeBR(form.lgpdAceitoEm)}` : 'Ainda pendente de aceite no 1º acesso'}.
                 </p>
                 {form.lgpdExclusaoConcluidaEm && (
-                  <p className="text-[#1E7E34] font-semibold">
+                  <p className="text-[#1E7E34] dark:text-emerald-400 font-semibold">
                     Solicitação de exclusão LGPD concluída em {formatDateTimeBR(form.lgpdExclusaoConcluidaEm)}.
                   </p>
                 )}
@@ -1211,14 +1211,14 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           {tab === 'historico' && (
             <div className="space-y-2 text-xs">
               {clientAudit.length === 0 ? (
-                <p className="text-slate-500">Nenhuma alteração auditada registrada ainda.</p>
+                <p className="text-slate-500 dark:text-slate-400">Nenhuma alteração auditada registrada ainda.</p>
               ) : (
                 clientAudit.map((a) => (
-                  <div key={a.id} className="p-3 rounded-lg border border-slate-200 flex flex-wrap justify-between gap-2">
-                    <span className="font-semibold text-slate-800 break-words">
+                  <div key={a.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] flex flex-wrap justify-between gap-2">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100 break-words">
                       {a.acao} · {a.entidade} ({a.campo || 'registro'})
                     </span>
-                    <span className="text-slate-500 break-all">
+                    <span className="text-slate-500 dark:text-slate-400 break-all">
                       {formatDateTimeBR(a.createdAt)} · {a.actorEmail}
                     </span>
                   </div>

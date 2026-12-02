@@ -538,7 +538,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <div
-              className="inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 text-xs"
+              className="inline-flex rounded-lg border border-white/20 bg-white/10 dark:bg-[#0D1422]/10 p-0.5 text-xs"
               role="group"
               aria-label="Moeda principal de exibição"
             >
@@ -555,7 +555,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                   onClick={() => setDisplayCurrency(cur.id)}
                   className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     displayCurrency === cur.id
-                      ? 'bg-white text-[#070E1C]'
+                      ? 'bg-white dark:bg-[#0D1422] text-[#070E1C] dark:text-slate-100'
                       : 'text-slate-200 hover:text-white'
                   }`}
                 >
@@ -579,7 +579,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                     ? 'text-amber-600 dark:text-amber-400'
                     : indicators.isLive
                       ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-[#64748B]'
+                      : 'text-[#64748B] dark:text-slate-400'
                 }`}
                 aria-hidden="true"
               />
@@ -1029,9 +1029,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                     <span>Personalizar detalhes</span>
                   </span>
                   {detailsOpen ? (
-                    <ChevronUp className="w-4 h-4 shrink-0 text-[#64748B]" />
+                    <ChevronUp className="w-4 h-4 shrink-0 text-[#64748B] dark:text-slate-400" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 shrink-0 text-[#64748B]" />
+                    <ChevronDown className="w-4 h-4 shrink-0 text-[#64748B] dark:text-slate-400" />
                   )}
                 </button>
               </div>
@@ -1240,7 +1240,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                         type="checkbox"
                         checked={withoutLocalGuarantor}
                         onChange={(e) => setWithoutLocalGuarantor(e.target.checked)}
-                        className="mt-0.5 rounded border-[#D1D5DB]"
+                        className="mt-0.5 rounded border-[#D1D5DB] dark:border-[#2C3F5E]"
                       />
                       <span>Sem fiador chileno (calcular 2 meses de caução na chegada)</span>
                     </label>
@@ -1496,7 +1496,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                 <div className="w-full h-56 min-w-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.22)" />
                       <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
                       <YAxis
                         tick={{ fontSize: 10 }}
@@ -1520,9 +1520,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                         }}
                       />
                       {comparison.compare && <Legend wrapperStyle={{ fontSize: '11px' }} />}
-                      <Bar dataKey={primarySeriesName} fill="#0F3D91" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey={primarySeriesName} fill="#2563EB" radius={[4, 4, 0, 0]} />
                       {comparison.compare && compareSeriesName && (
-                        <Bar dataKey={compareSeriesName} fill="#C9A86A" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey={compareSeriesName} fill="#D4B475" radius={[4, 4, 0, 0]} />
                       )}
                     </BarChart>
                   </ResponsiveContainer>
@@ -1737,7 +1737,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                       <button
                         type="button"
                         onClick={() => handleLoadSimulation(sim)}
-                        className="px-2.5 py-1 rounded-md border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1628] dark:text-white hover:bg-[#F1F5F9]"
+                        className="px-2.5 py-1 rounded-md border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1628] dark:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#1E2E47]"
                       >
                         Abrir
                       </button>
@@ -1746,7 +1746,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                         disabled={deletingId === sim.id}
                         aria-label={`Remover cenário ${sim.title}`}
                         onClick={() => void handleDeleteSimulation(sim)}
-                        className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40"
+                        className="p-1.5 rounded-md text-[#64748B] dark:text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

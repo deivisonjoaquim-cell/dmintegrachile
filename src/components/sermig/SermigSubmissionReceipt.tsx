@@ -222,7 +222,7 @@ export const SermigSubmissionReceipt: React.FC<SermigSubmissionReceiptProps> = (
               </p>
             </div>
             <div className="flex items-center gap-3 self-start sm:self-center">
-              <div className="p-2 rounded-lg bg-white border border-[#E2E8F0]">
+              <div className="p-2 rounded-lg bg-white dark:bg-[#0D1422] border border-[#E2E8F0] dark:border-[#1E2E47]">
                 <QrCodeSvg value={`${receipt.folioSolicitud}|${receipt.codigoVerificacion}`} size={64} />
               </div>
             </div>

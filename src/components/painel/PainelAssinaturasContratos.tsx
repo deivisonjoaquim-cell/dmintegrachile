@@ -770,7 +770,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                         </p>
                         <p className="font-semibold text-[#070E1C] dark:text-white mt-0.5">
                           {row.doc.titulo}{' '}
-                          <span className="font-mono text-[11px] text-slate-500">v{row.doc.versao}</span>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">v{row.doc.versao}</span>
                         </p>
                         <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
                           Cód. {row.doc.codigoVerificacao || row.doc.id} · Emitido {formatDateBR(row.doc.createdAt)}
@@ -842,7 +842,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                             <button
                               type="button"
                               onClick={() => void handleSendWhatsAppReminder(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 whitespace-nowrap"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 whitespace-nowrap"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               Lembrar
@@ -876,21 +876,21 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
                     <div className="min-w-0">
                       <p className="font-bold text-[#070E1C] dark:text-white truncate">{row.clientName}</p>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                        {row.doc.titulo} <span className="font-mono text-slate-500">(v{row.doc.versao})</span>
+                        {row.doc.titulo} <span className="font-mono text-slate-500 dark:text-slate-400">(v{row.doc.versao})</span>
                       </p>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                       {row.doc.codigoVerificacao || row.doc.id}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-lg bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Assinatura Bilateral</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Assinatura Bilateral</p>
                       <div className="mt-1">{renderStatusIndicator(row)}</div>
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         Última Interação
                       </p>
                       <p className="font-mono tabular-nums font-semibold text-[#070E1C] dark:text-slate-100 mt-1">

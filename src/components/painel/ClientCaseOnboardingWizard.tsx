@@ -904,7 +904,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                 type="button"
                 disabled={submitting}
                 onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Voltar

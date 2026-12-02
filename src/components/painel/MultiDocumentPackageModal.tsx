@@ -468,7 +468,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
             type="button"
             onClick={onClose}
             aria-label="Fechar janela de envio em lote"
-            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#17253B]"
+            className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#17253B]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -628,7 +628,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                       type="button"
                       onClick={handleReapplyValuesToAll}
                       title="Atualizar valor e forma de pagamento nos modelos selecionados"
-                      className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-50 whitespace-nowrap"
+                      className="px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                     >
                       Aplicar
                     </button>
@@ -685,7 +685,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                       <button
                         type="button"
                         onClick={() => handleAddCustomDocument('documento_personalizado')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-[11px] font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50 whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-[11px] font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                       >
                         <FilePlus2 className="w-3 h-3" />
                         + Avulso
@@ -738,7 +738,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                       Fila selecionada para envio ({draftItems.length})
                     </p>
                     {draftItems.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-3 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 py-3 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg">
                         Selecione um kit ou marque os documentos acima.
                       </p>
                     ) : (
@@ -853,7 +853,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                       <p className="text-sm font-semibold text-[#070E1C] dark:text-white">
                         Nenhum documento selecionado
                       </p>
-                      <p className="text-xs text-slate-500 max-w-sm">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
                         Escolha um kit pronto ou marque Contrato, Recibo, Procuração ou Termos à esquerda para revisar e enviar ao cliente.
                       </p>
                     </div>
@@ -870,7 +870,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                         type="checkbox"
                         checked={autoSignDirector}
                         onChange={(e) => setAutoSignDirector(e.target.checked)}
-                        className="rounded border-slate-300"
+                        className="rounded border-slate-300 dark:border-[#2C3F5E]"
                       />
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>
@@ -901,7 +901,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                         type="checkbox"
                         checked={liberadoAoCliente}
                         onChange={(e) => setLiberadoAoCliente(e.target.checked)}
-                        className="rounded border-slate-300"
+                        className="rounded border-slate-300 dark:border-[#2C3F5E]"
                       />
                       Liberar imediatamente no Portal do Cliente para assinatura e aprovação
                     </label>
@@ -950,7 +950,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50"
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                 >
                   Cancelar
                 </button>

@@ -343,7 +343,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
     const cl = clientId ? clientMap.get(clientId) : c ? clientMap.get(c.clientId) : undefined;
     if (!c && !cl) return <span className="text-slate-400">Geral da equipe</span>;
     return (
-      <span className="text-slate-600">
+      <span className="text-slate-600 dark:text-slate-300">
         {cl?.nomeCompleto || 'Cliente'}
         {c ? ` · ${c.titulo}` : ''}
       </span>
@@ -355,8 +355,8 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Agenda, Tarefas &amp; Prazos</h1>
-          <p className="text-xs text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Agenda, Tarefas &amp; Prazos</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Controle centralizado de prazos SERMIG, entregas da equipe e agendamentos com clientes
           </p>
         </div>
@@ -389,7 +389,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
       </div>
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center justify-between">
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
           <span>{feedback}</span>
           <button type="button" onClick={() => setFeedback(null)} className="underline">
             Fechar
@@ -397,7 +397,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         </div>
       )}
       {errorMsg && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-[#C82333] flex items-center justify-between">
+        <div className="rounded-xl border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 text-xs font-medium text-[#C82333] dark:text-red-400 flex items-center justify-between">
           <span>{errorMsg}</span>
           <button type="button" onClick={() => setErrorMsg(null)} className="underline">
             Fechar
@@ -407,12 +407,12 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
       {/* KPI Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[var(--color-surface)] border border-slate-200 card-radius p-4">
-          <p className="text-xs font-medium text-slate-500">Tarefas em Aberto</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.openTasks}</p>
+        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Tarefas em Aberto</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">{stats.openTasks}</p>
         </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 card-radius p-4">
-          <p className="text-xs font-medium text-slate-500">Prazos Críticos (&le; 15d)</p>
+        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Prazos Críticos (&le; 15d)</p>
           <p
             className="text-2xl font-bold mt-1 tabular-nums"
             style={{ color: stats.criticalDeadlines > 0 ? '#C82333' : '#1E7E34' }}
@@ -420,13 +420,13 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             {stats.criticalDeadlines}
           </p>
         </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 card-radius p-4">
-          <p className="text-xs font-medium text-slate-500">Agendamentos Ativos</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{stats.upcomingApts}</p>
+        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Agendamentos Ativos</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">{stats.upcomingApts}</p>
         </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 card-radius p-4">
-          <p className="text-xs font-medium text-slate-500">Itens Concluídos</p>
-          <p className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">{stats.doneTotal}</p>
+        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Itens Concluídos</p>
+          <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">{stats.doneTotal}</p>
         </div>
       </div>
 
@@ -434,10 +434,10 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
       {createType !== 'none' && (
         <form
           onSubmit={handleCreateSubmit}
-          className="bg-[var(--color-surface)] border border-slate-200 card-radius p-5 space-y-4"
+          className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
               {createType === 'task'
                 ? 'Nova Tarefa Operacional'
                 : createType === 'deadline'
@@ -447,7 +447,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             <button
               type="button"
               onClick={() => setCreateType('none')}
-              className="text-xs text-slate-500 hover:text-slate-900"
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900"
             >
               Cancelar
             </button>
@@ -475,11 +475,11 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Vincular a um Caso</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Vincular a um Caso</label>
               <select
                 value={targetCaseId}
                 onChange={(e) => setTargetCaseId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
               >
                 <option value="">Sem vínculo específico</option>
                 {activeCases.map((c) => (
@@ -491,26 +491,26 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Data</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data</label>
               <div className="flex items-center gap-1.5">
                 <input
                   type="date"
                   required
                   value={dateValue}
                   onChange={(e) => setDateValue(e.target.value)}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 1))}
-                  className="px-2 py-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  className="px-2 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                 >
                   Amanhã
                 </button>
                 <button
                   type="button"
                   onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 7))}
-                  className="px-2 py-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                  className="px-2 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
                 >
                   +7d
                 </button>
@@ -530,11 +530,11 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
             {createType === 'deadline' && (
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Categoria do Prazo</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria do Prazo</label>
                 <select
                   value={deadlineType}
                   onChange={(e) => setDeadlineType(e.target.value as Deadline['tipo'])}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                 >
                   <option value="Prazo Legal 6 Meses SERMIG">Prazo Legal 6 Meses SERMIG</option>
                   <option value="Entrada no Chile 90d">Entrada no Chile 90d</option>
@@ -552,20 +552,20 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             {createType === 'appointment' && (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Horário</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Horário</label>
                   <input
                     type="time"
                     value={timeValue}
                     onChange={(e) => setTimeValue(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tipo</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo</label>
                   <select
                     value={aptType}
                     onChange={(e) => setAptType(e.target.value as Appointment['tipo'])}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
                   >
                     <option value="Diagnóstico">Diagnóstico</option>
                     <option value="Reunião de Onboarding">Reunião de Onboarding</option>
@@ -579,12 +579,12 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
             {(createType === 'task' || createType === 'appointment') && (
               <div className="md:col-span-3">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Observações / Detalhes</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Observações / Detalhes</label>
                 <input
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Instruções rápidas ou pauta da reunião..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                 />
               </div>
             )}
@@ -599,7 +599,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
       {/* Filter & View Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#162238] rounded-lg border border-slate-200 dark:border-[#1E2E47]">
           {(
             [
               { id: 'hoje', label: 'Visão Geral' },
@@ -613,7 +613,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               type="button"
               onClick={() => setTab(t.id)}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                tab === t.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                tab === t.id ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
               }`}
             >
               {t.label}
@@ -628,10 +628,10 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar tarefa, prazo ou cliente..."
-              className="pl-8 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-xs w-full sm:w-64 max-w-full"
+              className="pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs w-full sm:w-64 max-w-full"
             />
           </div>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 px-2 py-1.5 rounded-lg border border-slate-200 bg-white cursor-pointer">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] cursor-pointer">
             <input
               type="checkbox"
               checked={showCompleted}
@@ -644,10 +644,10 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
       {/* Tarefas Section */}
       {(tab === 'hoje' || tab === 'tarefas') && (
-        <section className="bg-[var(--color-surface)] border border-slate-200 card-radius overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Tarefas Operacionais</h2>
-            <span className="text-xs text-slate-500 tabular-nums">{sortedTasks.length} item(ns)</span>
+        <section className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Tarefas Operacionais</h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{sortedTasks.length} item(ns)</span>
           </div>
           {sortedTasks.length === 0 ? (
             <div className="p-6">
@@ -660,14 +660,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               />
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
               {(tab === 'hoje' ? sortedTasks.slice(0, 8) : sortedTasks).map((t) => {
                 const days = daysUntilDate(t.prazo);
                 const overdue = days !== null && days < 0 && t.status !== 'Concluída';
                 return (
                   <div
                     key={t.id}
-                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#162238]"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <input
@@ -676,23 +676,23 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         disabled={busyId === t.id}
                         onChange={() => void toggleTask(t)}
                         aria-label={`Marcar tarefa ${t.titulo} como concluída`}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-[#2C3F5E]"
                       />
                       <div className="min-w-0">
                         <p
                           className={`text-xs font-semibold ${
-                            t.status === 'Concluída' ? 'line-through text-slate-400' : 'text-slate-900'
+                            t.status === 'Concluída' ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
                           {t.titulo}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           <span
                             className={
                               t.prioridade === 'Urgente' || overdue
                                 ? 'font-semibold text-[#C82333]'
                                 : t.prioridade === 'Alta'
-                                  ? 'font-semibold text-amber-700'
+                                  ? 'font-semibold text-amber-700 dark:text-amber-300'
                                   : ''
                             }
                           >
@@ -703,14 +703,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                           {t.prazo && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className={`tabular-nums ${overdue ? 'text-[#C82333] font-semibold' : ''}`}>
+                              <span className={`tabular-nums ${overdue ? 'text-[#C82333] dark:text-red-400 font-semibold' : ''}`}>
                                 Até {formatDateBR(t.prazo)}
                                 {overdue ? ` (${Math.abs(days!)}d em atraso)` : ''}
                               </span>
                             </>
                           )}
                         </div>
-                        {t.descricao && <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-2xl">{t.descricao}</p>}
+                        {t.descricao && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-2xl">{t.descricao}</p>}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -737,7 +737,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                               disabled={busyId === t.id}
                               onClick={() => void postponeTask(t, d)}
                               title={`Adiar tarefa em ${d} dia(s)`}
-                              className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-50 tabular-nums disabled:opacity-50"
+                              className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#162238] tabular-nums disabled:opacity-50"
                             >
                               +{d}d
                             </button>
@@ -748,7 +748,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenCase(t.caseId!)}
-                          className="px-2.5 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                         >
                           Abrir Caso
                         </button>
@@ -781,10 +781,10 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
       {/* Prazos Section */}
       {(tab === 'hoje' || tab === 'prazos') && (
-        <section className="bg-[var(--color-surface)] border border-slate-200 card-radius overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Prazos Legais &amp; Migratórios</h2>
-            <span className="text-xs text-slate-500 tabular-nums">{sortedDeadlines.length} prazo(s)</span>
+        <section className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Prazos Legais &amp; Migratórios</h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{sortedDeadlines.length} prazo(s)</span>
           </div>
           {sortedDeadlines.length === 0 ? (
             <div className="p-6">
@@ -797,14 +797,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               />
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
               {(tab === 'hoje' ? sortedDeadlines.slice(0, 8) : sortedDeadlines).map((dl) => {
                 const days = daysUntilDate(dl.dataLimite);
                 const isUrgent = !dl.concluido && days !== null && days <= 15;
                 return (
                   <div
                     key={dl.id}
-                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                    className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#162238]"
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <input
@@ -813,18 +813,18 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         disabled={busyId === dl.id}
                         onChange={() => void toggleDeadline(dl)}
                         aria-label={`Marcar prazo ${dl.titulo} como cumprido`}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-[#2C3F5E]"
                       />
                       <div className="min-w-0">
-                        <p className={`text-xs font-semibold ${dl.concluido ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                        <p className={`text-xs font-semibold ${dl.concluido ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
                           {dl.titulo}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                          <span className="font-medium text-slate-700">{dl.tipo}</span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">{dl.tipo}</span>
                           <span aria-hidden="true">·</span>
                           {renderCaseBadge(dl.caseId, dl.clientId)}
                           <span aria-hidden="true">·</span>
-                          <span className={`tabular-nums font-semibold ${isUrgent ? 'text-[#C82333]' : 'text-slate-700'}`}>
+                          <span className={`tabular-nums font-semibold ${isUrgent ? 'text-[#C82333] dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>
                             {formatDateBR(dl.dataLimite)}
                             {days !== null && !dl.concluido
                               ? days < 0
@@ -844,7 +844,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                             disabled={busyId === dl.id}
                             onClick={() => void postponeDeadline(dl, d)}
                             title={`Reagendar prazo em +${d} dia(s)`}
-                            className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-50 tabular-nums disabled:opacity-50"
+                            className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#162238] tabular-nums disabled:opacity-50"
                           >
                             +{d}d
                           </button>
@@ -859,7 +859,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                           })
                         }
                         title="Baixar lembrete de calendário (.ics)"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         <Download className="w-3 h-3" /> .ics
                       </button>
@@ -867,7 +867,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenCase(dl.caseId!)}
-                          className="px-2.5 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                         >
                           Abrir Caso
                         </button>
@@ -900,10 +900,10 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
 
       {/* Agendamentos Section */}
       {(tab === 'hoje' || tab === 'agenda') && (
-        <section className="bg-[var(--color-surface)] border border-slate-200 card-radius overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Agenda &amp; Reuniões</h2>
-            <span className="text-xs text-slate-500 tabular-nums">{sortedAppointments.length} evento(s)</span>
+        <section className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Agenda &amp; Reuniões</h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{sortedAppointments.length} evento(s)</span>
           </div>
           {sortedAppointments.length === 0 ? (
             <div className="p-6">
@@ -916,16 +916,16 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
               />
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
               {sortedAppointments.map((apt) => (
                 <div
                   key={apt.id}
-                  className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                  className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#162238]"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900">{apt.titulo}</p>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                      <span className="font-medium text-slate-700">{apt.tipo}</span>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">{apt.titulo}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{apt.tipo}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
                         {formatDateBR(apt.dataHoraInicio)} {apt.dataHoraInicio.slice(11, 16)}
@@ -964,7 +964,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                       })}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                     >
                       <ExternalLink className="w-3 h-3" /> Google Agenda
                     </a>
@@ -972,7 +972,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenCase(apt.caseId!)}
-                        className="px-2.5 py-1 rounded border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         Abrir Caso
                       </button>

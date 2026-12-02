@@ -189,7 +189,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
             disabled={saving}
             onClick={onClose}
             aria-label="Fechar janela de assinatura do Diretor Técnico"
-            className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
+            className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white disabled:opacity-40"
           >
             <X className="w-4 h-4" />
           </button>
@@ -395,7 +395,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                 </div>
 
                 {/* Preview institucional do bloco de assinatura */}
-                <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white px-5 py-5 text-center space-y-1.5">
+                <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] px-5 py-5 text-center space-y-1.5">
                   <p
                     className="text-3xl sm:text-4xl leading-snug break-words"
                     style={{
@@ -407,12 +407,12 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                     {nome.trim() || 'Informe seu nome completo acima'}
                   </p>
                   <div className="mx-auto max-w-[280px] border-t border-slate-400 pt-1.5">
-                    <p className="text-xs font-bold text-[#0B1F33]">{nome.trim() || 'Diretor Técnico'}</p>
-                    <p className="text-[11px] font-semibold text-[#8C6D14]">
+                    <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">{nome.trim() || 'Diretor Técnico'}</p>
+                    <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
                       {cargo.trim() || 'Diretor Técnico'} · {empresa.nome_empresa}
                     </p>
                     {documento.trim() && (
-                      <p className="text-[10px] font-mono text-slate-500 mt-0.5">Doc.: {documento.trim()}</p>
+                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">Doc.: {documento.trim()}</p>
                     )}
                   </div>
                 </div>
@@ -449,7 +449,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50"
+              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
             >
               Cancelar
             </button>

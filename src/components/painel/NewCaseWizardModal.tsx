@@ -794,7 +794,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                       onChange={(e) =>
                         updateDraft({ incluirDependentesNoChecklist: e.target.checked })
                       }
-                      className="rounded border-[#D5CEC0] text-[#0B1F33] focus:ring-[#0B1F33]"
+                      className="rounded border-[#D5CEC0] text-[#0B1F33] dark:text-slate-100 focus:ring-[#0B1F33]"
                     />
                     <span>
                       Incluir checklist de dependentes para{' '}
@@ -1023,7 +1023,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                       type="checkbox"
                       checked={draft.gerarChecklistPadrao}
                       onChange={(e) => updateDraft({ gerarChecklistPadrao: e.target.checked })}
-                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33]"
+                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33] dark:text-slate-100"
                     />
                     <span className="text-[#334155] dark:text-slate-200 leading-snug">
                       <span className="font-semibold inline-flex items-center gap-1">
@@ -1043,7 +1043,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                       type="checkbox"
                       checked={draft.criarTarefasIniciais}
                       onChange={(e) => updateDraft({ criarTarefasIniciais: e.target.checked })}
-                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33]"
+                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33] dark:text-slate-100"
                     />
                     <span className="text-[#334155] dark:text-slate-200 leading-snug">
                       <span className="font-semibold inline-flex items-center gap-1">
@@ -1061,7 +1061,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                       type="checkbox"
                       checked={draft.criarPrazoSugerido}
                       onChange={(e) => updateDraft({ criarPrazoSugerido: e.target.checked })}
-                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33]"
+                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33] dark:text-slate-100"
                     />
                     <span className="text-[#334155] dark:text-slate-200 leading-snug">
                       <span className="font-semibold inline-flex items-center gap-1">
@@ -1082,7 +1082,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                       checked={draft.liberarPortalCaso}
                       disabled={!selectedClient?.portalLiberado}
                       onChange={(e) => updateDraft({ liberarPortalCaso: e.target.checked })}
-                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33] disabled:opacity-50"
+                      className="mt-0.5 rounded border-[#D5CEC0] text-[#0B1F33] dark:text-slate-100 disabled:opacity-50"
                     />
                     <span className="text-[#334155] dark:text-slate-200 leading-snug">
                       <span className="font-semibold inline-flex items-center gap-1">

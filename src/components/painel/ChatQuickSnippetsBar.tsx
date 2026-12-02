@@ -624,7 +624,7 @@ export const ChatQuickSnippetsBar: React.FC<ChatQuickSnippetsBarProps> = ({
                       type="checkbox"
                       checked={formFavorito}
                       onChange={(e) => setFormFavorito(e.target.checked)}
-                      className="rounded border-slate-300"
+                      className="rounded border-slate-300 dark:border-[#2C3F5E]"
                     />
                     <span>Exibir nos atalhos rápidos</span>
                   </label>

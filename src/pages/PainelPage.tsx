@@ -923,12 +923,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       {/* Sidebar Desktop Enxuta e Fixa no Viewport */}
       <aside
         data-testid="panel-fixed-sidebar"
-        className={`hidden lg:flex lg:flex-col lg:h-screen overflow-hidden bg-white dark:bg-[#0D1E31] border-r border-[#E5DFD2] dark:border-[#1C324B] shrink-0 no-print transition-all ${
+        className={`hidden lg:flex lg:flex-col lg:h-screen overflow-hidden bg-white dark:bg-[#0D1422] border-r border-[#E5DFD2] dark:border-[#1E2E47] shrink-0 no-print transition-all ${
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-60 xl:w-64'
         }`}
       >
         <BrandRibbon className="h-[3px] w-full shrink-0" />
-        <div className="h-14 px-3.5 border-b border-[#E5DFD2] dark:border-[#1C324B] flex items-center justify-between gap-2">
+        <div className="h-14 px-3.5 border-b border-[#E5DFD2] dark:border-[#1E2E47] flex items-center justify-between gap-2">
           <button type="button" onClick={() => onNavigate('/')} className="flex items-center gap-2 text-left min-w-0 overflow-hidden">
             {!sidebarCollapsed && shouldUseInstitutionalMark(activeLogoUrl) ? (
               <InstitutionalBrandMark
@@ -1288,14 +1288,14 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
       {/* Main Content — rolagem independente da barra lateral fixa */}
       <div className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip">
-        {/* Barra Contextual Mínima: Breadcrumb à esquerda · Busca + Ação Primária à direita */}
-        <header className="bg-white/95 dark:bg-[#0D1E31]/95 backdrop-blur-md border-b border-[#E5DFD2] dark:border-[#1C324B] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
+        {/* Barra Contextual Mínima: Breadcrumb à esquerda · Pulso Operacional + Busca + Tema + Ação Primária à direita */}
+        <header className="bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-b border-[#E5DFD2] dark:border-[#1E2E47] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Abrir menu do painel"
-              className="lg:hidden p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#0B1F33] dark:text-slate-200 shrink-0"
+              className="lg:hidden p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] shrink-0"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
@@ -1351,7 +1351,19 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </nav>
           </div>
 
-          <div className="flex items-center justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            {hubBadges.docsToCheck > 0 && (
+              <button
+                type="button"
+                onClick={() => handleOpenChecklist()}
+                title="Documentos enviados por clientes aguardando conferência"
+                className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50 dark:bg-blue-950/45 text-blue-900 dark:text-blue-200 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-950/70 whitespace-nowrap transition-colors"
+              >
+                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Conferir</span>
+                <span className="font-mono tabular-nums">{hubBadges.docsToCheck}</span>
+              </button>
+            )}
 
             {unreadChatCount > 0 && (
               <button
@@ -1364,7 +1376,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   }
                 }}
                 title="Responder dúvida enviada no Portal do Cliente"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-semibold hover:bg-amber-100 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/45 text-amber-900 dark:text-amber-200 text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-950/70 whitespace-nowrap transition-colors"
               >
                 <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Portal</span>
@@ -1375,14 +1387,31 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs text-[#4A5A6D] dark:text-slate-300 hover:bg-white dark:hover:bg-[#16304C] whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#263652] bg-[#FAF9F6] dark:bg-[#111C30] text-xs text-[#4A5A6D] dark:text-slate-200 hover:bg-white dark:hover:bg-[#16243A] whitespace-nowrap transition-colors"
               aria-label="Paleta de comandos e busca rápida (pressione barra ou Ctrl+K)"
             >
               <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
               <span className="hidden sm:inline">Buscar ou executar...</span>
-              <kbd className="hidden md:inline px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-[#0D1E31] border border-[#DDD6C7] dark:border-[#1C324B] rounded">
+              <kbd className="hidden md:inline px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-[#0D1422] border border-[#DDD6C7] dark:border-[#263652] text-[#4A5A6D] dark:text-slate-300 rounded">
                 Ctrl+K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTogglePanelTheme}
+              data-testid="panel-header-theme-toggle"
+              aria-label={isDark ? 'Alternar para Modo Claro' : 'Alternar para Modo Noturno'}
+              aria-pressed={isDark}
+              title={isDark ? 'Modo Noturno ativo — clique para Modo Claro' : 'Modo Claro ativo — clique para Modo Noturno'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#16243A] whitespace-nowrap shrink-0 transition-colors"
+            >
+              {isDark ? (
+                <Sun className="w-3.5 h-3.5 text-[#E5C76B] shrink-0" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-[#0F3D91] shrink-0" />
+              )}
+              <span className="hidden md:inline">{isDark ? 'Claro' : 'Noturno'}</span>
             </button>
 
             <div className="relative" ref={quickCreateRef}>
@@ -1392,11 +1421,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 hover:opacity-95"
                 style={{ backgroundColor: 'var(--color-primary)' }}
               >
-                <Plus className="w-3.5 h-3.5 text-[#E5C76B]" />
+                <Plus className="w-3.5 h-3.5 text-[#E5C76B] dark:text-white" />
                 <span>Novo</span>
               </button>
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl shadow-xl p-1.5 z-40 text-xs">
+                <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl shadow-xl p-1.5 z-40 text-xs">
                   {(role === 'admin' || role === 'consultor') && (
                     <>
                       <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
@@ -2173,7 +2202,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           )}
         </main>
 
-        <footer className="bg-white dark:bg-[#0D1E31] border-t border-[#E5DFD2] dark:border-[#1C324B] px-6 py-3.5 text-[11px] text-[#4A5A6D] dark:text-slate-400 text-center no-print">
+        <footer className="bg-white dark:bg-[#0D1422] border-t border-[#E5DFD2] dark:border-[#1E2E47] px-6 py-3.5 text-[11px] text-[#4A5A6D] dark:text-slate-400 text-center no-print">
           {empresa.avisoLegal}
         </footer>
       </div>

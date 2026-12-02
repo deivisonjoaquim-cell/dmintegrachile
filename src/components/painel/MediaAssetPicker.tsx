@@ -166,7 +166,7 @@ export function MediaAssetPicker({
     previewBg === 'escuro'
       ? 'bg-[#0F2537]'
       : previewBg === 'xadrez'
-        ? 'bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:12px_12px] bg-slate-100'
+        ? 'bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:12px_12px] bg-slate-100 dark:bg-[#162238]'
         : 'bg-white';
 
   const filteredAssets = libFilter === 'todos' ? assets : assets.filter((a) => a.categoria === libFilter);
@@ -178,32 +178,32 @@ export function MediaAssetPicker({
   return (
     <div
       onPaste={handlePaste}
-      className="rounded-lg border border-slate-200 bg-white p-3.5 transition-colors focus-within:border-slate-400"
+      className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 transition-colors focus-within:border-slate-400"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <span className="text-xs font-semibold text-slate-800">{label}</span>
+        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{label}</span>
         <div className="flex flex-wrap items-center gap-1.5">
           {value && (
             <>
-              <div className="inline-flex flex-wrap rounded border border-slate-200 bg-slate-50 p-0.5 text-[10px] max-w-full">
+              <div className="inline-flex flex-wrap rounded border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] p-0.5 text-[10px] max-w-full">
                 <button
                   type="button"
                   onClick={() => setPreviewBg('claro')}
-                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'claro' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-500'}`}
+                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'claro' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   Claro
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewBg('escuro')}
-                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'escuro' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-500'}`}
+                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'escuro' ? 'bg-slate-800 text-white font-semibold' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   Escuro
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewBg('xadrez')}
-                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'xadrez' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-500'}`}
+                  className={`px-1.5 py-0.5 rounded-sm ${previewBg === 'xadrez' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-semibold shadow-xs' : 'text-slate-500 dark:text-slate-400'}`}
                 >
                   Grade
                 </button>
@@ -212,7 +212,7 @@ export function MediaAssetPicker({
                 type="button"
                 onClick={() => onChange('')}
                 title="Remover imagem"
-                className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-100"
+                className="inline-flex items-center gap-1 rounded border border-red-200 dark:border-red-800/60 bg-red-50 dark:bg-red-950/40 px-2 py-1 text-[11px] font-medium text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/60"
               >
                 <X className="h-3 w-3" /> Limpar
               </button>
@@ -224,7 +224,7 @@ export function MediaAssetPicker({
       <div className={`grid gap-3 ${compact ? 'grid-cols-1' : 'sm:grid-cols-[160px_1fr]'}`}>
         {/* Visual Preview Box */}
         <div
-          className={`relative flex items-center justify-center overflow-hidden rounded-md border border-slate-200 ${previewBgClass} ${
+          className={`relative flex items-center justify-center overflow-hidden rounded-md border border-slate-200 dark:border-[#1E2E47] ${previewBgClass} ${
             compact ? 'h-24' : 'h-28'
           }`}
         >
@@ -269,15 +269,15 @@ export function MediaAssetPicker({
             }}
             className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-3 py-2.5 text-xs transition-colors ${
               dragging
-                ? 'border-[var(--color-primary)] bg-slate-50'
-                : 'border-slate-300 bg-slate-50/60 hover:border-slate-400'
+                ? 'border-[var(--color-primary)] bg-slate-50 dark:bg-[#111C30]'
+                : 'border-slate-300 dark:border-[#2C3F5E] bg-slate-50/60 dark:bg-[#111C30]/60 hover:border-slate-400'
             }`}
           >
-            <div className="flex items-center gap-2 text-slate-600">
+            <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
               {uploading ? (
-                <Loader2 className="h-4 w-4 animate-spin text-slate-700 shrink-0" />
+                <Loader2 className="h-4 w-4 animate-spin text-slate-700 dark:text-slate-200 shrink-0" />
               ) : (
-                <Upload className="h-4 w-4 text-slate-500 shrink-0" />
+                <Upload className="h-4 w-4 text-slate-500 dark:text-slate-400 shrink-0" />
               )}
               <span className="leading-snug">
                 {uploading ? 'Otimizando e importando...' : 'Arraste, cole (Ctrl+V) ou selecione (PNG, JPG, WEBP, SVG, ICO)'}
@@ -323,10 +323,10 @@ export function MediaAssetPicker({
               }}
               readOnly={value.startsWith('data:')}
               placeholder="Ou cole a URL pública (https://... ou /src/assets/...)"
-              className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[var(--color-primary)] focus:outline-none"
+              className="w-full rounded-md border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:border-[var(--color-primary)] focus:outline-none"
             />
           </div>
-          {hint && <p className="text-[11px] text-slate-500 leading-snug">{hint}</p>}
+          {hint && <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{hint}</p>}
           {errorMsg && <p className="text-[11px] font-medium text-red-600">{errorMsg}</p>}
         </div>
       </div>
@@ -338,7 +338,7 @@ export function MediaAssetPicker({
         maxWidth="max-w-4xl"
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-[#1E2E47] pb-3">
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
@@ -357,7 +357,7 @@ export function MediaAssetPicker({
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     libFilter === tab.id
                       ? 'bg-[var(--color-primary)] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      : 'bg-slate-100 dark:bg-[#162238] text-slate-700 dark:text-slate-200 hover:bg-slate-200'
                   }`}
                 >
                   {tab.label}
@@ -376,18 +376,18 @@ export function MediaAssetPicker({
           </div>
 
           {loadingLib ? (
-            <div className="flex items-center justify-center py-10 text-xs text-slate-500 gap-2">
+            <div className="flex items-center justify-center py-10 text-xs text-slate-500 dark:text-slate-400 gap-2">
               <Loader2 className="h-4 w-4 animate-spin" /> Carregando biblioteca...
             </div>
           ) : (
             <div className="space-y-5">
               {/* Imported Assets in Firestore */}
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                   Mídias Importadas ({filteredAssets.length})
                 </h4>
                 {filteredAssets.length === 0 ? (
-                  <p className="text-xs text-slate-500 rounded-md border border-dashed border-slate-200 p-4">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 rounded-md border border-dashed border-slate-200 dark:border-[#1E2E47] p-4">
                     Nenhuma mídia importada nesta categoria ainda. Importe um arquivo para salvá-lo aqui.
                   </p>
                 ) : (
@@ -397,8 +397,8 @@ export function MediaAssetPicker({
                       return (
                         <div
                           key={asset.id}
-                          className={`group rounded-lg border overflow-hidden bg-white transition-all ${
-                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200 hover:border-slate-300'
+                          className={`group rounded-lg border overflow-hidden bg-white dark:bg-[#0D1422] transition-all ${
+                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
                           }`}
                         >
                           <button
@@ -409,7 +409,7 @@ export function MediaAssetPicker({
                             }}
                             className="w-full text-left"
                           >
-                            <div className="h-24 w-full bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:10px_10px] bg-slate-50 flex items-center justify-center overflow-hidden">
+                            <div className="h-24 w-full bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:10px_10px] bg-slate-50 dark:bg-[#111C30] flex items-center justify-center overflow-hidden">
                               <img
                                 src={asset.url}
                                 alt={asset.nome}
@@ -423,15 +423,15 @@ export function MediaAssetPicker({
                               />
                             </div>
                             <div className="p-2">
-                              <p className="truncate text-xs font-medium text-slate-800">{asset.nome}</p>
-                              <p className="text-[10px] text-slate-500">
+                              <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">{asset.nome}</p>
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">
                                 {asset.largura ? `${asset.largura}×${asset.altura} · ` : ''}
                                 {Math.max(1, Math.round(asset.tamanhoBytes / 1024))} KB
                               </p>
                             </div>
                           </button>
-                          <div className="flex items-center justify-between border-t border-slate-100 px-2 py-1 bg-slate-50/70">
-                            <span className="text-[10px] uppercase text-slate-500">{asset.categoria}</span>
+                          <div className="flex items-center justify-between border-t border-slate-100 dark:border-[#1E2E47] px-2 py-1 bg-slate-50/70 dark:bg-[#111C30]/70">
+                            <span className="text-[10px] uppercase text-slate-500 dark:text-slate-400">{asset.categoria}</span>
                             <div className="flex items-center gap-1">
                               {selected && <Check className="h-3.5 w-3.5 text-emerald-600" />}
                               {role === 'admin' && (
@@ -456,7 +456,7 @@ export function MediaAssetPicker({
               {/* Built-in Gallery */}
               {filteredBuiltIn.length > 0 && (
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                     Galeria Institucional Inclusa
                   </h4>
                   <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
@@ -470,8 +470,8 @@ export function MediaAssetPicker({
                             onChange(item.url);
                             setLibraryOpen(false);
                           }}
-                          className={`rounded-lg border overflow-hidden bg-white text-left transition-all ${
-                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200 hover:border-slate-300'
+                          className={`rounded-lg border overflow-hidden bg-white dark:bg-[#0D1422] text-left transition-all ${
+                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
                           }`}
                         >
                           <div
@@ -479,8 +479,8 @@ export function MediaAssetPicker({
                               item.categoria === 'logo' || item.categoria === 'favicon'
                                 ? item.id.includes('escur')
                                   ? 'bg-[#081726]'
-                                  : 'bg-[#F7F5F0]'
-                                : 'bg-slate-100'
+                                  : 'bg-[#F7F5F0] dark:bg-[#111C30]'
+                                : 'bg-slate-100 dark:bg-[#162238]'
                             }`}
                           >
                             {(() => {
@@ -506,7 +506,7 @@ export function MediaAssetPicker({
                             })()}
                           </div>
                           <div className="p-2 flex items-center justify-between gap-1">
-                            <span className="truncate text-xs font-medium text-slate-800">{item.nome}</span>
+                            <span className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">{item.nome}</span>
                             {selected && <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
                           </div>
                         </button>
@@ -519,7 +519,7 @@ export function MediaAssetPicker({
               {/* Express Server Uploads fallback */}
               {serverMedia.length > 0 && (
                 <div>
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
                     Arquivos no Servidor ({serverMedia.length})
                   </h4>
                   <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
@@ -528,8 +528,8 @@ export function MediaAssetPicker({
                       return (
                         <div
                           key={f.url}
-                          className={`rounded-lg border overflow-hidden bg-white ${
-                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200'
+                          className={`rounded-lg border overflow-hidden bg-white dark:bg-[#0D1422] ${
+                            selected ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20' : 'border-slate-200 dark:border-[#1E2E47]'
                           }`}
                         >
                           <button
@@ -540,7 +540,7 @@ export function MediaAssetPicker({
                             }}
                             className="w-full text-left"
                           >
-                            <div className="h-20 w-full bg-slate-50 flex items-center justify-center overflow-hidden">
+                            <div className="h-20 w-full bg-slate-50 dark:bg-[#111C30] flex items-center justify-center overflow-hidden">
                               <img
                                 src={f.url}
                                 alt={f.filename}
@@ -550,11 +550,11 @@ export function MediaAssetPicker({
                               />
                             </div>
                             <div className="p-2">
-                              <p className="truncate text-[11px] font-medium text-slate-700">{f.filename}</p>
+                              <p className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-200">{f.filename}</p>
                             </div>
                           </button>
                           {role === 'admin' && (
-                            <div className="flex justify-end border-t border-slate-100 px-2 py-1">
+                            <div className="flex justify-end border-t border-slate-100 dark:border-[#1E2E47] px-2 py-1">
                               <button
                                 type="button"
                                 onClick={() => void handleDeleteServerMedia(f.filename, f.url)}

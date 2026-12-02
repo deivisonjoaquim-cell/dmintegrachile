@@ -386,7 +386,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                 type="button"
                 disabled={downloadingPdf}
                 onClick={() => void handleDownloadSignedPdf(doc)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap disabled:opacity-50"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/20 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238] whitespace-nowrap disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5" />
                 {downloadingPdf ? 'Gerando...' : 'Baixar PDF'}
@@ -397,7 +397,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
               disabled={submitting}
               onClick={onClose}
               aria-label="Fechar janela de assinatura"
-              className="p-2 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
+              className="p-2 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white disabled:opacity-40"
             >
               <X className="w-4 h-4" />
             </button>
@@ -767,7 +767,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                       </div>
 
                       {/* Pré-visualização da assinatura tipográfica */}
-                      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white px-4 py-4 text-center space-y-1.5">
+                      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] px-4 py-4 text-center space-y-1.5">
                         <p
                           className="text-3xl sm:text-4xl leading-snug break-words"
                           style={{
@@ -778,7 +778,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                         >
                           {signerName.trim() || 'Digite seu nome completo acima'}
                         </p>
-                        <div className="mx-auto max-w-[260px] border-t border-slate-300 pt-1 text-[10px] font-mono text-slate-500">
+                        <div className="mx-auto max-w-[260px] border-t border-slate-300 dark:border-[#2C3F5E] pt-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
                           Prévia da assinatura ({selectedTypedStyleObj.label})
                         </div>
                       </div>
@@ -839,7 +839,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                         setAceiteTermo(e.target.checked);
                         if (e.target.checked) setValidationError(null);
                       }}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F3D91] focus:ring-[#0F3D91]"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-[#2C3F5E] text-[#0F3D91] dark:text-[#60A5FA] focus:ring-[#0F3D91]"
                     />
                     <span className="text-xs text-[#334155] dark:text-slate-300 leading-relaxed">
                       Declaro que li integralmente o documento <strong>{doc.titulo}</strong> e concordo em formalizá-lo
@@ -915,7 +915,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                     setConfirmError(null);
                   }}
                   aria-label="Voltar para revisão"
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -932,7 +932,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                   <div className="sm:col-span-2">
                     <dt className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Documento</dt>
                     <dd className="font-semibold text-[#070E1C] dark:text-white mt-0.5">
-                      {doc.titulo} <span className="font-mono text-slate-500">(v{doc.versao})</span>
+                      {doc.titulo} <span className="font-mono text-slate-500 dark:text-slate-400">(v{doc.versao})</span>
                     </dd>
                   </div>
                   <div>
@@ -967,7 +967,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                     <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       Prévia da assinatura que será aplicada ao documento
                     </p>
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white p-3 flex items-center justify-center">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1422] p-3 flex items-center justify-center">
                       <img
                         src={pendingConfirm.signatureDataUrl}
                         alt="Prévia da assinatura capturada"
@@ -980,7 +980,7 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                     <span className="font-semibold text-[#070E1C] dark:text-white truncate">
                       {pendingConfirm.file.name}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                       {(pendingConfirm.file.size / 1024).toFixed(0)} KB
                     </span>
                   </div>

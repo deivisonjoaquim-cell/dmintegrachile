@@ -43,9 +43,13 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
       aria-label="Resumo executivo e próximas ações do cliente"
       className="space-y-4"
     >
-      {/* 4 Indicadores Executivos (KPI Strip) */}
+      {/* 4 Indicadores Executivos Interativos (KPI Strip) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => onSelectTab('processo')}
+          className="text-left rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91]/50 dark:hover:border-[#3B82F6]/60 p-4 space-y-1.5 transition-colors"
+        >
           <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
             Etapa do Processo
           </p>
@@ -53,24 +57,52 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
             {kpis.pipelineStage}
             <span className="text-sm font-normal text-slate-400">/{kpis.pipelineTotal}</span>
           </p>
+          <div className="h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[#1E2E47] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#0F3D91] dark:bg-[#3B82F6] transition-all duration-300"
+              style={{
+                width: `${Math.min(100, Math.max(6, Math.round((kpis.pipelineStage / Math.max(1, kpis.pipelineTotal)) * 100)))}%`,
+              }}
+            />
+          </div>
           <p className="text-xs text-[#475569] dark:text-slate-300 truncate">{kpis.statusSermig}</p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => onSelectTab('documentos')}
+          className="text-left rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91]/50 dark:hover:border-[#3B82F6]/60 p-4 space-y-1.5 transition-colors"
+        >
           <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
             Prontidão Documental
           </p>
           <p className="font-mono text-2xl font-bold tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">
             {kpis.readinessPct}%
           </p>
+          <div className="h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[#1E2E47] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#C9A86A] transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(4, kpis.readinessPct))}%` }}
+            />
+          </div>
           <p className="text-xs text-[#475569] dark:text-slate-300 tabular-nums">
             {kpis.mandatoryDocsCount > 0
               ? `${kpis.approvedDocsCount} de ${kpis.mandatoryDocsCount} obrigatórios`
               : 'Checklist em preparação'}
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => {
+            if (actions[0]) {
+              handleActionClick(actions[0]);
+            } else {
+              onSelectTab('documentos');
+            }
+          }}
+          className="text-left rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-amber-500/60 dark:hover:border-amber-400/60 p-4 space-y-1.5 transition-colors"
+        >
           <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
             Pendências Prioritárias
           </p>
@@ -83,16 +115,20 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
           >
             {kpis.pendingActionsCount}
           </p>
-          <p className="text-xs text-[#475569] dark:text-slate-300 truncate">
+          <p className="text-xs text-[#475569] dark:text-slate-300 truncate pt-1">
             {kpis.reprovedDocsCount > 0
               ? `${kpis.reprovedDocsCount} doc(s) para reenvio`
               : kpis.unsignedDocsCount > 0
                 ? `${kpis.unsignedDocsCount} assinatura(s) pendente(s)`
                 : 'Nenhuma trava crítica'}
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-4 space-y-1">
+        <button
+          type="button"
+          onClick={() => onSelectTab('processo')}
+          className="text-left rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#C9A86A]/70 p-4 space-y-1.5 transition-colors"
+        >
           <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400 flex items-center gap-1">
             <Calendar className="w-3 h-3 text-[#C9A86A]" />
             Próximo Marco
@@ -100,10 +136,10 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
           <p className="font-mono text-lg sm:text-xl font-bold tabular-nums text-[#0B1628] dark:text-white leading-tight pt-0.5">
             {kpis.nextMilestoneLabel}
           </p>
-          <p className="text-xs text-[#475569] dark:text-slate-300 truncate" title={kpis.nextMilestoneSub}>
+          <p className="text-xs text-[#475569] dark:text-slate-300 truncate pt-0.5" title={kpis.nextMilestoneSub}>
             {kpis.nextMilestoneSub}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* Central de Próximas Ações Recomendadas */}

@@ -892,7 +892,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                 }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-[#0D1422] shadow transition ${
                     policy.enabled ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
@@ -1053,7 +1053,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                     onChange={(e) =>
                       updatePolicy((prev) => ({ ...prev, includeCaseDocuments: e.target.checked }))
                     }
-                    className="rounded border-slate-300"
+                    className="rounded border-slate-300 dark:border-[#2C3F5E]"
                   />
                   Documentos do Checklist (certidões, antecedentes, etc.)
                 </label>
@@ -1064,7 +1064,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                     onChange={(e) =>
                       updatePolicy((prev) => ({ ...prev, includePassports: e.target.checked }))
                     }
-                    className="rounded border-slate-300"
+                    className="rounded border-slate-300 dark:border-[#2C3F5E]"
                   />
                   Passaportes (titular e dependentes)
                 </label>
@@ -1075,7 +1075,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                     onChange={(e) =>
                       updatePolicy((prev) => ({ ...prev, includeVisaAndResidence: e.target.checked }))
                     }
-                    className="rounded border-slate-300"
+                    className="rounded border-slate-300 dark:border-[#2C3F5E]"
                   />
                   Vistos, Residências &amp; Prazos SERMIG
                 </label>
@@ -1092,7 +1092,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                     onChange={(e) =>
                       updatePolicy((prev) => ({ ...prev, copyConsultant: e.target.checked }))
                     }
-                    className="rounded border-slate-300"
+                    className="rounded border-slate-300 dark:border-[#2C3F5E]"
                   />
                   Enviar cópia (CC) para o administrador ({userProfile.email})
                 </label>
@@ -1524,7 +1524,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                 type="button"
                 onClick={() => setPreviewModal(null)}
                 aria-label="Fechar pré-visualização HTML"
-                className="p-1.5 rounded-lg text-[#4A5A6D] hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+                className="p-1.5 rounded-lg text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1534,7 +1534,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                 title="Pré-visualização HTML do lembrete SMTP"
                 srcDoc={previewModal.html}
                 sandbox=""
-                className="w-full min-h-[460px] bg-white rounded-lg border border-[#E5DFD2]"
+                className="w-full min-h-[460px] bg-white dark:bg-[#0D1422] rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47]"
               />
             </div>
           </div>

@@ -83,7 +83,7 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
           </div>
 
           {cert.directorSignatureImageUrl && (
-            <div className="bg-[#FAF8F4] border border-slate-200 rounded-md px-2.5 py-2">
+            <div className="bg-[#FAF8F4] border border-slate-200 dark:border-[#1E2E47] rounded-md px-2.5 py-2">
               <img
                 src={cert.directorSignatureImageUrl}
                 alt={`Assinatura eletrônica do ${cert.directorRole}`}
@@ -137,7 +137,7 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
           </div>
 
           {cert.signatureImageUrl && (
-            <div className="bg-[#FAF8F4] border border-slate-200 rounded-md px-2.5 py-2">
+            <div className="bg-[#FAF8F4] border border-slate-200 dark:border-[#1E2E47] rounded-md px-2.5 py-2">
               <img
                 src={cert.signatureImageUrl}
                 alt="Assinatura eletrônica do contratante"

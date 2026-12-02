@@ -405,7 +405,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                   <div className="flex items-center gap-2 text-xs text-[#E5C76B] font-medium tabular-nums">
                     <Compass className="w-3.5 h-3.5 shrink-0" />
                     <span>Guia rápido do Diagnóstico</span>
-                    <span aria-hidden="true" className="text-slate-500">·</span>
+                    <span aria-hidden="true" className="text-slate-500 dark:text-slate-400">·</span>
                     <span>
                       Passo {currentStep.id} de {ONBOARDING_STEPS.length}
                     </span>
@@ -421,7 +421,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                   type="button"
                   onClick={() => onClose(dontShowAgain)}
                   aria-label="Fechar guia interativo"
-                  className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+                  className="p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -512,7 +512,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                           <span className="text-xs font-semibold text-[#E5C76B]">
                             Teste o cálculo ao vivo
                           </span>
-                          <div className="inline-flex rounded-lg bg-white/10 p-0.5 gap-0.5">
+                          <div className="inline-flex rounded-lg bg-white/10 dark:bg-[#0D1422]/10 p-0.5 gap-0.5">
                             {DEMO_RADAR_PROFILES.map((prof) => {
                               const selected = prof.id === demoProfileId;
                               return (
@@ -522,7 +522,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                                   onClick={() => setDemoProfileId(prof.id)}
                                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
                                     selected
-                                      ? 'bg-[#C8A236] text-[#0B1523]'
+                                      ? 'bg-[#C8A236] text-[#0B1523] dark:text-slate-100'
                                       : 'text-slate-200 hover:text-white'
                                   }`}
                                 >
@@ -555,7 +555,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                                   {pil.pct}%
                                 </span>
                               </div>
-                              <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                              <div className="h-1.5 rounded-full bg-white/15 dark:bg-[#0D1422]/15 overflow-hidden">
                                 <motion.div
                                   className="h-full rounded-full bg-[#C8A236]"
                                   initial={false}
@@ -629,7 +629,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                       type="checkbox"
                       checked={dontShowAgain}
                       onChange={(e) => setDontShowAgain(e.target.checked)}
-                      className="w-4 h-4 rounded border-[#DDD6C7] accent-[#0B1F33]"
+                      className="w-4 h-4 rounded border-[#DDD6C7] dark:border-[#2C3F5E] accent-[#0B1F33]"
                     />
                     <span>Não mostrar automaticamente na próxima visita</span>
                   </label>
@@ -665,7 +665,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                       onClick={handleNext}
                       className={`inline-flex items-center gap-1.5 px-5 py-2 min-h-[40px] rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                         isLast
-                          ? 'bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] shadow-[0_6px_16px_rgba(200,162,54,0.28)]'
+                          ? 'bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] dark:text-slate-100 shadow-[0_6px_16px_rgba(200,162,54,0.28)]'
                           : 'bg-[#0B1F33] hover:bg-[#132E4A] dark:bg-[#C8A236] dark:hover:bg-[#d6b145] text-white dark:text-[#0B1523]'
                       }`}
                     >

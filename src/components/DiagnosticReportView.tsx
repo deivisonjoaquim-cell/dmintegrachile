@@ -170,10 +170,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
   const confidenceBadge =
     result.confianca === 'Alta'
-      ? 'bg-emerald-50 text-[#1E7E34] border-emerald-200'
+      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#1E7E34] dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
       : result.confianca === 'Média'
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-red-50 text-[#C82333] border-red-200';
+        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+        : 'bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-400 border-red-200 dark:border-red-800/60';
 
   const tpl = SEED_MESSAGE_TEMPLATES.find((t) => t.codigo === 'POS_DIAGNOSTICO') || SEED_MESSAGE_TEMPLATES[0];
   const recommendedTitle = result.recomendada
@@ -350,11 +350,11 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               <div className="space-y-3.5 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-300">
                   <span className="text-[#E6C55A]">Dossiê de Elegibilidade Migratória</span>
-                  <span className="text-slate-500">·</span>
+                  <span className="text-slate-500 dark:text-slate-400">·</span>
                   <span className="font-mono tabular-nums">Protocolo #{protocoloRef}</span>
-                  <span className="text-slate-500">·</span>
+                  <span className="text-slate-500 dark:text-slate-400">·</span>
                   <span className={confidenceTone}>Confiança {basic.confianca}</span>
-                  <span className="text-slate-500">·</span>
+                  <span className="text-slate-500 dark:text-slate-400">·</span>
                   <span className="font-mono tabular-nums">{dataEmissao}</span>
                 </div>
 
@@ -401,7 +401,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   <span className="font-mono text-base font-medium text-slate-400 tabular-nums">/100</span>
                 </div>
 
-                <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+                <div className="h-2 rounded-full bg-white/15 dark:bg-[#0D1422]/15 overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
@@ -421,13 +421,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 <span>
                   Localização: <strong className="text-white">{basic.perfilResumo?.localizacao || answers.localizacao}</strong>
                 </span>
-                <span className="text-slate-500">·</span>
+                <span className="text-slate-500 dark:text-slate-400">·</span>
                 <span>
                   Composição: <strong className="text-white">{basic.familiaResumo}</strong>
                 </span>
                 {basic.perfilResumo?.prazo && (
                   <>
-                    <span className="text-slate-500">·</span>
+                    <span className="text-slate-500 dark:text-slate-400">·</span>
                     <span>
                       Horizonte: <strong className="text-white">{basic.perfilResumo.prazo}</strong>
                     </span>
@@ -440,7 +440,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   type="button"
                   disabled={pdfBusy !== null}
                   onClick={() => void handleDownloadPublicDossierPdf()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] font-bold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] dark:text-slate-100 font-bold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {pdfBusy === 'download'
@@ -455,7 +455,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   type="button"
                   disabled={pdfBusy !== null}
                   onClick={() => void handlePreviewPublicDossierPdf()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   {pdfBusy === 'preview'
@@ -469,7 +469,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyPublicSummary}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   {copiedMsg
@@ -484,7 +484,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
 
             {pdfFeedback && (
-              <div className="no-print mt-3 px-3.5 py-2 rounded-lg bg-white/10 border border-white/15 text-xs text-[#E6C55A] flex items-center justify-between gap-2">
+              <div className="no-print mt-3 px-3.5 py-2 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 text-xs text-[#E6C55A] flex items-center justify-between gap-2">
                 <span>{pdfFeedback}</span>
                 <button
                   type="button"
@@ -672,13 +672,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                       return (
                         <div key={dim.nome} className="space-y-1.5">
                           <div className="flex items-baseline justify-between gap-3">
-                            <span className="text-sm font-semibold text-[#0B1F33]">{dim.nome}</span>
-                            <span className="font-mono text-xs font-bold tabular-nums text-slate-700 shrink-0">
+                            <span className="text-sm font-semibold text-[#0B1F33] dark:text-slate-100">{dim.nome}</span>
+                            <span className="font-mono text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
                               {dim.pontos}/{dim.maximo} pts ({dim.percentual}%)
                               {simMatch && simMatch.percentual !== dim.percentual && (
                                 <span
                                   className={`ml-1.5 ${
-                                    simMatch.percentual > dim.percentual ? 'text-[#146B43]' : 'text-[#A61C2B]'
+                                    simMatch.percentual > dim.percentual ? 'text-[#146B43] dark:text-emerald-400' : 'text-[#A61C2B] dark:text-red-400'
                                   }`}
                                 >
                                   → {simMatch.percentual}%
@@ -686,13 +686,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                               )}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-[#EFECE4] overflow-hidden relative">
+                          <div className="h-2 rounded-full bg-[#EFECE4] dark:bg-[#162238] overflow-hidden relative">
                             <div
                               className="h-full rounded-full transition-all duration-300"
                               style={{ width: `${Math.max(4, dim.percentual)}%`, backgroundColor: barFill }}
                             />
                           </div>
-                          <p className="text-xs text-slate-600 leading-relaxed">{dim.observacao}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{dim.observacao}</p>
                         </div>
                       );
                     })}
@@ -717,12 +717,12 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
             {/* 3. PONTOS FORTES vs. PONTOS DE ATENÇÃO */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
-              <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] p-5 sm:p-6 space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#146B43]">
+              <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-5 sm:p-6 space-y-3.5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#146B43] dark:text-emerald-400">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   Por que esta rota se destaca no seu perfil
                 </div>
-                <ul className="space-y-2.5 text-sm text-slate-700">
+                <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-200">
                   {(basic.pontosFortes && basic.pontosFortes.length > 0
                     ? basic.pontosFortes
                     : ['Enquadramento preliminar compatível com as normas vigentes do SERMIG.']
@@ -735,13 +735,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[#E5DFD2] bg-white p-5 sm:p-6 space-y-3.5">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#8C6D14]">
+              <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 sm:p-6 space-y-3.5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
                   <Compass className="w-4 h-4 shrink-0" />
                   Pontos de verificação antes de emitir certidões
                 </div>
                 {basic.pontosAtencao && basic.pontosAtencao.length > 0 ? (
-                  <ul className="space-y-2.5 text-sm text-slate-700">
+                  <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-200">
                     {basic.pontosAtencao.map((item) => (
                       <li key={item} className="flex items-start gap-2.5 leading-relaxed">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#C9A227] shrink-0 mt-2" />
@@ -750,7 +750,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-slate-700 leading-relaxed">
+                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                     Não identificamos bloqueios críticos imediatos nas respostas informadas. A etapa decisiva agora é validar validade de antecedentes (60 dias), apostilamento e sequência correta de protocolo para evitar exigências do SERMIG.
                   </p>
                 )}
@@ -760,11 +760,11 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             {/* 4. ROTEIRO MACRO EM 4 FASES */}
             {basic.roteiroMacro && basic.roteiroMacro.length > 0 && (
               <div className="space-y-4 pt-2">
-                <div className="pb-3 border-b border-[#E5DFD2]">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14]">
+                <div className="pb-3 border-b border-[#E5DFD2] dark:border-[#1E2E47]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
                     Visão Estruturada da Jornada
                   </p>
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1F33] mt-0.5">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
                     Roteiro Macro do Processo em 4 Fases
                   </h2>
                 </div>
@@ -773,17 +773,17 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   {basic.roteiroMacro.map((stepItem) => (
                     <div
                       key={stepItem.fase}
-                      className="rounded-xl border border-[#E5DFD2] bg-white p-4 flex flex-col justify-between gap-3"
+                      className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 flex flex-col justify-between gap-3"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold tabular-nums text-[#8C6D14]">
+                          <span className="font-mono text-xs font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B]">
                             FASE 0{stepItem.fase}
                           </span>
-                          <span className="text-[11px] text-[#4A5A6D] truncate">{stepItem.foco}</span>
+                          <span className="text-[11px] text-[#4A5A6D] dark:text-slate-300 truncate">{stepItem.foco}</span>
                         </div>
-                        <h3 className="text-sm font-bold text-[#0B1F33] leading-snug">{stepItem.titulo}</h3>
-                        <p className="text-xs text-[#4A5A6D] leading-relaxed">{stepItem.resumo}</p>
+                        <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 leading-snug">{stepItem.titulo}</h3>
+                        <p className="text-xs text-[#4A5A6D] dark:text-slate-300 leading-relaxed">{stepItem.resumo}</p>
                       </div>
                     </div>
                   ))}
@@ -792,7 +792,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             )}
 
             {/* 4B. RADAR DE PRAZOS & VALIDADES CRÍTICAS SERMIG (Especialista em Imigração) */}
-            <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] overflow-hidden">
+            <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] overflow-hidden">
               <div className="px-5 py-3.5 bg-[#0B1F33] text-white flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[#E5C76B]" />
@@ -802,32 +802,32 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </div>
                 <span className="text-[11px] font-mono text-slate-300">Referência operacional Brasil – Chile</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD2]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD2] dark:divide-[#1E2E47]">
                 <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#A61C2B]">60 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33]">Antecedentes Polícia Federal</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                  <p className="font-mono text-base font-bold tabular-nums text-[#A61C2B] dark:text-red-400">60 dias</p>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Antecedentes Polícia Federal</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Certidão vence rápido no SERMIG; deve ser emitida por último, imediatamente antes do protocolo.
                   </p>
                 </div>
                 <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#8C6D14]">Haia CNJ</p>
-                  <p className="text-xs font-bold text-[#0B1F33]">Apostilamento Obrigatório</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                  <p className="font-mono text-base font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B]">Haia CNJ</p>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Apostilamento Obrigatório</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Certidões civis e antecedentes emitidos no Brasil exigem Apostila da Haia com QR Code legível.
                   </p>
                 </div>
                 <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#0B1F33]">90 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33]">Ingresso pós-Estampado</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                  <p className="font-mono text-base font-bold tabular-nums text-[#0B1F33] dark:text-slate-100">90 dias</p>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Ingresso pós-Estampado</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Após aprovação e download do Estampado Electrónico, respeite o prazo legal para entrada no Chile.
                   </p>
                 </div>
                 <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#146B43]">30 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33]">Emissão da Cédula (RUT)</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                  <p className="font-mono text-base font-bold tabular-nums text-[#146B43] dark:text-emerald-400">30 dias</p>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Emissão da Cédula (RUT)</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Prazo legal após o ingresso no Chile para agendar e solicitar sua Cédula de Identidade / RUT.
                   </p>
                 </div>
@@ -835,37 +835,37 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
 
             {/* 4C. ORDEM OPERACIONAL RECOMENDADA DE EMISSÃO DOCUMENTAL */}
-            <div className="rounded-xl border border-[#E5DFD2] bg-white p-5 space-y-3.5">
+            <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-3.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14]">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
                     Sequência para Evitar Vencimento de Documentos
                   </p>
-                  <h3 className="text-sm font-bold text-[#0B1F33] mt-0.5">
+                  <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
                     Ordem prática recomendada antes do protocolo no SERMIG
                   </h3>
                 </div>
-                <span className="text-[11px] text-slate-500">Evita reemissão de taxas e cartório</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Evita reemissão de taxas e cartório</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="rounded-lg border border-[#E5DFD2] bg-[#FAF9F6] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#8C6D14]">PASSO 01</span>
-                  <p className="text-xs font-bold text-[#0B1F33]">Passaporte &amp; Certidões Civis</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
+                  <span className="font-mono text-[11px] font-bold text-[#8C6D14] dark:text-[#E5C76B]">PASSO 01</span>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Passaporte &amp; Certidões Civis</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Verifique validade do passaporte (ideal ≥ 12 meses) e emita certidões de nascimento/casamento atualizadas.
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#E5DFD2] bg-[#FAF9F6] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#8C6D14]">PASSO 02</span>
-                  <p className="text-xs font-bold text-[#0B1F33]">Apostila da Haia (CNJ)</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
+                  <span className="font-mono text-[11px] font-bold text-[#8C6D14] dark:text-[#E5C76B]">PASSO 02</span>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Apostila da Haia (CNJ)</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Apostile em cartório brasileiro habilitado todas as certidões e vínculos com QR Code legível em PDF colorido.
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#E5DFD2] bg-[#FAF9F6] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#A61C2B]">PASSO 03 · POR ÚLTIMO</span>
-                  <p className="text-xs font-bold text-[#0B1F33]">Antecedentes PF (60 dias)</p>
-                  <p className="text-[11px] text-[#4A5A6D] leading-relaxed">
+                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
+                  <span className="font-mono text-[11px] font-bold text-[#A61C2B] dark:text-red-400">PASSO 03 · POR ÚLTIMO</span>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Antecedentes PF (60 dias)</p>
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                     Emita e apostile os antecedentes criminais somente quando todo o restante estiver pronto para protocolar.
                   </p>
                 </div>
@@ -877,47 +877,47 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               <div className="space-y-3 pt-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14]">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
                       Comparativo de Enquadramento SERMIG
                     </p>
-                    <h3 className="text-sm font-bold text-[#0B1F33] mt-0.5">
+                    <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
                       Rota principal recomendada vs. rotas alternativas avaliadas
                     </h3>
                   </div>
-                  <span className="text-[11px] text-slate-500">Análise jurídica integral liberada na consultoria</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Análise jurídica integral liberada na consultoria</span>
                 </div>
-                <div className="rounded-xl border border-[#E5DFD2] overflow-x-auto">
+                <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] overflow-x-auto">
                   <table className="w-full min-w-[540px] text-left border-collapse text-xs">
                     <thead>
-                      <tr className="bg-[#FAF9F6] border-b border-[#E5DFD2] text-[11px] text-slate-500">
+                      <tr className="bg-[#FAF9F6] dark:bg-[#111C30] border-b border-[#E5DFD2] dark:border-[#1E2E47] text-[11px] text-slate-500 dark:text-slate-400">
                         <th className="py-2.5 px-4 font-semibold">Subcategoria SERMIG</th>
                         <th className="py-2.5 px-4 font-semibold">Pedido dentro do Chile</th>
                         <th className="py-2.5 px-4 font-semibold w-44 text-right">Aderência ao Perfil</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5DFD2] bg-white">
+                    <tbody className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47] bg-white dark:bg-[#0D1422]">
                       {/* Linha 1: Rota Principal Recomendada */}
                       <tr className="bg-[#0B1F33]/[0.03]">
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-[#0B1F33]">{basic.subcategoriaNome}</span>
-                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#146B43]">
+                            <span className="font-bold text-[#0B1F33] dark:text-slate-100">{basic.subcategoriaNome}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#146B43] dark:text-emerald-400">
                               · Rota Principal
                             </span>
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-medium text-[#0B1F33]">
+                        <td className="py-3 px-4 font-medium text-[#0B1F33] dark:text-slate-100">
                           {basic.permiteDentroChile || 'Condicional'}
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-2.5">
-                            <div className="w-20 h-1.5 rounded-full bg-[#EFECE4] overflow-hidden shrink-0">
+                            <div className="w-20 h-1.5 rounded-full bg-[#EFECE4] dark:bg-[#162238] overflow-hidden shrink-0">
                               <div
                                 className="h-full rounded-full bg-[#146B43]"
                                 style={{ width: `${Math.max(8, Math.min(100, basic.notaViabilidade))}%` }}
                               />
                             </div>
-                            <span className="font-mono font-bold tabular-nums text-[#0B1F33] w-12 text-right">
+                            <span className="font-mono font-bold tabular-nums text-[#0B1F33] dark:text-slate-100 w-12 text-right">
                               {basic.notaViabilidade}/100
                             </span>
                           </div>
@@ -925,17 +925,17 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                       </tr>
                       {basic.alternativasMapeadas.map((alt) => (
                         <tr key={alt.codigo}>
-                          <td className="py-3 px-4 font-medium text-slate-800">{alt.nome}</td>
-                          <td className="py-3 px-4 text-slate-600">{alt.permiteDentroChile}</td>
+                          <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-100">{alt.nome}</td>
+                          <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{alt.permiteDentroChile}</td>
                           <td className="py-3 px-4">
                             <div className="flex items-center justify-end gap-2.5">
-                              <div className="w-20 h-1.5 rounded-full bg-[#EFECE4] overflow-hidden shrink-0">
+                              <div className="w-20 h-1.5 rounded-full bg-[#EFECE4] dark:bg-[#162238] overflow-hidden shrink-0">
                                 <div
                                   className="h-full rounded-full bg-[#0B1F33]/70"
                                   style={{ width: `${Math.max(8, Math.min(100, alt.aderencia))}%` }}
                                 />
                               </div>
-                              <span className="font-mono font-semibold tabular-nums text-slate-700 w-12 text-right">
+                              <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-200 w-12 text-right">
                                 {alt.aderencia}/100
                               </span>
                             </div>
@@ -949,15 +949,15 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             )}
 
             {/* 6. O QUE É LIBERADO NA CONSULTORIA */}
-            <div className="rounded-xl border border-[#E5DFD2] bg-[#FAF9F6] p-5 sm:p-6 space-y-3.5">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#0B1F33]">
-                <Lock className="w-4 h-4 text-[#8C6D14] shrink-0" />
+            <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-5 sm:p-6 space-y-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                <Lock className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
                 Entregáveis técnicos liberados ao contratar a consultoria
               </div>
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs text-slate-700">
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs text-slate-700 dark:text-slate-200">
                 {basic.itensBloqueados.map((item) => (
                   <li key={item} className="flex items-start gap-2 leading-relaxed">
-                    <FileCheck2 className="w-3.5 h-3.5 text-[#8C6D14] shrink-0 mt-0.5" />
+                    <FileCheck2 className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] shrink-0 mt-0.5" />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -967,39 +967,39 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
         </section>
 
         {/* 7. PRÓXIMO PASSO — COMPARATIVO DAS DUAS MODALIDADES DE CONSULTORIA */}
-        <section className="no-print bg-white border border-[#E5DFD2] rounded-2xl p-6 sm:p-9 space-y-6">
+        <section className="no-print bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-6 sm:p-9 space-y-6">
           <div className="space-y-1.5 max-w-2xl">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8C6D14]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8C6D14] dark:text-[#E5C76B]">
               Próximo passo — Escolha como prefere conduzir seu processo
             </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0B1F33]">
+            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0B1F33] dark:text-slate-100">
               Transforme este diagnóstico em um processo seguro e bem protocolado
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               Opte pela <strong>Consultoria Orientativa</strong> (você protocola com nossa conferência técnica e checklist exato) ou pela <strong>Consultoria Completa</strong> (nossa equipe executa e acompanha todas as etapas por você).
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Consultoria Orientativa */}
-            <div className="rounded-2xl border border-[#E5DFD2] bg-[#FAF9F6] p-6 flex flex-col justify-between gap-6">
+            <div className="rounded-2xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-6 flex flex-col justify-between gap-6">
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                     {planOrientativa.badgeLabel}
                   </p>
-                  <h3 className="font-display text-xl font-bold text-[#0B1F33]">{planOrientativa.nome}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">{planOrientativa.subtitulo}</p>
+                  <h3 className="font-display text-xl font-bold text-[#0B1F33] dark:text-slate-100">{planOrientativa.nome}</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{planOrientativa.subtitulo}</p>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white border border-[#E5DFD2] text-xs text-slate-700 leading-relaxed">
-                  <strong className="text-[#0B1F33]">Protocolo SERMIG:</strong> realizado pelo próprio cliente com nosso guia técnico e auditoria prévia dos documentos.
+                <div className="p-3.5 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                  <strong className="text-[#0B1F33] dark:text-slate-100">Protocolo SERMIG:</strong> realizado pelo próprio cliente com nosso guia técnico e auditoria prévia dos documentos.
                 </div>
 
-                <ul className="space-y-2.5 text-xs text-slate-700">
+                <ul className="space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
                   {planOrientativa.inclui.map((item) => (
                     <li key={item} className="flex items-start gap-2 leading-relaxed">
-                      <CheckCircle2 className="w-4 h-4 text-[#146B43] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[#146B43] dark:text-emerald-400 shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>
                   ))}
@@ -1034,7 +1034,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   <p className="text-xs text-slate-300 leading-relaxed">{planCompleta.subtitulo}</p>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-white/10 border border-white/15 text-xs text-slate-100 leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 text-xs text-slate-100 leading-relaxed">
                   <strong className="text-white">Protocolo SERMIG:</strong> conduzido integralmente pela nossa equipe, do dossiê ao Estampado Eletrônico e Cédula.
                 </div>
 
@@ -1056,7 +1056,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   onClick={() => {
                     if (onLogWhatsApp) void onLogWhatsApp('Interesse Consultoria Completa', waMessage);
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#C9A227] text-[#0B1523] text-sm font-bold hover:bg-[#d6b13a] transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#C9A227] text-[#0B1523] dark:text-slate-100 text-sm font-bold hover:bg-[#d6b13a] transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
                   Falar sobre Consultoria Completa
@@ -1066,15 +1066,15 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[#E5DFD2] text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-[#E5DFD2] dark:border-[#1E2E47] text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
               {onOpenCalendly && (
                 <button
                   type="button"
                   onClick={onOpenCalendly}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] bg-white font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] hover:border-[#C8A236]/60 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] hover:border-[#C8A236]/60 transition-colors"
                 >
-                  <Calendar className="w-3.5 h-3.5 text-[#8C6D14]" />
+                  <Calendar className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
                   Agendar conversa inicial
                 </button>
               )}
@@ -1082,9 +1082,9 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/acompanhar')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] bg-white font-semibold text-[#0B1F33] hover:bg-[#FAF9F6] hover:border-[#C8A236]/60 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] hover:border-[#C8A236]/60 transition-colors"
                 >
-                  <UserCheck className="w-3.5 h-3.5 text-[#0B1F33]" />
+                  <UserCheck className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" />
                   Já contratei — acessar Portal
                 </button>
               )}
@@ -1093,7 +1093,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               <button
                 type="button"
                 onClick={onRestart}
-                className="inline-flex items-center gap-1.5 text-[#4A5A6D] hover:text-[#0B1F33] font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] font-semibold transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Refazer diagnóstico
@@ -1102,7 +1102,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           </div>
         </section>
 
-        <p className="text-[11px] text-slate-500 text-center max-w-3xl mx-auto leading-relaxed">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center max-w-3xl mx-auto leading-relaxed">
           {empresa.avisoLegal}
         </p>
 
@@ -1260,25 +1260,25 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
   const renderActionBlock = (title: string, badge: string, items: ActionPlanItem[], accentClass: string) => (
     <div className={`rounded-xl border p-4 space-y-2.5 ${accentClass}`}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/80 border border-slate-200 text-slate-700">
+        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{title}</h3>
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/80 dark:bg-[#0D1422]/80 border border-slate-200 dark:border-[#1E2E47] text-slate-700 dark:text-slate-200">
           {badge}
         </span>
       </div>
       {items.length === 0 ? (
-        <p className="text-xs text-slate-500">Nenhuma ação pendente neste bloco.</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Nenhuma ação pendente neste bloco.</p>
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
-            <li key={item.id} className="bg-white rounded-lg border border-slate-200/80 p-3 text-xs space-y-1">
+            <li key={item.id} className="bg-white dark:bg-[#0D1422] rounded-lg border border-slate-200/80 dark:border-[#1E2E47] p-3 text-xs space-y-1">
               <div className="flex items-start justify-between gap-2">
-                <span className="font-semibold text-slate-900">{item.titulo}</span>
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0 tabular-nums">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{item.titulo}</span>
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-600 dark:text-slate-300 shrink-0 tabular-nums">
                   {item.validadeDias > 0 ? `Validade ${item.validadeDias}d` : 'Sem vencimento'}
                 </span>
               </div>
-              <p className="text-slate-600 leading-relaxed">{item.detalhe}</p>
-              <p className="text-[11px] text-slate-500">Órgão: {item.orgao}</p>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{item.detalhe}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Órgão: {item.orgao}</p>
             </li>
           ))}
         </ul>
@@ -1290,19 +1290,19 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
   if (result.dadosInsuficientes || !result.recomendada) {
     return (
       <div className="space-y-6">
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-sm flex items-start justify-between gap-4">
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-300 text-sm flex items-start justify-between gap-4">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">{result.avisoOrientativo}</p>
-              <p className="text-xs text-amber-800 mt-1">{empresa.avisoLegal}</p>
+              <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">{empresa.avisoLegal}</p>
             </div>
           </div>
           {onRestart && (
             <button
               type="button"
               onClick={onRestart}
-              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-slate-800"
+              className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Refazer diagnóstico
@@ -1310,10 +1310,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
-          <h2 className="text-xl font-bold text-slate-900">Dados insuficientes para indicação de subcategoria</h2>
-          <p className="text-sm text-slate-600">{result.mensagemDadosInsuficientes}</p>
-          <ul className="space-y-1.5 text-sm text-slate-700">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 sm:p-8 space-y-4">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Dados insuficientes para indicação de subcategoria</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300">{result.mensagemDadosInsuficientes}</p>
+          <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-200">
             {result.informacoesQueMudariamResultado.map((info, i) => (
               <li key={i} className="flex items-center gap-2">
                 <HelpCircle className="w-4 h-4 text-[var(--color-primary)] shrink-0" />
@@ -1339,11 +1339,11 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
           )}
           <div>
-            <p className="text-base font-bold text-slate-900">{empresa.nome_empresa}</p>
-            <p className="text-xs text-slate-600">{empresa.razao_social_cnpj_rut}</p>
+            <p className="text-base font-bold text-slate-900 dark:text-slate-100">{empresa.nome_empresa}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">{empresa.razao_social_cnpj_rut}</p>
           </div>
         </div>
-        <div className="text-right text-xs text-slate-700">
+        <div className="text-right text-xs text-slate-700 dark:text-slate-200">
           <p className="font-bold">Relatório de Pré-Análise Migratória</p>
           <p>Emitido em {formatDateBR(new Date())} (America/Sao_Paulo)</p>
           <p>
@@ -1353,7 +1353,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       </div>
 
       {/* Resumo Cliente no PDF/Topo */}
-      <div className="hidden print:grid grid-cols-2 gap-3 p-3 rounded-lg border border-slate-300 text-xs">
+      <div className="hidden print:grid grid-cols-2 gap-3 p-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs">
         <div>
           <span className="font-semibold">Titular:</span> {answers.nome || '—'}
         </div>
@@ -1369,13 +1369,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       </div>
 
       {/* Aviso orientativo obrigatório + barra de ações */}
-      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-300 text-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-2.5">
-          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-semibold">{result.avisoOrientativo}</p>
-            <p className="text-xs text-amber-800">{empresa.avisoLegal}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-amber-900">
+            <p className="text-xs text-amber-800 dark:text-amber-300">{empresa.avisoLegal}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-amber-900 dark:text-amber-300">
               <span>
                 Versão das regras: <strong>{result.versaoRegras.versao}</strong> ({formatDateBR(result.versaoRegras.dataPublicacao)})
               </span>
@@ -1403,7 +1403,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             type="button"
             disabled={pdfBusy !== null}
             onClick={() => void handleDownloadExecutiveClientJsPdf()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-[#0B1523] bg-[#C8A236] hover:bg-[#d6b145] whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-[#0B1523] dark:text-slate-100 bg-[#C8A236] hover:bg-[#d6b145] whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             {pdfBusy === 'download-2p' ? 'Gerando PDF...' : 'Exportar Diagnóstico PDF (2 Págs)'}
@@ -1412,9 +1412,9 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             type="button"
             disabled={pdfBusy !== null}
             onClick={() => void handlePreviewExecutiveClientJsPdf()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#C8A236]/50 bg-[#FAF9F6] text-xs font-semibold text-[#0B1F33] hover:bg-[#F3EFE4] whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#C8A236]/50 bg-[#FAF9F6] dark:bg-[#111C30] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#F3EFE4] whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
           >
-            <Eye className="w-3.5 h-3.5 text-[#8C6D14]" />
+            <Eye className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
             {pdfBusy === 'preview-2p' ? 'Preparando...' : 'Pré-visualizar (2 Págs)'}
           </button>
           <button
@@ -1431,7 +1431,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             type="button"
             disabled={pdfBusy !== null}
             onClick={() => void handlePreviewReactPdf()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <Eye className="w-3.5 h-3.5" />
             {pdfBusy === 'preview' ? 'Preparando...' : 'Pré-visualizar Interno'}
@@ -1439,7 +1439,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           <button
             type="button"
             onClick={handlePrintPdf}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
             Imprimir
@@ -1455,7 +1455,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           <button
             type="button"
             onClick={() => void handleCopySummary()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
           >
             <Copy className="w-3.5 h-3.5" />
             {copiedMsg ? 'Resumo copiado!' : 'Copiar resumo'}
@@ -1464,7 +1464,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             <button
               type="button"
               onClick={onRestart}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs font-semibold text-slate-800 hover:bg-amber-100/50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-amber-100/50 dark:hover:bg-amber-950/60 whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Refazer
@@ -1474,7 +1474,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       </div>
 
       {pdfFeedback && (
-        <div className="no-print p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+        <div className="no-print p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 flex items-center justify-between gap-2">
           <span>{pdfFeedback}</span>
           <button type="button" onClick={() => setPdfFeedback(null)} className="underline">
             Fechar
@@ -1486,17 +1486,17 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       {(result.contradicoes.length > 0 || result.informacoesQueMudariamResultado.length > 0) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {result.contradicoes.length > 0 && (
-            <div className="p-4 rounded-xl border border-red-200 bg-red-50/70 space-y-2">
-              <div className="flex items-center gap-2 text-[#C82333] font-bold text-sm">
+            <div className="p-4 rounded-xl border border-red-200 dark:border-red-800/60 bg-red-50/70 dark:bg-red-950/40 space-y-2">
+              <div className="flex items-center gap-2 text-[#C82333] dark:text-red-400 font-bold text-sm">
                 <ShieldAlert className="w-4 h-4" />
                 Contradições detectadas ({result.contradicoes.length})
               </div>
-              <ul className="space-y-2 text-xs text-slate-800">
+              <ul className="space-y-2 text-xs text-slate-800 dark:text-slate-100">
                 {result.contradicoes.map((c) => (
-                  <li key={c.codigo} className="p-2.5 rounded-lg bg-white border border-red-200/80 space-y-1">
-                    <p className="font-semibold text-slate-900">{c.titulo}</p>
-                    <p className="text-slate-600">{c.descricao}</p>
-                    <p className="font-medium text-[#C82333]">Pergunta de esclarecimento: {c.perguntaEsclarecimento}</p>
+                  <li key={c.codigo} className="p-2.5 rounded-lg bg-white dark:bg-[#0D1422] border border-red-200/80 dark:border-red-800/60 space-y-1">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100">{c.titulo}</p>
+                    <p className="text-slate-600 dark:text-slate-300">{c.descricao}</p>
+                    <p className="font-medium text-[#C82333] dark:text-red-400">Pergunta de esclarecimento: {c.perguntaEsclarecimento}</p>
                   </li>
                 ))}
               </ul>
@@ -1504,12 +1504,12 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           )}
 
           {result.informacoesQueMudariamResultado.length > 0 && (
-            <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
-              <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] space-y-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <HelpCircle className="w-4 h-4 text-[var(--color-primary)]" />
                 Informações que mudariam este resultado
               </p>
-              <ul className="space-y-1.5 text-xs text-slate-700">
+              <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
                 {result.informacoesQueMudariamResultado.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2">
                     <span className="font-bold text-[var(--color-primary)]">•</span>
@@ -1532,8 +1532,8 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 key={idx}
                 className={`p-3.5 rounded-xl border text-sm font-medium flex items-start gap-3 ${
                   isCritico
-                    ? 'bg-red-50 border-red-200 text-[#C82333]'
-                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                    ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400'
+                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-300'
                 }`}
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1543,8 +1543,8 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           })}
 
           {result.flagsRevisaoConsultor.length > 0 && (
-            <div className="p-3.5 rounded-xl border border-slate-300 bg-slate-50 text-xs text-slate-800 space-y-1">
-              <p className="font-bold text-slate-900">Revisar com o consultor em atendimento reservado (LGPD):</p>
+            <div className="p-3.5 rounded-xl border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs text-slate-800 dark:text-slate-100 space-y-1">
+              <p className="font-bold text-slate-900 dark:text-slate-100">Revisar com o consultor em atendimento reservado (LGPD):</p>
               <ul className="space-y-1">
                 {result.flagsRevisaoConsultor.map((f) => (
                   <li key={f.campo}>• {f.label}</li>
@@ -1557,10 +1557,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
       {/* Card Principal + Indicador de Confiança + Viabilidade 7 Dimensões */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-7 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 flex flex-col justify-between space-y-5">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <p className="text-xs font-semibold text-slate-500">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                 Subcategoria recomendada · Código {result.recomendada.visa.codigo}
               </p>
               <span className={`px-2.5 py-0.5 rounded-md border text-xs font-semibold ${confidenceBadge}`}>
@@ -1569,33 +1569,33 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
 
             {result.situacaoResidenciaAtual && (
-              <div className="mb-3 inline-block px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800">
+              <div className="mb-3 inline-block px-3 py-1 rounded-lg bg-slate-100 dark:bg-[#162238] border border-slate-200 dark:border-[#1E2E47] text-xs font-bold text-slate-800 dark:text-slate-100">
                 Situação atual: {result.situacaoResidenciaAtual}
               </div>
             )}
 
-            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 mb-1">
               {result.recomendada.visa.nomePortugues}
             </h2>
-            <p className="text-sm text-slate-500 italic mb-3">{result.recomendada.visa.nomeEspanhol}</p>
-            <p className="text-sm text-slate-700 leading-relaxed mb-4">{result.recomendada.motivo}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 italic mb-3">{result.recomendada.visa.nomeEspanhol}</p>
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed mb-4">{result.recomendada.motivo}</p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-3.5 border-y border-slate-200 text-sm">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-3.5 border-y border-slate-200 dark:border-[#1E2E47] text-sm">
               <div>
-                <p className="text-xs text-slate-500">Pontuação</p>
-                <p className="font-bold text-slate-900 tabular-nums">{result.recomendada.nota}/100</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Pontuação</p>
+                <p className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">{result.recomendada.nota}/100</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Permite trabalhar?</p>
-                <p className="font-semibold text-slate-900">{result.recomendada.visa.permiteTrabalhar ? 'Sim' : 'Não'}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Permite trabalhar?</p>
+                <p className="font-semibold text-slate-900 dark:text-slate-100">{result.recomendada.visa.permiteTrabalhar ? 'Sim' : 'Não'}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">De dentro do Chile?</p>
-                <p className="font-semibold text-slate-900">{result.recomendada.visa.permiteDentroChile}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">De dentro do Chile?</p>
+                <p className="font-semibold text-slate-900 dark:text-slate-100">{result.recomendada.visa.permiteDentroChile}</p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Residência Definitiva</p>
-                <p className="font-semibold text-slate-900">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Residência Definitiva</p>
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
                   {result.recomendada.visa.levaDefinitiva ? `Em ${result.recomendada.visa.mesesDefinitiva || 24} meses` : 'Não direta'}
                 </p>
               </div>
@@ -1603,10 +1603,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
             <div className="mt-4 space-y-2">
               <div>
-                <p className="text-xs font-semibold text-slate-700">Caminho operacional indicado</p>
-                <p className="text-sm text-slate-600">{result.caminho}</p>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Caminho operacional indicado</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300">{result.caminho}</p>
               </div>
-              <div className="text-xs text-slate-500">
+              <div className="text-xs text-slate-500 dark:text-slate-400">
                 {result.fatoresConfianca.join(' · ')}
               </div>
             </div>
@@ -1614,17 +1614,17 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
         </div>
 
         {/* Viabilidade 7 Dimensões */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6">
+        <div className="lg:col-span-5 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <p className="text-xs font-semibold text-slate-500">Índice de Viabilidade</p>
-              <h3 className="text-xl font-bold text-slate-900">{result.viabilidade.veredito}</h3>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Índice de Viabilidade</p>
+              <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">{result.viabilidade.veredito}</h3>
             </div>
             <div className="text-right">
               <span className="text-3xl font-bold tabular-nums" style={{ color: scoreColor }}>
                 {result.viabilidade.total}
               </span>
-              <span className="text-sm text-slate-500">/100</span>
+              <span className="text-sm text-slate-500 dark:text-slate-400">/100</span>
             </div>
           </div>
 
@@ -1633,16 +1633,16 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               const pct = Math.round((dim.pontos / dim.maximo) * 100);
               return (
                 <div key={dim.nome}>
-                  <div className="flex justify-between text-xs font-medium text-slate-700 mb-1">
+                  <div className="flex justify-between text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
                     <span>{dim.nome}</span>
                     <span className="tabular-nums">
                       {dim.pontos}/{dim.maximo}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div className="h-2 rounded-full bg-slate-100 dark:bg-[#162238] overflow-hidden">
                     <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: scoreColor }} />
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{dim.observacao}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{dim.observacao}</p>
                 </div>
               );
             })}
@@ -1651,10 +1651,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       </div>
 
       {/* Plano de Ação em 3 Blocos */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Plano de Ação Personalizado em 3 Etapas</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Plano de Ação Personalizado em 3 Etapas</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Ordenado por validade e prazo: documentos sem validade e mais demorados primeiro; certidões de 60 dias por último antes do protocolo.
           </p>
         </div>
@@ -1668,48 +1668,48 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       {/* Taxas Oficiais (BRL e CLP) + Honorários A Consultar (Oculto para role assistente!) + Cronograma */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {!hideCosts && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4">
             <div>
-              <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider">Taxas Oficiais &amp; Terceiros</p>
-              <h2 className="text-lg font-bold text-slate-900">Estimativa de Taxas (BRL ↔ CLP)</h2>
-              <p className="text-xs text-slate-500">{result.custosEstimados.avisoEstimativa}</p>
-              <p className="text-[11px] font-medium text-slate-600 mt-1 tabular-nums">
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider">Taxas Oficiais &amp; Terceiros</p>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Estimativa de Taxas (BRL ↔ CLP)</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{result.custosEstimados.avisoEstimativa}</p>
+              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 mt-1 tabular-nums">
                 Câmbio de referência: 1 BRL ≈ {result.custosEstimados.taxaCambioBrlClp.toLocaleString('pt-BR')} CLP · 1 USD ≈ R${' '}
                 {result.custosEstimados.taxaCambioUsdBrl.toFixed(2).replace('.', ',')}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <p className="text-xs text-slate-500">Taxas estimadas em Reais</p>
-                <p className="text-lg font-bold text-slate-900 tabular-nums">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Taxas estimadas em Reais</p>
+                <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatCurrency(result.custosEstimados.totalMinBrl, 'BRL')} a {formatCurrency(result.custosEstimados.totalMaxBrl, 'BRL')}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-slate-500">Conversão equivalente em Pesos Chilenos</p>
-                <p className="text-lg font-bold text-slate-900 tabular-nums">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Conversão equivalente em Pesos Chilenos</p>
+                <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {formatCurrency(result.custosEstimados.totalMinClp, 'CLP')} a {formatCurrency(result.custosEstimados.totalMaxClp, 'CLP')}
                 </p>
               </div>
             </div>
-            <ul className="divide-y divide-slate-200 text-xs">
+            <ul className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
               {result.custosEstimados.itensDetalhados.map((item, idx) => (
                 <li key={idx} className="py-2 flex flex-col sm:flex-row sm:justify-between gap-1 sm:gap-3">
-                  <span className="text-slate-600">{item.label}</span>
-                  <span className="font-semibold text-slate-900 tabular-nums sm:text-right">{item.valorTexto}</span>
+                  <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums sm:text-right">{item.valorTexto}</span>
                 </li>
               ))}
             </ul>
 
-            <div className="p-4 rounded-xl border border-slate-300 bg-slate-50 space-y-2.5 no-print">
+            <div className="p-4 rounded-xl border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] space-y-2.5 no-print">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-slate-900">Honorários de Assessoria D&amp;M: A consultar</p>
-                <span className="text-[11px] font-semibold text-amber-800">Proposta sob medida</span>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Honorários de Assessoria D&amp;M: A consultar</p>
+                <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">Proposta sob medida</span>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 A D&amp;M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e oferece indicação curada de parceiros imobiliários e especialistas independentes. Envie seu resultado para receber proposta fechada considerando:
               </p>
-              <ul className="text-[11px] text-slate-600 space-y-0.5">
+              <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
                 {result.custosEstimados.honorariosMotivosVariacao.map((m, i) => (
                   <li key={i}>• {m}</li>
                 ))}
@@ -1738,7 +1738,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCalendly}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-100"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#1E2E47]"
                   >
                     <Calendar className="w-3.5 h-3.5" />
                     Agendar conversa gratuita
@@ -1749,28 +1749,28 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           </div>
         )}
 
-        <div className={`bg-white border border-slate-200 rounded-2xl p-6 space-y-4 ${hideCosts ? 'lg:col-span-2' : ''}`}>
+        <div className={`bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4 ${hideCosts ? 'lg:col-span-2' : ''}`}>
           <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-[var(--color-primary)]" />
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Cronograma Estimado em Faixas</h2>
-              <p className="text-xs text-slate-500">Sem garantia de data exata ou deferimento automático</p>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Cronograma Estimado em Faixas</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Sem garantia de data exata ou deferimento automático</p>
             </div>
           </div>
           <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="font-semibold text-slate-900">Preparação documental</p>
-              <p className="text-slate-600 mt-0.5">{result.cronogramaFaixas.preparacaoDocumental}</p>
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+              <p className="font-semibold text-slate-900 dark:text-slate-100">Preparação documental</p>
+              <p className="text-slate-600 dark:text-slate-300 mt-0.5">{result.cronogramaFaixas.preparacaoDocumental}</p>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="font-semibold text-slate-900">Protocolo no SERMIG</p>
-              <p className="text-slate-600 mt-0.5">{result.cronogramaFaixas.protocoloSermig}</p>
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+              <p className="font-semibold text-slate-900 dark:text-slate-100">Protocolo no SERMIG</p>
+              <p className="text-slate-600 dark:text-slate-300 mt-0.5">{result.cronogramaFaixas.protocoloSermig}</p>
             </div>
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="font-semibold text-slate-900">Resposta do SERMIG</p>
-              <p className="text-slate-600 mt-0.5">{result.cronogramaFaixas.respostaSermig}</p>
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
+              <p className="font-semibold text-slate-900 dark:text-slate-100">Resposta do SERMIG</p>
+              <p className="text-slate-600 dark:text-slate-300 mt-0.5">{result.cronogramaFaixas.respostaSermig}</p>
             </div>
-            <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+            <p className="text-[11px] text-amber-900 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg p-2.5">
               {result.cronogramaFaixas.observacaoLegal}
             </p>
           </div>
@@ -1779,30 +1779,30 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
       {/* Diagnóstico por Pessoa (somente quando família foi selecionada) */}
       {result.diagnosticoPorPessoa.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4">
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-[var(--color-primary)]" />
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Consolidado Familiar — Diagnóstico por Pessoa</h2>
-              <p className="text-xs text-slate-500">Diferenciação explícita de Titular e Dependentes</p>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Consolidado Familiar — Diagnóstico por Pessoa</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Diferenciação explícita de Titular e Dependentes</p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {result.diagnosticoPorPessoa.map((p, idx) => (
-              <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+              <div key={idx} className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-slate-900">{p.nome}</p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{p.nome}</p>
                   <span
                     className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                      p.papel === 'Titular' ? 'bg-[#0F2537] text-white' : 'bg-white border border-slate-300 text-slate-700'
+                      p.papel === 'Titular' ? 'bg-[#0F2537] text-white' : 'bg-white dark:bg-[#0D1422] border border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     {p.papel} · {p.parentesco}
                   </span>
                 </div>
                 <p className="text-xs font-semibold text-[var(--color-primary)]">{p.subcategoriaIndicada}</p>
-                <p className="text-xs text-slate-600">{p.observacao}</p>
-                <ul className="text-[11px] text-slate-600 space-y-0.5 pt-1 border-t border-slate-200">
+                <p className="text-xs text-slate-600 dark:text-slate-300">{p.observacao}</p>
+                <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 pt-1 border-t border-slate-200 dark:border-[#1E2E47]">
                   {p.documentosEspecificos.map((d, j) => (
                     <li key={j}>• {d}</li>
                   ))}
@@ -1946,13 +1946,13 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
       {/* Simulador "E se" para Consultor (somente modo consultant) */}
       {mode === 'consultant' && whatIfAnswers && onChangeWhatIf && (
-        <div className="no-print bg-white border-2 border-slate-200 rounded-2xl p-6 space-y-4">
+        <div className="no-print bg-white dark:bg-[#0D1422] border-2 border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <FlaskConical className="w-5 h-5 text-[var(--color-primary)]" />
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Simulador &quot;E se&quot; (Sem salvar alterações)</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Simulador &quot;E se&quot; (Sem salvar alterações)</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Teste hipóteses na reunião (formalizar união, oferta formal, renovar passaporte) comparando com o diagnóstico original.
                 </p>
               </div>
@@ -1961,7 +1961,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               <button
                 type="button"
                 onClick={onResetWhatIf}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
               >
                 Restaurar respostas originais
               </button>
@@ -1969,7 +1969,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] cursor-pointer">
               <input
                 type="checkbox"
                 checked={whatIfAnswers.vinculoFormalizado === true}
@@ -1983,7 +1983,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               />
               <span>Formalizar vínculo familiar</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] cursor-pointer">
               <input
                 type="checkbox"
                 checked={whatIfAnswers.possuiOfertaTrabalhoFormal === true}
@@ -1997,7 +1997,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               />
               <span>Assinar contrato formal</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] cursor-pointer">
               <input
                 type="checkbox"
                 checked={(whatIfAnswers.passaporteValidadeMeses || 0) >= 24 && whatIfAnswers.passaporteStatus !== 'vencido'}
@@ -2011,7 +2011,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               />
               <span>Passaporte renovado (36m)</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] cursor-pointer">
               <input
                 type="checkbox"
                 checked={whatIfAnswers.localizacao === 'No Brasil'}
@@ -2029,31 +2029,31 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
           {whatIfComparison && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                <p className="text-[11px] font-bold uppercase text-slate-500 mb-1">Cenário Atual Salvo</p>
-                <p className="text-sm font-bold text-slate-900">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30]">
+                <p className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Cenário Atual Salvo</p>
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {whatIfComparison.atual.recomendada?.visa.codigo} – {whatIfComparison.atual.recomendada?.visa.nomePortugues}
                 </p>
-                <p className="text-xs text-slate-600 mt-1 tabular-nums">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 tabular-nums">
                   Viabilidade: {whatIfComparison.atual.viabilidade.total}/100 ({whatIfComparison.atual.viabilidade.veredito}) · Confiança:{' '}
                   {whatIfComparison.atual.confianca}
                 </p>
               </div>
-              <div className="p-4 rounded-xl border-2 border-[var(--color-primary)] bg-white">
+              <div className="p-4 rounded-xl border-2 border-[var(--color-primary)] bg-white dark:bg-[#0D1422]">
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <p className="text-[11px] font-bold uppercase text-[var(--color-primary)]">Cenário Simulado (&quot;E se&quot;)</p>
                   <span
                     className={`text-xs font-bold tabular-nums ${
-                      whatIfComparison.deltaViabilidade >= 0 ? 'text-[#1E7E34]' : 'text-[#C82333]'
+                      whatIfComparison.deltaViabilidade >= 0 ? 'text-[#1E7E34] dark:text-emerald-400' : 'text-[#C82333] dark:text-red-400'
                     }`}
                   >
                     {whatIfComparison.deltaViabilidade >= 0 ? `+${whatIfComparison.deltaViabilidade}` : whatIfComparison.deltaViabilidade} pts viabilidade
                   </span>
                 </div>
-                <p className="text-sm font-bold text-slate-900">
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   {whatIfComparison.simulado.recomendada?.visa.codigo} – {whatIfComparison.simulado.recomendada?.visa.nomePortugues}
                 </p>
-                <p className="text-xs text-slate-600 mt-1 tabular-nums">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 tabular-nums">
                   Viabilidade: {whatIfComparison.simulado.viabilidade.total}/100 ({whatIfComparison.simulado.viabilidade.veredito}) · Confiança:{' '}
                   {whatIfComparison.simulado.confianca}
                 </p>
@@ -2064,21 +2064,21 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       )}
 
       {/* Explicabilidade: "Por que esta indicação?" (Cliente vs Consultor) + IA Opcional */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Por que esta indicação?</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Por que esta indicação?</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Versão {result.versaoRegras.versao} · Explicação transparente ao cliente e trilha técnica ao consultor
             </p>
           </div>
           <div className="no-print flex flex-wrap gap-2">
-            <div className="flex items-center p-1 bg-slate-100 rounded-lg">
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-[#162238] rounded-lg">
               <button
                 type="button"
                 onClick={() => setExplainTab('cliente')}
                 className={`px-3 py-1 rounded-md text-xs font-semibold ${
-                  explainTab === 'cliente' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  explainTab === 'cliente' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 Visão Cliente
@@ -2087,7 +2087,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 type="button"
                 onClick={() => setExplainTab('tecnico')}
                 className={`px-3 py-1 rounded-md text-xs font-semibold ${
-                  explainTab === 'tecnico' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  explainTab === 'tecnico' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
                 Visão Técnica
@@ -2097,7 +2097,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenLaw}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
               >
                 <BookOpen className="w-4 h-4" />
                 Ver Base Legal ({result.fontesLegais.length})
@@ -2119,17 +2119,17 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
         </div>
 
         {explainTab === 'cliente' ? (
-          <ul className="space-y-2 text-sm text-slate-700">
+          <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-200">
             {result.explicacaoCliente.map((msg, idx) => (
               <li key={idx} className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#1E7E34] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-[#1E7E34] dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{msg}</span>
               </li>
             ))}
           </ul>
         ) : (
           <div className="space-y-4">
-            <ul className="space-y-1.5 text-xs text-slate-700">
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
               {result.regrasAcionadas.map((regra, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0 mt-0.5" />
@@ -2137,20 +2137,20 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </li>
               ))}
             </ul>
-            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <div className="overflow-x-auto border border-slate-200 dark:border-[#1E2E47] rounded-xl">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                  <tr className="bg-slate-50 dark:bg-[#111C30] border-b border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-400">
                     <th className="py-2 px-3 font-semibold">Subcategoria</th>
                     <th className="py-2 px-3 font-semibold">Base</th>
                     <th className="py-2 px-3 font-semibold">Ajustes</th>
                     <th className="py-2 px-3 font-semibold">Nota Final</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
                   {result.notasPorSubcategoria.map((n) => (
                     <tr key={n.codigo}>
-                      <td className="py-2 px-3 font-medium text-slate-900">
+                      <td className="py-2 px-3 font-medium text-slate-900 dark:text-slate-100">
                         {n.codigo} – {n.nomePortugues}
                       </td>
                       <td className="py-2 px-3 tabular-nums">{n.notaBase}</td>
@@ -2165,32 +2165,32 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
         )}
 
         {aiLoading && aiProgress && (
-          <p className="text-xs font-medium text-slate-600" role="status" aria-live="polite">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-300" role="status" aria-live="polite">
             {aiProgress}
           </p>
         )}
 
         {aiError && (
-          <p role="alert" className="text-xs text-[#C82333] bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          <p role="alert" className="text-xs text-[#C82333] dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-lg px-3 py-2">
             {aiError}
           </p>
         )}
 
         {aiDraft && (
-          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div className="p-5 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 {aiDraft.fallback || aiDraft.origem === 'regras' ? (
                   <>
-                    <span className="inline-block px-2.5 py-1 rounded-md bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-950">
+                    <span className="inline-block px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800/60 text-[11px] font-bold text-amber-950 dark:text-amber-300">
                       {aiDraft.origemLabel || 'Rascunho gerado por regras — IA indisponível no momento'}
                     </span>
                     {aiDraft.mensagemUsuario && (
-                      <p className="text-xs text-amber-900">{aiDraft.mensagemUsuario}</p>
+                      <p className="text-xs text-amber-900 dark:text-amber-300">{aiDraft.mensagemUsuario}</p>
                     )}
                   </>
                 ) : (
-                  <p className="text-xs font-bold text-slate-800">
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     {aiDraft.origemLabel || 'Rascunho editável gerado por IA'} (sujeito à revisão do consultor · cita exclusivamente fontes cadastradas)
                   </p>
                 )}
@@ -2200,7 +2200,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   type="button"
                   disabled={aiLoading}
                   onClick={onRefineAi}
-                  className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                  className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1E2E47] disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {aiLoading ? aiProgress || 'Tentando novamente...' : 'Tentar novamente com IA'}
@@ -2213,15 +2213,15 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 value={aiDraft.resumoExecutivo}
                 onChange={(e) => onUpdateAiDraft({ ...aiDraft, resumoExecutivo: e.target.value })}
                 aria-label="Editar resumo executivo gerado por IA"
-                className="w-full p-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-800"
+                className="w-full p-3 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm text-slate-800 dark:text-slate-100"
               />
             ) : (
-              <p className="text-sm text-slate-800 leading-relaxed">{aiDraft.resumoExecutivo}</p>
+              <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed">{aiDraft.resumoExecutivo}</p>
             )}
             {aiDraft.riscos && aiDraft.riscos.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-slate-700 mb-1">Riscos apontados no rascunho</p>
-                <ul className="text-xs text-slate-600 space-y-1">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Riscos apontados no rascunho</p>
+                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
                   {aiDraft.riscos.map((r, i) => (
                     <li key={i}>• {r}</li>
                   ))}
@@ -2230,8 +2230,8 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             )}
             {aiDraft.perguntasConsultor && aiDraft.perguntasConsultor.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-slate-700 mb-1">Perguntas sugeridas ao consultor</p>
-                <ul className="text-xs text-slate-600 space-y-1">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Perguntas sugeridas ao consultor</p>
+                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
                   {aiDraft.perguntasConsultor.map((q, i) => (
                     <li key={i}>• {q}</li>
                   ))}
@@ -2240,8 +2240,8 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             )}
             {aiDraft.pontosAtencao?.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-slate-700 mb-1">Pontos de atenção</p>
-                <ul className="text-xs text-slate-600 space-y-1">
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Pontos de atenção</p>
+                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
                   {aiDraft.pontosAtencao.map((p, i) => (
                     <li key={i}>• {p}</li>
                   ))}
@@ -2249,7 +2249,7 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
               </div>
             )}
             {aiDraft.fontesCitadas?.length > 0 && (
-              <p className="text-xs text-slate-500">Fontes citadas: {aiDraft.fontesCitadas.join(' · ')}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Fontes citadas: {aiDraft.fontesCitadas.join(' · ')}</p>
             )}
           </div>
         )}
@@ -2257,23 +2257,23 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
 
       {/* Prontidão Documental (Semáforo + Checklist) + Perguntas + Descartadas */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+        <div className="lg:col-span-2 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-[var(--color-primary)]" />
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Termômetro e Checklist Documental</h2>
-                <p className="text-xs text-slate-500">Documentos já disponíveis vs. pendentes antes do protocolo</p>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Termômetro e Checklist Documental</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Documentos já disponíveis vs. pendentes antes do protocolo</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <span
                 className={`px-2.5 py-1 rounded-md text-xs font-bold border ${
                   result.checklistProntidao.semaforo === 'Verde'
-                    ? 'bg-emerald-50 text-[#1E7E34] border-emerald-200'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#1E7E34] dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
                     : result.checklistProntidao.semaforo === 'Amarelo'
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-red-50 text-[#C82333] border-red-200'
+                      ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                      : 'bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-400 border-red-200 dark:border-red-800/60'
                 }`}
               >
                 Semáforo: {result.checklistProntidao.semaforo} ({result.checklistProntidao.percentualInicial}%)
@@ -2281,19 +2281,19 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
             </div>
           </div>
 
-          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+          <div className="h-2 rounded-full bg-slate-100 dark:bg-[#162238] overflow-hidden">
             <div
               className="h-full rounded-full transition-all"
               style={{ width: `${result.checklistProntidao.percentualInicial}%`, backgroundColor: 'var(--color-primary)' }}
             />
           </div>
 
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
             {result.checklistProntidao.itens.map((item) => (
               <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-medium text-slate-900">{item.nomeDocumento}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{item.nomeDocumento}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {item.categoriaDoc} · {item.obrigatorio ? 'Obrigatório' : 'Opcional'} ·{' '}
                     {item.validadeDias > 0 ? `Validade ${item.validadeDias} dias` : 'Sem vencimento curto'}
                     {item.exigeApostila ? ' · Apostila' : ''}
@@ -2303,10 +2303,10 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 <span
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold shrink-0 border ${
                     item.statusInicial === 'Já possui'
-                      ? 'bg-emerald-50 text-[#1E7E34] border-emerald-200'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-[#1E7E34] dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
                       : item.statusInicial === 'Crítico / Validade curta'
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                        : 'bg-slate-50 dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-[#1E2E47]'
                   }`}
                 >
                   {item.statusInicial}
@@ -2317,24 +2317,24 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
         </div>
 
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6">
-            <h2 className="text-base font-bold text-slate-900 mb-3 flex items-center gap-2">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-3 flex items-center gap-2">
               <ClipboardCheck className="w-4 h-4 text-[var(--color-primary)]" />
               Perguntas para a reunião
             </h2>
-            <ul className="space-y-2 text-xs text-slate-600">
+            <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
               {result.perguntasComplementares.map((q, i) => (
                 <li key={i}>• {q}</li>
               ))}
             </ul>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-6">
-            <h2 className="text-base font-bold text-slate-900 mb-3">Subcategorias descartadas</h2>
-            <ul className="space-y-2 text-xs text-slate-600">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6">
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-3">Subcategorias descartadas</h2>
+            <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
               {result.descartadas.slice(0, 6).map((d) => (
                 <li key={d.codigo}>
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
                     {d.codigo} – {d.nomePortugues}:
                   </span>{' '}
                   {d.motivo}
@@ -2344,12 +2344,12 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           </div>
 
           {mode === 'consultant' && leadHistory && leadHistory.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-6">
-              <h2 className="text-base font-bold text-slate-900 mb-3">Histórico de Recálculos</h2>
-              <ul className="space-y-2 text-xs text-slate-600">
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 mb-3">Histórico de Recálculos</h2>
+              <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
                 {leadHistory.map((h, i) => (
-                  <li key={i} className="border-b border-slate-100 pb-1.5">
-                    <span className="font-semibold text-slate-800">{h.versaoRegras}</span> ({formatDateBR(h.dataCalculo)}):{' '}
+                  <li key={i} className="border-b border-slate-100 dark:border-[#1E2E47] pb-1.5">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">{h.versaoRegras}</span> ({formatDateBR(h.dataCalculo)}):{' '}
                     {h.subcategoriaSugerida} · {h.notaViabilidade}/100 ({h.confianca})
                   </li>
                 ))}
@@ -2360,8 +2360,8 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
       </div>
 
       {/* Rodapé legal impresso no PDF A4 */}
-      <div className="hidden print:block pt-4 border-t border-slate-300 text-[11px] text-slate-600 space-y-1">
-        <p className="font-bold text-slate-800">{result.avisoOrientativo}</p>
+      <div className="hidden print:block pt-4 border-t border-slate-300 dark:border-[#2C3F5E] text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+        <p className="font-bold text-slate-800 dark:text-slate-100">{result.avisoOrientativo}</p>
         <p>{empresa.avisoLegal}</p>
       </div>
 

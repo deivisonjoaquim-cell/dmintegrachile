@@ -777,7 +777,7 @@ export const PartnerGeolocationMap: React.FC<PartnerGeolocationMapProps> = ({
               <div className="flex items-start justify-between gap-2.5">
                 <div className="flex items-start gap-2.5 min-w-0">
                   {sanitizePartnerImageUrl(selectedItem.partner.logoUrl) ? (
-                    <div className="w-10 h-10 rounded-lg border border-[#E5DFD2] bg-white flex items-center justify-center overflow-hidden shrink-0">
+                    <div className="w-10 h-10 rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] flex items-center justify-center overflow-hidden shrink-0">
                       <OptimizedImage
                         src={sanitizePartnerImageUrl(selectedItem.partner.logoUrl)!}
                         alt={selectedItem.partner.nome}

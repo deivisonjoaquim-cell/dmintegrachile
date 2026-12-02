@@ -289,14 +289,14 @@ export const SignaturePadCanvas: React.FC<SignaturePadCanvasProps> = ({
       {/* Canvas responsivo signature_pad com linha-guia não intrusiva */}
       <div
         ref={containerRef}
-        className={`relative w-full ${heightClassName} rounded-xl border border-slate-300 dark:border-slate-600 bg-white overflow-hidden select-none transition-colors ${
+        className={`relative w-full ${heightClassName} rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1422] overflow-hidden select-none transition-colors ${
           disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-crosshair hover:border-[#0F3D91]/70'
         }`}
       >
         {/* Linha-guia visual sob o canvas (não entra no PNG exportado) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 bottom-8 border-b border-dashed border-slate-300"
+          className="pointer-events-none absolute inset-x-6 bottom-8 border-b border-dashed border-slate-300 dark:border-[#2C3F5E]"
         />
         <span
           aria-hidden="true"

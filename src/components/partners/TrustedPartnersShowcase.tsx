@@ -260,7 +260,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                     <div className="p-5 space-y-3.5">
                       <div className="flex items-center gap-3">
                         {safeLogo && displayPhoto.source !== 'logo' && (
-                          <div className="h-10 w-10 rounded-lg bg-white border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
+                          <div className="h-10 w-10 rounded-lg bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
                             <OptimizedImage
                               src={safeLogo}
                               alt={p.nome}

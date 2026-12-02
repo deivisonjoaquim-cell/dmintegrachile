@@ -21,14 +21,14 @@ export const UiButton: React.FC<UiButtonProps> = ({
     variant === 'primary'
       ? 'text-white border border-transparent shadow-[0_1px_2px_rgba(11,31,51,0.18)] hover:opacity-95 active:scale-[0.99]'
       : variant === 'secondary'
-        ? 'bg-[#0B1F33] dark:bg-[#163452] text-white border border-transparent shadow-[0_1px_2px_rgba(11,31,51,0.16)] hover:opacity-95'
+        ? 'bg-[#0B1F33] dark:bg-[#1E3A5F] text-white border border-transparent dark:border-[#2E4D76] shadow-[0_1px_2px_rgba(11,31,51,0.16)] hover:opacity-95'
         : variant === 'success'
-          ? 'bg-[#146B43] text-white border border-transparent shadow-[0_1px_2px_rgba(20,107,67,0.22)] hover:bg-[#0F5434]'
+          ? 'bg-[#146B43] dark:bg-emerald-600 text-white border border-transparent shadow-[0_1px_2px_rgba(20,107,67,0.22)] hover:bg-[#0F5434] dark:hover:bg-emerald-500'
           : variant === 'danger'
-            ? 'bg-[#A61C2B] text-white border border-transparent shadow-[0_1px_2px_rgba(166,28,43,0.22)] hover:bg-[#891522]'
+            ? 'bg-[#A61C2B] dark:bg-red-600 text-white border border-transparent shadow-[0_1px_2px_rgba(166,28,43,0.22)] hover:bg-[#891522] dark:hover:bg-red-500'
             : variant === 'ghost'
-              ? 'bg-transparent text-slate-700 dark:text-slate-300 border border-transparent hover:bg-[#F1EDE4] dark:hover:bg-[#152B44]'
-              : 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 border border-[#DDD6C7] dark:border-[#1E3754] hover:bg-[#F7F5F0] dark:hover:bg-[#142942]';
+              ? 'bg-transparent text-slate-700 dark:text-slate-200 border border-transparent hover:bg-[#F1EDE4] dark:hover:bg-[#16243A]'
+              : 'bg-white dark:bg-[#111C30] text-[#0B1F33] dark:text-slate-100 border border-[#DDD6C7] dark:border-[#263652] hover:bg-[#F7F5F0] dark:hover:bg-[#192842]';
 
   const mergedStyle = variant === 'primary' ? { backgroundColor: 'var(--color-primary)', ...style } : style;
 
@@ -50,9 +50,9 @@ export const EmptyState: React.FC<{
   actionLabel?: string;
   onAction?: () => void;
 }> = ({ icon, title, description, actionLabel, onAction }) => (
-  <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-8 text-center space-y-3 shadow-[0_1px_2px_rgba(11,31,51,0.03)]">
+  <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl p-8 text-center space-y-3 shadow-[0_1px_2px_rgba(11,31,51,0.03)]">
     {icon && (
-      <div className="mx-auto w-11 h-11 rounded-xl bg-[#F7F5F0] dark:bg-[#142942] text-[#0B1F33] dark:text-[#E5C76B] flex items-center justify-center">
+      <div className="mx-auto w-11 h-11 rounded-xl bg-[#F7F5F0] dark:bg-[#131D30] text-[#0B1F33] dark:text-[#E5C76B] flex items-center justify-center">
         {icon}
       </div>
     )}
@@ -70,12 +70,12 @@ export const EmptyState: React.FC<{
 
 export const SkeletonBlock: React.FC<{ rows?: number }> = ({ rows = 3 }) => (
   <div
-    className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-6 space-y-3 animate-pulse"
+    className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl p-6 space-y-3 animate-pulse"
     aria-busy="true"
   >
-    <div className="h-4 bg-[#E5DFD2] dark:bg-[#1C324B] rounded w-1/3" />
+    <div className="h-4 bg-[#E5DFD2] dark:bg-[#1E2E47] rounded w-1/3" />
     {Array.from({ length: rows }).map((_, i) => (
-      <div key={i} className="h-3 bg-[#F1EDE4] dark:bg-[#142942] rounded w-full" />
+      <div key={i} className="h-3 bg-[#F1EDE4] dark:bg-[#131D30] rounded w-full" />
     ))}
   </div>
 );
@@ -101,7 +101,7 @@ export const UiModal: React.FC<{
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#071320]/65 dark:bg-[#040B14]/80 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#071320]/65 dark:bg-[#030712]/85 backdrop-blur-[2px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -109,9 +109,9 @@ export const UiModal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl ${maxWidth} w-full max-h-[90vh] flex flex-col shadow-2xl text-[#0B1523] dark:text-slate-100 overflow-hidden`}>
+      <div className={`bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl ${maxWidth} w-full max-h-[90vh] flex flex-col shadow-2xl text-[#0B1523] dark:text-slate-100 overflow-hidden`}>
         <BrandRibbon className="h-[2.5px] w-full" />
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-[#E5DFD2] dark:border-[#1C324B]">
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-[#E5DFD2] dark:border-[#1E2E47]">
           <h3 id={titleId} className="text-base font-bold tracking-tight text-[#0B1523] dark:text-slate-100">
             {title}
           </h3>
@@ -119,7 +119,7 @@ export const UiModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-[#F7F5F0] dark:hover:bg-[#152B44] transition-colors"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-300 hover:bg-[#F7F5F0] dark:hover:bg-[#16243A] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -428,7 +428,7 @@ export const QrCodeSvg: React.FC<{ value: string; size?: number }> = ({ value, s
   }
   const cellSize = size / grid;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`Código de verificação ${value}`} className="border border-slate-200 p-1 bg-white rounded">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`Código de verificação ${value}`} className="border border-slate-200 dark:border-[#1E2E47] p-1 bg-white dark:bg-[#0D1422] rounded">
       {cells.map((on, idx) =>
         on ? (
           <rect

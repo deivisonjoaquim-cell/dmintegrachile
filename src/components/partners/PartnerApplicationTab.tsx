@@ -632,7 +632,7 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
                       <img
                         src={safeFormLogoPreview}
                         alt="Logo"
-                        className="h-9 w-auto rounded border border-[#E5E7EB] bg-white p-1"
+                        className="h-9 w-auto rounded border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-1"
                       />
                     )}
                     {logoUploadError && <span className="text-xs text-[#B91C1C] dark:text-red-400">{logoUploadError}</span>}

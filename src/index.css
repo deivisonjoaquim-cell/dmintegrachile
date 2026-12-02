@@ -41,22 +41,112 @@
 
 .dark,
 .panel-dark {
-  --color-primary: #3B82F6;
-  --color-primary-soft: #2563EB;
+  --color-primary: #2563EB;
+  --color-primary-soft: #1D4ED8;
   --color-accent: #3B82F6;
   --color-accent-strong: #60A5FA;
-  --color-brass: #C9A86A;
+  --color-brass: #D4B475;
   --color-accent-ink: #60A5FA;
   --color-bg: #070B12;
   --color-surface: #0D1422;
-  --color-surface-subtle: #151F32;
-  --color-border-subtle: #1E293B;
+  --color-surface-subtle: #131D30;
+  --color-border-subtle: #1E2E47;
   --color-text: #F8FAFC;
-  --color-text-muted: #94A3B8;
+  --color-text-muted: #A3B3C9;
   --color-footer-bg: #05080E;
   color-scheme: dark;
   background-color: var(--color-bg);
   color: var(--color-text);
+}
+
+@layer base {
+  .dark input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  .dark select,
+  .dark textarea,
+  .panel-dark input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  .panel-dark select,
+  .panel-dark textarea {
+    background-color: #111C30;
+    color: #F8FAFC;
+    border-color: #263652;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder,
+  .panel-dark input::placeholder,
+  .panel-dark textarea::placeholder {
+    color: #7D90AB;
+  }
+
+  .dark option,
+  .dark optgroup,
+  .panel-dark option,
+  .panel-dark optgroup {
+    background-color: #0D1422;
+    color: #F8FAFC;
+  }
+
+  .dark input[type='checkbox'],
+  .dark input[type='radio'],
+  .panel-dark input[type='checkbox'],
+  .panel-dark input[type='radio'] {
+    accent-color: #3B82F6;
+  }
+}
+
+/* Recharts dark-mode resilience: keep grids, axes, tooltips & legends always legible */
+.dark .recharts-cartesian-grid line,
+.panel-dark .recharts-cartesian-grid line {
+  stroke: rgba(148, 163, 184, 0.16);
+}
+
+.dark .recharts-cartesian-axis-line,
+.dark .recharts-cartesian-axis-tick-line,
+.panel-dark .recharts-cartesian-axis-line,
+.panel-dark .recharts-cartesian-axis-tick-line {
+  stroke: #263652;
+}
+
+.dark .recharts-cartesian-axis-tick-value,
+.dark .recharts-polar-angle-axis-tick-value,
+.dark .recharts-polar-radius-axis-tick-value,
+.panel-dark .recharts-cartesian-axis-tick-value,
+.panel-dark .recharts-polar-angle-axis-tick-value,
+.panel-dark .recharts-polar-radius-axis-tick-value {
+  fill: #CBD5E1;
+}
+
+.dark .recharts-legend-item-text,
+.panel-dark .recharts-legend-item-text {
+  color: #CBD5E1 !important;
+}
+
+.dark .recharts-default-tooltip,
+.panel-dark .recharts-default-tooltip {
+  background-color: #0D1422 !important;
+  border-color: #263652 !important;
+  color: #F8FAFC !important;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+.dark .recharts-tooltip-label,
+.panel-dark .recharts-tooltip-label {
+  color: #F8FAFC !important;
+  font-weight: 600;
+}
+
+.dark .recharts-tooltip-item,
+.panel-dark .recharts-tooltip-item {
+  color: #E2E8F0 !important;
+}
+
+/* Printable A4 paper sheets always stay crisp white paper with dark ink, even inside dark modals */
+.dark .print-sheet,
+.panel-dark .print-sheet {
+  background-color: #FFFFFF;
+  color: #0B1628;
+  color-scheme: light;
 }
 
 .dark a:focus-visible,
@@ -86,7 +176,7 @@
 
 .dark ::-webkit-scrollbar-thumb,
 .panel-dark ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: #1E2E47;
   border-radius: 9999px;
 }
 

@@ -190,7 +190,7 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
               type="button"
               disabled={aiCustosLoading}
               onClick={() => void onConsultarCustosIa(true)}
-              className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 text-[#C82333] dark:text-red-300 font-semibold hover:bg-red-50 disabled:opacity-50"
+              className="px-2.5 py-1 rounded border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 text-[#C82333] dark:text-red-300 font-semibold hover:bg-red-50 dark:hover:bg-red-950/60 disabled:opacity-50"
             >
               Tentar novamente
             </button>
@@ -351,7 +351,7 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
                 type="button"
                 disabled={aiCustosLoading || approvingCustos}
                 onClick={() => void onConsultarCustosIa(true)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 {aiCustosLoading ? 'Atualizando...' : 'Consultar novamente'}
@@ -481,7 +481,7 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
                 type="checkbox"
                 checked={simIncluirCedula}
                 onChange={(e) => setSimIncluirCedula(e.target.checked)}
-                className="rounded border-slate-300"
+                className="rounded border-slate-300 dark:border-[#2C3F5E]"
               />
               Incluir emissão da Cédula de Identidade para Estrangeiros (RUT — Registro Civil Chile)
             </label>

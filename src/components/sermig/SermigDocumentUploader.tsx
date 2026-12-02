@@ -317,7 +317,7 @@ export const SermigDocumentUploader: React.FC<SermigDocumentUploaderProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#0D1524] border border-[#E2E8F0] dark:border-[#1E293B] text-xs">
                       <div className="flex items-center gap-2 min-w-0">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-                        <FileText className="w-3.5 h-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                        <FileText className="w-3.5 h-3.5 text-[#64748B] dark:text-slate-400 shrink-0" aria-hidden="true" />
                         <span className="font-medium text-[#0F172A] dark:text-slate-100 truncate">
                           {att.fileName}
                         </span>
@@ -376,7 +376,7 @@ export const SermigDocumentUploader: React.FC<SermigDocumentUploaderProps> = ({
                                 apostilaConfirmada: e.target.checked,
                               })
                             }
-                            className="rounded border-slate-300 accent-[#0039A6]"
+                            className="rounded border-slate-300 dark:border-[#2C3F5E] accent-[#0039A6]"
                           />
                           <span>Contém Apostila de Haia (CNJ) no mesmo PDF</span>
                         </label>
@@ -393,7 +393,7 @@ export const SermigDocumentUploader: React.FC<SermigDocumentUploaderProps> = ({
                                 traducaoConfirmada: e.target.checked,
                               })
                             }
-                            className="rounded border-slate-300 accent-[#0039A6]"
+                            className="rounded border-slate-300 dark:border-[#2C3F5E] accent-[#0039A6]"
                           />
                           <span>Tradução para o espanhol anexada / verificada</span>
                         </label>

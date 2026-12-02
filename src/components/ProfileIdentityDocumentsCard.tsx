@@ -281,7 +281,7 @@ export const ProfileIdentityDocumentsCard: React.FC<ProfileIdentityDocumentsCard
               <button
                 type="button"
                 onClick={() => openScanner('camera')}
-                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] transition-colors"
+                className="inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100 transition-colors"
               >
                 <Camera className="w-4 h-4" />
                 Digitalizar primeiro documento
@@ -476,7 +476,7 @@ export const ProfileIdentityDocumentsCard: React.FC<ProfileIdentityDocumentsCard
                 <button
                   type="button"
                   onClick={() => handleDownload(previewDoc)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Baixar
@@ -485,7 +485,7 @@ export const ProfileIdentityDocumentsCard: React.FC<ProfileIdentityDocumentsCard
                   type="button"
                   onClick={() => setPreviewDoc(null)}
                   aria-label="Fechar visualização"
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                  className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -537,7 +537,7 @@ export const ProfileIdentityDocumentsCard: React.FC<ProfileIdentityDocumentsCard
                 type="button"
                 onClick={() => setEditingDoc(null)}
                 aria-label="Fechar edição"
-                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>

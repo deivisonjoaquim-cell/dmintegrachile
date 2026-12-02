@@ -213,8 +213,8 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Documentos &amp; Exportação de Dossiês</h1>
-          <p className="text-xs text-slate-500">
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Documentos &amp; Exportação de Dossiês</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Visão consolidada por caso, triagem por status, pacote ZIP completo, pré-visualização e CSV
           </p>
         </div>
@@ -223,7 +223,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
             <button
               type="button"
               onClick={() => setExpandedCaseIds(allExpanded ? [] : filteredCases.map((c) => c.id))}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
             >
               {allExpanded ? 'Recolher todos' : 'Expandir todos'}
             </button>
@@ -251,7 +251,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                 }),
               )
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             Exportar CSV Geral
@@ -260,7 +260,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
       </div>
 
       {pdfFeedback && (
-        <div className="no-print p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between gap-2">
+        <div className="no-print p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 flex items-center justify-between gap-2">
           <span>{pdfFeedback}</span>
           <button type="button" onClick={() => setPdfFeedback(null)} className="underline">
             Fechar
@@ -270,35 +270,35 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
 
       {/* KPIs da Esteira Documental */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
-        <div className="border border-slate-200 p-4" style={cardStyle}>
-          <p className="text-xs text-slate-500">Total de documentos</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{docStats.total}</p>
+        <div className="border border-slate-200 dark:border-[#1E2E47] p-4" style={cardStyle}>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Total de documentos</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">{docStats.total}</p>
         </div>
-        <div className="border border-slate-200 p-4" style={cardStyle}>
-          <p className="text-xs text-slate-500">Aprovados p/ protocolo</p>
-          <p className="text-2xl font-bold text-[#1E7E34] mt-1 tabular-nums">{docStats.aprovados}</p>
+        <div className="border border-slate-200 dark:border-[#1E2E47] p-4" style={cardStyle}>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Aprovados p/ protocolo</p>
+          <p className="text-2xl font-bold text-[#1E7E34] dark:text-emerald-400 mt-1 tabular-nums">{docStats.aprovados}</p>
         </div>
-        <div className="border border-slate-200 p-4" style={cardStyle}>
-          <p className="text-xs text-slate-500">Em conferência</p>
-          <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">{docStats.conferencia}</p>
+        <div className="border border-slate-200 dark:border-[#1E2E47] p-4" style={cardStyle}>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Em conferência</p>
+          <p className="text-2xl font-bold text-amber-700 dark:text-amber-300 mt-1 tabular-nums">{docStats.conferencia}</p>
         </div>
-        <div className="border border-slate-200 p-4" style={cardStyle}>
-          <p className="text-xs text-slate-500">Pendentes / Reprovados</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-            {docStats.pendentes} <span className="text-sm font-semibold text-[#C82333]">/ {docStats.reprovados}</span>
+        <div className="border border-slate-200 dark:border-[#1E2E47] p-4" style={cardStyle}>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Pendentes / Reprovados</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
+            {docStats.pendentes} <span className="text-sm font-semibold text-[#C82333] dark:text-red-400">/ {docStats.reprovados}</span>
           </p>
         </div>
       </div>
 
       {/* Filtros */}
-      <div className="border border-slate-200 p-4 space-y-3 no-print" style={cardStyle}>
+      <div className="border border-slate-200 dark:border-[#1E2E47] p-4 space-y-3 no-print" style={cardStyle}>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filtrar por cliente, caso ou documento..."
-            className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
           />
           <select
             value={clientFilter}
@@ -306,7 +306,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
               setClientFilter(e.target.value);
               setCaseFilter('');
             }}
-            className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
           >
             <option value="">Todos os clientes</option>
             {clients
@@ -320,7 +320,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
           <select
             value={caseFilter}
             onChange={(e) => setCaseFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
           >
             <option value="">Todos os casos</option>
             {cases
@@ -335,7 +335,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as DocStatusFilter)}
             aria-label="Filtrar por status do documento"
-            className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
           >
             {DOC_STATUS_OPTIONS.map((st) => (
               <option key={st} value={st}>
@@ -347,7 +347,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
       </div>
 
       {filteredCases.length === 0 ? (
-        <div className="border border-slate-200 p-10 text-center text-sm text-slate-500" style={cardStyle}>
+        <div className="border border-slate-200 dark:border-[#1E2E47] p-10 text-center text-sm text-slate-500 dark:text-slate-400" style={cardStyle}>
           Nenhum caso encontrado com os filtros aplicados.
         </div>
       ) : (
@@ -360,15 +360,15 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
             const isOpen = expandedCaseIds.includes(c.id);
 
             return (
-              <div key={c.id} className="border border-slate-200 overflow-hidden" style={cardStyle}>
+              <div key={c.id} className="border border-slate-200 dark:border-[#1E2E47] overflow-hidden" style={cardStyle}>
                 <button
                   type="button"
                   onClick={() => toggleExpandCase(c.id)}
-                  className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/80"
+                  className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/80 dark:hover:bg-[#162238]"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 truncate">{c.titulo}</p>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{c.titulo}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {cl?.nomeCompleto || 'Cliente'} · {cDocs.length} documento(s) exibido(s) · Termômetro:{' '}
                       <span className="font-bold" style={{ color: thermo.corHex }}>
                         {thermo.notaGeral}% ({thermo.faixa})
@@ -376,20 +376,20 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                     </p>
                   </div>
                   {isOpen ? (
-                    <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronUp className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
                   )}
                 </button>
 
                 {isOpen && (
-                  <div className="px-6 pb-6 pt-2 border-t border-slate-200 space-y-4">
+                  <div className="px-6 pb-6 pt-2 border-t border-slate-200 dark:border-[#1E2E47] space-y-4">
                     <div className="flex flex-wrap justify-end gap-2 no-print">
                       <button
                         type="button"
                         disabled={zipBusyCaseId === c.id || allCaseDocs.length === 0}
                         onClick={() => void handleDownloadCaseZip(c, allCaseDocs)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                       >
                         <FolderArchive className="w-3.5 h-3.5" />
                         {zipBusyCaseId === c.id ? 'Gerando ZIP...' : 'Baixar ZIP do Caso'}
@@ -398,7 +398,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                         type="button"
                         disabled={pdfBusyCaseId !== null}
                         onClick={() => void handleExportDossiePdf(c, allCaseDocs, true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         {pdfBusyCaseId === c.id ? 'Preparando...' : 'Pré-visualizar PDF'}
@@ -416,7 +416,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                       <button
                         type="button"
                         onClick={() => window.print()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         Imprimir
@@ -424,19 +424,19 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                     </div>
 
                     {cDocs.length === 0 ? (
-                      <p className="text-xs text-slate-500">Nenhum documento encontrado neste filtro.</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum documento encontrado neste filtro.</p>
                     ) : (
-                      <div className="divide-y divide-slate-200">
+                      <div className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
                         {cDocs.map((d) => {
                           const ext = d.arquivoNome?.split('.').pop() || 'pdf';
                           const downloadName = formatStandardDocFilename(d.pessoa, d.nomeDocumento, d.dataEmissao, ext);
                           return (
                             <div key={d.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                               <div className="min-w-0">
-                                <p className="font-semibold text-slate-900">
+                                <p className="font-semibold text-slate-900 dark:text-slate-100">
                                   [{d.pessoa}] {d.nomeDocumento}
                                 </p>
-                                <p className="text-slate-500 tabular-nums">
+                                <p className="text-slate-500 dark:text-slate-400 tabular-nums">
                                   {d.categoriaDoc} · Status:{' '}
                                   <span
                                     className="font-semibold"
@@ -464,7 +464,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                                         void logSensitiveDocumentAccess(d, 'visualizar', role);
                                         setPreviewDoc(d);
                                       }}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold text-slate-700 hover:bg-slate-50"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                                     >
                                       <Eye className="w-3 h-3" />
                                       Visualizar
@@ -475,7 +475,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 font-semibold text-[var(--color-primary)] hover:bg-slate-50"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-[var(--color-primary)] hover:bg-slate-50 dark:hover:bg-[#162238]"
                                     >
                                       <Download className="w-3 h-3" />
                                       Baixar
@@ -489,7 +489,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                                     type="button"
                                     onClick={() => setDocToDelete(d)}
                                     aria-label={`Excluir documento ${d.nomeDocumento}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-200 font-semibold text-[#C82333] hover:bg-red-50"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-200 dark:border-red-800/60 font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
                                   >
                                     <Trash2 className="w-3 h-3" />
                                     Excluir
@@ -501,7 +501,7 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                         })}
                       </div>
                     )}
-                    <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100">{avisoLegal}</p>
+                    <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">{avisoLegal}</p>
                   </div>
                 )}
               </div>
@@ -513,25 +513,25 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
       {/* Modal de Pré-visualização com Log LGPD */}
       {previewDoc && previewDoc.arquivoUrl && (
         <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-slate-900 truncate">
+          <div className="bg-white dark:bg-[#0D1422] rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                 [{previewDoc.pessoa}] {previewDoc.nomeDocumento}
               </p>
               <button
                 type="button"
                 onClick={() => setPreviewDoc(null)}
                 aria-label="Fechar pré-visualização"
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-auto bg-slate-100 p-4 flex items-center justify-center min-h-[420px]">
+            <div className="flex-1 overflow-auto bg-slate-100 dark:bg-[#162238] p-4 flex items-center justify-center min-h-[420px]">
               {/\.(jpg|jpeg|png|webp)$/i.test(previewDoc.arquivoNome || previewDoc.arquivoUrl) ? (
                 <img src={previewDoc.arquivoUrl} alt={previewDoc.nomeDocumento} className="max-w-full max-h-[75vh] object-contain rounded shadow" />
               ) : (
-                <iframe src={previewDoc.arquivoUrl} title={previewDoc.nomeDocumento} className="w-full h-[70vh] rounded border border-slate-300 bg-white" />
+                <iframe src={previewDoc.arquivoUrl} title={previewDoc.nomeDocumento} className="w-full h-[70vh] rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
               )}
             </div>
           </div>
