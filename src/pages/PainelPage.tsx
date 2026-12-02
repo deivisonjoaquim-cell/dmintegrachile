@@ -92,6 +92,7 @@ import {
   subscribePartnerProposalsStaffLive,
 } from '../services/firestoreService';
 import type { CommunicationLog, Lead, Partner, PartnerProposal, SiteContent, Task, UserRole } from '../types/domain';
+import { calcularUrgencias } from '../utils/caseMetrics';
 import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../utils/documentChat';
@@ -214,10 +215,6 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   } | null>(null);
   const [requestedStageFilter, setRequestedStageFilter] = useState<{
     stageId: MacroFunnelStageId | 'all';
-    seq: number;
-  } | null>(null);
-  const [requestedQuickAction, setRequestedQuickAction] = useState<{
-    action: 'new_case' | 'new_client';
     seq: number;
   } | null>(null);
 
@@ -517,7 +514,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const handleSelectHub = useCallback((hub: PanelHubId) => {
     setActiveHub(hub);
-    if (hub !== 'processos') setSelectedCaseId(null);
+    if (hub !== 'processos') {
+      setSelectedCaseId(null);
+      setRequestedCaseTab(null);
+      setRequestedStageFilter(null);
+    }
     setMobileMenuOpen(false);
   }, []);
 
@@ -613,6 +614,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const handleSelectWorkflowStage = useCallback((stage: OperationalWorkflowStage) => {
     setActiveHub(stage.hub);
     setSelectedCaseId(null);
+    setRequestedCaseTab(null);
+    setRequestedStageFilter(null);
     if (stage.processosTab) {
       setProcessosTab(stage.processosTab);
     }
@@ -691,17 +694,29 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       ),
     );
 
+    const urgenciasCount = calcularUrgencias({
+      cases: effectiveWorkspace.cases,
+      clients: effectiveWorkspace.clients,
+      docs: effectiveWorkspace.caseDocuments,
+      deadlines: effectiveWorkspace.deadlines,
+      financialRecords: role === 'assistente' ? [] : effectiveWorkspace.financialRecords,
+      role: role || 'consultor',
+    }).length;
+    const overdueFinancials = effectiveWorkspace.financialRecords.filter((f) => {
+      if (f.status === 'Pago') return false;
+      if (f.status === 'Atrasado') return true;
+      const diff = daysUntilDate(f.vencimento);
+      return diff !== null && diff < 0;
+    }).length;
+
     return {
-      hoje: urgentDeadlines + unreadChatCount,
+      hoje: urgenciasCount,
       funil: activeLeadsCount + activeCasesList.length,
       leads: newLeads,
       clientes: activeClientsCount,
       processos: activeCasesList.length,
       agenda: openTasks + urgentDeadlines,
-      financeiro:
-        contractMetrics.pendentes > 0
-          ? contractMetrics.pendentes
-          : effectiveWorkspace.generatedDocuments.length,
+      financeiro: overdueFinancials + contractMetrics.pendentes,
       assinaturasPendentes: contractMetrics.pendentes,
       simulador: simulatorReleasedCount,
       config: role === 'assistente' ? 0 : legalAttention + openProposals,
@@ -710,7 +725,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       legal: legalAttention,
       parceiros: openProposals,
     };
-  }, [effectiveWorkspace, legalSources, empresa.diasAlertaRevisaoLegal, role, unreadChatCount]);
+  }, [effectiveWorkspace, legalSources, empresa.diasAlertaRevisaoLegal, role]);
 
   const stageCadence = useMemo(
     () =>
@@ -1222,23 +1237,19 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setProfileIdModalOpen(true);
-              setMobileMenuOpen(false);
-            }}
-            title="Escanear e guardar documentos de identificação no meu perfil"
-            aria-label="Meus Docs ID (Câmera)"
-            className={`w-full inline-flex items-center justify-center gap-2 px-2.5 py-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#F3EFE6] dark:hover:bg-[#16304C] transition-colors ${
-              sidebarCollapsed ? 'px-2' : ''
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed && <span className="truncate">Meus Docs ID (Câmera)</span>}
-          </button>
-
           <div className={`flex items-center gap-1.5 ${sidebarCollapsed ? 'flex-col' : ''}`}>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileIdModalOpen(true);
+                setMobileMenuOpen(false);
+              }}
+              title="Meus Docs ID (Câmera)"
+              aria-label="Meus Docs ID (Câmera)"
+              className="p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B] hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+            >
+              <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={handleTogglePanelTheme}
@@ -1684,7 +1695,91 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Navegação 100% consolidada na barra lateral esquerda fixa (zero barra duplicada no topo) */}
+          {/* Seletor contextual de sub-abas apenas quando a barra lateral está recolhida ou no mobile/tablet (sem duplicar a navegação expandida) */}
+          {activeHub === 'financeiro' && visibleFinanceiroTabs.length > 1 && (
+            <div
+              className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+              role="tablist"
+              aria-label="Sub-visões de Comercial e Contratos"
+              data-testid="contextual-subtabs-financeiro"
+            >
+              {visibleFinanceiroTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={financeiroTab === tab.id}
+                  onClick={() => setFinanceiroTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    financeiroTab === tab.id
+                      ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
+                      : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                  {tab.id === 'assinaturas' && hubBadges.assinaturasPendentes > 0
+                    ? ` (${hubBadges.assinaturasPendentes})`
+                    : ''}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeHub === 'processos' &&
+            (processosTab === 'checklist' || processosTab === 'dossies') &&
+            visibleDocumentacaoTabs.length > 1 && (
+              <div
+                className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+                role="tablist"
+                aria-label="Sub-visões de Documentação e Dossiê"
+                data-testid="contextual-subtabs-documentacao"
+              >
+                {visibleDocumentacaoTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={processosTab === tab.id}
+                    onClick={() => setProcessosTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      processosTab === tab.id
+                        ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
+                        : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+          {activeHub === 'config' && visibleConfigTabs.length > 1 && (
+            <div
+              className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+              role="tablist"
+              aria-label="Sub-visões de Recursos e Configurações"
+              data-testid="contextual-subtabs-config"
+            >
+              {visibleConfigTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={configTab === tab.id}
+                  onClick={() => setConfigTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    configTab === tab.id
+                      ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
+                      : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                  {tab.id === 'legal' && hubBadges.legal > 0 ? ` (${hubBadges.legal})` : ''}
+                  {tab.id === 'parceiros' && hubBadges.parceiros > 0 ? ` (${hubBadges.parceiros})` : ''}
+                </button>
+              ))}
+            </div>
+          )}
 
           {!effectiveWorkspace ? (
             <SkeletonBlock rows={5} />
@@ -1718,14 +1813,13 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onLogWhatsApp={handleLogWhatsApp}
                   onEmailLogsCreated={handleEmailLogsCreated}
                   onOpenCase={handleOpenCase}
+                  onQuickInspectCase={(caseId) => setPanelDrawerCaseId(caseId)}
                   onOpenChecklist={handleOpenChecklist}
                   onOpenFunnelStage={handleOpenFunnelStage}
                   onToggleTask={handleQuickToggleTask}
                   onNavigateSection={handleNavigateLegacySection}
                   onQuickCreate={triggerQuickCreate}
                   onRefresh={handleRefreshAll}
-                  stageCadence={stageCadence}
-                  onSelectWorkflowStage={handleSelectWorkflowStage}
                 />
               )}
 
@@ -1803,7 +1897,6 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   selectedCaseId={selectedCaseId}
                   requestedCaseTab={requestedCaseTab}
                   requestedMacroStageFilter={requestedStageFilter}
-                  requestedQuickAction={requestedQuickAction}
                   onSelectCase={(id) => {
                     if (id) handleOpenCase(id);
                     else setSelectedCaseId(null);

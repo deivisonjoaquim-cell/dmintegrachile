@@ -8,11 +8,13 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
+  Columns3,
   Copy,
   Download,
   FileSignature,
   FileWarning,
   MessageCircle,
+  PanelRightOpen,
   Scale,
   Search,
   Send,
@@ -62,9 +64,7 @@ import {
 import {
   computeDailyPrioritySummary,
   type LegacyPanelSection,
-  type OperationalWorkflowStage,
 } from '../../utils/panelNavigation';
-import type { PanelStageCadenceSnapshot } from '../../utils/panelWorkflowCadence';
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
@@ -112,14 +112,13 @@ interface PainelDashboardProps {
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
   onEmailLogsCreated?: (logs: CommunicationLog[]) => void;
   onOpenCase: (caseId: string, targetTab?: 'resumo' | 'comunicacao') => void;
+  onQuickInspectCase?: (caseId: string) => void;
   onOpenChecklist?: (caseId?: string) => void;
   onOpenFunnelStage?: (stageId: MacroFunnelStageId) => void;
   onToggleTask?: (task: Task) => Promise<void>;
   onNavigateSection?: (section: LegacyPanelSection) => void;
   onQuickCreate?: (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => void;
   onRefresh?: () => Promise<void>;
-  stageCadence?: PanelStageCadenceSnapshot;
-  onSelectWorkflowStage?: (stage: OperationalWorkflowStage) => void;
 }
 
 type DailyWorkTab = 'hoje' | 'documentos' | 'chat' | 'relatorio';
@@ -150,6 +149,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onLogWhatsApp,
   onEmailLogsCreated,
   onOpenCase,
+  onQuickInspectCase,
   onOpenChecklist,
   onOpenFunnelStage,
   onToggleTask,
@@ -437,20 +437,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-          <select
-            value={filterOrigem}
-            onChange={(e) => setFilterOrigem(e.target.value)}
-            aria-label="Filtrar métricas por origem de leads"
-            className="min-w-0 max-w-full px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-medium text-[#0B1F33] dark:text-slate-200"
-          >
-            <option value="Todas">Origem: Todas</option>
-            <option value="Site">Site</option>
-            <option value="Instagram">Instagram</option>
-            <option value="Indicação">Indicação</option>
-            <option value="Parceiro">Parceiro</option>
-            <option value="Outro">Outro</option>
-          </select>
-
           <button
             type="button"
             onClick={() => void handleCopyDailyBriefing()}
@@ -636,18 +622,62 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         )}
       </div>
 
-      {/* Painel Estatístico Recharts: Diagnósticos/Mês, Taxa de Conversão e Perfis Migratórios */}
-      <Suspense fallback={<ChartSkeletonFallback />}>
-        <PainelAnalyticsRecharts
-          leads={filteredLeads}
-          clients={clients}
-          cases={cases}
-          isDark={isDark}
-          onNavigateSection={onNavigateSection}
-        />
-      </Suspense>
+      {/* Atalhos Rápidos do Dia a Dia (1 clique para fluxos frequentes) */}
+      <div
+        className="flex flex-wrap items-center gap-2"
+        data-testid="dashboard-quick-actions"
+      >
+        {onQuickCreate && (
+          <>
+            <button
+              type="button"
+              onClick={() => onQuickCreate('new_client')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+              Novo Cliente
+            </button>
+            <button
+              type="button"
+              onClick={() => onQuickCreate('new_case')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Briefcase className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+              Novo Processo
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => (onOpenChecklist ? onOpenChecklist() : setWorkTab('documentos'))}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+        >
+          <ClipboardCheck className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
+          Conferir Documentos
+        </button>
+        {onNavigateSection && (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('funil')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Columns3 className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
+              Funil Kanban
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateSection('agenda')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
+              Agenda &amp; Prazos
+            </button>
+          </>
+        )}
+      </div>
 
-      {/* Fila de Trabalho Unificada em 4 Abas Práticas */}
+      {/* Fila de Trabalho Unificada em 4 Abas Práticas — imediatamente visível acima da dobra */}
       <section className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(11,31,51,0.04)]">
         <div
           role="tablist"
@@ -790,13 +820,24 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {u.caseId && onQuickInspectCase && (
+                            <button
+                              type="button"
+                              onClick={() => onQuickInspectCase(u.caseId!)}
+                              title="Inspecionar e editar rapidamente na gaveta lateral"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-white dark:hover:bg-[#16304C] whitespace-nowrap"
+                            >
+                              <PanelRightOpen className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                              Ver rápido
+                            </button>
+                          )}
                           {u.caseId && (
                             <button
                               type="button"
                               onClick={() => onOpenCase(u.caseId!)}
                               className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                             >
-                              Abrir Caso
+                              Ficha
                             </button>
                           )}
                           <button
@@ -1302,6 +1343,40 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           {/* ABA 4: MÉTRICAS, FUNIL DE CONVERSÃO & PROGRESSO DE TAREFAS */}
           {workTab === 'relatorio' && (
             <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5DFD2] dark:border-[#1C324B]">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                    Desempenho Comercial &amp; Operacional
+                  </h3>
+                  <p className="text-xs text-[#4A5A6D] dark:text-slate-400">
+                    O filtro de origem abaixo atualiza todos os gráficos de leads e conversão desta aba.
+                  </p>
+                </div>
+                <select
+                  value={filterOrigem}
+                  onChange={(e) => setFilterOrigem(e.target.value)}
+                  aria-label="Filtrar métricas por origem de leads"
+                  className="px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-medium text-[#0B1F33] dark:text-slate-200"
+                >
+                  <option value="Todas">Origem dos leads: Todas</option>
+                  <option value="Site">Site</option>
+                  <option value="Instagram">Instagram</option>
+                  <option value="Indicação">Indicação</option>
+                  <option value="Parceiro">Parceiro</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+
+              <Suspense fallback={<ChartSkeletonFallback />}>
+                <PainelAnalyticsRecharts
+                  leads={filteredLeads}
+                  clients={clients}
+                  cases={cases}
+                  isDark={isDark}
+                  onNavigateSection={onNavigateSection}
+                />
+              </Suspense>
+
               <PainelFunnelPerformanceSummary
                 leads={filteredLeads}
                 cases={activeCases}

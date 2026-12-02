@@ -911,7 +911,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
   useEffect(() => {
     if (!caseItem) return;
     setTitulo(caseItem.titulo || '');
-    setStatusSermig(caseItem.statusSermig);
+    setStatusSermig(caseItem.statusSermig || 'Não protocolado');
     setEtapaPipeline(caseItem.etapaPipeline || 1);
     setPrioridade(caseItem.prioridade || 'Média');
     setTipoServico(caseItem.tipoServico || 'Residência Temporal');
@@ -1022,7 +1022,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
       title={titulo || caseItem?.titulo || 'Processo SERMIG'}
       subtitle={
         caseItem
-          ? `${client?.nomeCompleto || 'Titular'} · Etapa ${etapaPipeline}/15 · ${statusSermig}`
+          ? `${client?.nomeCompleto || 'Titular'} · Etapa ${etapaPipeline}/15 · ${statusSermig || 'Não protocolado'}`
           : undefined
       }
       headerActions={

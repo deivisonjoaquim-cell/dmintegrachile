@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Calculator,
@@ -6,7 +6,14 @@ import {
   Check,
   ClipboardCheck,
   Copy,
+  RefreshCw,
 } from 'lucide-react';
+import {
+  FALLBACK_CHILE_INDICATORS,
+  fetchChileEconomicIndicators,
+  formatIndicatorsUpdatedLabel,
+  type ChileEconomicIndicators,
+} from '../../services/chileIndicatorsService';
 import { UiButton } from '../ui/DesignSystem';
 import { makeId, saveDocumentAudited } from '../../services/firestoreService';
 import type {
@@ -106,9 +113,11 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
   const [linkCaseId, setLinkCaseId] = useState<string>('');
   const [savingDeadline, setSavingDeadline] = useState(false);
 
-  // 2) Conversor & Simulador Multi-Moeda
-  const defaultBrlClp = empresa.taxaCambioBrlClp || 170;
-  const defaultUsdBrl = empresa.taxaCambioUsdBrl || 5.75;
+  // 2) Conversor & Simulador Multi-Moeda (sincronizado com cotações automáticas)
+  const defaultBrlClp = FALLBACK_CHILE_INDICATORS.brlToClp;
+  const defaultUsdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
+  const [indicators, setIndicators] = useState<ChileEconomicIndicators>(FALLBACK_CHILE_INDICATORS);
+  const [loadingRates, setLoadingRates] = useState<boolean>(false);
   const [convAmount, setConvAmount] = useState<number>(1000);
   const [convCurrency, setConvCurrency] = useState<CurrencyCode>('BRL');
   const [rateBrlClp, setRateBrlClp] = useState<number>(defaultBrlClp);
@@ -117,6 +126,42 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
   const [simAdults, setSimAdults] = useState<number>(1);
   const [simMinors, setSimMinors] = useState<number>(0);
   const [simHonorariosBrl, setSimHonorariosBrl] = useState<number>(empresa.honorariosPadraoMinBrl || 2800);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingRates(true);
+    fetchChileEconomicIndicators(false)
+      .then((live) => {
+        if (!active) return;
+        setIndicators(live);
+        setRateBrlClp(live.brlToClp);
+        setRateUsdBrl(live.usdBrl);
+      })
+      .finally(() => {
+        if (active) setLoadingRates(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleRefreshRates = async () => {
+    if (loadingRates) return;
+    setLoadingRates(true);
+    try {
+      const live = await fetchChileEconomicIndicators(true);
+      setIndicators(live);
+      setRateBrlClp(live.brlToClp);
+      setRateUsdBrl(live.usdBrl);
+      setFeedback(
+        live.isLive
+          ? `Cotações atualizadas: R$ 1 = CLP ${live.brlToClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ ${live.usdBrl.toFixed(2).replace('.', ',')} · 1 UF = CLP ${live.ufClp.toLocaleString('pt-BR')}.`
+          : 'Não foi possível consultar o mercado agora — mantida a referência base 2026.',
+      );
+    } finally {
+      setLoadingRates(false);
+    }
+  };
 
   // 3) Simulador de Checklist por Subcategoria
   const activeVisas = useMemo(() => visaCategories.filter((v) => v.ativo), [visaCategories]);
@@ -430,27 +475,58 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
 
       {/* 2. Conversor Multi-Moeda & Simulador de Custos */}
       {tab === 'moedas' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-[var(--color-surface)] border border-slate-200 card-radius p-6 space-y-4">
-            <h2 className="text-base font-bold text-slate-900">Conversor Rápido (BRL / CLP / USD)</h2>
+        <div className="space-y-4">
+          <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
+                <span
+                  className={`w-2 h-2 rounded-full ${indicators.isLive ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                  aria-hidden="true"
+                />
+                {indicators.isLive ? 'Cotações atualizadas automaticamente' : 'Referência base 2026'}
+              </span>
+              <span className="font-mono tabular-nums">
+                R$ 1 = CLP {rateBrlClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ {rateUsdBrl.toFixed(2).replace('.', ',')} · 1 UF = CLP {indicators.ufClp.toLocaleString('pt-BR')}
+              </span>
+              {indicators.isLive && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  · {formatIndicatorsUpdatedLabel(indicators.updatedAt)}
+                </span>
+              )}
+            </div>
+            <UiButton
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loadingRates}
+              onClick={() => void handleRefreshRates()}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingRates ? 'animate-spin' : ''}`} />
+              {loadingRates ? 'Atualizando...' : 'Atualizar cotações'}
+            </UiButton>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 bg-[var(--color-surface)] border border-slate-200 dark:border-slate-800 card-radius p-6 space-y-4">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Conversor Rápido (BRL / CLP / USD / UF)</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Valor</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Valor</label>
                 <input
                   type="number"
                   min={0}
                   step="any"
                   value={convAmount}
                   onChange={(e) => setConvAmount(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Moeda Base</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Moeda Base</label>
                 <select
                   value={convCurrency}
                   onChange={(e) => setConvCurrency(e.target.value as CurrencyCode)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 >
                   <option value="BRL">BRL (Real)</option>
                   <option value="CLP">CLP (Peso Chileno)</option>
@@ -461,38 +537,48 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
 
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Cotação 1 BRL em CLP</label>
+                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cotação 1 BRL em CLP</label>
                 <input
                   type="number"
                   min={1}
                   step="any"
                   value={rateBrlClp}
                   onChange={(e) => setRateBrlClp(Number(e.target.value) || defaultBrlClp)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 mb-1">Cotação 1 USD em BRL</label>
+                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Cotação 1 USD em BRL</label>
                 <input
                   type="number"
                   min={0.5}
                   step="0.01"
                   value={rateUsdBrl}
                   onChange={(e) => setRateUsdBrl(Number(e.target.value) || defaultUsdBrl)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs tabular-nums"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
               {(['BRL', 'CLP', 'USD'] as const).map((cur) => (
-                <div key={cur} className="px-4 py-3 flex items-center justify-between bg-slate-50/70">
-                  <span className="text-xs font-semibold text-slate-600">{cur}</span>
-                  <span className="text-sm font-bold text-slate-900 tabular-nums">
+                <div key={cur} className="px-4 py-3 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{cur}</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
                     {formatCurrency(convertedValues[cur], cur)}
                   </span>
                 </div>
               ))}
+              <div className="px-4 py-3 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">UF (Chile)</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  {(convertedValues.CLP / Math.max(1, indicators.ufClp)).toLocaleString('pt-BR', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  UF
+                </span>
+              </div>
             </div>
           </div>
 
@@ -589,6 +675,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 </span>
               </div>
             </div>
+          </div>
           </div>
         </div>
       )}

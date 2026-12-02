@@ -526,6 +526,174 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
+interface CachedChileIndicators {
+  brlToClp: number;
+  ufClp: number;
+  usdClp: number;
+  usdBrl: number;
+  isLive: boolean;
+  sources: string[];
+  updatedAt: string;
+  marketDate: string | null;
+}
+
+const FALLBACK_CHILE_INDICATORS: Omit<CachedChileIndicators, 'updatedAt'> = {
+  brlToClp: 186,
+  ufClp: 39500,
+  usdClp: 1020,
+  usdBrl: 5.55,
+  isLive: false,
+  sources: ['Referência base 2026'],
+  marketDate: null,
+};
+
+let chileIndicatorsCache: {
+  data: CachedChileIndicators;
+  fetchedAtMs: number;
+} | null = null;
+let lastForcedIndicatorRefreshMs = 0;
+
+const INDICATORS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const INDICATORS_REFRESH_COOLDOWN_MS = 60 * 1000; // 60 seconds
+
+function isValidNumberInRange(val: unknown, min: number, max: number): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= min && val <= max;
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 4500): Promise<T | null> {
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function loadLiveChileEconomicIndicators(): Promise<CachedChileIndicators> {
+  const [brlFeed, clfFeed, dolarFeed] = await Promise.all([
+    fetchJsonWithTimeout<{
+      result?: string;
+      time_last_update_utc?: string;
+      rates?: Record<string, number>;
+    }>('https://open.er-api.com/v6/latest/BRL'),
+    fetchJsonWithTimeout<{
+      result?: string;
+      time_last_update_utc?: string;
+      rates?: Record<string, number>;
+    }>('https://open.er-api.com/v6/latest/CLF'),
+    fetchJsonWithTimeout<{
+      compra?: number;
+      venta?: number;
+      fechaActualizacion?: string;
+    }>('https://cl.dolarapi.com/v1/cotizaciones/usd'),
+  ]);
+
+  let brlToClp = FALLBACK_CHILE_INDICATORS.brlToClp;
+  let ufClp = FALLBACK_CHILE_INDICATORS.ufClp;
+  let usdClp = FALLBACK_CHILE_INDICATORS.usdClp;
+  let usdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
+  const sources: string[] = [];
+  let marketDate: string | null = null;
+  let liveHits = 0;
+
+  if (brlFeed?.result === 'success' && brlFeed.rates) {
+    const rawBrlClp = brlFeed.rates.CLP;
+    const rawBrlUsd = brlFeed.rates.USD;
+    if (isValidNumberInRange(rawBrlClp, 50, 500)) {
+      brlToClp = Number(rawBrlClp.toFixed(2));
+      liveHits += 1;
+    }
+    if (isValidNumberInRange(rawBrlUsd, 0.05, 1) && isValidNumberInRange(1 / rawBrlUsd, 2, 12)) {
+      usdBrl = Number((1 / rawBrlUsd).toFixed(2));
+    }
+    if (brlFeed.time_last_update_utc) {
+      marketDate = brlFeed.time_last_update_utc;
+    }
+    sources.push('ExchangeRate API (BRL/CLP)');
+  }
+
+  if (clfFeed?.result === 'success' && clfFeed.rates) {
+    const rawUfClp = clfFeed.rates.CLP;
+    if (isValidNumberInRange(rawUfClp, 25000, 90000)) {
+      ufClp = Math.round(rawUfClp);
+      liveHits += 1;
+      sources.push('UF Oficial (CLF/CLP)');
+    }
+    if (!marketDate && clfFeed.time_last_update_utc) {
+      marketDate = clfFeed.time_last_update_utc;
+    }
+  }
+
+  if (dolarFeed) {
+    const compra = dolarFeed.compra;
+    const venta = dolarFeed.venta;
+    const mid =
+      isValidNumberInRange(compra, 400, 2000) && isValidNumberInRange(venta, 400, 2000)
+        ? (compra + venta) / 2
+        : isValidNumberInRange(venta, 400, 2000)
+          ? venta
+          : isValidNumberInRange(compra, 400, 2000)
+            ? compra
+            : null;
+    if (mid !== null) {
+      usdClp = Math.round(mid);
+      liveHits += 1;
+      sources.push('DolarAPI Chile');
+      if (dolarFeed.fechaActualizacion) {
+        marketDate = dolarFeed.fechaActualizacion;
+      }
+    }
+  }
+
+  if (liveHits === 0 && chileIndicatorsCache?.data.isLive) {
+    return chileIndicatorsCache.data;
+  }
+
+  return {
+    brlToClp,
+    ufClp,
+    usdClp,
+    usdBrl,
+    isLive: liveHits > 0,
+    sources: liveHits > 0 ? sources : FALLBACK_CHILE_INDICATORS.sources,
+    updatedAt: new Date().toISOString(),
+    marketDate,
+  };
+}
+
+app.get('/api/chile-economic-indicators', async (req, res) => {
+  const now = Date.now();
+  const wantsRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+  if (
+    chileIndicatorsCache &&
+    !wantsRefresh &&
+    now - chileIndicatorsCache.fetchedAtMs < INDICATORS_CACHE_TTL_MS
+  ) {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.json(chileIndicatorsCache.data);
+  }
+
+  if (wantsRefresh && chileIndicatorsCache && now - lastForcedIndicatorRefreshMs < INDICATORS_REFRESH_COOLDOWN_MS) {
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.json(chileIndicatorsCache.data);
+  }
+
+  if (wantsRefresh) {
+    lastForcedIndicatorRefreshMs = now;
+  }
+
+  const data = await loadLiveChileEconomicIndicators();
+  chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.json(data);
+});
+
 app.get(
   '/api/ai/health',
   requireAuth,

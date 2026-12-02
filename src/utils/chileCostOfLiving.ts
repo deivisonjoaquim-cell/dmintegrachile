@@ -97,8 +97,8 @@ export interface ChileCityProfile {
   baseTransitPerAdultClp: number;
 }
 
-export const DEFAULT_BRL_TO_CLP_RATE = 185;
-export const DEFAULT_UF_CLP_RATE = 41450;
+export const DEFAULT_BRL_TO_CLP_RATE = 186;
+export const DEFAULT_UF_CLP_RATE = 39500;
 
 function defineCity(
   cfg: Omit<
