@@ -12,6 +12,7 @@ import {
   Columns3,
   CornerDownLeft,
   DollarSign,
+  Handshake,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -19,6 +20,7 @@ import {
   Moon,
   Plus,
   RefreshCw,
+  Scale,
   Search,
   Settings,
   Sun,
@@ -905,7 +907,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           : null;
   const breadcrumb = buildStageBreadcrumb({
     activeHub,
-    activeHubLabel: activeHubMeta?.label || 'Hoje',
+    activeHubLabel:
+      activeHub === 'config'
+        ? configTab.startsWith('admin_')
+          ? 'Configurações'
+          : 'Rede & Ferramentas'
+        : activeHubMeta?.label || 'Hoje',
     activeStageItem,
     activeSubTabLabel,
     activeCaseTitle: activeCaseTitle ?? null,
@@ -1066,146 +1073,134 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                         </span>
                       )}
                     </button>
-
-                    {/* Sub-itens contextuais aninhados na barra lateral (sem barras duplicadas no topo) */}
-                    {!sidebarCollapsed && isActive && stage.id === 'etapa_2_comercial' && visibleFinanceiroTabs.length > 1 && (
-                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
-                        {visibleFinanceiroTabs.map((tab) => {
-                          const subActive = financeiroTab === tab.id;
-                          const subCount = tab.id === 'assinaturas' ? hubBadges.assinaturasPendentes : 0;
-                          return (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => setFinanceiroTab(tab.id)}
-                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                                subActive
-                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
-                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
-                              }`}
-                            >
-                              <span className="truncate whitespace-nowrap">{tab.label}</span>
-                              {subCount > 0 && (
-                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
-                                  {subCount}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {!sidebarCollapsed && isActive && stage.id === 'etapa_4_documentos' && !selectedCaseId && visibleDocumentacaoTabs.length > 1 && (
-                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
-                        {visibleDocumentacaoTabs.map((tab) => {
-                          const subActive = processosTab === tab.id;
-                          const subCount = tab.id === 'checklist' ? hubBadges.checklist : hubBadges.docsToCheck;
-                          return (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => setProcessosTab(tab.id)}
-                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                                subActive
-                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
-                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
-                              }`}
-                            >
-                              <span className="truncate whitespace-nowrap">{tab.label}</span>
-                              {subCount > 0 && (
-                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
-                                  {subCount}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Bloco 3: Base & Sistema */}
+          {/* Bloco 3: Rede, Ferramentas & Administração (acesso direto em 1 clique — sem abas escondidas) */}
           <div className="pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
             {!sidebarCollapsed && (
               <p className="px-3 pb-1 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
-                Base &amp; Sistema
+                Rede &amp; Ferramentas
               </p>
             )}
-            {visibleHubs
-              .filter((h) => h.id === 'simulador' || h.id === 'config')
-              .map((hub) => {
-                const isActive = activeHub === hub.id;
-                const badge = hubBadges[hub.id];
-                return (
-                  <div key={hub.id} className="space-y-1">
-                    <button
-                      type="button"
-                      title={hub.description}
-                      onClick={() => handleSelectHub(hub.id)}
-                      className={`w-full flex items-center ${
-                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
-                      } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                        isActive
-                          ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                          : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                      }`}
-                      style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span className={isActive ? 'text-[#E5C76B]' : ''}>{HUB_ICONS[hub.id]}</span>
-                        {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{hub.label}</span>}
-                      </span>
-                      {!sidebarCollapsed && badge > 0 && (
-                        <span
-                          className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                            isActive ? 'text-[#E5C76B]' : 'text-[#8C6D14] dark:text-slate-400'
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      )}
-                    </button>
-
-                    {!sidebarCollapsed && isActive && hub.id === 'config' && visibleConfigTabs.length > 1 && (
-                      <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5 py-0.5">
-                        {visibleConfigTabs.map((tab) => {
-                          const subActive = configTab === tab.id;
-                          const subCount =
-                            tab.id === 'legal'
-                              ? hubBadges.legal
-                              : tab.id === 'parceiros'
-                                ? hubBadges.parceiros
-                                : 0;
-                          return (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => setConfigTab(tab.id)}
-                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs transition-colors ${
-                                subActive
-                                  ? 'bg-[#F4F1EA] dark:bg-[#142942] text-[#0B1F33] dark:text-white font-semibold'
-                                  : 'text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#11263D] hover:text-[#0B1F33] dark:hover:text-slate-100'
-                              }`}
-                            >
-                              <span className="truncate whitespace-nowrap">{tab.label}</span>
-                              {subCount > 0 && (
-                                <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
-                                  {subCount}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            {(
+              [
+                ...(role === 'admin' || role === 'consultor'
+                  ? [
+                      {
+                        id: 'parceiros',
+                        label: 'Parceiros',
+                        title: 'Rede de parceiros credenciados e propostas B2B recebidas',
+                        icon: <Handshake className="w-4 h-4 shrink-0" />,
+                        active: activeHub === 'config' && configTab === 'parceiros',
+                        badge: hubBadges.parceiros,
+                        onClick: () => {
+                          setActiveHub('config');
+                          setConfigTab('parceiros');
+                          setSelectedCaseId(null);
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                      {
+                        id: 'legal',
+                        label: 'Base Legal',
+                        title: 'Normas SERMIG/BCN, vistos e verificação de vigência',
+                        icon: <Scale className="w-4 h-4 shrink-0" />,
+                        active: activeHub === 'config' && configTab === 'legal',
+                        badge: hubBadges.legal,
+                        onClick: () => {
+                          setActiveHub('config');
+                          setConfigTab('legal');
+                          setSelectedCaseId(null);
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'ferramentas',
+                  label: 'Calculadoras',
+                  title: 'Prazos SERMIG, câmbio BRL/CLP/UF ao vivo e custos no Chile',
+                  icon: <Calculator className="w-4 h-4 shrink-0" />,
+                  active: activeHub === 'config' && configTab === 'ferramentas',
+                  badge: 0,
+                  onClick: () => {
+                    setActiveHub('config');
+                    setConfigTab('ferramentas');
+                    setSelectedCaseId(null);
+                    setMobileMenuOpen(false);
+                  },
+                },
+                {
+                  id: 'simulador',
+                  label: 'Simulador SERMIG',
+                  title: 'Simulador fiel do Portal de Entrada SERMIG e liberação por cliente',
+                  icon: HUB_ICONS.simulador,
+                  active: activeHub === 'simulador',
+                  badge: hubBadges.simulador,
+                  onClick: () => handleSelectHub('simulador'),
+                },
+                ...(role === 'admin'
+                  ? [
+                      {
+                        id: 'admin',
+                        label: 'Configurações',
+                        title: 'Lembretes SMTP, Site & Marca, Regras de Diagnóstico e Equipe/Auditoria',
+                        icon: <Settings className="w-4 h-4 shrink-0" />,
+                        active: activeHub === 'config' && configTab.startsWith('admin_'),
+                        badge: 0,
+                        onClick: () => {
+                          setActiveHub('config');
+                          setConfigTab((prev) => (prev.startsWith('admin_') ? prev : 'admin_lembretes'));
+                          setSelectedCaseId(null);
+                          setMobileMenuOpen(false);
+                        },
+                      },
+                    ]
+                  : []),
+              ] as Array<{
+                id: string;
+                label: string;
+                title: string;
+                icon: React.ReactNode;
+                active: boolean;
+                badge: number;
+                onClick: () => void;
+              }>
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`sidebar-nav-${item.id}`}
+                title={item.title}
+                onClick={item.onClick}
+                className={`w-full flex items-center ${
+                  sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
+                } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                  item.active
+                    ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                    : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                }`}
+                style={item.active ? { backgroundColor: 'var(--color-primary)' } : undefined}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span className={item.active ? 'text-[#E5C76B]' : ''}>{item.icon}</span>
+                  {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{item.label}</span>}
+                </span>
+                {!sidebarCollapsed && item.badge > 0 && (
+                  <span
+                    className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                      item.active ? 'text-[#E5C76B]' : 'text-[#C82333] dark:text-amber-400'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
 
           {!sidebarCollapsed && recents.length > 0 && (
@@ -1610,49 +1605,113 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 </div>
 
                 <div className="space-y-1 pt-2 border-t border-[#E5DFD2] dark:border-[#1C324B]">
-                  {visibleHubs
-                    .filter((h) => h.id === 'simulador' || h.id === 'config')
-                    .map((hub) => (
-                      <div key={hub.id} className="space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectHub(hub.id)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold border border-[#E5DFD2] dark:border-[#1C324B] ${
-                            activeHub === hub.id
-                              ? 'text-white border-transparent'
-                              : 'text-[#0B1F33] dark:text-slate-200'
-                          }`}
-                          style={activeHub === hub.id ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                        >
-                          <span className="flex items-center gap-2">
-                            {HUB_ICONS[hub.id]}
-                            <span>{hub.label}</span>
-                          </span>
-                          {hubBadges[hub.id] > 0 && <span className="font-mono tabular-nums">{hubBadges[hub.id]}</span>}
-                        </button>
-                        {activeHub === hub.id && hub.id === 'config' && visibleConfigTabs.length > 1 && (
-                          <div className="ml-5 pl-3 border-l border-[#E5DFD2] dark:border-[#1C324B] space-y-0.5">
-                            {visibleConfigTabs.map((tab) => (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => {
-                                  setConfigTab(tab.id);
-                                  setMobileMenuOpen(false);
-                                }}
-                                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs ${
-                                  configTab === tab.id
-                                    ? 'bg-[#F4F1EA] dark:bg-[#142942] font-semibold text-[#0B1F33] dark:text-white'
-                                    : 'text-[#4A5A6D] dark:text-slate-400'
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                  <p className="px-2 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
+                    Rede &amp; Ferramentas
+                  </p>
+                  {(role === 'admin' || role === 'consultor') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveHub('config');
+                          setConfigTab('parceiros');
+                          setSelectedCaseId(null);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                          activeHub === 'config' && configTab === 'parceiros'
+                            ? 'text-white'
+                            : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                        }`}
+                        style={activeHub === 'config' && configTab === 'parceiros' ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Handshake className="w-4 h-4 shrink-0" />
+                          <span>Parceiros</span>
+                        </span>
+                        {hubBadges.parceiros > 0 && <span className="font-mono tabular-nums">{hubBadges.parceiros}</span>}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveHub('config');
+                          setConfigTab('legal');
+                          setSelectedCaseId(null);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                          activeHub === 'config' && configTab === 'legal'
+                            ? 'text-white'
+                            : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                        }`}
+                        style={activeHub === 'config' && configTab === 'legal' ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Scale className="w-4 h-4 shrink-0" />
+                          <span>Base Legal</span>
+                        </span>
+                        {hubBadges.legal > 0 && <span className="font-mono tabular-nums">{hubBadges.legal}</span>}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveHub('config');
+                      setConfigTab('ferramentas');
+                      setSelectedCaseId(null);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                      activeHub === 'config' && configTab === 'ferramentas'
+                        ? 'text-white'
+                        : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                    }`}
+                    style={activeHub === 'config' && configTab === 'ferramentas' ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Calculator className="w-4 h-4 shrink-0" />
+                      <span>Calculadoras</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectHub('simulador')}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                      activeHub === 'simulador'
+                        ? 'text-white'
+                        : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                    }`}
+                    style={activeHub === 'simulador' ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  >
+                    <span className="flex items-center gap-2">
+                      {HUB_ICONS.simulador}
+                      <span>Simulador SERMIG</span>
+                    </span>
+                    {hubBadges.simulador > 0 && <span className="font-mono tabular-nums">{hubBadges.simulador}</span>}
+                  </button>
+                  {role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveHub('config');
+                        setConfigTab((prev) => (prev.startsWith('admin_') ? prev : 'admin_lembretes'));
+                        setSelectedCaseId(null);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                        activeHub === 'config' && configTab.startsWith('admin_')
+                          ? 'text-white'
+                          : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                      }`}
+                      style={activeHub === 'config' && configTab.startsWith('admin_') ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Settings className="w-4 h-4 shrink-0" />
+                        <span>Configurações</span>
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="p-3 border-t border-[#E5DFD2] dark:border-[#1C324B] flex items-center gap-2 shrink-0">
@@ -1695,10 +1754,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Seletor contextual de sub-abas apenas quando a barra lateral está recolhida ou no mobile/tablet (sem duplicar a navegação expandida) */}
+          {/* Sub-visões internas limpas para módulos multi-visão (Comercial, Documentação e Administração) */}
           {activeHub === 'financeiro' && visibleFinanceiroTabs.length > 1 && (
             <div
-              className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+              className="flex items-center gap-1 border-b border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print"
               role="tablist"
               aria-label="Sub-visões de Comercial e Contratos"
               data-testid="contextual-subtabs-financeiro"
@@ -1710,10 +1769,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   role="tab"
                   aria-selected={financeiroTab === tab.id}
                   onClick={() => setFinanceiroTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                     financeiroTab === tab.id
-                      ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
-                      : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
+                      ? 'border-[#0B1F33] dark:border-[#E5C76B] text-[#0B1F33] dark:text-[#E5C76B]'
+                      : 'border-transparent text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-white'
                   }`}
                 >
                   {tab.label}
@@ -1729,7 +1788,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             (processosTab === 'checklist' || processosTab === 'dossies') &&
             visibleDocumentacaoTabs.length > 1 && (
               <div
-                className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+                className="flex items-center gap-1 border-b border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print"
                 role="tablist"
                 aria-label="Sub-visões de Documentação e Dossiê"
                 data-testid="contextual-subtabs-documentacao"
@@ -1741,43 +1800,44 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     role="tab"
                     aria-selected={processosTab === tab.id}
                     onClick={() => setProcessosTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                       processosTab === tab.id
-                        ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
-                        : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
+                        ? 'border-[#0B1F33] dark:border-[#E5C76B] text-[#0B1F33] dark:text-[#E5C76B]'
+                        : 'border-transparent text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-white'
                     }`}
                   >
                     {tab.label}
+                    {tab.id === 'checklist' && hubBadges.checklist > 0 ? ` (${hubBadges.checklist})` : ''}
                   </button>
                 ))}
               </div>
             )}
 
-          {activeHub === 'config' && visibleConfigTabs.length > 1 && (
+          {activeHub === 'config' && configTab.startsWith('admin_') && role === 'admin' && (
             <div
-              className={`${sidebarCollapsed ? 'inline-flex' : 'inline-flex lg:hidden'} items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print`}
+              className="flex items-center gap-1 border-b border-[#E5DFD2] dark:border-[#1C324B] overflow-x-auto max-w-full no-print"
               role="tablist"
-              aria-label="Sub-visões de Recursos e Configurações"
+              aria-label="Sub-visões de Configurações Administrativas"
               data-testid="contextual-subtabs-config"
             >
-              {visibleConfigTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={configTab === tab.id}
-                  onClick={() => setConfigTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    configTab === tab.id
-                      ? 'bg-[#0B1F33] dark:bg-[#1B3A63] text-white'
-                      : 'text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                  {tab.id === 'legal' && hubBadges.legal > 0 ? ` (${hubBadges.legal})` : ''}
-                  {tab.id === 'parceiros' && hubBadges.parceiros > 0 ? ` (${hubBadges.parceiros})` : ''}
-                </button>
-              ))}
+              {visibleConfigTabs
+                .filter((t) => t.id.startsWith('admin_'))
+                .map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={configTab === tab.id}
+                    onClick={() => setConfigTab(tab.id)}
+                    className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                      configTab === tab.id
+                        ? 'border-[#0B1F33] dark:border-[#E5C76B] text-[#0B1F33] dark:text-[#E5C76B]'
+                        : 'border-transparent text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
             </div>
           )}
 
@@ -1808,6 +1868,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   legalSources={legalSources}
                   visaRequirements={visaRequirements}
                   staffUsers={effectiveWorkspace.staffUsers}
+                  partnersCount={effectiveWorkspace.partners.length}
+                  pendingPartnerProposalsCount={hubBadges.parceiros}
                   diasAlertaRevisaoLegal={empresa.diasAlertaRevisaoLegal || 90}
                   brandName={empresa.nome_empresa}
                   onLogWhatsApp={handleLogWhatsApp}

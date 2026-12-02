@@ -8,13 +8,16 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
+  Clock,
   Columns3,
   Copy,
   Download,
   FileSignature,
   FileWarning,
+  Handshake,
   MessageCircle,
   PanelRightOpen,
+  Rocket,
   Scale,
   Search,
   Send,
@@ -107,6 +110,8 @@ interface PainelDashboardProps {
   legalSources?: LegalSource[];
   visaRequirements?: VisaRequirement[];
   staffUsers?: UserProfile[];
+  partnersCount?: number;
+  pendingPartnerProposalsCount?: number;
   diasAlertaRevisaoLegal?: number;
   brandName?: string;
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
@@ -144,6 +149,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   legalSources = [],
   visaRequirements = [],
   staffUsers = [],
+  partnersCount = 0,
+  pendingPartnerProposalsCount = 0,
   diasAlertaRevisaoLegal = 90,
   brandName,
   onLogWhatsApp,
@@ -158,6 +165,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onRefresh,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
+  const [scopeMode, setScopeMode] = useState<'all' | 'mine'>('all');
   const [filterOrigem, setFilterOrigem] = useState('Todas');
   const [perfPeriod, setPerfPeriod] = useState<FunnelPerformancePeriod>('all');
   const [urgencyFilter, setUrgencyFilter] = useState<'todas' | 'Critica' | 'Alta' | 'Media'>('todas');
@@ -183,19 +191,47 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   );
 
   const activeClients = useMemo(() => clients.filter((c) => !c.arquivado), [clients]);
-  const activeCases = useMemo(() => cases.filter((c) => !c.arquivado), [cases]);
+  const allActiveCases = useMemo(() => cases.filter((c) => !c.arquivado), [cases]);
+  const myCaseIds = useMemo(() => {
+    if (!userProfile?.uid) return new Set<string>();
+    return new Set(allActiveCases.filter((c) => c.consultorId === userProfile.uid).map((c) => c.id));
+  }, [allActiveCases, userProfile?.uid]);
+
+  const canToggleMine = myCaseIds.size > 0 && myCaseIds.size < allActiveCases.length;
+  const effectiveScope = canToggleMine ? scopeMode : 'all';
+
+  const activeCases = useMemo(
+    () => (effectiveScope === 'mine' ? allActiveCases.filter((c) => myCaseIds.has(c.id)) : allActiveCases),
+    [allActiveCases, effectiveScope, myCaseIds],
+  );
+  const scopedCases = useMemo(
+    () => (effectiveScope === 'mine' ? cases.filter((c) => myCaseIds.has(c.id)) : cases),
+    [cases, effectiveScope, myCaseIds],
+  );
+  const scopedDocs = useMemo(
+    () => (effectiveScope === 'mine' ? docs.filter((d) => myCaseIds.has(d.caseId)) : docs),
+    [docs, effectiveScope, myCaseIds],
+  );
+  const scopedDeadlines = useMemo(
+    () => (effectiveScope === 'mine' ? deadlines.filter((d) => !d.caseId || myCaseIds.has(d.caseId)) : deadlines),
+    [deadlines, effectiveScope, myCaseIds],
+  );
+  const scopedTasks = useMemo(
+    () => (effectiveScope === 'mine' ? tasks.filter((t) => !t.caseId || myCaseIds.has(t.caseId)) : tasks),
+    [tasks, effectiveScope, myCaseIds],
+  );
 
   const urgencias = useMemo(
     () =>
       calcularUrgencias({
-        cases,
+        cases: scopedCases,
         clients,
-        docs,
-        deadlines,
+        docs: scopedDocs,
+        deadlines: scopedDeadlines,
         financialRecords: isAssistente ? [] : financialRecords,
         role,
       }),
-    [cases, clients, docs, deadlines, financialRecords, role, isAssistente],
+    [scopedCases, clients, scopedDocs, scopedDeadlines, financialRecords, role, isAssistente],
   );
 
   const filteredUrgencias = useMemo(() => {
@@ -203,6 +239,31 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
       urgencyFilter === 'todas' ? urgencias : urgencias.filter((u) => u.severidade === urgencyFilter);
     return filterUrgenciesByQuery(bySeverity, queueSearch);
   }, [urgencias, urgencyFilter, queueSearch]);
+
+  // Radar Inteligente: gargalos reais detectados em tempo real (casos prontos para protocolo, parados >14d, parceiros, chat)
+  const operationalRadar = useMemo(() => {
+    const nowMs = nowDate.getTime();
+    const readyToFileCases = activeCases.filter((c) => {
+      if (c.statusSermig && c.statusSermig !== 'Não protocolado') return false;
+      const cDocs = docs.filter((d) => d.caseId === c.id);
+      if (cDocs.length === 0) return false;
+      return calcularTermometroDocumentos(cDocs).notaGeral >= 90;
+    });
+    const stalledCases = activeCases
+      .filter((c) => {
+        if (c.etapaPipeline >= 15 || c.statusSermig === 'Aprovado') return false;
+        const refIso = c.updatedAt || c.createdAt;
+        if (!refIso) return false;
+        const diffDays = (nowMs - new Date(refIso).getTime()) / 86400000;
+        return Number.isFinite(diffDays) && diffDays >= 14;
+      })
+      .sort((a, b) => (a.updatedAt || a.createdAt || '').localeCompare(b.updatedAt || b.createdAt || ''));
+
+    return {
+      readyToFileCases,
+      stalledCases,
+    };
+  }, [activeCases, docs, nowDate]);
 
   const dailySummary = useMemo(
     () =>
@@ -244,12 +305,12 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const pendingTasksToday = useMemo(
     () =>
       filterTasksByQuery(
-        tasks
+        scopedTasks
           .filter((t) => t.status !== 'Concluída')
           .sort((a, b) => (a.prazo || '9999-12-31').localeCompare(b.prazo || '9999-12-31')),
         queueSearch,
       ).slice(0, 8),
-    [tasks, queueSearch],
+    [scopedTasks, queueSearch],
   );
 
   const appointmentsToday = useMemo(
@@ -622,60 +683,242 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         )}
       </div>
 
-      {/* Atalhos Rápidos do Dia a Dia (1 clique para fluxos frequentes) */}
+      {/* Atalhos Rápidos + Filtro de Escopo Dinâmico */}
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center justify-between gap-2.5"
         data-testid="dashboard-quick-actions"
       >
-        {onQuickCreate && (
-          <>
+        <div className="flex flex-wrap items-center gap-2">
+          {onQuickCreate && (
+            <>
+              <button
+                type="button"
+                onClick={() => onQuickCreate('new_client')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <UserPlus className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Novo Cliente
+              </button>
+              <button
+                type="button"
+                onClick={() => onQuickCreate('new_case')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Briefcase className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Novo Processo
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => (onOpenChecklist ? onOpenChecklist() : setWorkTab('documentos'))}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
+            Conferir Documentos
+          </button>
+          {onNavigateSection && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigateSection('funil')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Columns3 className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
+                Funil Kanban
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateSection('agenda')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Calendar className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
+                Agenda &amp; Prazos
+              </button>
+              {!isAssistente && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('parceiros')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors tabular-nums"
+                >
+                  <Handshake className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
+                  Parceiros{pendingPartnerProposalsCount > 0 ? ` (${pendingPartnerProposalsCount})` : ''}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+
+        {canToggleMine && (
+          <div
+            className="inline-flex items-center p-0.5 bg-[#EFECE4] dark:bg-[#11263D] rounded-lg text-[11px] font-semibold shrink-0"
+            role="group"
+            aria-label="Escopo da fila operacional"
+          >
             <button
               type="button"
-              onClick={() => onQuickCreate('new_client')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              onClick={() => setScopeMode('all')}
+              className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
+                effectiveScope === 'all'
+                  ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                  : 'text-[#4A5A6D] dark:text-slate-400'
+              }`}
             >
-              <UserPlus className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              Novo Cliente
+              Toda equipe ({allActiveCases.length})
             </button>
             <button
               type="button"
-              onClick={() => onQuickCreate('new_case')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
+              onClick={() => setScopeMode('mine')}
+              className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
+                effectiveScope === 'mine'
+                  ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                  : 'text-[#4A5A6D] dark:text-slate-400'
+              }`}
             >
-              <Briefcase className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              Novo Processo
+              Meus casos ({myCaseIds.size})
             </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={() => (onOpenChecklist ? onOpenChecklist() : setWorkTab('documentos'))}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-        >
-          <ClipboardCheck className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
-          Conferir Documentos
-        </button>
-        {onNavigateSection && (
-          <>
-            <button
-              type="button"
-              onClick={() => onNavigateSection('funil')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Columns3 className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
-              Funil Kanban
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateSection('agenda')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Calendar className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
-              Agenda &amp; Prazos
-            </button>
-          </>
+          </div>
         )}
       </div>
+
+      {/* Radar Inteligente da Operação — sinais acionáveis em tempo real (exibido somente quando há oportunidades ou gargalos) */}
+      {(() => {
+        const radarSignalCount =
+          (operationalRadar.readyToFileCases.length > 0 ? 1 : 0) +
+          (operationalRadar.stalledCases.length > 0 ? 1 : 0) +
+          (!isAssistente && pendingPartnerProposalsCount > 0 ? 1 : 0) +
+          (unreadChatTotal > 0 ? 1 : 0) +
+          (dailySummary.newLeadsCount > 0 ? 1 : 0);
+        if (radarSignalCount === 0) return null;
+        const radarGridClass =
+          radarSignalCount === 1
+            ? 'grid grid-cols-1 md:max-w-lg gap-3'
+            : radarSignalCount === 2
+              ? 'grid grid-cols-1 md:grid-cols-2 gap-3'
+              : radarSignalCount === 3
+                ? 'grid grid-cols-1 md:grid-cols-3 gap-3'
+                : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3';
+        return (
+        <section
+          aria-label="Radar inteligente da operação"
+          data-testid="dashboard-smart-radar"
+          className={radarGridClass}
+        >
+          {operationalRadar.readyToFileCases.length > 0 && (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                  <Rocket className="w-3.5 h-3.5 shrink-0" />
+                  Prontos para protocolo
+                </p>
+                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
+                  {operationalRadar.readyToFileCases.length} caso(s) com ≥90% dos docs
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const first = operationalRadar.readyToFileCases[0];
+                  if (first && onQuickInspectCase) onQuickInspectCase(first.id);
+                  else if (first) onOpenCase(first.id);
+                }}
+                className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:underline whitespace-nowrap shrink-0"
+              >
+                Abrir →
+              </button>
+            </div>
+          )}
+
+          {operationalRadar.stalledCases.length > 0 && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  Sem movimento (+14d)
+                </p>
+                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
+                  {operationalRadar.stalledCases.length} processo(s) parado(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const oldest = operationalRadar.stalledCases[0];
+                  if (oldest && onQuickInspectCase) onQuickInspectCase(oldest.id);
+                  else if (oldest) onOpenCase(oldest.id);
+                }}
+                className="text-xs font-semibold text-amber-900 dark:text-amber-300 hover:underline whitespace-nowrap shrink-0"
+              >
+                Revisar →
+              </button>
+            </div>
+          )}
+
+          {unreadChatTotal > 0 && (
+            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-sky-400 flex items-center gap-1.5">
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  Mensagens no Portal
+                </p>
+                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
+                  {unreadChatTotal} dúvida(s) aguardando retorno
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWorkTab('chat')}
+                className="text-xs font-semibold text-[#0F3D91] dark:text-sky-400 hover:underline whitespace-nowrap shrink-0"
+              >
+                Responder →
+              </button>
+            </div>
+          )}
+
+          {!isAssistente && pendingPartnerProposalsCount > 0 && onNavigateSection && (
+            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B] flex items-center gap-1.5">
+                  <Handshake className="w-3.5 h-3.5 shrink-0" />
+                  Parceiros B2B ({partnersCount} ativos)
+                </p>
+                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
+                  {pendingPartnerProposalsCount} proposta(s) aguardando análise
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateSection('parceiros')}
+                className="text-xs font-semibold text-[#8C6D14] dark:text-[#E5C76B] hover:underline whitespace-nowrap shrink-0"
+              >
+                Avaliar →
+              </button>
+            </div>
+          )}
+
+          {dailySummary.newLeadsCount > 0 && onNavigateSection && (
+            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#4A5A6D] dark:text-slate-400 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  Novos diagnósticos
+                </p>
+                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
+                  {dailySummary.newLeadsCount} lead(s) sem 1º contato
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateSection('leads')}
+                className="text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:underline whitespace-nowrap shrink-0"
+              >
+                Atender →
+              </button>
+            </div>
+          )}
+        </section>
+        );
+      })()}
 
       {/* Fila de Trabalho Unificada em 4 Abas Práticas — imediatamente visível acima da dobra */}
       <section className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(11,31,51,0.04)]">

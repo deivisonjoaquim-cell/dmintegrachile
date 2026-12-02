@@ -284,6 +284,11 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [npsNota, setNpsNota] = useState(5);
   const [npsComent, setNpsComent] = useState('');
   const [showPortalRadar, setShowPortalRadar] = useState(false);
+  const [showEvolutionChart, setShowEvolutionChart] = useState(false);
+  const [overviewSection, setOverviewSection] = useState<'jornada' | 'prazos' | 'dossie'>('jornada');
+  const [docsSection, setDocsSection] = useState<'checklist' | 'oficiais' | 'identidade'>('checklist');
+  const [helpSection, setHelpSection] = useState<'suporte' | 'biblioteca' | 'parceiros' | 'simulador'>('suporte');
+  const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [pushSettingsOpen, setPushSettingsOpen] = useState(false);
   const [officialDocSearch, setOfficialDocSearch] = useState('');
   const [officialDocStatusFilter, setOfficialDocStatusFilter] = useState<'todos' | 'pendentes' | 'assinados'>('todos');
@@ -296,16 +301,28 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [mobileUtilityOpen, setMobileUtilityOpen] = useState(false);
   const [preContractTab, setPreContractTab] = useState<'resumo' | 'custos' | 'parceiros'>('resumo');
   const mobileUtilityRef = useRef<HTMLDivElement | null>(null);
+  const pdfMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!mobileUtilityOpen) return;
+    if (tab === 'biblioteca') setHelpSection('biblioteca');
+    else if (tab === 'simulador') setHelpSection('simulador');
+  }, [tab]);
+
+  useEffect(() => {
+    if (!mobileUtilityOpen && !pdfMenuOpen) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (mobileUtilityRef.current && !mobileUtilityRef.current.contains(e.target as Node)) {
+      if (mobileUtilityOpen && mobileUtilityRef.current && !mobileUtilityRef.current.contains(e.target as Node)) {
         setMobileUtilityOpen(false);
+      }
+      if (pdfMenuOpen && pdfMenuRef.current && !pdfMenuRef.current.contains(e.target as Node)) {
+        setPdfMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileUtilityOpen(false);
+      if (e.key === 'Escape') {
+        setMobileUtilityOpen(false);
+        setPdfMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -313,7 +330,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [mobileUtilityOpen]);
+  }, [mobileUtilityOpen, pdfMenuOpen]);
 
   const handlePortalLogout = useCallback(async () => {
     setMobileUtilityOpen(false);
@@ -2047,15 +2064,19 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 imgClassName="h-8 sm:h-10 w-auto max-w-[110px] sm:max-w-[190px] object-contain shrink-0"
               />
             )}
-            <div className="min-w-0 border-l border-[#E5E7EB] dark:border-[#1E293B] pl-2.5 sm:pl-3">
-              <p className="text-xs sm:text-sm font-bold text-[#0B1628] dark:text-white leading-snug truncate">
-                <span className="hidden lg:inline">Portal · </span>
-                <span className="text-[#0F3D91] dark:text-[#C9A86A]">{planSpec.nome}</span>
-              </p>
-              <p className="text-[11px] sm:text-xs text-[#475569] dark:text-slate-400 leading-snug truncate">
+            <button
+              type="button"
+              onClick={() => setTab('dados')}
+              title="Abrir Meus Dados, Perfil e Privacidade"
+              className="min-w-0 border-l border-[#E5E7EB] dark:border-[#1E293B] pl-2.5 sm:pl-3 text-left group"
+            >
+              <p className="text-xs sm:text-sm font-bold text-[#0B1628] dark:text-white leading-snug truncate group-hover:text-[#0F3D91] dark:group-hover:text-[#60A5FA] transition-colors">
                 {client?.nomeCompleto || userProfile.nome}
               </p>
-            </div>
+              <p className="text-[11px] sm:text-xs text-[#475569] dark:text-slate-400 leading-snug truncate">
+                {planSpec.nome}
+              </p>
+            </button>
           </div>
 
           <div className="hidden md:flex items-center gap-1.5 lg:gap-2 shrink-0">
@@ -2068,15 +2089,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             >
               <FileDown className="w-3.5 h-3.5 shrink-0" />
               <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo PDF'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-              aria-pressed={isDark}
-              className="inline-flex items-center justify-center p-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors"
-            >
-              {isDark ? <Sun className="w-3.5 h-3.5 text-[#C9A86A]" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
@@ -2094,16 +2106,30 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('/')}
-              className="px-2.5 lg:px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
+              onClick={() => setTab('dados')}
+              aria-label="Meus Dados e Preferências"
+              title="Meus Dados & LGPD"
+              className={`inline-flex items-center justify-center p-2 rounded-lg border transition-colors ${
+                tab === 'dados'
+                  ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#F7F8FA] dark:bg-[#16233B] text-[#0F3D91] dark:text-[#60A5FA]'
+                  : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]'
+              }`}
             >
-              <span className="lg:hidden">Site</span>
-              <span className="hidden lg:inline">Site público</span>
+              <User className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+              aria-pressed={isDark}
+              className="inline-flex items-center justify-center p-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors"
+            >
+              {isDark ? <Sun className="w-3.5 h-3.5 text-[#C9A86A]" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
               onClick={() => void handlePortalLogout()}
-              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] hover:text-[#0B1628] dark:hover:text-white transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] hover:text-[#0B1628] dark:hover:text-white transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sair
@@ -2158,6 +2184,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     type="button"
                     role="menuitem"
                     onClick={() => {
+                      setMobileUtilityOpen(false);
+                      setTab('dados');
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5"
+                  >
+                    <User className="w-4 h-4 shrink-0" />
+                    Meus Dados &amp; Preferências
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
                       toggleTheme();
                       setMobileUtilityOpen(false);
                     }}
@@ -2193,45 +2231,100 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           </div>
         </div>
 
-        {/* Abas desktop/tablet */}
-        <nav className="hidden md:flex max-w-6xl mx-auto px-3 lg:px-6 items-center gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] no-print">
-          {[
-            { id: 'processo', short: 'Processo', label: 'Meu Processo' },
-            { id: 'documentos', short: 'Documentos', label: 'Documentos' },
-            { id: 'custos', short: 'Custos no Chile', label: 'Custos no Chile' },
-            { id: 'biblioteca', short: 'Biblioteca Legal', label: 'Biblioteca Legal' },
-            ...(canAccessSimulator ? [{ id: 'simulador', short: 'SERMIG', label: 'Simulador SERMIG' }] : []),
-            { id: 'financeiro', short: 'Financeiro', label: 'Financeiro' },
-            { id: 'suporte', short: 'Suporte', label: 'Suporte & Agenda' },
-            { id: 'dados', short: 'Dados', label: 'Meus Dados & LGPD' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id as PortalTab)}
-              aria-current={tab === item.id ? 'page' : undefined}
-              className={`px-2 lg:px-3 py-3 text-xs xl:text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors ${
-                tab === item.id
-                  ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white font-semibold'
-                  : 'border-transparent text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
-              }`}
-            >
-              <span className="xl:hidden">{item.short}</span>
-              <span className="hidden xl:inline">{item.label}</span>
-            </button>
-          ))}
+        {/* Navegação principal limpa (5 destinos claros + contadores inteligentes de pendências) */}
+        <nav
+          aria-label="Navegação principal do Portal do Cliente"
+          data-testid="portal-main-nav"
+          className="hidden md:flex max-w-6xl mx-auto px-3 lg:px-6 items-center gap-1 overflow-x-auto no-scrollbar border-t border-[#E5E7EB] dark:border-[#1E293B] no-print"
+        >
+          {(() => {
+            const pendingDocsBadge = thermo.faltantesObrigatorios + signatureQueue.pendingCount;
+            const pendingFinanceBadge =
+              budgets.filter((b) => b.status === 'Enviado ao Cliente').length +
+              financials.filter((f) => f.status === 'Atrasado').length;
+            const isHelpActive = tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador';
+
+            const navItems: Array<{
+              id: PortalTab;
+              label: string;
+              active: boolean;
+              count?: number;
+              onClick: () => void;
+            }> = [
+              {
+                id: 'processo',
+                label: 'Início',
+                active: tab === 'processo',
+                onClick: () => setTab('processo'),
+              },
+              {
+                id: 'documentos',
+                label: 'Documentos',
+                active: tab === 'documentos',
+                count: pendingDocsBadge,
+                onClick: () => {
+                  if (signatureQueue.pendingCount > 0 && thermo.faltantesObrigatorios === 0) {
+                    setDocsSection('oficiais');
+                  }
+                  setTab('documentos');
+                },
+              },
+              {
+                id: 'custos',
+                label: 'Custos no Chile',
+                active: tab === 'custos',
+                onClick: () => setTab('custos'),
+              },
+              {
+                id: 'financeiro',
+                label: 'Financeiro',
+                active: tab === 'financeiro',
+                count: pendingFinanceBadge,
+                onClick: () => setTab('financeiro'),
+              },
+              {
+                id: 'suporte',
+                label: 'Ajuda & Guias',
+                active: isHelpActive,
+                onClick: () => {
+                  setHelpSection('suporte');
+                  setTab('suporte');
+                },
+              },
+            ];
+
+            return navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-current={item.active ? 'page' : undefined}
+                className={`px-3.5 py-3 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
+                  item.active
+                    ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white font-semibold'
+                    : 'border-transparent text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                }`}
+              >
+                <span>{item.label}</span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span className="font-mono text-[11px] font-bold tabular-nums text-[#A61C2B] dark:text-[#C9A86A]">
+                    ({item.count})
+                  </span>
+                )}
+              </button>
+            ));
+          })()}
         </nav>
 
-        {/* Sub-abas compactas no topo (Mobile < md) para áreas secundárias */}
+        {/* Sub-abas compactas no topo (Mobile < md) apenas para Financeiro e Perfil */}
         <nav
           aria-label="Áreas complementares do portal"
           className="md:hidden grid grid-flow-col auto-cols-fr px-1.5 border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
         >
           {[
-            { id: 'biblioteca', label: 'Biblioteca Legal', ultraShort: 'Biblioteca' },
-            ...(canAccessSimulator ? [{ id: 'simulador', label: 'SERMIG', ultraShort: 'SERMIG' }] : []),
-            { id: 'financeiro', label: 'Financeiro', ultraShort: 'Financeiro' },
-            { id: 'dados', label: 'Meus Dados', ultraShort: 'Meus Dados' },
+            { id: 'financeiro', label: 'Financeiro' },
+            ...(canAccessSimulator ? [{ id: 'simulador', label: 'Simulador SERMIG' }] : []),
+            { id: 'dados', label: 'Meus Dados' },
           ].map((item) => {
             const active = tab === item.id;
             return (
@@ -2240,21 +2333,20 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 type="button"
                 onClick={() => setTab(item.id as PortalTab)}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[44px] min-w-0 px-1 inline-flex items-center justify-center text-center text-[11px] min-[375px]:text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                className={`min-h-[42px] min-w-0 px-1 inline-flex items-center justify-center text-center text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
                   active
                     ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
                     : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                 }`}
               >
-                <span className="min-[410px]:hidden truncate">{item.ultraShort}</span>
-                <span className="hidden min-[410px]:inline truncate">{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
         </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-6">
+      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-5">
         <Suspense fallback={<SkeletonBlock rows={5} />}>
         {criticalDocumentAlertsSnapshot.hasAlerts && (
           <CriticalDocumentAlertsBanner
@@ -2262,13 +2354,16 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             isLiveSynced={docsLiveSynced || identityDocsLiveSynced}
             onUpdateDocument={(item: CriticalDocumentAlertItem) => {
               if (item.recommendedAction === 'update_profile_passport') {
-                setTab('dados');
+                setDocsSection('identidade');
+                setTab('documentos');
               } else {
+                setDocsSection('checklist');
                 setTab('documentos');
               }
             }}
             onOpenAlertCenter={() => {
               setTab('processo');
+              setOverviewSection('prazos');
               window.setTimeout(() => {
                 document
                   .getElementById('portal-central-alertas')
@@ -2355,90 +2450,156 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           </div>
         ) : (
           <>
-            {/* ABA 1: PROCESSO & ETAPAS */}
+            {/* ABA 1: INÍCIO — VISÃO INTELIGENTE E DESPOLUÍDA */}
             {tab === 'processo' && (
-              <div className="space-y-6">
-                {/* 1. Cabeçalho Executivo do Processo + Prontidão Documental */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden shadow-[0_6px_24px_rgba(7,14,28,0.06)]">
-                  <div className="bg-[#070E1C] text-white px-5 sm:px-7 py-6 border-b border-[#1E293B] space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C9A86A]">
-                          {planSpec.nome}
-                          {activeCase
-                            ? isOrientativa
-                              ? ` · ${activeCase.tipoServico} · Protocolo conduzido pelo cliente`
-                              : ` · ${activeCase.tipoServico} · SERMIG: ${activeCase.statusSermig}`
-                            : ' · Processo em estruturação'}
+              <div className="space-y-5" data-testid="portal-clean-home">
+                {/* 1. Cabeçalho Executivo Enxuto com 1 Ação Principal Inteligente + Menu Único de Relatórios */}
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden shadow-[0_6px_20px_rgba(7,14,28,0.05)]">
+                  <div className="bg-[#070E1C] text-white px-5 sm:px-6 py-5 space-y-4">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <p className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-semibold text-[#C9A86A]">{planSpec.nome}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {activeCase
+                              ? isOrientativa
+                                ? `${activeCase.tipoServico || 'Assessoria Migratória'} · Protocolo conduzido por você`
+                                : `${activeCase.tipoServico || 'Assessoria Migratória'} · SERMIG: ${activeCase.statusSermig || 'Em preparo'}`
+                              : 'Processo em estruturação'}
+                          </span>
                         </p>
-                        <h1 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight break-words">
+                        <h1 className="font-display text-xl sm:text-2xl font-bold text-white leading-tight break-words">
                           {activeCase?.titulo || 'Acompanhamento de Residência no Chile'}
                         </h1>
                       </div>
 
-                      <div className="text-left sm:text-right shrink-0 sm:pl-5 sm:border-l sm:border-white/15">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                          Prontidão Documental
-                        </p>
-                        <p className="text-3xl font-bold font-mono tabular-nums text-[#C9A86A]">
-                          {thermo.notaGeral}%
-                        </p>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">
+                        {(() => {
+                          const topAction = clientActionCenter.actions[0];
+                          if (topAction) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (topAction.targetGenDocId) {
+                                    const targetDoc = genDocs.find((g) => g.id === topAction.targetGenDocId);
+                                    if (targetDoc) {
+                                      setSigningGenDoc(targetDoc);
+                                      return;
+                                    }
+                                  }
+                                  setTab(topAction.targetTab);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{topAction.ctaLabel}</span>
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              disabled={pdfBusy !== null}
+                              onClick={() => void handlePreviewClientConsolidatedPdf()}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                            >
+                              <FileDown className="w-3.5 h-3.5 shrink-0" />
+                              <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo Consolidado (PDF)'}</span>
+                            </button>
+                          );
+                        })()}
+
+                        <div className="relative" ref={pdfMenuRef}>
+                          <button
+                            type="button"
+                            onClick={() => setPdfMenuOpen((v) => !v)}
+                            disabled={pdfBusy !== null}
+                            aria-expanded={pdfMenuOpen}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+                          >
+                            <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
+                            <span>{pdfBusy ? 'Gerando PDF...' : 'Relatórios PDF'}</span>
+                            <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                          </button>
+                          {pdfMenuOpen && (
+                            <div
+                              role="menu"
+                              className="absolute right-0 mt-1.5 w-64 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-xl py-1.5 z-40 text-left"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setPdfMenuOpen(false);
+                                  void handlePreviewClientConsolidatedPdf();
+                                }}
+                                className="w-full px-3.5 py-2 text-xs font-semibold text-[#0B1628] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
+                              >
+                                <FileDown className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#C9A86A] shrink-0" />
+                                Resumo Completo (Processo + Custos)
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid="portal-consolidated-diagnostic-pdf-btn"
+                                onClick={() => {
+                                  setPdfMenuOpen(false);
+                                  void handleExportConsolidatedDiagnosticPdf();
+                                }}
+                                className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
+                              >
+                                <FileText className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                Resumo do Diagnóstico
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setPdfMenuOpen(false);
+                                  void handleExportDiagnosticoPdf();
+                                }}
+                                className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
+                              >
+                                <Download className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                Dossiê de Imigração (Visto &amp; RUT)
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setPdfMenuOpen(false);
+                                  void handleExportProgressoPdf();
+                                }}
+                                className="w-full px-3.5 py-2 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                Relatório de Progresso
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 no-print">
-                      <button
-                        type="button"
-                        data-testid="portal-consolidated-diagnostic-pdf-btn"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handleExportConsolidatedDiagnosticPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo do Diagnóstico (PDF)'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handleExportDiagnosticoPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
-                        {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Dossiê de Imigração (PDF)'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handleExportProgressoPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
-                        {pdfBusy === 'progresso' ? 'Gerando PDF...' : 'Relatório de Progresso'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handlePreviewPdf('progresso')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/20 text-xs font-medium text-slate-200 hover:bg-white/10 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {pdfBusy === 'preview' ? 'Preparando...' : 'Pré-visualizar'}
-                      </button>
-                    </div>
-
-                    {/* Barra de Prontidão Documental Integrada */}
-                    <div className="mt-5 pt-4 border-t border-white/10">
-                      <div className="flex justify-between text-xs font-medium text-slate-200 mb-2">
+                    {/* Barra de Prontidão Documental limpa */}
+                    <div className="pt-3 border-t border-white/10">
+                      <div className="flex justify-between text-xs text-slate-200 mb-1.5">
                         <span>
                           {thermo.faltantesObrigatorios === 0
-                            ? isOrientativa
-                              ? 'Todos os documentos obrigatórios foram conferidos e aprovados para você protocolar!'
-                              : 'Todos os documentos obrigatórios foram aprovados!'
-                            : `Faltam ${thermo.faltantesObrigatorios} documento(s) obrigatório(s). Seu processo está ${thermo.notaGeral}% pronto.`}
+                            ? thermo.notaGeral === 0
+                              ? 'Checklist documental em estruturação pela consultoria.'
+                              : isOrientativa
+                                ? 'Documentos obrigatórios aprovados — pronto para seu protocolo no SERMIG.'
+                                : 'Todos os documentos obrigatórios foram aprovados.'
+                            : `Faltam ${thermo.faltantesObrigatorios} documento(s) obrigatório(s) para liberar o protocolo.`}
                         </span>
-                        <span className="font-mono font-bold tabular-nums text-[#C9A86A]">{thermo.notaGeral}%</span>
+                        <span className="font-mono font-bold tabular-nums text-[#C9A86A] shrink-0 ml-2">
+                          {thermo.notaGeral}%
+                        </span>
                       </div>
-                      <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
@@ -2450,418 +2611,310 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     </div>
                   </div>
 
-                  {/* 2. Central Inteligente de KPIs + Próximas Ações Prioritárias */}
-                  <div className="p-5 sm:p-6 space-y-6">
+                  {/* 2. Central Inteligente de KPIs + O que fazer agora */}
+                  <div className="p-5 sm:p-6 space-y-5">
                     <ClientActionCenterCard
                       center={clientActionCenter}
-                      onSelectTab={(nextTab) => setTab(nextTab)}
+                      onSelectTab={(nextTab) => {
+                        if (nextTab === 'documentos' && signatureQueue.pendingCount > 0 && thermo.faltantesObrigatorios === 0) {
+                          setDocsSection('oficiais');
+                        }
+                        setTab(nextTab);
+                      }}
                       onOpenSignDoc={(genDocId) => {
                         const targetDoc = genDocs.find((g) => g.id === genDocId);
                         if (targetDoc) {
                           setSigningGenDoc(targetDoc);
                         } else {
+                          setDocsSection('oficiais');
                           setTab('documentos');
                         }
                       }}
                     />
 
-                    {/* Barra compacta e expansível de Notificações Push (mantém a 1ª dobra limpa) */}
-                    <section
-                      aria-label="Preferências de notificações push do processo"
-                      className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] p-4 space-y-3 no-print"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#111C30] border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center shrink-0">
-                            {pushActive ? (
-                              <BellRing className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                              <Bell className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#0B1628] dark:text-white">
-                              Alertas do Processo ·{' '}
-                              <span className="font-semibold text-[#475569] dark:text-slate-300">
-                                {!pushSupport.supported
-                                  ? 'Somente no portal'
-                                  : pushSupport.permission === 'denied'
-                                    ? 'Bloqueado no navegador'
-                                    : pushActive
-                                      ? pushMode === 'fcm'
-                                        ? 'Push ativo (FCM)'
-                                        : 'Alertas ativos'
-                                      : 'Desativado'}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {pushSupport.supported && pushSupport.permission !== 'denied' && !pushActive && (
-                            <button
-                              type="button"
-                              disabled={pushBusy}
-                              onClick={() => void handleEnablePush()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-xs font-semibold text-white whitespace-nowrap disabled:opacity-50"
-                            >
-                              <BellRing className="w-3.5 h-3.5" />
-                              {pushBusy ? 'Ativando...' : 'Ativar Push'}
-                            </button>
+                    {/* Aviso compacto apenas se modalidade Orientativa */}
+                    {isOrientativa && (
+                      <div className="p-3.5 rounded-xl bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs text-amber-950 dark:text-amber-100 leading-relaxed">
+                          <strong className="font-semibold">Consultoria Orientativa:</strong> conferimos cada documento aqui e orientamos seu passo a passo; o protocolo no portal SERMIG é feito diretamente por você.
+                        </p>
+                        <a
+                          href={buildWhatsAppUrl(
+                            empresa.whatsapp,
+                            `Olá! Sou cliente na Consultoria Orientativa (${client?.nomeCompleto || ''}) e gostaria de saber como migrar para a Consultoria Completa.`,
                           )}
-                          <button
-                            type="button"
-                            onClick={() => setPushSettingsOpen((v) => !v)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842]"
-                          >
-                            {pushSettingsOpen ? 'Ocultar preferências' : 'Preferências'}
-                            {pushSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setNotifDrawerOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842] tabular-nums"
-                          >
-                            Histórico ({notifications.length})
-                          </button>
-                        </div>
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-95"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          Migrar para Completa
+                        </a>
                       </div>
-
-                      {pushSettingsOpen && (
-                        <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs text-[#475569] dark:text-slate-300">
-                              Escolha quais categorias disparam alertas instantâneos neste dispositivo:
-                            </p>
-                            {pushSupport.supported && pushSupport.permission !== 'denied' && (
-                              <div className="flex items-center gap-2">
-                                {pushActive && (
-                                  <button
-                                    type="button"
-                                    disabled={pushBusy}
-                                    onClick={() => void handleDisablePush()}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#475569] dark:text-slate-300 disabled:opacity-50"
-                                  >
-                                    <BellOff className="w-3.5 h-3.5" />
-                                    Desativar
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  disabled={testNotifBusy || pushBusy}
-                                  onClick={() => void handleTestNotification()}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50"
-                                >
-                                  <Bell className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                                  {testNotifBusy ? 'Enviando...' : 'Testar alerta'}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            {(
-                              [
-                                {
-                                  key: 'statusProcesso' as const,
-                                  label: 'Etapas e status SERMIG',
-                                  desc: 'Mudanças de fase, prazos e pareceres',
-                                },
-                                {
-                                  key: 'documentos' as const,
-                                  label: 'Documentos e checklist',
-                                  desc: 'Aprovações, pendências e solicitações',
-                                },
-                                {
-                                  key: 'mensagensEquipe' as const,
-                                  label: 'Mensagens da equipe',
-                                  desc: 'Respostas do consultor no chat do portal',
-                                },
-                              ] as const
-                            ).map((cat) => {
-                              const checked = pushPrefs[cat.key];
-                              return (
-                                <button
-                                  key={cat.key}
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={checked}
-                                  disabled={pushPrefsBusy}
-                                  onClick={() => void handleTogglePushCategory(cat.key)}
-                                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg border text-left transition-colors disabled:opacity-60 ${
-                                    checked
-                                      ? 'border-[#0F3D91]/40 dark:border-[#3B82F6]/50 bg-white dark:bg-[#111C30]'
-                                      : 'border-[#E5E7EB] dark:border-[#1E293B] bg-white/60 dark:bg-[#0D1422]'
-                                  }`}
-                                >
-                                  <div className="min-w-0 space-y-0.5">
-                                    <p className="text-xs font-semibold text-[#0B1628] dark:text-white leading-snug break-words">{cat.label}</p>
-                                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug break-words">{cat.desc}</p>
-                                  </div>
-                                  <span
-                                    aria-hidden="true"
-                                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                                      checked ? 'bg-[#0F3D91] dark:bg-[#3B82F6]' : 'bg-slate-300 dark:bg-slate-700'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                        checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
-                                      }`}
-                                    />
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </section>
-                  {/* Aviso permanente de transparência de escopo */}
-                  <div className="p-4 rounded-xl bg-[#F7F8FA] dark:bg-[#111A2B] border border-[#E5E7EB] dark:border-[#1E293B] mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                      <strong className="text-[#0B1628] dark:text-white">Escopo de imigração:</strong> a D&amp;M Integra Chile acompanha diretamente seus trâmites de Visto (SERMIG) e emissão do RUT e conecta você a parceiros imobiliários e especialistas independentes de confiança.
-                    </p>
-                    <a
-                      href="#/parceiros"
-                      className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
-                    >
-                      Parceiros de Confiança
-                    </a>
-                  </div>
-
-                  {/* Aviso de escopo conforme modalidade contratada */}
-                  {isOrientativa && (
-                    <div className="p-4 rounded-xl bg-amber-50/75 border border-amber-200 mb-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <p className="text-xs font-bold text-amber-950">
-                          Modalidade contratada: Consultoria Orientativa
-                        </p>
-                        <p className="text-xs text-amber-900 leading-relaxed">
-                          Nossa equipe entrega seu checklist na ordem correta, realiza a conferência técnica de cada documento enviado aqui e orienta o passo a passo até Visto e RUT. O protocolo no sistema oficial do SERMIG é realizado diretamente por você.
-                        </p>
-                      </div>
-                      <a
-                        href={buildWhatsAppUrl(
-                          empresa.whatsapp,
-                          `Olá! Sou cliente na Consultoria Orientativa (${client?.nomeCompleto || ''}) e gostaria de saber como migrar para a Consultoria Completa.`,
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] text-white text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-95"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        Migrar para Completa
-                      </a>
-                    </div>
-                  )}
-
-                  {/* Indicador Visual de Progresso (Timeline Macro com Visto SERMIG e RUT em destaque) */}
-                  <div className="mb-5">
-                    <ImmigrationJourneyStepper
-                      mode="contratado"
-                      activeCase={activeCase}
-                      modality={paidModality}
-                      caseDocuments={activeDocs}
-                      subcategoriaNome={
-                        activeCase?.subcategoriaIa ||
-                        primaryLead?.subcategoriaSugerida ||
-                        activeCase?.titulo
-                      }
-                      onSelectPhase={(phaseKey) => setTimelinePhaseFocus(phaseKey)}
-                      onActionCta={() => setTab('documentos')}
-                      actionCtaLabel="Ver checklist documental"
-                    />
-                  </div>
-
-                  {/* Linha do Tempo de Processo conectada ao Firestore em tempo real */}
-                  <ProcessTimeline
-                    clientId={client?.id}
-                    activeCase={activeCase}
-                    modality={paidModality}
-                    initialDocs={activeDocs}
-                    initialDeadlines={deadlines}
-                    initialNotifications={notifications}
-                    externalPhaseKey={timelinePhaseFocus}
-                    onNavigateTab={(target) => setTab(target)}
-                  />
+                    )}
                   </div>
                 </div>
 
-                {/* Evolução do Progresso do Processo Migratório ao Longo do Tempo (Recharts) */}
-                <Suspense fallback={<SkeletonBlock rows={4} />}>
-                  <ProcessEvolutionChart
-                    activeCase={activeCase}
-                    docs={activeDocs}
-                    assessments={assessments}
-                    lead={primaryLead}
-                    deadlines={deadlines}
-                    modality={paidModality}
-                    currentReadinessPct={thermo.notaGeral}
-                    onGoToDocuments={() => setTab('documentos')}
-                  />
-                </Suspense>
-
-                {/* Central de Alertas — Consolidação Visual de Prazos (Verde / Amarelo / Vermelho) */}
-                {client && (
-                  <div id="portal-central-alertas">
-                  <CentralAlertasDocumentos
-                    client={client}
-                    dependents={dependents}
-                    cases={cases}
-                    docs={activeDocs}
-                    deadlines={deadlines}
-                    visaRequirements={visaRequirements}
-                    brandName={empresa.nome_empresa}
-                    onGoToDocuments={() => setTab('documentos')}
-                    onGoToProfileData={() => setTab('dados')}
-                    onOpenSmtpConfig={() => {
-                      document
-                        .getElementById('portal-smtp-monitor')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}
-                    onAskConsultant={(ctx) =>
-                      setQuickChatIntent({
-                        nonce: Date.now(),
-                        topic: ctx.topic,
-                        prefillMessage: ctx.prefillMessage,
-                      })
-                    }
-                  />
-                  </div>
-                )}
-
-                {/* Monitoramento Proativo de Prazos & Alertas Automáticos SMTP (X dias antes) */}
-                {client && (
-                  <div id="portal-smtp-monitor">
-                    <ClientDeadlineMonitor
-                      uid={userProfile?.uid || client.id}
-                      client={client}
-                      dependents={dependents}
-                      cases={cases}
-                      docs={activeDocs}
-                      deadlines={deadlines}
-                      visaRequirements={visaRequirements}
-                      brandName={empresa.nome_empresa}
-                      onGoToDocuments={() => setTab('documentos')}
-                      onGoToProfileData={() => setTab('dados')}
-                      onAskConsultant={(ctx) =>
-                        setQuickChatIntent({
-                          nonce: Date.now(),
-                          topic: ctx.topic,
-                          prefillMessage: ctx.prefillMessage,
-                        })
-                      }
-                    />
-                  </div>
-                )}
-
-                {/* Dossiê de Imigração (PDF) — Visto SERMIG & Processo de RUT */}
-                <div
-                  data-testid="portal-immigration-dossier-card"
-                  className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="brand-kicker">Dossiê de Imigração · Visto (SERMIG) &amp; Processo de RUT</p>
-                      <h2 className="text-lg font-bold text-[#070E1C] dark:text-white font-brand-sans mt-0.5">
-                        Dossiê de Imigração em PDF &amp; Parecer Técnico
-                      </h2>
-                      <p className="text-xs text-[#475569] dark:text-slate-400">
-                        Documento executivo em 3 páginas A4 com rota de Visto e RUT, campo de notas do consultor, assinatura digital autenticada e termo de transparência sobre terceiros
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 no-print">
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handleExportConsolidatedDiagnosticPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#C9A86A] dark:hover:bg-[#d6b67a] text-xs font-semibold text-white dark:text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {pdfBusy === 'resumo_consolidado' ? 'Gerando resumo PDF...' : 'Resumo Consolidado (PDF)'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handlePreviewPdf('diagnostico')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B] whitespace-nowrap shrink-0 disabled:opacity-50"
-                      >
-                        <Eye className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                        Pré-visualizar Dossiê
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handleExportDiagnosticoPdf()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#111C30] border border-transparent dark:border-[#24324A] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0 disabled:opacity-50"
-                      >
-                        <FileText className="w-3.5 h-3.5 text-[#C9A86A]" />
-                        {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Baixar Dossiê de Imigração (PDF)'}
-                      </button>
-                    </div>
+                {/* 3. Visões Detalhadas em Abas Limpas (sem empilhar 8 blocos gigantes na mesma tela) */}
+                <section className="space-y-4">
+                  <div
+                    role="tablist"
+                    aria-label="Detalhes do acompanhamento do processo"
+                    data-testid="portal-home-subtabs"
+                    className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
+                  >
+                    {(
+                      [
+                        { id: 'jornada', label: 'Jornada & Etapas', count: undefined },
+                        {
+                          id: 'prazos',
+                          label: 'Prazos & Alertas',
+                          count: criticalDocumentAlertsSnapshot.counts.total + deadlines.filter((d) => !d.concluido).length,
+                        },
+                        {
+                          id: 'dossie',
+                          label: 'Dossiê & Parecer Técnico',
+                          count: releasedAssessments.length > 0 ? releasedAssessments.length : undefined,
+                        },
+                      ] as const
+                    ).map((sec) => {
+                      const active = overviewSection === sec.id;
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setOverviewSection(sec.id)}
+                          className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                            active
+                              ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                          }`}
+                        >
+                          {sec.label}
+                          {sec.count !== undefined && sec.count > 0 ? ` (${sec.count})` : ''}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {primaryLead && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] text-xs">
-                      <div>
-                        <p className="text-[#475569] dark:text-slate-400">Visto / Subcategoria sugerida</p>
-                        <p className="font-bold text-[#070E1C] dark:text-white mt-0.5">
-                          {primaryLead.subcategoriaSugerida || primaryLead.interesse || activeCase?.titulo || 'Em análise'}
-                        </p>
+                  {/* SUB-ABA A: JORNADA & ETAPAS */}
+                  {overviewSection === 'jornada' && (
+                    <div className="space-y-4">
+                      <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5">
+                        <ImmigrationJourneyStepper
+                          mode="contratado"
+                          activeCase={activeCase}
+                          modality={paidModality}
+                          caseDocuments={activeDocs}
+                          subcategoriaNome={
+                            activeCase?.subcategoriaIa ||
+                            primaryLead?.subcategoriaSugerida ||
+                            activeCase?.titulo
+                          }
+                          onSelectPhase={(phaseKey) => setTimelinePhaseFocus(phaseKey)}
+                          onActionCta={() => {
+                            setDocsSection('checklist');
+                            setTab('documentos');
+                          }}
+                          actionCtaLabel="Enviar documentos"
+                        />
+
+                        <ProcessTimeline
+                          clientId={client?.id}
+                          activeCase={activeCase}
+                          modality={paidModality}
+                          initialDocs={activeDocs}
+                          initialDeadlines={deadlines}
+                          initialNotifications={notifications}
+                          externalPhaseKey={timelinePhaseFocus}
+                          onNavigateTab={(target) => setTab(target)}
+                        />
+
+                        <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2 no-print">
+                          <span className="text-xs text-[#64748B] dark:text-slate-400">
+                            Quer visualizar a evolução histórica em gráfico?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowEvolutionChart((v) => !v)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#0B1628] dark:text-white hover:border-[#0F3D91] dark:hover:border-[#60A5FA]"
+                          >
+                            {showEvolutionChart ? 'Ocultar gráfico' : 'Ver gráfico de evolução'}
+                            {showEvolutionChart ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[#475569] dark:text-slate-400">Índice de viabilidade</p>
-                        <p className="font-bold font-mono text-[#070E1C] dark:text-white mt-0.5 tabular-nums">
-                          {typeof primaryLead.notaViabilidade === 'number'
-                            ? `${primaryLead.notaViabilidade}/100`
-                            : 'Em avaliação'}
-                          {primaryLead.confianca ? ` · Confiança ${primaryLead.confianca}` : ''}
-                        </p>
+
+                      {showEvolutionChart && (
+                        <Suspense fallback={<SkeletonBlock rows={4} />}>
+                          <ProcessEvolutionChart
+                            activeCase={activeCase}
+                            docs={activeDocs}
+                            assessments={assessments}
+                            lead={primaryLead}
+                            deadlines={deadlines}
+                            modality={paidModality}
+                            currentReadinessPct={thermo.notaGeral}
+                            onGoToDocuments={() => {
+                              setDocsSection('checklist');
+                              setTab('documentos');
+                            }}
+                          />
+                        </Suspense>
+                      )}
+                    </div>
+                  )}
+
+                  {/* SUB-ABA B: PRAZOS & ALERTAS */}
+                  {overviewSection === 'prazos' && client && (
+                    <div className="space-y-4">
+                      <div id="portal-central-alertas">
+                        <CentralAlertasDocumentos
+                          client={client}
+                          dependents={dependents}
+                          cases={cases}
+                          docs={activeDocs}
+                          deadlines={deadlines}
+                          visaRequirements={visaRequirements}
+                          brandName={empresa.nome_empresa}
+                          onGoToDocuments={() => {
+                            setDocsSection('checklist');
+                            setTab('documentos');
+                          }}
+                          onGoToProfileData={() => setTab('dados')}
+                          onOpenSmtpConfig={() => {
+                            document
+                              .getElementById('portal-smtp-monitor')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          onAskConsultant={(ctx) =>
+                            setQuickChatIntent({
+                              nonce: Date.now(),
+                              topic: ctx.topic,
+                              prefillMessage: ctx.prefillMessage,
+                            })
+                          }
+                        />
                       </div>
-                      <div>
-                        <p className="text-[#475569] dark:text-slate-400">Realizado em</p>
-                        <p className="font-bold font-mono text-[#070E1C] dark:text-white mt-0.5 tabular-nums">
-                          {formatDateBR(primaryLead.createdAt)}
-                          {primaryLead.versaoRegras ? ` · Regras ${primaryLead.versaoRegras}` : ''}
-                        </p>
+
+                      <div id="portal-smtp-monitor">
+                        <ClientDeadlineMonitor
+                          uid={userProfile?.uid || client.id}
+                          client={client}
+                          dependents={dependents}
+                          cases={cases}
+                          docs={activeDocs}
+                          deadlines={deadlines}
+                          visaRequirements={visaRequirements}
+                          brandName={empresa.nome_empresa}
+                          onGoToDocuments={() => {
+                            setDocsSection('checklist');
+                            setTab('documentos');
+                          }}
+                          onGoToProfileData={() => setTab('dados')}
+                          onAskConsultant={(ctx) =>
+                            setQuickChatIntent({
+                              nonce: Date.now(),
+                              topic: ctx.topic,
+                              prefillMessage: ctx.prefillMessage,
+                            })
+                          }
+                        />
                       </div>
                     </div>
                   )}
 
-                  {/* Trilha resumida Visto & RUT incluída no PDF + Disclaimer de Moradia */}
-                  {(() => {
-                    const previewSummary = buildPortalClientDiagnosticPdfInput().summary;
-                    const highlights = previewSummary
-                      ? buildImmigrationDossierHighlights({ summary: previewSummary, locale: 'pt-BR' })
-                      : null;
-                    if (!highlights) return null;
-                    return (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                          {highlights.visaRutMilestones.map((m) => (
-                            <div
-                              key={m.step}
-                              className="p-3.5 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] space-y-1"
-                            >
-                              <p className="font-mono text-[11px] font-semibold text-[#8C6D14] dark:text-[#C9A86A] tabular-nums">
-                                {m.step}. {m.windowLabel}
-                              </p>
-                              <p className="text-xs font-bold text-[#070E1C] dark:text-white">{m.title}</p>
-                              <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-relaxed">{m.detail}</p>
-                            </div>
-                          ))}
+                  {/* SUB-ABA C: DOSSIÊ & PARECER TÉCNICO */}
+                  {overviewSection === 'dossie' && (
+                    <div
+                      data-testid="portal-immigration-dossier-card"
+                      className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-base sm:text-lg font-bold text-[#070E1C] dark:text-white">
+                            Dossiê de Imigração &amp; Parecer Técnico
+                          </h2>
+                          <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
+                            Rota completa de Visto (SERMIG) e RUT, diagnóstico inicial e parecer da consultoria.
+                          </p>
                         </div>
-                        <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-950 dark:text-amber-100 leading-relaxed">
-                          <strong className="font-semibold">Escopo exclusivo de imigração (incluído no PDF):</strong>{' '}
-                          {highlights.housingDisclaimer.body}
+                        <div className="flex flex-wrap items-center gap-2 no-print">
+                          <button
+                            type="button"
+                            disabled={pdfBusy !== null}
+                            onClick={() => void handlePreviewPdf('diagnostico')}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B] whitespace-nowrap shrink-0 disabled:opacity-50"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                            Pré-visualizar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={pdfBusy !== null}
+                            onClick={() => void handleExportDiagnosticoPdf()}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-xs font-semibold text-white dark:text-[#070E1C] hover:opacity-95 whitespace-nowrap shrink-0 disabled:opacity-50"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            {pdfBusy === 'diagnostico' ? 'Gerando PDF...' : 'Baixar Dossiê (PDF)'}
+                          </button>
                         </div>
                       </div>
-                    );
-                  })()}
 
-                    {portalRadarDimensions && (
-                      <div className="pt-1 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                      {primaryLead && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] text-xs">
+                          <div>
+                            <p className="text-[#475569] dark:text-slate-400">Visto / Subcategoria</p>
+                            <p className="font-bold text-[#070E1C] dark:text-white mt-0.5">
+                              {primaryLead.subcategoriaSugerida || primaryLead.interesse || activeCase?.titulo || 'Em análise'}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#475569] dark:text-slate-400">Índice de viabilidade</p>
+                            <p className="font-bold font-mono text-[#070E1C] dark:text-white mt-0.5 tabular-nums">
+                              {typeof primaryLead.notaViabilidade === 'number'
+                                ? `${primaryLead.notaViabilidade}/100`
+                                : 'Em avaliação'}
+                              {primaryLead.confianca ? ` · Confiança ${primaryLead.confianca}` : ''}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[#475569] dark:text-slate-400">Realizado em</p>
+                            <p className="font-bold font-mono text-[#070E1C] dark:text-white mt-0.5 tabular-nums">
+                              {formatDateBR(primaryLead.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {(() => {
+                        const previewSummary = buildPortalClientDiagnosticPdfInput().summary;
+                        const highlights = previewSummary
+                          ? buildImmigrationDossierHighlights({ summary: previewSummary, locale: 'pt-BR' })
+                          : null;
+                        if (!highlights) return null;
+                        return (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            {highlights.visaRutMilestones.map((m) => (
+                              <div
+                                key={m.step}
+                                className="p-3.5 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] space-y-1"
+                              >
+                                <p className="font-mono text-[11px] font-semibold text-[#8C6D14] dark:text-[#C9A86A] tabular-nums">
+                                  {m.step}. {m.windowLabel}
+                                </p>
+                                <p className="text-xs font-bold text-[#070E1C] dark:text-white">{m.title}</p>
+                                <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-relaxed">{m.detail}</p>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+
+                      {portalRadarDimensions && (
+                        <div className="pt-1 space-y-3">
                           <button
                             type="button"
                             onClick={() => setShowPortalRadar((v) => !v)}
@@ -2871,191 +2924,71 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                             {showPortalRadar ? 'Ocultar Gráfico Radar (7 Pilares)' : 'Ver Gráfico Radar (7 Pilares)'}
                             {showPortalRadar ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
-                          <span className="text-[11px] text-[#475569] dark:text-slate-400">
-                            Motor determinístico SERMIG · 7 dimensões de elegibilidade
-                          </span>
-                        </div>
 
-                        {showPortalRadar && (
-                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center p-4 sm:p-5 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
-                            <div className="lg:col-span-5">
-                              <DiagnosticRadarChart dimensions={portalRadarDimensions} />
-                            </div>
-                            <div className="lg:col-span-7 space-y-3">
-                              {portalRadarDimensions.map((dim) => (
-                                <div key={dim.nome} className="space-y-1">
-                                  <div className="flex items-baseline justify-between gap-2 text-xs">
-                                    <span className="font-semibold text-[#070E1C] dark:text-white">{dim.nome}</span>
-                                    <span className="font-mono font-bold tabular-nums text-[#475569] dark:text-slate-300">
-                                      {dim.pontos}/{dim.maximo} pts ({dim.percentual}%)
-                                    </span>
+                          {showPortalRadar && (
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center p-4 sm:p-5 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
+                              <div className="lg:col-span-5">
+                                <DiagnosticRadarChart dimensions={portalRadarDimensions} />
+                              </div>
+                              <div className="lg:col-span-7 space-y-3">
+                                {portalRadarDimensions.map((dim) => (
+                                  <div key={dim.nome} className="space-y-1">
+                                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                                      <span className="font-semibold text-[#070E1C] dark:text-white">{dim.nome}</span>
+                                      <span className="font-mono font-bold tabular-nums text-[#475569] dark:text-slate-300">
+                                        {dim.pontos}/{dim.maximo} pts ({dim.percentual}%)
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[#1E293B] overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full"
+                                        style={{
+                                          width: `${Math.max(4, dim.percentual)}%`,
+                                          backgroundColor:
+                                            dim.percentual >= 75
+                                              ? '#10B981'
+                                              : dim.percentual >= 50
+                                                ? '#3B82F6'
+                                                : '#C9A86A',
+                                        }}
+                                      />
+                                    </div>
                                   </div>
-                                  <div className="h-1.5 rounded-full bg-[#E5E7EB] dark:bg-[#1E293B] overflow-hidden">
-                                    <div
-                                      className="h-full rounded-full"
-                                      style={{
-                                        width: `${Math.max(4, dim.percentual)}%`,
-                                        backgroundColor:
-                                          dim.percentual >= 75
-                                            ? '#10B981'
-                                            : dim.percentual >= 50
-                                              ? '#3B82F6'
-                                              : '#C9A86A',
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-                              ))}
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {releasedAssessments.length > 0 && (
-                      <div className="space-y-3 pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-                        <p className="text-xs font-bold text-[#070E1C] dark:text-white">
-                          Parecer Técnico Liberado (Versão {releasedAssessments[0].versao} · Nota{' '}
-                          <span className="font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">{releasedAssessments[0].notaGeral}/100</span>)
-                        </p>
-                        <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                          {releasedAssessments[0].enquadramentoLegal}
-                        </p>
-                        {releasedAssessments[0].fundamentacaoNormativa && (
-                          <p className="text-xs text-[#070E1C] dark:text-slate-200 whitespace-pre-wrap bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 leading-relaxed">
-                            {releasedAssessments[0].fundamentacaoNormativa}
-                          </p>
-                        )}
-                        <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                          {releasedAssessments[0].recomendacoes}
-                        </p>
-                      </div>
-                    )}
-                </div>
-
-                {/* Documentos emitidos liberados para assinatura e aprovação */}
-                {genDocs.length > 0 && (
-                  <div
-                    data-testid="portal-multi-doc-signature-queue"
-                    className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-4"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <p className="brand-kicker">Acervo Oficial · Aprovação &amp; Assinatura Eletrônica</p>
-                        <h2 className="text-base font-bold text-[#070E1C] dark:text-white mt-0.5">
-                          Documentos para Assinar &amp; Aprovar ({signatureQueue.totalActive})
-                        </h2>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                          {signatureQueue.signedCount} de {signatureQueue.totalActive} assinados ({signatureQueue.progressPct}%)
-                          {signatureQueue.pendingCount > 0
-                            ? ` · ${signatureQueue.pendingCount} pendente(s) de aprovação`
-                            : ' · Todos os documentos aprovados'}
-                          {signatureQueue.typeBreakdown.length > 0 && (
-                            <>
-                              {' · '}
-                              <span className="font-sans">
-                                {signatureQueue.typeBreakdown
-                                  .map((t) => `${t.total} ${t.label}`)
-                                  .join(' · ')}
-                              </span>
-                            </>
                           )}
-                        </p>
-                      </div>
-                      {signatureQueue.nextPendingDoc && (
-                        <button
-                          type="button"
-                          onClick={() => setSigningGenDoc(signatureQueue.nextPendingDoc)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap shrink-0"
-                        >
-                          <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
-                          {signatureQueue.pendingCount > 1
-                            ? `Assinar fila pendente (${signatureQueue.pendingCount})`
-                            : getSignatureDocTypeMeta(signatureQueue.nextPendingDoc.tipo).actionLabel}
-                        </button>
+                        </div>
+                      )}
+
+                      {releasedAssessments.length > 0 && (
+                        <div className="space-y-3 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+                          <p className="text-xs font-bold text-[#070E1C] dark:text-white">
+                            Parecer Técnico Liberado (Versão {releasedAssessments[0].versao} · Nota{' '}
+                            <span className="font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">{releasedAssessments[0].notaGeral}/100</span>)
+                          </p>
+                          <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                            {releasedAssessments[0].enquadramentoLegal}
+                          </p>
+                          {releasedAssessments[0].fundamentacaoNormativa && (
+                            <p className="text-xs text-[#070E1C] dark:text-slate-200 whitespace-pre-wrap bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 leading-relaxed">
+                              {releasedAssessments[0].fundamentacaoNormativa}
+                            </p>
+                          )}
+                          <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                            {releasedAssessments[0].recomendacoes}
+                          </p>
+                        </div>
                       )}
                     </div>
-
-                    {signatureQueue.totalActive > 0 && (
-                      <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] dark:bg-[#1E293B] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
-                          style={{ width: `${Math.max(signatureQueue.signedCount > 0 ? 6 : 0, signatureQueue.progressPct)}%` }}
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-2.5">
-                      {genDocs.map((gd) => {
-                        const docMeta = getSignatureDocTypeMeta(gd.tipo);
-                        const statusLabel = gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível';
-                        const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
-                        const hashShort = formatSignatureHashShort(gd.assinaturaHashSha256);
-                        return (
-                          <div key={gd.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#60A5FA]">
-                                {docMeta.shortLabel}
-                                {' · '}
-                                <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}>
-                                  {statusLabel}
-                                </span>
-                              </p>
-                              <p className="text-sm font-bold text-[#070E1C] dark:text-white break-words">{gd.titulo}</p>
-                              <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-                                v{gd.versao} · {formatDateBR(gd.createdAt)}
-                                {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
-                              </p>
-                              {gd.confirmadoLeituraEm && (
-                                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                                  Leitura confirmada em {formatDateTimeBR(gd.confirmadoLeituraEm)}
-                                </p>
-                              )}
-                              {gd.assinadoEm && (
-                                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                  Assinado pelo titular em {formatDateTimeBR(gd.assinadoEm)}
-                                  {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
-                                  {hashShort ? ` · SHA-256 ${hashShort}` : ''}
-                                </p>
-                              )}
-                              {gd.diretorAssinadoEm && (
-                                <p className="text-[11px] text-[#0F3D91] dark:text-[#60A5FA] font-medium tabular-nums">
-                                  Assinado por {gd.diretorAssinadoPorNome || empresa.diretorTecnicoNome || empresa.responsavel_tecnico} ({gd.diretorAssinadoPorCargo || empresa.diretorTecnicoCargo || 'Diretor Técnico'}) em {formatDateTimeBR(gd.diretorAssinadoEm)}
-                                </p>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setViewingGenDoc(gd)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B] whitespace-nowrap"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                {isSigned ? docMeta.viewSignedLabel : 'Visualizar A4'}
-                              </button>
-                              {!gd.canceladoEm && !isSigned && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSigningGenDoc(gd)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap"
-                                >
-                                  <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
-                                  {docMeta.actionLabel}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+                  )}
+                </section>
 
                 {/* Pesquisa NPS após Protocolo (7) ou Aprovação */}
                 {activeCase && (activeCase.etapaPipeline >= 7 || activeCase.statusSermig === 'Aprovado') && !activeCase.npsNota && (
                   <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-3.5">
                     <div>
-                      <p className="brand-kicker">Qualidade do Atendimento</p>
+                      <p className="text-xs font-semibold text-[#8C6D14] dark:text-[#C9A86A]">Qualidade do Atendimento</p>
                       <h2 className="text-base font-bold text-[#070E1C] dark:text-white mt-0.5">
                         Como está sendo sua experiência com a D&amp;M Integra Chile?
                       </h2>
@@ -3096,53 +3029,85 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             )}
 
-            {/* ABA 2: DOCUMENTOS & ENVIO SEGURO */}
+            {/* ABA 2: DOCUMENTOS — ORGANIZADO EM 3 SUB-ABAS LIMPAS */}
             {tab === 'documentos' && (
-              <div className="space-y-6">
-                {/* Faixa de confirmação de permissão Firestore (Acesso Completo / Orientativa) */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-[#070E1C] text-[#C9A86A] flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-4.5 h-4.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
-                        Permissão Verificada no Firestore · {planSpec.nome} Liberada
-                      </p>
-                      <p className="text-xs text-[#475569] dark:text-slate-300 mt-0.5 leading-relaxed">
-                        Acesso completo confirmado para <strong className="text-[#0B1628] dark:text-white">{client?.email || userProfile.email}</strong>. Seus documentos oficiais liberados, digitalizações via câmera e checklist do processo estão sincronizados em tempo real.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 text-xs font-mono tabular-nums shrink-0 text-[#0B1628] dark:text-white">
-                    <span className="px-2.5 py-1 rounded-md border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#111C30]">
-                      Oficiais: <strong>{genDocs.length + releasedAssessments.length}</strong>
-                    </span>
-                    <span className="px-2.5 py-1 rounded-md border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#111C30]">
-                      Checklist: <strong>{activeDocs.length}</strong>
-                    </span>
-                  </div>
+              <div className="space-y-5">
+                <div
+                  role="tablist"
+                  aria-label="Categorias de documentos do portal"
+                  data-testid="portal-docs-subtabs"
+                  className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
+                >
+                  {(
+                    [
+                      {
+                        id: 'checklist',
+                        label: 'Checklist do Visto',
+                        count: thermo.faltantesObrigatorios > 0 ? thermo.faltantesObrigatorios : undefined,
+                      },
+                      {
+                        id: 'oficiais',
+                        label: 'Contratos & Pareceres',
+                        count: signatureQueue.pendingCount > 0 ? signatureQueue.pendingCount : undefined,
+                      },
+                      {
+                        id: 'identidade',
+                        label: 'Meus Docs ID (Câmera)',
+                        count: identityDocs.length > 0 ? identityDocs.length : undefined,
+                      },
+                    ] as const
+                  ).map((sub) => {
+                    const active = docsSection === sub.id;
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setDocsSection(sub.id)}
+                        className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                          active
+                            ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                            : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                        }`}
+                      >
+                        {sub.label}
+                        {sub.count !== undefined ? ` (${sub.count})` : ''}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Cofre de Documentos Digitalizados via Câmera (/users/{uid}/identityDocuments) */}
-                <ProfileIdentityDocumentsCard
-                  userProfile={userProfile}
-                  title="Documentos Escaneados via Câmera & Identificação"
-                  subtitle="Todos os documentos capturados pela câmera ou enviados para seu perfil aparecem aqui com visualização instantânea, edição de metadados e download."
-                />
+                {docsSection === 'checklist' && (
+                  <SecureDocumentUploadSection
+                    client={client}
+                    activeCase={activeCase}
+                    docs={activeDocs}
+                    dependents={dependents}
+                    visaRequirements={visaRequirements}
+                    userProfile={userProfile}
+                    onDocumentUploaded={loadPortal}
+                    onOpenBiblioteca={() => {
+                      setHelpSection('biblioteca');
+                      setTab('biblioteca');
+                    }}
+                    onOpenLaw={() => setLawOpen(true)}
+                    onExportPdf={handleExportProgressoPdf}
+                    pdfBusy={pdfBusy}
+                  />
+                )}
 
-                {(genDocs.length > 0 || releasedAssessments.length > 0) && (
+                {docsSection === 'oficiais' && (
                   <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="brand-kicker">Acervo Liberado pela Consultoria · Aprovação &amp; Assinatura</p>
-                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white mt-0.5">
-                          Documentos Oficiais &amp; Pareceres Disponíveis ({genDocs.length + releasedAssessments.length})
+                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white">
+                          Contratos, Recibos &amp; Pareceres ({genDocs.length + releasedAssessments.length})
                         </h2>
                         {signatureQueue.totalActive > 0 && (
                           <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                            Fila de assinatura: {signatureQueue.signedCount}/{signatureQueue.totalActive} assinados ({signatureQueue.progressPct}%)
-                            {signatureQueue.pendingCount > 0 ? ` · ${signatureQueue.pendingCount} pendente(s)` : ' · Tudo concluído'}
+                            Assinaturas: {signatureQueue.signedCount}/{signatureQueue.totalActive} concluídas ({signatureQueue.progressPct}%)
+                            {signatureQueue.pendingCount > 0 ? ` · ${signatureQueue.pendingCount} pendente(s)` : ' · Tudo assinado'}
                           </p>
                         )}
                       </div>
@@ -3155,7 +3120,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           >
                             <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
                             {signatureQueue.pendingCount > 1
-                              ? `Assinar fila (${signatureQueue.pendingCount})`
+                              ? `Assinar pendentes (${signatureQueue.pendingCount})`
                               : getSignatureDocTypeMeta(signatureQueue.nextPendingDoc.tipo).actionLabel}
                           </button>
                         )}
@@ -3164,174 +3129,160 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           onClick={() => void loadPortal()}
                           className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-white dark:hover:bg-[#192842]"
                         >
-                          Atualizar lista
+                          Atualizar
                         </button>
                       </div>
                     </div>
 
-                    {genDocs.length > 0 && (
-                      <div className="space-y-3">
-                        {/* Busca e filtro rápido em tempo real para documentos oficiais */}
-                        <div className="flex flex-col sm:flex-row gap-2.5">
-                          <input
-                            type="search"
-                            value={officialDocSearch}
-                            onChange={(e) => setOfficialDocSearch(e.target.value)}
-                            placeholder="Buscar documento por título, tipo (Recibo, Contrato, Procuração) ou código..."
-                            className="flex-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs sm:text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
-                          />
-                          <div className="inline-flex rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 shrink-0">
-                            {(
-                              [
-                                { id: 'todos', label: 'Todos' },
-                                { id: 'pendentes', label: `Pendentes (${signatureQueue.pendingCount})` },
-                                { id: 'assinados', label: `Assinados (${signatureQueue.signedCount})` },
-                              ] as const
-                            ).map((f) => (
-                              <button
-                                key={f.id}
-                                type="button"
-                                onClick={() => setOfficialDocStatusFilter(f.id)}
-                                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                                  officialDocStatusFilter === f.id
-                                    ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white'
-                                    : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
-                                }`}
-                              >
-                                {f.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {filteredGenDocs.length === 0 ? (
-                          <p className="text-xs text-[#64748B] dark:text-slate-400 py-3">
-                            Nenhum documento oficial encontrado para o filtro atual.
-                          </p>
-                        ) : (
-                        <div className="space-y-2.5">
-                        {filteredGenDocs.map((gd) => {
-                          const docMeta = getSignatureDocTypeMeta(gd.tipo);
-                          const statusLabel = gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível';
-                          const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
-                          const hashShort = formatSignatureHashShort(gd.assinaturaHashSha256);
-                          return (
-                            <div
-                              key={gd.id}
-                              className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/70 dark:bg-[#0B1220] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                            >
-                              <div className="space-y-0.5 min-w-0">
-                                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#60A5FA]">
-                                  {docMeta.shortLabel}
-                                  {' · '}
-                                  <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}>
-                                    {statusLabel}
-                                  </span>
-                                </p>
-                                <p className="text-sm font-bold text-[#0B1628] dark:text-white break-words">{gd.titulo}</p>
-                                <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-                                  v{gd.versao} · {formatDateBR(gd.createdAt)}
-                                  {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
-                                </p>
-                                {gd.confirmadoLeituraEm && (
-                                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                                    Leitura confirmada em {formatDateTimeBR(gd.confirmadoLeituraEm)}
-                                  </p>
-                                )}
-                                {gd.assinadoEm && (
-                                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                    Assinado pelo titular em {formatDateTimeBR(gd.assinadoEm)}
-                                    {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
-                                    {hashShort ? ` · SHA-256 ${hashShort}` : ''}
-                                  </p>
-                                )}
-                                {gd.diretorAssinadoEm && (
-                                  <p className="text-[11px] text-[#0F3D91] dark:text-[#60A5FA] font-medium tabular-nums">
-                                    Assinado por {gd.diretorAssinadoPorNome || empresa.diretorTecnicoNome || empresa.responsavel_tecnico} ({gd.diretorAssinadoPorCargo || empresa.diretorTecnicoCargo || 'Diretor Técnico'}) em {formatDateTimeBR(gd.diretorAssinadoEm)}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewingGenDoc(gd)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] whitespace-nowrap"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  {isSigned ? docMeta.viewSignedLabel : 'Visualizar A4'}
-                                </button>
-                                {!gd.canceladoEm && !isSigned && (
+                    {genDocs.length === 0 && releasedAssessments.length === 0 ? (
+                      <p className="text-sm text-[#475569] dark:text-slate-400 py-4">
+                        Nenhum contrato ou parecer oficial liberado ainda. Assim que a equipe emitir, aparecerá aqui para leitura e assinatura eletrônica.
+                      </p>
+                    ) : (
+                      <>
+                        {genDocs.length > 0 && (
+                          <div className="space-y-3">
+                            <div className="flex flex-col sm:flex-row gap-2.5">
+                              <input
+                                type="search"
+                                value={officialDocSearch}
+                                onChange={(e) => setOfficialDocSearch(e.target.value)}
+                                placeholder="Buscar por título, tipo (Recibo, Contrato, Procuração) ou código..."
+                                className="flex-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs sm:text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                              />
+                              <div className="inline-flex rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 shrink-0">
+                                {(
+                                  [
+                                    { id: 'todos', label: 'Todos' },
+                                    { id: 'pendentes', label: `Pendentes (${signatureQueue.pendingCount})` },
+                                    { id: 'assinados', label: `Assinados (${signatureQueue.signedCount})` },
+                                  ] as const
+                                ).map((f) => (
                                   <button
+                                    key={f.id}
                                     type="button"
-                                    onClick={() => setSigningGenDoc(gd)}
-                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] whitespace-nowrap"
+                                    onClick={() => setOfficialDocStatusFilter(f.id)}
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                                      officialDocStatusFilter === f.id
+                                        ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white'
+                                        : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
+                                    }`}
                                   >
-                                    <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
-                                    {docMeta.actionLabel}
+                                    {f.label}
                                   </button>
-                                )}
+                                ))}
                               </div>
                             </div>
-                          );
-                        })}
-                        </div>
-                        )}
-                      </div>
-                    )}
 
-                    {releasedAssessments.length > 0 && (
-                      <div className="space-y-2.5 pt-2 border-t border-[#E5DFD2]">
-                        {releasedAssessments.map((va) => (
-                          <div
-                            key={va.id}
-                            className="p-4 rounded-xl border border-[#E5DFD2] bg-[#FAF9F6]/70 space-y-2"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <p className="text-sm font-bold text-[#0B1F33]">
-                                Parecer Técnico de Viabilidade · Versão {va.versao} ({va.notaGeral}/100)
+                            {filteredGenDocs.length === 0 ? (
+                              <p className="text-xs text-[#64748B] dark:text-slate-400 py-3">
+                                Nenhum documento oficial encontrado para o filtro atual.
                               </p>
-                              <button
-                                type="button"
-                                disabled={pdfBusy !== null}
-                                onClick={() => void handleExportDiagnosticoPdf()}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
-                              >
-                                <Download className="w-3.5 h-3.5 text-[#E5C76B]" />
-                                Baixar Dossiê (PDF)
-                              </button>
-                            </div>
-                            <p className="text-xs text-[#4A5A6D] whitespace-pre-wrap leading-relaxed">
-                              {va.enquadramentoLegal}
-                            </p>
-                            {va.recomendacoes && (
-                              <p className="text-xs text-[#0B1F33] whitespace-pre-wrap leading-relaxed">
-                                {va.recomendacoes}
-                              </p>
+                            ) : (
+                              <div className="space-y-2.5">
+                                {filteredGenDocs.map((gd) => {
+                                  const docMeta = getSignatureDocTypeMeta(gd.tipo);
+                                  const statusLabel = gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível';
+                                  const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
+                                  const hashShort = formatSignatureHashShort(gd.assinaturaHashSha256);
+                                  return (
+                                    <div
+                                      key={gd.id}
+                                      className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/70 dark:bg-[#0B1220] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    >
+                                      <div className="space-y-0.5 min-w-0">
+                                        <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                                          {docMeta.shortLabel}
+                                          {' · '}
+                                          <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500' : 'text-amber-700 dark:text-amber-400'}>
+                                            {statusLabel}
+                                          </span>
+                                        </p>
+                                        <p className="text-sm font-bold text-[#0B1628] dark:text-white break-words">{gd.titulo}</p>
+                                        <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
+                                          v{gd.versao} · {formatDateBR(gd.createdAt)}
+                                          {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
+                                        </p>
+                                        {gd.assinadoEm && (
+                                          <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
+                                            Assinado em {formatDateTimeBR(gd.assinadoEm)}
+                                            {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
+                                            {hashShort ? ` · SHA-256 ${hashShort}` : ''}
+                                          </p>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => setViewingGenDoc(gd)}
+                                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] whitespace-nowrap"
+                                        >
+                                          <Eye className="w-3.5 h-3.5" />
+                                          {isSigned ? docMeta.viewSignedLabel : 'Visualizar A4'}
+                                        </button>
+                                        {!gd.canceladoEm && !isSigned && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setSigningGenDoc(gd)}
+                                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] whitespace-nowrap"
+                                          >
+                                            <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
+                                            {docMeta.actionLabel}
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
-                        ))}
-                      </div>
+                        )}
+
+                        {releasedAssessments.length > 0 && (
+                          <div className="space-y-2.5 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+                            {releasedAssessments.map((va) => (
+                              <div
+                                key={va.id}
+                                className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-2"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-sm font-bold text-[#0B1628] dark:text-white">
+                                    Parecer Técnico de Viabilidade · v{va.versao} ({va.notaGeral}/100)
+                                  </p>
+                                  <button
+                                    type="button"
+                                    disabled={pdfBusy !== null}
+                                    onClick={() => void handleExportDiagnosticoPdf()}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1628] dark:bg-[#C9A86A] text-xs font-semibold text-white dark:text-[#070E1C] hover:opacity-95 disabled:opacity-50"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Baixar Dossiê (PDF)
+                                  </button>
+                                </div>
+                                <p className="text-xs text-[#475569] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                                  {va.enquadramentoLegal}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
 
-                <SecureDocumentUploadSection
-                  client={client}
-                  activeCase={activeCase}
-                  docs={activeDocs}
-                  dependents={dependents}
-                  visaRequirements={visaRequirements}
-                  userProfile={userProfile}
-                  onDocumentUploaded={loadPortal}
-                  onOpenBiblioteca={() => setTab('biblioteca')}
-                  onOpenLaw={() => setLawOpen(true)}
-                  onExportPdf={handleExportProgressoPdf}
-                  pdfBusy={pdfBusy}
-                />
+                {docsSection === 'identidade' && (
+                  <ProfileIdentityDocumentsCard
+                    userProfile={userProfile}
+                    title="Documentos Escaneados via Câmera & Identificação"
+                    subtitle="Passaporte, RG, CNH e outros documentos capturados pelo celular ou enviados para seu perfil."
+                  />
+                )}
               </div>
             )}
 
-            {/* ABA: SIMULADOR DE CUSTOS DE VIDA NO CHILE */}
+            {/* ABA 3: SIMULADOR DE CUSTOS DE VIDA NO CHILE */}
             {tab === 'custos' && (
               <ChileCostOfLivingSimulator
                 userProfile={userProfile}
@@ -3341,29 +3292,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 empresa={empresa}
                 onExportConsolidatedPdf={handlePreviewClientConsolidatedPdf}
                 exportConsolidatedBusy={pdfBusy === 'consolidado_cliente'}
-              />
-            )}
-
-            {/* ABA: BIBLIOTECA LEGAL */}
-            {tab === 'biblioteca' && (
-              <PortalBibliotecaLegal
-                legalSources={legalSources}
-                visaCategories={visaCategories}
-                visaRequirements={visaRequirements}
-                activeCase={activeCase}
-              />
-            )}
-
-            {/* ABA: SIMULADOR SERMIG (Somente quando liberado pelo administrador) */}
-            {tab === 'simulador' && canAccessSimulator && (
-              <SermigSimulator
-                mode="client"
-                visaCategories={visaCategories}
-                visaRequirements={visaRequirements}
-                empresa={empresa}
-                client={resolvedClient}
-                activeCase={activeCase}
-                dependents={dependents}
               />
             )}
 
@@ -3598,163 +3526,230 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </div>
             )}
 
-            {/* ABA 4: AGENDAMENTO & SUPORTE */}
-            {tab === 'suporte' && (
-              <div className="space-y-6">
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <p className="brand-kicker">Atendimento Especializado</p>
-                    <h2 className="font-display text-xl font-bold text-[#070E1C] dark:text-white mt-0.5">Agendamento e Canais de Atendimento</h2>
-                    <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">Marque reuniões, adicione prazos ao Google Agenda ou tire dúvidas no WhatsApp.</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCalendlyOpen(true)}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95"
-                    >
-                      <Calendar className="w-4 h-4 text-[#C9A86A]" />
-                      Agendar no Calendly
-                    </button>
-                    <a
-                      href={buildWhatsAppUrl(empresa.whatsapp, `Olá! Sou ${client?.nomeCompleto} e gostaria de falar sobre meu processo.`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      Falar no WhatsApp
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setTab('biblioteca')}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
-                    >
-                      <Scale className="w-4 h-4 text-[#9A7B3E] dark:text-[#C9A86A]" />
-                      Biblioteca Legal SERMIG
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLawOpen(true)}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
-                    >
-                      <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                      Entenda a Lei
-                    </button>
-                  </div>
+            {/* ABA 5: AJUDA & GUIAS (Suporte & Agenda · Biblioteca Legal · Parceiros · Simulador SERMIG) */}
+            {(tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador') && (
+              <div className="space-y-5">
+                <div
+                  role="tablist"
+                  aria-label="Seções de Ajuda, Guias e Parceiros"
+                  data-testid="portal-help-subtabs"
+                  className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
+                >
+                  {(
+                    [
+                      { id: 'suporte', label: 'Suporte & Agenda' },
+                      { id: 'biblioteca', label: 'Biblioteca Legal' },
+                      { id: 'parceiros', label: 'Parceiros Recomendados' },
+                      ...(canAccessSimulator ? [{ id: 'simulador' as const, label: 'Simulador SERMIG' }] : []),
+                    ] as Array<{ id: 'suporte' | 'biblioteca' | 'parceiros' | 'simulador'; label: string }>
+                  ).map((sec) => {
+                    const active = helpSection === sec.id;
+                    return (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setHelpSection(sec.id);
+                          if (sec.id === 'biblioteca') setTab('biblioteca');
+                          else if (sec.id === 'simulador') setTab('simulador');
+                          else setTab('suporte');
+                        }}
+                        className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                          active
+                            ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                            : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                        }`}
+                      >
+                        {sec.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Chat Rápido Direto e Registrado com o Consultor */}
-                {client && userProfile && (
-                  <QuickConsultantChat
-                    mode="embedded"
-                    clientId={client.id}
-                    caseId={activeCase?.id}
-                    remetenteUid={userProfile.uid}
-                    autorNome={client.nomeCompleto || userProfile.nome || 'Cliente'}
-                    docs={activeDocs}
-                    caseTitle={activeCase?.titulo}
-                    sharedMessages={portalChatMessages}
+                {helpSection === 'suporte' && (
+                  <div className="space-y-5">
+                    <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#070E1C] dark:text-white">
+                          Atendimento &amp; Agenda
+                        </h2>
+                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
+                          Agende uma reunião, fale direto com seu consultor ou acompanhe seus próximos compromissos.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setCalendlyOpen(true)}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95"
+                        >
+                          <Calendar className="w-4 h-4 text-[#C9A86A]" />
+                          Agendar reunião
+                        </button>
+                        <a
+                          href={buildWhatsAppUrl(empresa.whatsapp, `Olá! Sou ${client?.nomeCompleto} e gostaria de falar sobre meu processo.`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          WhatsApp
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setLawOpen(true)}
+                          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
+                        >
+                          <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+                          Entenda a Lei
+                        </button>
+                      </div>
+                    </div>
+
+                    {client && userProfile && (
+                      <QuickConsultantChat
+                        mode="embedded"
+                        clientId={client.id}
+                        caseId={activeCase?.id}
+                        remetenteUid={userProfile.uid}
+                        autorNome={client.nomeCompleto || userProfile.nome || 'Cliente'}
+                        docs={activeDocs}
+                        caseTitle={activeCase?.titulo}
+                        sharedMessages={portalChatMessages}
+                      />
+                    )}
+
+                    <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-3.5">
+                      <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Minhas Reuniões e Prazos</h3>
+                      {appointments.length === 0 && deadlines.length === 0 ? (
+                        <p className="text-sm text-[#475569] dark:text-slate-400">Nenhuma reunião ou prazo cadastrado ainda.</p>
+                      ) : (
+                        <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
+                          {appointments.map((apt) => (
+                            <div key={apt.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-bold text-[#070E1C] dark:text-white">{apt.titulo}</p>
+                                <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
+                                  {formatDateTimeBR(apt.dataHoraInicio)} · <span className="font-sans">{apt.status}</span>
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                <a
+                                  href={buildGoogleCalendarUrl({ title: apt.titulo, startIso: apt.dataHoraInicio })}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
+                                >
+                                  Google Agenda
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
+                                  className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
+                                >
+                                  Baixar .ics
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                          {deadlines.map((dl) => (
+                            <div key={dl.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-bold text-[#070E1C] dark:text-white">{dl.titulo}</p>
+                                <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
+                                  <span className="font-sans">{dl.tipo}</span> · Data limite: {formatDateBR(dl.dataLimite)}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => downloadIcsFile({ title: dl.titulo, startIso: dl.dataLimite })}
+                                className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
+                              >
+                                Baixar .ics
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {helpSection === 'biblioteca' && (
+                  <PortalBibliotecaLegal
+                    legalSources={legalSources}
+                    visaCategories={visaCategories}
+                    visaRequirements={visaRequirements}
+                    activeCase={activeCase}
                   />
                 )}
 
-                {/* Reuniões e Prazos com Google Agenda e .ics */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-3.5">
-                  <div>
-                    <p className="brand-kicker">Agenda do Processo</p>
-                    <h3 className="text-base font-bold text-[#070E1C] dark:text-white mt-0.5">Minhas Reuniões e Prazos</h3>
+                {helpSection === 'parceiros' && (
+                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-6">
+                    <CuratedPartnerNetwork
+                      locale="pt-BR"
+                      whatsapp={empresa.whatsapp}
+                      compact
+                      onNavigate={onNavigate}
+                    />
+
+                    {partnersPublic.length > 0 && (
+                      <div className="pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-3.5">
+                        <div className="flex items-center gap-2">
+                          <Handshake className="w-4 h-4 text-[#9A7B3E] dark:text-[#C9A86A]" />
+                          <h3 className="text-sm font-bold text-[#070E1C] dark:text-white">
+                            Diretório Ativo de Parceiros Independentes ({partnersPublic.length})
+                          </h3>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {partnersPublic.map((p) => (
+                            <div key={p.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
+                              <p className="text-xs font-semibold text-[#9A7B3E] dark:text-[#C9A86A]">{p.categoria} · {p.pais}</p>
+                              <p className="text-sm font-bold text-[#070E1C] dark:text-white mt-1">{p.nome}</p>
+                              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">{p.descricaoPublica}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  {appointments.length === 0 && deadlines.length === 0 ? (
-                    <p className="text-sm text-[#475569] dark:text-slate-400">Nenhuma reunião ou prazo cadastrado ainda.</p>
-                  ) : (
-                    <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-                      {appointments.map((apt) => (
-                        <div key={apt.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-[#070E1C] dark:text-white">{apt.titulo}</p>
-                            <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
-                              {formatDateTimeBR(apt.dataHoraInicio)} · <span className="font-sans">{apt.status}</span>
-                            </p>
-                          </div>
-                          <div className="flex gap-2">
-                            <a
-                              href={buildGoogleCalendarUrl({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
-                            >
-                              Google Agenda
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                              className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
-                            >
-                              Baixar .ics
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                      {deadlines.map((dl) => (
-                        <div key={dl.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-[#070E1C] dark:text-white">{dl.titulo}</p>
-                            <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
-                              <span className="font-sans">{dl.tipo}</span> · Data limite: {formatDateBR(dl.dataLimite)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => downloadIcsFile({ title: dl.titulo, startIso: dl.dataLimite })}
-                            className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
-                          >
-                            Baixar .ics
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                )}
 
-                {/* Rede de Parceiros Curada — Separação Clara entre Assessoria de Imigração e Serviços Terceirizados */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-6">
-                  <CuratedPartnerNetwork
-                    locale="pt-BR"
-                    whatsapp={empresa.whatsapp}
-                    compact
-                    onNavigate={onNavigate}
+                {helpSection === 'simulador' && canAccessSimulator && (
+                  <SermigSimulator
+                    mode="client"
+                    visaCategories={visaCategories}
+                    visaRequirements={visaRequirements}
+                    empresa={empresa}
+                    client={resolvedClient}
+                    activeCase={activeCase}
+                    dependents={dependents}
                   />
-
-                  {partnersPublic.length > 0 && (
-                    <div className="pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-3.5">
-                      <div className="flex items-center gap-2">
-                        <Handshake className="w-4 h-4 text-[#9A7B3E] dark:text-[#C9A86A]" />
-                        <h3 className="text-sm font-bold text-[#070E1C] dark:text-white">
-                          Diretório Ativo de Parceiros Independentes ({partnersPublic.length})
-                        </h3>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {partnersPublic.map((p) => (
-                          <div key={p.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#9A7B3E] dark:text-[#C9A86A]">{p.categoria} · {p.pais}</p>
-                            <p className="text-sm font-bold text-[#070E1C] dark:text-white mt-1">{p.nome}</p>
-                            <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">{p.descricaoPublica}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             )}
 
-            {/* ABA 5: MEUS DADOS & LGPD */}
+            {/* ABA 6: MEUS DADOS, NOTIFICAÇÕES & LGPD */}
             {tab === 'dados' && (
-              <div className="space-y-6">
-                <form onSubmit={handleSavePersonalData} className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-4">
-                  <div className="flex items-center gap-2.5">
-                    <User className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                    <h2 className="font-display text-xl font-bold text-[#070E1C] dark:text-white">Meus Dados Cadastrais</h2>
+              <div className="space-y-5">
+                <form onSubmit={handleSavePersonalData} className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <User className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                      <h2 className="font-display text-lg sm:text-xl font-bold text-[#070E1C] dark:text-white">Meus Dados Cadastrais</h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDocsSection('identidade');
+                        setTab('documentos');
+                      }}
+                      className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+                    >
+                      Gerenciar Meus Docs ID →
+                    </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -3782,11 +3777,141 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </button>
                 </form>
 
-                {userProfile && <ProfileIdentityDocumentsCard userProfile={userProfile} />}
+                {/* Preferências de Notificações Push (organizadas fora da tela inicial) */}
+                <section
+                  aria-label="Preferências de notificações push do processo"
+                  className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4 no-print"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {pushActive ? (
+                        <BellRing className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      ) : (
+                        <Bell className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                      )}
+                      <div>
+                        <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Notificações do Processo</h3>
+                        <p className="text-xs text-[#475569] dark:text-slate-400">
+                          {!pushSupport.supported
+                            ? 'Alertas disponíveis somente dentro do portal neste dispositivo.'
+                            : pushSupport.permission === 'denied'
+                              ? 'Notificações bloqueadas nas permissões do navegador.'
+                              : pushActive
+                                ? pushMode === 'fcm'
+                                  ? 'Alertas instantâneos (Push) ativos neste dispositivo.'
+                                  : 'Alertas do navegador ativos.'
+                                : 'Ative alertas para ser avisado assim que um documento for conferido.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {pushSupport.supported && pushSupport.permission !== 'denied' && !pushActive && (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={() => void handleEnablePush()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] text-xs font-semibold text-white whitespace-nowrap disabled:opacity-50"
+                        >
+                          <BellRing className="w-3.5 h-3.5" />
+                          {pushBusy ? 'Ativando...' : 'Ativar alertas'}
+                        </button>
+                      )}
+                      {pushSupport.supported && pushSupport.permission !== 'denied' && pushActive && (
+                        <button
+                          type="button"
+                          disabled={pushBusy}
+                          onClick={() => void handleDisablePush()}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#475569] dark:text-slate-300 disabled:opacity-50"
+                        >
+                          <BellOff className="w-3.5 h-3.5" />
+                          Desativar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPushSettingsOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100"
+                      >
+                        {pushSettingsOpen ? 'Ocultar categorias' : 'Escolher categorias'}
+                        {pushSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {pushSettingsOpen && (
+                    <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {(
+                          [
+                            {
+                              key: 'statusProcesso' as const,
+                              label: 'Etapas e status SERMIG',
+                              desc: 'Mudanças de fase, prazos e pareceres',
+                            },
+                            {
+                              key: 'documentos' as const,
+                              label: 'Documentos e checklist',
+                              desc: 'Aprovações, pendências e solicitações',
+                            },
+                            {
+                              key: 'mensagensEquipe' as const,
+                              label: 'Mensagens da equipe',
+                              desc: 'Respostas do consultor no chat',
+                            },
+                          ] as const
+                        ).map((cat) => {
+                          const checked = pushPrefs[cat.key];
+                          return (
+                            <button
+                              key={cat.key}
+                              type="button"
+                              role="switch"
+                              aria-checked={checked}
+                              disabled={pushPrefsBusy}
+                              onClick={() => void handleTogglePushCategory(cat.key)}
+                              className={`flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-lg border text-left transition-colors disabled:opacity-60 ${
+                                checked
+                                  ? 'border-[#0F3D91]/40 dark:border-[#3B82F6]/50 bg-[#F7F8FA] dark:bg-[#111C30]'
+                                  : 'border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422]'
+                              }`}
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-xs font-semibold text-[#0B1628] dark:text-white leading-snug">{cat.label}</p>
+                                <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">{cat.desc}</p>
+                              </div>
+                              <span
+                                aria-hidden="true"
+                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                  checked ? 'bg-[#0F3D91] dark:bg-[#3B82F6]' : 'bg-slate-300 dark:bg-slate-700'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                    checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                                  }`}
+                                />
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {pushSupport.supported && pushSupport.permission !== 'denied' && (
+                        <button
+                          type="button"
+                          disabled={testNotifBusy || pushBusy}
+                          onClick={() => void handleTestNotification()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50"
+                        >
+                          <Bell className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                          {testNotifBusy ? 'Enviando...' : 'Testar alerta neste navegador'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
 
                 {dependents.length > 0 && (
-                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-2.5">
-                    <p className="brand-kicker">Núcleo Familiar</p>
+                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-2.5">
                     <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Dependentes Vinculados</h3>
                     <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
                       {dependents.map((dep) => (
@@ -3798,7 +3923,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </div>
                 )}
 
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-4">
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
                   <div className="flex items-center gap-2.5">
                     <Shield className="w-5 h-5 text-[#9A7B3E] dark:text-[#C9A86A]" />
                     <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Privacidade e Direitos LGPD (Lei nº 13.709/2018)</h3>
@@ -3843,25 +3968,27 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-4 pb-[env(safe-area-inset-bottom)] no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]"
       >
         {[
-          { id: 'processo', label: 'Processo', icon: <Briefcase className="w-4 h-4 shrink-0" /> },
-          { id: 'documentos', label: 'Docs', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
-          { id: 'custos', label: 'Custos', icon: <Wallet className="w-4 h-4 shrink-0" /> },
-          { id: 'suporte', label: 'Suporte', icon: <HelpCircle className="w-4 h-4 shrink-0" /> },
+          { id: 'processo', label: 'Início', active: tab === 'processo', icon: <Briefcase className="w-4 h-4 shrink-0" /> },
+          { id: 'documentos', label: 'Docs', active: tab === 'documentos', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
+          { id: 'custos', label: 'Custos', active: tab === 'custos', icon: <Wallet className="w-4 h-4 shrink-0" /> },
+          { id: 'suporte', label: 'Ajuda', active: tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador', icon: <HelpCircle className="w-4 h-4 shrink-0" /> },
         ].map((item) => {
-          const active = tab === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id as PortalTab)}
-              aria-current={active ? 'page' : undefined}
+              onClick={() => {
+                if (item.id === 'suporte') setHelpSection('suporte');
+                setTab(item.id as PortalTab);
+              }}
+              aria-current={item.active ? 'page' : undefined}
               className={`relative min-h-[58px] min-w-0 px-1 pt-1.5 pb-1 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-                active
+                item.active
                   ? 'text-[#0F3D91] dark:text-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
                   : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
-              {active && <span className="absolute top-0 inset-x-3 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
+              {item.active && <span className="absolute top-0 inset-x-3 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
               {item.icon}
               <span className="max-w-full truncate leading-none">{item.label}</span>
             </button>
