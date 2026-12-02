@@ -62,6 +62,7 @@ import { getSignatureDocTypeMeta, summarizeClientSignatureQueue } from '../utils
 import { importModuleWithRetry, lazyWithRetry } from '../utils/dynamicImportRecovery';
 import { subscribeClientDocumentChat } from '../services/chatService';
 import { listUserCostSimulations } from '../services/costSimulationService';
+import { fetchLiveClpBrlRate } from '../services/exchangeRateService';
 import { subscribeUserIdentityDocuments } from '../services/identityDocumentService';
 import type { LiveCostSimulationSnapshot } from '../utils/clientConsolidatedPdfModel';
 import { buildProcessEvolutionModel } from '../utils/processEvolutionModel';
@@ -835,7 +836,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           })
         : null;
 
-      const savedCostSimulations = await listUserCostSimulations(userProfile.uid).catch(() => []);
+      const [savedCostSimulations, liveExchangeRate] = await Promise.all([
+        listUserCostSimulations(userProfile.uid).catch(() => []),
+        fetchLiveClpBrlRate(false).catch(() => null),
+      ]);
 
       const { buildClientConsolidatedPdfBlob } = await importModuleWithRetry(
         () => import('../components/pdf/ClientConsolidatedSummaryPdf'),
@@ -855,6 +859,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         financials: portalStage === 'contratado' ? financials : [],
         costSimulations: savedCostSimulations,
         liveCostSimulation: liveSnapshot || null,
+        liveExchangeRate,
         criticalAlertsSnapshot: criticalDocumentAlertsSnapshot,
         processEvolution: currentProcessEvolution,
         thermo: currentThermo,

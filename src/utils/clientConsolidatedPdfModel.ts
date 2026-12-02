@@ -25,6 +25,7 @@ import type {
 import type { ThermometerResult } from './caseMetrics';
 import {
   CHILE_CITY_PROFILES,
+  clpToBrl,
   clpToUf,
   DEFAULT_BRL_TO_CLP_RATE,
   DEFAULT_UF_CLP_RATE,
@@ -39,6 +40,7 @@ import {
   SEASON_MODE_OPTIONS,
   sortCostSimulationsNewestFirst,
 } from './chileCostOfLiving';
+import type { LiveClpBrlRate } from '../services/exchangeRateService';
 import type {
   CriticalAlertSeverity,
   CriticalDocumentAlertsSnapshot,
@@ -89,6 +91,7 @@ export interface ClientConsolidatedPdfInput {
   financials?: FinancialRecord[];
   costSimulations?: ClientCostSimulation[];
   liveCostSimulation?: LiveCostSimulationSnapshot | null;
+  liveExchangeRate?: LiveClpBrlRate | null;
   criticalAlertsSnapshot?: CriticalDocumentAlertsSnapshot | null;
   processEvolution?: ProcessEvolutionModel | null;
   thermo?: ThermometerResult | null;
@@ -326,6 +329,7 @@ function normalizeSimulationRow(
   },
   isLive: boolean,
   referenceDate: Date,
+  liveExchangeRate?: LiveClpBrlRate | null,
 ): ConsolidatedCostSimulationRow {
   const primaryCity = findChileCityProfile(sim.cityId);
   const compareCity =
@@ -334,10 +338,20 @@ function normalizeSimulationRow(
       : null;
 
   const monthlyClp = Math.max(0, safeNumber(sim.monthlyClpTotal));
-  const monthlyBrl = Math.max(0, safeNumber(sim.monthlyBrlTotal));
-  const rate = safeNumber(sim.exchangeRateBrlClp, DEFAULT_BRL_TO_CLP_RATE);
   const reserveClp = Math.max(0, safeNumber(sim.arrivalReserveClp));
-  const reserveBrl = Math.max(0, safeNumber(sim.arrivalReserveBrl));
+  const applyLiveRate = Boolean(liveExchangeRate && liveExchangeRate.brlToClp >= 50 && liveExchangeRate.brlToClp <= 500);
+  const rate = applyLiveRate && liveExchangeRate
+    ? liveExchangeRate.brlToClp
+    : safeNumber(sim.exchangeRateBrlClp, DEFAULT_BRL_TO_CLP_RATE);
+  const ufRate = applyLiveRate && liveExchangeRate
+    ? liveExchangeRate.ufClp
+    : DEFAULT_UF_CLP_RATE;
+  const monthlyBrl = applyLiveRate && !isLive
+    ? clpToBrl(monthlyClp, rate)
+    : Math.max(0, safeNumber(sim.monthlyBrlTotal));
+  const reserveBrl = applyLiveRate && !isLive
+    ? clpToBrl(reserveClp, rate)
+    : Math.max(0, safeNumber(sim.arrivalReserveBrl));
   const adults = Math.max(1, Math.round(safeNumber(sim.adults, 1)));
   const deps = Math.max(0, Math.round(safeNumber(sim.dependentsCount, 0)));
 
@@ -354,6 +368,11 @@ function normalizeSimulationRow(
     : rawDate
       ? formatDateBR(rawDate)
       : formatDateBR(toIsoDate(referenceDate));
+
+  const rateFormatted = Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace('.', ',');
+  const exchangeRateLabel = applyLiveRate && liveExchangeRate?.isLive
+    ? `1 BRL = ${rateFormatted} CLP (ao vivo)`
+    : `1 BRL = ${Math.round(rate)} CLP`;
 
   return {
     id: sim.id,
@@ -373,11 +392,11 @@ function normalizeSimulationRow(
     householdSummary: `${adults} ad.${deps > 0 ? ` · ${deps} dep.` : ''}`,
     monthlyClpFmt: formatClp(monthlyClp),
     monthlyBrlFmt: formatBrl(monthlyBrl),
-    monthlyUfFmt: formatUf(clpToUf(monthlyClp, DEFAULT_UF_CLP_RATE)),
+    monthlyUfFmt: formatUf(clpToUf(monthlyClp, ufRate)),
     arrivalReserveClpFmt: formatClp(reserveClp),
     arrivalReserveBrlFmt: formatBrl(reserveBrl),
     monthlyDiffLabel,
-    exchangeRateLabel: `1 BRL = ${Math.round(rate)} CLP`,
+    exchangeRateLabel,
     updatedAtBR,
     notes: sim.notes?.trim() || undefined,
   };
@@ -645,7 +664,7 @@ export function buildClientConsolidatedPdfModel(
       status: f.status,
     }));
 
-  // 4. Chile Cost of Living History (live scenario + saved simulations)
+  // 4. Chile Cost of Living History (live scenario + saved simulations automatically revalued at live CLP/BRL)
   const liveScenario = input.liveCostSimulation
     ? normalizeSimulationRow(
         {
@@ -657,11 +676,12 @@ export function buildClientConsolidatedPdfModel(
         },
         true,
         referenceDate,
+        input.liveExchangeRate,
       )
     : null;
 
   const savedSimulationRows: ConsolidatedCostSimulationRow[] = sortedSimulations.map((sim) =>
-    normalizeSimulationRow(sim, false, referenceDate),
+    normalizeSimulationRow(sim, false, referenceDate, input.liveExchangeRate),
   );
 
   // 5. Top Financial KPI Highlight (advisory totals if present, otherwise top Chile simulation)

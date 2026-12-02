@@ -41,12 +41,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import {
-  FALLBACK_CHILE_INDICATORS,
-  fetchChileEconomicIndicators,
-  formatIndicatorsUpdatedLabel,
-  type ChileEconomicIndicators,
-} from '../../services/chileIndicatorsService';
+  formatBrlToClpLabel,
+  formatClp1000ToBrlLabel,
+  formatExchangeRateUpdatedLabel,
+  revalueSimulationWithLiveRate,
+} from '../../services/exchangeRateService';
 import {
   deleteUserCostSimulation,
   saveUserCostSimulation,
@@ -150,9 +151,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     [primaryLead, client, dependents, empresa],
   );
 
-  // Live economic indicators (BRL->CLP, UF->CLP, USD->CLP, USD->BRL)
-  const [indicators, setIndicators] = useState<ChileEconomicIndicators>(FALLBACK_CHILE_INDICATORS);
-  const [loadingRates, setLoadingRates] = useState<boolean>(false);
+  // Real-time CLP/BRL exchange rate & Chilean economic indicators (auto-refreshed every 5 min)
+  const { rate: indicators, loading: loadingRates, refresh: refreshLiveRates } = useLiveExchangeRate({
+    autoRefreshMs: 5 * 60 * 1000,
+  });
   const [manualRateActive, setManualRateActive] = useState<boolean>(false);
 
   // Core user selections — default to BRL for instant clarity to Brazilian clients
@@ -168,8 +170,8 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   const [withoutLocalGuarantor, setWithoutLocalGuarantor] = useState<boolean>(true);
   const [adults, setAdults] = useState<number>(diagnosticDefaults.adults);
   const [dependentsCount, setDependentsCount] = useState<number>(diagnosticDefaults.dependentsCount);
-  const [exchangeRateBrlClp, setExchangeRateBrlClp] = useState<number>(FALLBACK_CHILE_INDICATORS.brlToClp);
-  const [ufRateClp, setUfRateClp] = useState<number>(FALLBACK_CHILE_INDICATORS.ufClp);
+  const [exchangeRateBrlClp, setExchangeRateBrlClp] = useState<number>(indicators.brlToClp);
+  const [ufRateClp, setUfRateClp] = useState<number>(indicators.ufClp);
   const [monthlyIncomeBrlInput, setMonthlyIncomeBrlInput] = useState<string>(
     diagnosticDefaults.monthlyIncomeBrl ? String(diagnosticDefaults.monthlyIncomeBrl) : '',
   );
@@ -190,46 +192,26 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Auto-load live market rates on mount
+  // Automatically apply live CLP/BRL and UF rates whenever real-time market feed updates
   useEffect(() => {
-    let active = true;
-    setLoadingRates(true);
-    fetchChileEconomicIndicators(false)
-      .then((live) => {
-        if (!active) return;
-        setIndicators(live);
-        setUfRateClp(live.ufClp);
-        if (!manualRateActive) {
-          setExchangeRateBrlClp(live.brlToClp);
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingRates(false);
-      });
-    return () => {
-      active = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setUfRateClp(indicators.ufClp);
+    if (!manualRateActive) {
+      setExchangeRateBrlClp(indicators.brlToClp);
+    }
+  }, [indicators.brlToClp, indicators.ufClp, manualRateActive]);
 
   const handleRefreshLiveRates = async () => {
     if (loadingRates) return;
-    setLoadingRates(true);
-    try {
-      const live = await fetchChileEconomicIndicators(true);
-      setIndicators(live);
-      setUfRateClp(live.ufClp);
-      setExchangeRateBrlClp(live.brlToClp);
-      setManualRateActive(false);
-      setStatusFeedback({
-        type: 'ok',
-        text: live.isLive
-          ? `Cotações atualizadas automaticamente (R$ 1 = CLP ${live.brlToClp.toFixed(2).replace('.', ',')} · 1 UF = ${formatClp(live.ufClp)}).`
-          : 'Não foi possível consultar o mercado agora — mantida a base de referência 2026.',
-      });
-    } finally {
-      setLoadingRates(false);
-    }
+    const live = await refreshLiveRates();
+    setUfRateClp(live.ufClp);
+    setExchangeRateBrlClp(live.brlToClp);
+    setManualRateActive(false);
+    setStatusFeedback({
+      type: 'ok',
+      text: live.isLive
+        ? `Câmbio CLP/BRL atualizado em tempo real (${formatBrlToClpLabel(live.brlToClp)} · ${formatClp1000ToBrlLabel(live.clp1000ToBrl)} · ${live.provider}).`
+        : 'Não foi possível consultar o mercado agora — mantida a base de referência 2026.',
+    });
   };
 
   useEffect(() => {
@@ -472,13 +454,17 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     if (sim.seasonMode) setSeasonMode(sim.seasonMode);
     setAdults(sim.adults);
     setDependentsCount(sim.dependentsCount);
-    setExchangeRateBrlClp(sim.exchangeRateBrlClp);
-    setManualRateActive(true);
+    // Keep applying today's live CLP/BRL exchange rate automatically so BRL values are always current
+    setExchangeRateBrlClp(indicators.brlToClp);
+    setManualRateActive(false);
     setMonthlyIncomeBrlInput(sim.monthlyIncomeBrl ? String(sim.monthlyIncomeBrl) : '');
     setCategoryOverridesClp({});
+    const rateDiff = Math.abs(indicators.brlToClp - sim.exchangeRateBrlClp) >= 0.5;
     setStatusFeedback({
       type: 'ok',
-      text: `Cenário "${sim.title}" carregado.`,
+      text: rateDiff
+        ? `Cenário "${sim.title}" carregado com o câmbio em tempo real de hoje (${formatBrlToClpLabel(indicators.brlToClp)}).`
+        : `Cenário "${sim.title}" carregado.`,
     });
   };
 
@@ -580,35 +566,38 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
           </div>
         </div>
 
-        {/* Barra de Cotações Automáticas */}
+        {/* Barra de Câmbio CLP/BRL em Tempo Real */}
         <div
           className="px-5 sm:px-6 py-2.5 bg-[#F8FAFC] dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2 text-xs"
           data-testid="chile-live-rates-bar"
         >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 text-[#334155] dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1628] dark:text-white whitespace-nowrap">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
+              <TrendingUp
+                className={`w-3.5 h-3.5 shrink-0 ${
                   manualRateActive
-                    ? 'bg-amber-500'
+                    ? 'text-amber-600 dark:text-amber-400'
                     : indicators.isLive
-                      ? 'bg-emerald-500'
-                      : 'bg-slate-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-[#64748B]'
                 }`}
                 aria-hidden="true"
               />
               {manualRateActive
                 ? 'Câmbio manual'
                 : indicators.isLive
-                  ? 'Cotação automática'
+                  ? 'Câmbio CLP/BRL ao vivo'
                   : 'Cotação base 2026'}
             </span>
             <span className="font-mono tabular-nums text-[11px] text-[#475569] dark:text-slate-300">
-              R$ 1 = CLP {exchangeRateBrlClp.toFixed(2).replace('.', ',')} · 1 UF = {formatClp(ufRateClp)} ({formatBrl(clpToBrl(ufRateClp, exchangeRateBrlClp))}) · US$ 1 = {formatClp(indicators.usdClp)}
+              {formatBrlToClpLabel(exchangeRateBrlClp)} ·{' '}
+              {formatClp1000ToBrlLabel(Number((1000 / exchangeRateBrlClp).toFixed(2)))} · 1 UF ={' '}
+              {formatClp(ufRateClp)} ({formatBrl(clpToBrl(ufRateClp, exchangeRateBrlClp))}) · US$ 1 ={' '}
+              {formatClp(indicators.usdClp)}
             </span>
             {indicators.isLive && !manualRateActive && (
               <span className="text-[11px] text-[#64748B] dark:text-slate-400 whitespace-nowrap">
-                · {formatIndicatorsUpdatedLabel(indicators.updatedAt)}
+                · {indicators.provider} · {formatExchangeRateUpdatedLabel(indicators.updatedAt)}
               </span>
             )}
           </div>
@@ -624,7 +613,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                 }}
                 className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
               >
-                Usar cotação automática
+                Voltar ao câmbio ao vivo
               </button>
             )}
             <button
@@ -634,7 +623,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F1F5F9] dark:hover:bg-[#192842] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingRates ? 'animate-spin' : ''}`} />
-              {loadingRates ? 'Atualizando...' : 'Atualizar cotações'}
+              {loadingRates ? 'Atualizando...' : 'Atualizar câmbio'}
             </button>
           </div>
         </div>
@@ -1716,6 +1705,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
               {savedSimulations.map((sim) => {
                 const isSelected = activeSimulationId === sim.id;
+                const revalued = revalueSimulationWithLiveRate(sim, indicators.brlToClp);
                 return (
                   <div
                     key={sim.id}
@@ -1729,10 +1719,19 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                       <p className="text-xs font-bold text-[#0B1628] dark:text-white truncate">
                         {sim.title}
                       </p>
-                      <p className="text-[11px] font-mono tabular-nums text-[#475569] dark:text-slate-400">
-                        {formatBrl(sim.monthlyBrlTotal)}/mês · {formatClpCompact(sim.monthlyClpTotal)} ·{' '}
-                        {formatDateBR(sim.updatedAt || sim.createdAt)}
+                      <p className="text-[11px] font-mono tabular-nums text-[#0B1628] dark:text-slate-200">
+                        {formatBrl(revalued.monthlyBrlLive)}/mês · {formatClpCompact(sim.monthlyClpTotal)} ·{' '}
+                        <span className="text-[#64748B] dark:text-slate-400">
+                          {formatDateBR(sim.updatedAt || sim.createdAt)}
+                        </span>
                       </p>
+                      {revalued.rateChanged && (
+                        <p className="text-[10px] font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA] mt-0.5">
+                          Reavaliado ao câmbio atual (salvo em {formatBrl(revalued.savedMonthlyBrl)} ·{' '}
+                          {revalued.monthlyDeltaBrl >= 0 ? '+' : ''}
+                          {formatBrl(revalued.monthlyDeltaBrl)})
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button

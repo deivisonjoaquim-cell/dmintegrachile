@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  computeBidirectionalClpBrl,
+  FALLBACK_BRL_TO_CLP,
+  fetchLiveClpBrlRate,
+  parseAwesomeApiClpBrl,
+  parseFawazCurrencyClpBrl,
+  parseOpenErApiClpBrl,
+  resetExchangeRateCacheForTests,
+  revalueSimulationWithLiveRate,
+  sanitizeLiveClpBrlRate,
+} from './exchangeRateService';
+
+test('computeBidirectionalClpBrl calculates accurate BRL->CLP, CLP->BRL, and CLP 1.000->BRL', () => {
+  const res = computeBidirectionalClpBrl(175.44);
+  assert.equal(res.brlToClp, 175.44);
+  assert.equal(res.clpToBrl, Number((1 / 175.44).toFixed(6)));
+  assert.equal(res.clp1000ToBrl, 5.7);
+
+  // Out-of-range values gracefully fall back
+  const fallback = computeBidirectionalClpBrl(99999);
+  assert.equal(fallback.brlToClp, FALLBACK_BRL_TO_CLP);
+});
+
+test('parseAwesomeApiClpBrl parses bid/ask midpoint, pctChange, and USD/BRL', () => {
+  const parsed = parseAwesomeApiClpBrl({
+    BRLCLP: {
+      bid: '176.00',
+      ask: '176.40',
+      pctChange: '0.45',
+      create_date: '2026-04-10 14:22:00',
+    },
+    USDBRL: { bid: '5.42' },
+  });
+
+  assert.ok(parsed);
+  assert.equal(parsed.brlToClp, 176.2);
+  assert.equal(parsed.clp1000ToBrl, 5.68);
+  assert.equal(parsed.usdBrl, 5.42);
+  assert.equal(parsed.changePct, 0.45);
+  assert.equal(parsed.isLive, true);
+  assert.equal(parsed.provider, 'AwesomeAPI (Mercado Comercial)');
+});
+
+test('parseOpenErApiClpBrl parses valid Open ER responses and rejects invalid ones', () => {
+  const valid = parseOpenErApiClpBrl({
+    result: 'success',
+    time_last_update_utc: 'Fri, 10 Apr 2026 00:00:01 +0000',
+    rates: { CLP: 181.5, USD: 0.185 },
+  });
+  assert.ok(valid);
+  assert.equal(valid.brlToClp, 181.5);
+  assert.equal(valid.usdBrl, 5.41);
+  assert.equal(valid.isLive, true);
+
+  const invalid = parseOpenErApiClpBrl({
+    result: 'error',
+    rates: { CLP: 181.5 },
+  });
+  assert.equal(invalid, null);
+});
+
+test('parseFawazCurrencyClpBrl parses CDN currency feed accurately', () => {
+  const parsed = parseFawazCurrencyClpBrl({
+    date: '2026-04-10',
+    brl: { clp: 179.25 },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.brlToClp, 179.25);
+  assert.equal(parsed.clp1000ToBrl, 5.58);
+  assert.equal(parsed.marketDate, '2026-04-10');
+});
+
+test('revalueSimulationWithLiveRate automatically updates BRL cost when live CLP/BRL changes', () => {
+  const revalued = revalueSimulationWithLiveRate(
+    {
+      monthlyClpTotal: 1_800_000,
+      monthlyBrlTotal: 9000, // saved when rate was 200 CLP/BRL
+      arrivalReserveClp: 5_400_000,
+      exchangeRateBrlClp: 200,
+    },
+    180, // live rate strengthened CLP -> costs more in BRL
+  );
+
+  assert.equal(revalued.monthlyBrlLive, 10000);
+  assert.equal(revalued.arrivalReserveBrlLive, 30000);
+  assert.equal(revalued.monthlyDeltaBrl, 1000);
+  assert.equal(revalued.rateChanged, true);
+});
+
+test('fetchLiveClpBrlRate uses backend proxy first, falls back to direct public API, and caches results', async () => {
+  resetExchangeRateCacheForTests();
+  let calls = 0;
+
+  const mockFetchSuccess = (async (input: string | URL | Request) => {
+    calls += 1;
+    const url = String(input);
+    if (url.startsWith('/api/exchange-rate/clp-brl')) {
+      return new Response(
+        JSON.stringify({
+          pair: 'CLP/BRL',
+          brlToClp: 177.8,
+          ufClp: 39200,
+          usdClp: 960,
+          usdBrl: 5.4,
+          changePct: -0.18,
+          provider: 'AwesomeAPI (Mercado Comercial)',
+          sources: ['AwesomeAPI (BRL/CLP)'],
+          isLive: true,
+          updatedAt: '2026-04-10T15:00:00.000Z',
+          marketDate: '2026-04-10 15:00:00',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  const first = await fetchLiveClpBrlRate({ fetchImpl: mockFetchSuccess });
+  assert.equal(first.brlToClp, 177.8);
+  assert.equal(first.isLive, true);
+  assert.equal(calls, 1);
+
+  // Subsequent non-forced call hits cache without extra network call
+  const second = await fetchLiveClpBrlRate({ fetchImpl: mockFetchSuccess });
+  assert.equal(second.brlToClp, 177.8);
+  assert.equal(calls, 1);
+
+  // Simulate backend proxy failure -> seamless failover to public Open ER API
+  resetExchangeRateCacheForTests();
+  const mockFetchFailover = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (url.startsWith('/api/exchange-rate/clp-brl')) {
+      return new Response('Service Unavailable', { status: 503 });
+    }
+    if (url.includes('open.er-api.com')) {
+      return new Response(
+        JSON.stringify({
+          result: 'success',
+          time_last_update_utc: 'Fri, 10 Apr 2026 00:00:01 +0000',
+          rates: { CLP: 183.4, USD: 0.19 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+
+  const failoverRes = await fetchLiveClpBrlRate({
+    forceRefresh: true,
+    fetchImpl: mockFetchFailover,
+  });
+  assert.equal(failoverRes.brlToClp, 183.4);
+  assert.equal(failoverRes.isLive, true);
+  assert.equal(failoverRes.provider, 'ExchangeRate API (Open ER)');
+});
+
+test('sanitizeLiveClpBrlRate guards corrupted payloads gracefully', () => {
+  const sanitized = sanitizeLiveClpBrlRate({
+    brlToClp: -50,
+    ufClp: 100,
+    usdClp: 999999,
+    usdBrl: 0,
+    isLive: false,
+  });
+  assert.equal(sanitized.brlToClp, FALLBACK_BRL_TO_CLP);
+  assert.equal(sanitized.ufClp, 39500);
+  assert.equal(sanitized.usdClp, 1020);
+  assert.equal(sanitized.usdBrl, 5.55);
+});

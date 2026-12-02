@@ -21,6 +21,7 @@ import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/forma
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
 import { HeroShowcase } from './home/HeroShowcase';
+import { HomeLiveChileCostBand } from './home/HomeLiveChileCostBand';
 import { InteractiveJourneyShowcase } from './home/InteractiveJourneyShowcase';
 import { RouteComparatorCard } from './home/RouteComparatorCard';
 import { SermigSimulatorShowcase } from './home/SermigSimulatorShowcase';
@@ -204,7 +205,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
                 {sec.imagemUrl && meta.varianteLayout !== 'sem-imagem' && (
                   <div className="lg:col-span-5">
-                    <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422]">
+                    <div className="aspect-[16/10] rounded-2xl overflow-hidden border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] shadow-[0_20px_48px_-24px_rgba(7,14,28,0.22)]">
                       <OptimizedImage
                         src={sec.imagemUrl}
                         alt={translateText(sec.titulo)}
@@ -226,15 +227,21 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   return (
                     <div
                       key={item.numero}
-                      className={`py-8 sm:py-10 border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-col justify-between gap-6 ${
+                      className={`group py-8 sm:py-10 px-4 sm:px-6 -mx-4 sm:mx-0 border-b border-[#E5E7EB] dark:border-[#1E293B] hover:bg-white dark:hover:bg-[#0D1422] transition-colors flex flex-col justify-between gap-6 ${
                         idx % 2 === 0 ? 'md:pr-10 md:border-r' : 'md:pl-10'
                       }`}
                     >
                       <div className="space-y-3">
-                        <span className="font-mono text-xs font-semibold text-[#6B7280] dark:text-slate-400 tabular-nums">
-                          {localizedItem.numero}.
-                        </span>
-                        <h3 className="font-display text-xl font-bold tracking-tight text-[#0B1628] dark:text-white">
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-xs font-bold text-[#8C6D14] dark:text-[#C9A86A] tabular-nums">
+                            {localizedItem.numero}.
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="h-px w-6 bg-[#C9A86A]/45 group-hover:w-12 group-hover:bg-[#C9A86A] transition-all duration-300"
+                          />
+                        </div>
+                        <h3 className="font-display text-xl font-bold tracking-tight text-[#0B1628] dark:text-white group-hover:text-[#0F3D91] dark:group-hover:text-[#E5C77B] transition-colors">
                           {localizedItem.titulo}
                         </h3>
                         <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-lg">
@@ -248,7 +255,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                         >
                           {t.services.learnMore}
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                         </button>
                       </div>
                     </div>
@@ -257,13 +264,16 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               </div>
             </div>
 
-            {/* 2. Consulta Rápida de Rota Legal (único simulador rápido da Home — sem duplicidade) */}
+            {/* 2. Consulta Rápida de Rota Legal */}
             {showComparator && <RouteComparatorCard onNavigateAction={navigateAction} />}
 
-            {/* 3. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
+            {/* 3. Câmbio CLP/BRL em Tempo Real & Prévia de Custo de Vida no Chile */}
+            <HomeLiveChileCostBand onNavigateAction={navigateAction} />
+
+            {/* 4. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
             <div className="space-y-10">
               <div className="max-w-3xl space-y-3">
-                <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
+                <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
                   {t.services.plansKicker}
                 </p>
                 <h3 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white text-balance">
@@ -280,10 +290,10 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
                 {/* Tier 1: Diagnóstico Gratuito */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-8 flex flex-col justify-between gap-8">
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#CBD5E1] dark:hover:border-[#334155] rounded-2xl p-8 flex flex-col justify-between gap-8 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-24px_rgba(7,14,28,0.18)]">
                   <div className="space-y-5">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-[#6B7280] dark:text-slate-400">
+                      <p className="text-xs font-semibold tracking-[0.04em] text-[#6B7280] dark:text-slate-400">
                         {plans.diagnostico_gratuito.kicker}
                       </p>
                       <h4 className="font-display text-xl font-bold text-[#0B1628] dark:text-white">
@@ -316,10 +326,10 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 </div>
 
                 {/* Tier 2: Consultoria Orientativa */}
-                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-8 flex flex-col justify-between gap-8">
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] border-t-2 border-t-[#0F3D91] dark:border-t-[#60A5FA] rounded-2xl p-8 flex flex-col justify-between gap-8 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-24px_rgba(15,61,145,0.22)]">
                   <div className="space-y-5">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-[#0F3D91] dark:text-[#60A5FA]">
+                      <p className="text-xs font-semibold tracking-[0.04em] text-[#0F3D91] dark:text-[#60A5FA]">
                         {plans.orientativa.kicker}
                       </p>
                       <h4 className="font-display text-xl font-bold text-[#0B1628] dark:text-white">
@@ -353,10 +363,17 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 </div>
 
                 {/* Tier 3: Consultoria Completa (Destaque Executivo) */}
-                <div className="bg-[#070E1C] dark:bg-[#111E33] border border-[#C9A86A]/45 text-white rounded-xl p-8 flex flex-col justify-between gap-8 shadow-[0_16px_40px_rgba(7,14,28,0.16)]">
-                  <div className="space-y-5">
+                <div className="relative overflow-hidden bg-[#070E1C] dark:bg-[#111E33] border border-[#C9A86A]/55 border-t-2 border-t-[#E5C77B] text-white rounded-2xl p-8 flex flex-col justify-between gap-8 shadow-[0_24px_56px_-18px_rgba(7,14,28,0.42)] transition-all duration-300 hover:-translate-y-0.5">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -top-20 -right-16 w-56 h-56 rounded-full opacity-25 blur-3xl"
+                    style={{
+                      background: 'radial-gradient(circle, rgba(229,199,123,0.45) 0%, rgba(7,14,28,0) 70%)',
+                    }}
+                  />
+                  <div className="relative space-y-5">
                     <div className="space-y-1.5">
-                      <p className="text-xs font-semibold tracking-[0.04em] text-[#E5C77B]">
+                      <p className="text-xs font-semibold tracking-[0.06em] uppercase text-[#E5C77B]">
                         {plans.completa.kicker}
                       </p>
                       <h4 className="font-display text-xl font-bold text-white">
@@ -382,7 +399,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                     href={buildWhatsAppUrl(empresa.whatsapp, plans.completa.waMessage || '')}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors"
+                    className="relative w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors shadow-[0_8px_24px_rgba(201,168,106,0.22)]"
                   >
                     {plans.completa.cta}
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -453,11 +470,17 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 {translateText(sec.subtitulo)}
               </p>
 
-              <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B] border-t border-[#E5E7EB] dark:border-[#1E293B]">
+              <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B] border-y border-[#E5E7EB] dark:border-[#1E293B]">
                 {difItens.map((d, idx) => (
-                  <div key={idx} className="py-5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-6">
-                    <h3 className="sm:col-span-5 text-sm font-bold text-[#0B1628] dark:text-white">
-                      {translateText(d.titulo)}
+                  <div
+                    key={idx}
+                    className="py-5 px-2 -mx-2 rounded-lg hover:bg-white dark:hover:bg-[#0D1422] transition-colors grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-6 items-baseline"
+                  >
+                    <h3 className="sm:col-span-5 text-sm font-bold text-[#0B1628] dark:text-white flex items-baseline gap-2.5">
+                      <span className="font-mono text-[11px] font-semibold text-[#8C6D14] dark:text-[#C9A86A] tabular-nums shrink-0">
+                        {String(idx + 1).padStart(2, '0')}.
+                      </span>
+                      <span>{translateText(d.titulo)}</span>
                     </h3>
                     <p className="sm:col-span-7 text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
                       {translateText(d.descricao)}

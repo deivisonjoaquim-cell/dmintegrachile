@@ -1,7 +1,17 @@
-import React from 'react';
-import { ArrowRight, CheckCircle2, Handshake, MessageCircle, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Handshake,
+  MessageCircle,
+  ShieldCheck,
+  TrendingUp,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import { formatBrlToClpLabel, formatClp1000ToBrlLabel } from '../../services/exchangeRateService';
+import { formatClp } from '../../utils/chileCostOfLiving';
 import { sanitizeHtml } from '../../utils/formatters';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 import { OptimizedImage } from '../OptimizedImage';
@@ -40,6 +50,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   const { locale } = useLanguage();
   const isEs = locale === 'es-CL';
   const resolvedHeroImg = imagemUrl?.trim() || DEFAULT_HERO_PHOTO;
+  const { rate: liveRate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
+  const [activeMilestone, setActiveMilestone] = useState<number>(0);
 
   const credentials = isEs
     ? [
@@ -57,19 +69,49 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
 
   const scopeMilestones = isEs
     ? [
-        { step: '01', title: 'Diagnóstico & Estrategia Legal', desc: 'Definimos tu visa ideal y cronograma documental en Brasil.' },
-        { step: '02', title: 'Protocolo SERMIG & Estampado', desc: 'Revisión rigurosa, seguimiento de plazos y aprobación.' },
-        { step: '03', title: 'Emisión de Cédula (RUT)', desc: 'Orientación completa para el agendamiento y emisión de tu RUT.' },
+        {
+          step: '01',
+          stageTag: 'Desde Brasil',
+          title: 'Diagnóstico & Estrategia Legal',
+          desc: 'Definimos tu visa ideal, checklist apostillado y cronograma exacto antes de viajar.',
+        },
+        {
+          step: '02',
+          stageTag: 'Portal SERMIG',
+          title: 'Protocolo SERMIG & Estampado',
+          desc: 'Revisión técnica rigurosa, seguimiento de plazos y acompañamiento hasta el Estampado Electrónico.',
+        },
+        {
+          step: '03',
+          stageTag: 'En Chile',
+          title: 'Emisión de Cédula (RUT)',
+          desc: 'Orientación completa para PDI, agendamiento en Registro Civil y emisión de tu RUT chileno.',
+        },
       ]
     : [
-        { step: '01', title: 'Diagnóstico & Rota Legal', desc: 'Definimos o visto ideal e o cronograma documental no Brasil.' },
-        { step: '02', title: 'Protocolo SERMIG & Estampado', desc: 'Conferência técnica rigorosa e acompanhamento até a aprovação.' },
-        { step: '03', title: 'Emissão da Cédula (RUT)', desc: 'Orientação completa para agendamento no Registro Civil e emissão do seu RUT.' },
+        {
+          step: '01',
+          stageTag: 'No Brasil',
+          title: 'Diagnóstico & Rota Legal',
+          desc: 'Definimos o visto ideal, checklist apostilado e cronograma documental antes do embarque.',
+        },
+        {
+          step: '02',
+          stageTag: 'Portal SERMIG',
+          title: 'Protocolo SERMIG & Estampado',
+          desc: 'Conferência técnica rigorosa e acompanhamento contínuo até o Estampado Electrónico.',
+        },
+        {
+          step: '03',
+          stageTag: 'No Chile',
+          title: 'Emissão da Cédula (RUT)',
+          desc: 'Orientação completa para registro na PDI, agendamento no Registro Civil e emissão do seu RUT.',
+        },
       ];
 
   return (
     <section className="relative bg-[#070E1C] text-white overflow-hidden">
-      {/* Full-bleed CMS Hero image with calibrated architectural scrim */}
+      {/* Full-bleed architectural photography with calibrated atmospheric scrim */}
       <div className="absolute inset-0 pointer-events-none select-none">
         <OptimizedImage
           src={resolvedHeroImg}
@@ -78,21 +120,28 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           placeholderTone="dark"
           sizes="100vw"
           containerClassName="w-full h-full"
-          className="w-full h-full object-cover object-center scale-[1.01]"
+          className="w-full h-full object-cover object-center scale-[1.015]"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#050B16]/95 via-[#070E1C]/82 to-[#070E1C]/48"
+          className="absolute inset-0 bg-gradient-to-r from-[#050B16]/96 via-[#070E1C]/80 to-[#070E1C]/42"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#070E1C] via-[#070E1C]/25 to-[#050B16]/45"
+          className="absolute inset-0 bg-gradient-to-t from-[#070E1C] via-[#070E1C]/20 to-[#050B16]/45"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -top-24 left-1/3 w-[520px] h-[360px] rounded-full opacity-20 blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(201,168,106,0.42) 0%, rgba(7,14,28,0) 70%)',
+          }}
         />
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-12 pb-12 lg:pt-16 lg:pb-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left 7 Columns — Editorial Headline & Primary Actions */}
+          {/* Left 7 Columns — Editorial Headline & Primary Conversion Actions */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -100,17 +149,17 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             className="lg:col-span-7 space-y-5"
           >
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
-              <p className="text-xs sm:text-[13px] font-semibold tracking-[0.08em] uppercase text-[#C9A86A]">
+              <span aria-hidden="true" className="h-px w-9 bg-[#C9A86A]" />
+              <p className="text-xs sm:text-[13px] font-semibold tracking-[0.09em] uppercase text-[#E5C77B]">
                 {eyebrow}
               </p>
             </div>
 
-            <h1 className="font-display text-[clamp(2.1rem,4vw,3.35rem)] font-bold tracking-[-0.032em] text-white leading-[1.07] text-balance">
+            <h1 className="font-display text-[clamp(2.15rem,4.1vw,3.45rem)] font-bold tracking-[-0.032em] text-white leading-[1.06] text-balance">
               {heroTitle}
             </h1>
 
-            <p className="text-base sm:text-[17px] text-slate-200 leading-[1.6] max-w-2xl">
+            <p className="text-base sm:text-[17px] text-slate-200 leading-[1.62] max-w-2xl">
               {heroSubtitle}
             </p>
 
@@ -127,17 +176,20 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 onMouseEnter={() => prefetchRouteChunk(ctaDestino || '/diagnostico')}
                 onTouchStart={() => prefetchRouteChunk(ctaDestino || '/diagnostico')}
                 onClick={() => onNavigateAction(ctaDestino || '/diagnostico')}
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap shrink-0 shadow-[0_8px_24px_rgba(201,168,106,0.22)]"
+                className="group inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-all whitespace-nowrap shrink-0 shadow-[0_12px_32px_rgba(201,168,106,0.28)] hover:shadow-[0_14px_36px_rgba(201,168,106,0.38)]"
               >
                 {ctaPrimario}
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <ArrowRight
+                  className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
               </button>
 
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-medium text-white border border-white/25 bg-white/[0.04] hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-medium text-white border border-white/25 bg-white/[0.05] hover:bg-white/12 backdrop-blur-sm transition-colors whitespace-nowrap shrink-0"
               >
                 <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
                 {ctaSecundario}
@@ -145,10 +197,10 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             </div>
 
             {heroDestaques.length > 0 && (
-              <div className="pt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
+              <div className="pt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-200/90">
                 {heroDestaques.map((item, idx) => (
                   <span key={idx} className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#C9A86A] shrink-0" aria-hidden="true" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#E5C77B] shrink-0" aria-hidden="true" />
                     <span>{item}</span>
                   </span>
                 ))}
@@ -156,77 +208,136 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             )}
           </motion.div>
 
-          {/* Right 5 Columns — Architectural Scope & Partner Transparency Card */}
+          {/* Right 5 Columns — Interactive Architectural Scope Dossier + Live CLP/BRL Reference */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.08, ease: EASE_EXECUTIVE }}
             className="lg:col-span-5"
           >
-            <div className="rounded-2xl border border-white/15 bg-[#0A1324]/88 backdrop-blur-md p-6 sm:p-7 space-y-6 shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
-              <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
-                <div className="space-y-1">
-                  <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[#C9A86A]">
-                    {isEs ? 'Alcance Exclusivo · Inmigración' : 'Atuação Exclusiva · Imigração'}
-                  </p>
-                  <h2 className="font-display text-lg font-bold text-white leading-snug">
-                    {isEs
-                      ? 'Asesoría exclusiva hasta Visa y RUT'
-                      : 'Assessoria exclusiva até Visto e RUT'}
-                  </h2>
+            <div className="rounded-2xl border border-white/15 border-t-[#C9A86A]/65 bg-[#091224]/90 backdrop-blur-md overflow-hidden shadow-[0_28px_72px_rgba(0,0,0,0.52)]">
+              <div className="p-6 sm:p-7 space-y-5">
+                <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
+                      {isEs ? 'Alcance Exclusivo · Inmigración' : 'Atuação Exclusiva · Imigração'}
+                    </p>
+                    <h2 className="font-display text-lg font-bold text-white leading-snug">
+                      {isEs
+                        ? 'Ruta Brasil → Chile hasta Visa y RUT'
+                        : 'Rota Brasil → Chile até Visto e RUT'}
+                    </h2>
+                  </div>
+                  <div className="w-9 h-9 rounded-lg bg-[#C9A86A]/15 border border-[#C9A86A]/35 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
+                  </div>
                 </div>
-                <ShieldCheck className="w-5 h-5 text-[#C9A86A] shrink-0 mt-0.5" aria-hidden="true" />
+
+                <ol className="space-y-2.5">
+                  {scopeMilestones.map((item, idx) => {
+                    const active = activeMilestone === idx;
+                    return (
+                      <li key={item.step}>
+                        <button
+                          type="button"
+                          onMouseEnter={() => setActiveMilestone(idx)}
+                          onFocus={() => setActiveMilestone(idx)}
+                          onClick={() => setActiveMilestone(idx)}
+                          className={`w-full text-left rounded-xl p-3.5 border transition-all flex items-start gap-3.5 ${
+                            active
+                              ? 'border-[#C9A86A]/45 bg-white/[0.06]'
+                              : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <span
+                            className={`font-mono text-xs font-bold tabular-nums pt-0.5 shrink-0 ${
+                              active ? 'text-[#E5C77B]' : 'text-slate-400'
+                            }`}
+                          >
+                            {item.step}.
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-white leading-snug">
+                                {item.title}
+                              </p>
+                              <span className="font-mono text-[10px] text-[#C9A86A] whitespace-nowrap shrink-0">
+                                {item.stageTag}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-300 leading-relaxed">{item.desc}</p>
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {/* Live Real-Time CLP/BRL Reference Strip */}
+                <div className="pt-4 border-t border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+                      <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+                      {isEs ? 'Cambio CLP/BRL en tiempo real' : 'Câmbio CLP/BRL em tempo real'}
+                    </span>
+                    <button
+                      type="button"
+                      onMouseEnter={() => prefetchRouteChunk('/acompanhar')}
+                      onClick={() => onNavigateAction('/acompanhar')}
+                      className="text-[11px] font-semibold text-[#60A5FA] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {isEs ? 'Simular costos →' : 'Simular custos →'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#060C18]/80 border border-white/10 px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
+                    <span className="text-white font-semibold">
+                      {formatBrlToClpLabel(liveRate.brlToClp)}
+                    </span>
+                    <span className="text-[#E5C77B]">
+                      {formatClp1000ToBrlLabel(liveRate.clp1000ToBrl)}
+                    </span>
+                    <span className="text-slate-400">1 UF = {formatClp(liveRate.ufClp)}</span>
+                  </div>
+                </div>
               </div>
 
-              <ol className="space-y-4">
-                {scopeMilestones.map((item) => (
-                  <li key={item.step} className="flex items-start gap-3.5">
-                    <span className="font-mono text-xs font-semibold text-[#C9A86A] tabular-nums pt-0.5 shrink-0">
-                      {item.step}.
-                    </span>
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-white leading-snug">{item.title}</p>
-                      <p className="text-xs text-slate-300 leading-relaxed">{item.desc}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-
-              <div className="pt-4 border-t border-white/10 space-y-3">
-                <div className="flex items-start gap-3">
-                  <Handshake className="w-4 h-4 text-[#60A5FA] shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    <strong className="text-white">
-                      {isEs ? 'Red de aliados independientes:' : 'Rede de parceiros independentes:'}
-                    </strong>{' '}
+              {/* Subtle Partner Transparency Footer Strip */}
+              <div className="px-6 sm:px-7 py-3.5 bg-[#060C18]/85 border-t border-white/10 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[11px] text-slate-300 min-w-0">
+                  <Handshake className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
+                  <span className="truncate">
                     {isEs
-                      ? 'actuamos exclusivamente en inmigración (Visa y RUT) y ofrecemos derivación curada a aliados inmobiliarios y especialistas de confianza.'
-                      : 'atuamos exclusivamente na assessoria de imigração (Visto e RUT) e oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.'}
-                  </p>
+                      ? 'Red curada de aliados inmobiliarios y contables'
+                      : 'Indicação curada de parceiros imobiliários e contábeis'}
+                  </span>
                 </div>
                 <button
                   type="button"
                   onMouseEnter={() => prefetchRouteChunk('/parceiros')}
                   onClick={() => onNavigateAction('/parceiros')}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E5C77B] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C77B] hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  {isEs ? 'Conocer Parceiros de Confiança' : 'Conhecer Parceiros de Confiança'}
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isEs ? 'Ver red' : 'Parceiros'}
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </button>
               </div>
             </div>
           </motion.div>
         </div>
 
-        {/* Minimalist 4-column corporate credentials bar */}
-        <div className="mt-14 lg:mt-20 pt-8 border-t border-white/15 grid grid-cols-2 lg:grid-cols-4 gap-8">
-          {credentials.map((item) => (
-            <div key={item.label} className="space-y-1">
+        {/* Minimalist 4-column corporate credentials bar with subtle vertical hairlines */}
+        <div className="mt-12 lg:mt-16 pt-8 border-t border-white/15 grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x lg:divide-white/12">
+          {credentials.map((item, idx) => (
+            <div
+              key={item.label}
+              className={`space-y-1 ${idx > 0 ? 'lg:pl-8' : ''} ${idx < credentials.length - 1 ? 'lg:pr-6' : ''}`}
+            >
               <p className="font-mono text-xl sm:text-2xl font-semibold text-white tabular-nums tracking-tight">
                 {item.value}
               </p>
-              <p className="text-xs sm:text-sm font-medium text-slate-200">{item.label}</p>
-              <p className="text-xs text-slate-400">{item.note}</p>
+              <p className="text-xs sm:text-sm font-semibold text-[#E5C77B]">{item.label}</p>
+              <p className="text-xs text-slate-400 leading-relaxed">{item.note}</p>
             </div>
           ))}
         </div>

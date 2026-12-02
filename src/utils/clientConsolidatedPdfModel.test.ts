@@ -585,3 +585,57 @@ test('buildClientConsolidatedPdfModel maps orientativa modality to 6 stages', ()
   assert.equal(model.processStatus.stages[2].status, 'current');
   assert.equal(model.processStatus.stages[3].status, 'upcoming');
 });
+
+test('buildClientConsolidatedPdfModel automatically applies live CLP/BRL rate to saved cost simulations', () => {
+  const savedOldSim: ClientCostSimulation = {
+    id: 'sim-live-reval',
+    ownerUid: MOCK_USER.uid,
+    clientId: MOCK_CLIENT.id,
+    title: 'Providencia Histórico',
+    cityId: 'santiago_providencia',
+    housingProfile: 'studio_compacto',
+    lifestyleTier: 'equilibrado',
+    adults: 1,
+    dependentsCount: 0,
+    exchangeRateBrlClp: 200, // old historical rate
+    monthlyClpTotal: 1_800_000,
+    monthlyBrlTotal: 9000,
+    arrivalReserveClp: 5_400_000,
+    arrivalReserveBrl: 27000,
+    diagnosticBased: true,
+    createdAt: '2026-01-10T10:00:00Z',
+    updatedAt: '2026-01-10T10:00:00Z',
+  };
+
+  const model = buildClientConsolidatedPdfModel({
+    empresa: MOCK_EMPRESA,
+    userProfile: MOCK_USER,
+    client: MOCK_CLIENT,
+    activeCase: MOCK_CASE,
+    costSimulations: [savedOldSim],
+    liveExchangeRate: {
+      pair: 'CLP/BRL',
+      brlToClp: 180,
+      clpToBrl: Number((1 / 180).toFixed(6)),
+      clp1000ToBrl: 5.56,
+      ufClp: 39000,
+      usdClp: 950,
+      usdBrl: 5.3,
+      changePct: 0.12,
+      provider: 'AwesomeAPI (Mercado Comercial)',
+      sources: ['AwesomeAPI (BRL/CLP)'],
+      isLive: true,
+      updatedAt: '2026-04-10T12:00:00Z',
+      marketDate: '2026-04-10 12:00:00',
+    },
+  });
+
+  assert.equal(model.chileCostHistory.savedSimulations.length, 1);
+  const row = model.chileCostHistory.savedSimulations[0];
+  // 1,800,000 / 180 = R$ 10.000,00 (revalued from old R$ 9.000,00)
+  assert.match(row.monthlyBrlFmt, /10\.000/);
+  // 5,400,000 / 180 = R$ 30.000,00
+  assert.match(row.arrivalReserveBrlFmt, /30\.000/);
+  assert.match(row.exchangeRateLabel, /180 CLP \(ao vivo\)/);
+});
+
