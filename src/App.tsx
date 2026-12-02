@@ -12,6 +12,7 @@ import { installGlobalErrorHandlers } from './services/errorService';
 import { lazyWithRetry } from './utils/dynamicImportRecovery';
 import { routeLoaders } from './utils/routePrefetch';
 
+const FerramentasPage = lazyWithRetry(() => routeLoaders['/ferramentas']().then((m) => ({ default: m.FerramentasPage })));
 const QuemSomosPage = lazyWithRetry(() => routeLoaders['/quem-somos']().then((m) => ({ default: m.QuemSomosPage })));
 const VideosPage = lazyWithRetry(() => routeLoaders['/videos']().then((m) => ({ default: m.VideosPage })));
 const ParceirosPage = lazyWithRetry(() => routeLoaders['/parceiros']().then((m) => ({ default: m.ParceirosPage })));
@@ -75,6 +76,7 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'D&M Integra Chile – Relocation & Assessoria',
+  '/ferramentas': 'Ferramentas Gratuitas | D&M Integra Chile – Relocation & Assessoria',
   '/quem-somos': 'Quem Somos | D&M Integra Chile – Relocation & Assessoria',
   '/videos': 'Guias em Vídeo | D&M Integra Chile – Relocation & Assessoria',
   '/parceiros': 'Parceiros | D&M Integra Chile – Relocation & Assessoria',
@@ -145,6 +147,9 @@ function RouterView() {
 
   let pageNode: React.ReactNode;
   switch (currentPath) {
+    case '/ferramentas':
+      pageNode = <FerramentasPage onNavigate={navigate} />;
+      break;
     case '/quem-somos':
       pageNode = <QuemSomosPage onNavigate={navigate} />;
       break;

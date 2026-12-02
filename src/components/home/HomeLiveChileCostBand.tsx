@@ -172,14 +172,14 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
           <div className="relative pt-1">
             <button
               type="button"
-              onMouseEnter={() => prefetchRouteChunk('/acompanhar')}
-              onClick={() => onNavigateAction('/acompanhar')}
+              onMouseEnter={() => prefetchRouteChunk('/ferramentas')}
+              onClick={() => onNavigateAction('/ferramentas?tool=cidades')}
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
               {isEsCL
-                ? 'Abrir Simulador Completo (16 ciudades)'
-                : 'Abrir Simulador Completo (16 cidades)'}
+                ? 'Explorar 16 Ciudades y Poder Adquisitivo'
+                : 'Explorar 16 Cidades e Poder de Compra'}
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>

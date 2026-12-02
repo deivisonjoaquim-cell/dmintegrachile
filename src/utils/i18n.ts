@@ -231,6 +231,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     switchAriaLabel: 'Traduzir site para Espanhol Chileno',
     nav: {
       '/': 'Início',
+      '/ferramentas': 'Ferramentas',
       '/quem-somos': 'Quem Somos',
       '/videos': 'Vídeos',
       '/parceiros': 'Parceiros',
@@ -557,6 +558,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
     switchAriaLabel: 'Cambiar idioma a Portugués de Brasil',
     nav: {
       '/': 'Inicio',
+      '/ferramentas': 'Herramientas',
       '/quem-somos': 'Quiénes Somos',
       '/videos': 'Videos',
       '/parceiros': 'Red de Aliados',

@@ -21,6 +21,7 @@ import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/forma
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
 import { HeroShowcase } from './home/HeroShowcase';
+import { HomeClientToolsShowcase } from './home/HomeClientToolsShowcase';
 import { HomeLiveChileCostBand } from './home/HomeLiveChileCostBand';
 import { InteractiveJourneyShowcase } from './home/InteractiveJourneyShowcase';
 import { RouteComparatorCard } from './home/RouteComparatorCard';
@@ -269,6 +270,9 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
             {/* 3. Câmbio CLP/BRL em Tempo Real & Prévia de Custo de Vida no Chile */}
             <HomeLiveChileCostBand onNavigateAction={navigateAction} />
+
+            {/* 3.5. Central de Ferramentas Gratuitas para Atrair e Qualificar Clientes */}
+            <HomeClientToolsShowcase onNavigateAction={navigateAction} />
 
             {/* 4. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
             <div className="space-y-10">

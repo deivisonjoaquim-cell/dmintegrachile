@@ -282,8 +282,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                     </span>
                     <button
                       type="button"
-                      onMouseEnter={() => prefetchRouteChunk('/acompanhar')}
-                      onClick={() => onNavigateAction('/acompanhar')}
+                      onMouseEnter={() => prefetchRouteChunk('/ferramentas')}
+                      onClick={() => onNavigateAction('/ferramentas?tool=cidades')}
                       className="text-[11px] font-semibold text-[#60A5FA] hover:text-white transition-colors whitespace-nowrap shrink-0"
                     >
                       {isEs ? 'Simular costos →' : 'Simular custos →'}

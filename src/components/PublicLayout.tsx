@@ -17,6 +17,7 @@ interface PublicLayoutProps {
 
 const DEFAULT_NAV_LINKS = [
   { path: '/', label: 'Início', visivel: true },
+  { path: '/ferramentas', label: 'Ferramentas', visivel: true },
   { path: '/quem-somos', label: 'Quem Somos', visivel: true },
   { path: '/videos', label: 'Vídeos', visivel: true },
   { path: '/parceiros', label: 'Parceiros', visivel: true },
@@ -38,6 +39,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const lc = empresa.layoutConfig || {};
   const rawNavItems =
     lc.linksNavegacao && lc.linksNavegacao.length > 0 ? [...lc.linksNavegacao] : [...DEFAULT_NAV_LINKS];
+  if (!rawNavItems.some((item) => item.path === '/ferramentas')) {
+    const homeIdx = rawNavItems.findIndex((item) => item.path === '/');
+    rawNavItems.splice(homeIdx >= 0 ? homeIdx + 1 : 0, 0, {
+      path: '/ferramentas',
+      label: 'Ferramentas',
+      visivel: true,
+    });
+  }
   if (!rawNavItems.some((item) => item.path === '/videos')) {
     const quemSomosIdx = rawNavItems.findIndex((item) => item.path === '/quem-somos');
     const insertAt = quemSomosIdx >= 0 ? quemSomosIdx + 1 : 1;
@@ -149,7 +158,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           </a>
 
           {/* Zona 2: Navegação Institucional (linha única, tipografia executiva refinada) */}
-          <nav className="hidden lg:flex items-center gap-10" aria-label="Navegação principal">
+          <nav className="hidden lg:flex items-center gap-7" aria-label="Navegação principal">
             {desktopNavItems.map((item) => {
               const active = currentPath === item.path;
               return (
