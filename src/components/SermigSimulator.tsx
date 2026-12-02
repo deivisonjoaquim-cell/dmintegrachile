@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  CalendarClock,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   FileCheck2,
@@ -14,29 +16,39 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
 } from 'lucide-react';
 import type { Case, Client, Dependent, EmpresaConfig, VisaCategory, VisaRequirement } from '../types/domain';
-import { formatDateBR } from '../utils/formatters';
+import { formatCurrency, formatDateBR } from '../utils/formatters';
 import {
+  addDaysIso,
   buildSermigDocumentSlots,
+  buildSermigFeeBreakdown,
   buildSermigSimulatedReceipt,
+  buildSermigTrainingScenarioState,
   CHILE_REGIONS,
   createInitialSermigPortalState,
+  evaluateResidenciaRenewalWindow,
+  formatSermigMrzNamePreview,
   resolveSimulatedVisa,
+  SERMIG_TRAINING_SCENARIOS,
   SERMIG_TRAMITE_OPTIONS,
   validateSermigPortalStep,
   type SermigPortalFormState,
   type SermigPortalStepId,
   type SermigSimulatedDependent,
   type SermigSimulatedReceipt,
+  type SermigTrainingScenarioId,
   type SermigUploadedAttachment,
 } from '../utils/sermigSimulator';
 import { SermigAdminReleaseManager } from './sermig/SermigAdminReleaseManager';
 import { SermigDocumentUploader } from './sermig/SermigDocumentUploader';
 import { SermigGuideSidebar, SermigPortalChrome } from './sermig/SermigPortalChrome';
+import { SermigPostProtocolSimulator } from './sermig/SermigPostProtocolSimulator';
 import { SermigSubmissionReceipt } from './sermig/SermigSubmissionReceipt';
+import { SermigTimelineFeesPlanner } from './sermig/SermigTimelineFeesPlanner';
 
 export interface SermigSimulatorProps {
   mode: 'client' | 'admin';
@@ -54,6 +66,8 @@ export interface SermigSimulatorProps {
   canManageRelease?: boolean;
   onToggleClientSimulatorAccess?: (client: Client, nextEnabled: boolean) => Promise<void>;
 }
+
+type SimulatorWorkspaceTab = 'portal' | 'pos_protocolo' | 'planejador' | 'permissoes';
 
 const STEP_SEQUENCE: SermigPortalStepId[] = [
   'acceso',
@@ -84,21 +98,50 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
     [visaCategories],
   );
 
-  const [adminView, setAdminView] = useState<'portal' | 'permissoes'>('portal');
+  const draftStorageKey = `dm_sermig_sim_draft_v2_${mode}_${client?.id || 'global'}`;
+
+  const [workspaceTab, setWorkspaceTab] = useState<SimulatorWorkspaceTab>('portal');
   const [selectedClientId, setSelectedClientId] = useState<string>('');
   const [showGuide, setShowGuide] = useState<boolean>(true);
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [scenariosOpen, setScenariosOpen] = useState<boolean>(false);
+  const scenariosMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const [form, setForm] = useState<SermigPortalFormState>(() =>
-    createInitialSermigPortalState({
+  const [form, setForm] = useState<SermigPortalFormState>(() => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { form?: SermigPortalFormState };
+        if (parsed?.form && typeof parsed.form === 'object' && parsed.form.visaCategoryId) {
+          return parsed.form;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return createInitialSermigPortalState({
       visaCategories: activeVisas,
       initialVisaId: activeCase?.visaCategoryId,
       client,
       dependents,
-    }),
-  );
+    });
+  });
 
-  const [currentStep, setCurrentStep] = useState<SermigPortalStepId>('acceso');
+  const [currentStep, setCurrentStep] = useState<SermigPortalStepId>(() => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { currentStep?: SermigPortalStepId };
+        if (parsed?.currentStep && STEP_SEQUENCE.includes(parsed.currentStep) && parsed.currentStep !== 'comprobante') {
+          return parsed.currentStep;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'acceso';
+  });
+
   const [completedSteps, setCompletedSteps] = useState<SermigPortalStepId[]>([]);
   const [stepAttemptedErrors, setStepAttemptedErrors] = useState<boolean>(false);
   const [submittedReceipt, setSubmittedReceipt] = useState<SermigSimulatedReceipt | null>(null);
@@ -110,9 +153,48 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
   const [newDepBirth, setNewDepBirth] = useState('');
   const [newDepDoc, setNewDepDoc] = useState('');
 
+  // Fecha menu de cenários ao clicar fora ou pressionar Escape
+  useEffect(() => {
+    if (!scenariosOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (scenariosMenuRef.current && !scenariosMenuRef.current.contains(e.target as Node)) {
+        setScenariosOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setScenariosOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [scenariosOpen]);
+
+  // Salva rascunho localmente (sem dados reais enviados ao governo)
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          form,
+          currentStep: currentStep === 'comprobante' ? 'revision_declaracion' : currentStep,
+        }),
+      );
+    } catch {
+      // ignore quota/private-mode errors
+    }
+  }, [draftStorageKey, form, currentStep]);
+
   const selectedVisa = useMemo(
     () => resolveSimulatedVisa(activeVisas, form.visaCategoryId),
     [activeVisas, form.visaCategoryId],
+  );
+
+  const selectedVisaFees = useMemo(
+    () => buildSermigFeeBreakdown(selectedVisa, form.dependientes.length, empresa),
+    [selectedVisa, form.dependientes.length, empresa],
   );
 
   const documentSlots = useMemo(
@@ -125,6 +207,16 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
     [currentStep, form, activeVisas, visaRequirements],
   );
 
+  const renewalWindowEval = useMemo(
+    () => evaluateResidenciaRenewalWindow(form.fechaVencimientoResidenciaAtual),
+    [form.fechaVencimientoResidenciaAtual],
+  );
+
+  const mrzPreview = useMemo(
+    () => formatSermigMrzNamePreview(form.nombres, form.primerApellido, form.segundoApellido),
+    [form.nombres, form.primerApellido, form.segundoApellido],
+  );
+
   const selectedRegionComunas = useMemo(() => {
     const found = CHILE_REGIONS.find((r) => r.region === form.regionDestinoChile);
     return found ? found.comunas : CHILE_REGIONS[0].comunas;
@@ -135,65 +227,17 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
     [clients],
   );
 
+  const simulationProgressPct = useMemo(() => {
+    if (currentStep === 'comprobante') return 100;
+    const idx = STEP_SEQUENCE.indexOf(currentStep);
+    return Math.round((Math.max(0, idx) / (STEP_SEQUENCE.length - 1)) * 100);
+  }, [currentStep]);
+
   const updateField = <K extends keyof SermigPortalFormState>(
     key: K,
     value: SermigPortalFormState[K],
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const handleLoadClientForSimulation = (targetClientId: string) => {
-    setSelectedClientId(targetClientId);
-    const targetClient = targetClientId ? clients.find((c) => c.id === targetClientId) || null : null;
-    const targetCase = targetClient
-      ? cases.find((cs) => cs.clientId === targetClient.id && !cs.arquivado) || null
-      : null;
-    const targetDeps = targetClient ? allDependents.filter((d) => d.clientId === targetClient.id) : [];
-
-    setForm(
-      createInitialSermigPortalState({
-        visaCategories: activeVisas,
-        initialVisaId: targetCase?.visaCategoryId,
-        client: targetClient,
-        dependents: targetDeps,
-      }),
-    );
-    setCurrentStep('acceso');
-    setCompletedSteps([]);
-    setStepAttemptedErrors(false);
-    setSubmittedReceipt(null);
-  };
-
-  const handleFillDemoTrainingData = () => {
-    const mercosur = resolveSimulatedVisa(activeVisas, form.visaCategoryId);
-    const recentPfIso = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
-    const futureExpIso = new Date(Date.now() + 365 * 4 * 86_400_000).toISOString().slice(0, 10);
-
-    setForm((prev) => ({
-      ...prev,
-      authMethod: 'cuenta_sermig',
-      loginEmail: prev.loginEmail || client?.email || 'joao.silva@exemplo.com',
-      loginPassword: prev.loginPassword || 'TreinoSERMIG2026',
-      tramiteType: mercosur.codigo === 'DEF' ? 'rd_definitiva' : 'rt_exterior',
-      possuiResidenciaVigenteChile: mercosur.codigo === 'DEF',
-      nombres: prev.nombres || 'João Pedro',
-      primerApellido: prev.primerApellido || 'Silva',
-      segundoApellido: prev.segundoApellido || 'Oliveira',
-      fechaNacimiento: prev.fechaNacimiento || '1991-08-18',
-      correoNotificacion: prev.correoNotificacion || prev.loginEmail || client?.email || 'joao.silva@exemplo.com',
-      confirmarCorreo: prev.confirmarCorreo || prev.loginEmail || client?.email || 'joao.silva@exemplo.com',
-      telefonoContacto: prev.telefonoContacto || '+55 11 99876-5432',
-      numeroDocumento: prev.numeroDocumento || 'GL847291',
-      fechaVencimientoDoc: prev.fechaVencimientoDoc || futureExpIso,
-      ciudadResidencia: prev.ciudadResidencia || 'São Paulo, SP',
-      direccionResidencia: prev.direccionResidencia || 'Av. Paulista, 1450, Apto 82',
-      actividadProfesion: prev.actividadProfesion || 'Analista de Sistemas',
-      attachments:
-        currentStep === 'documentos'
-          ? buildDemoAttachments(documentSlots, recentPfIso)
-          : prev.attachments,
-    }));
-    setStepAttemptedErrors(false);
   };
 
   const buildDemoAttachments = (
@@ -220,8 +264,41 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
     return out;
   };
 
+  const handleLoadClientForSimulation = (targetClientId: string) => {
+    setSelectedClientId(targetClientId);
+    const targetClient = targetClientId ? clients.find((c) => c.id === targetClientId) || null : null;
+    const targetCase = targetClient
+      ? cases.find((cs) => cs.clientId === targetClient.id && !cs.arquivado) || null
+      : null;
+    const targetDeps = targetClient ? allDependents.filter((d) => d.clientId === targetClient.id) : [];
+
+    setForm(
+      createInitialSermigPortalState({
+        visaCategories: activeVisas,
+        initialVisaId: targetCase?.visaCategoryId,
+        client: targetClient,
+        dependents: targetDeps,
+      }),
+    );
+    setCurrentStep('acceso');
+    setCompletedSteps([]);
+    setStepAttemptedErrors(false);
+    setSubmittedReceipt(null);
+  };
+
+  const handleApplyTrainingScenario = (scenarioId: SermigTrainingScenarioId) => {
+    const preset = buildSermigTrainingScenarioState(scenarioId, activeVisas, visaRequirements);
+    setForm(preset);
+    setScenariosOpen(false);
+    setStepAttemptedErrors(false);
+    setSubmittedReceipt(null);
+    if (currentStep === 'comprobante') {
+      setCurrentStep('acceso');
+    }
+  };
+
   const handleAttachAllDemoValid = () => {
-    const recentPfIso = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    const recentPfIso = addDaysIso(new Date(), -10);
     updateField('attachments', buildDemoAttachments(documentSlots, recentPfIso));
     setStepAttemptedErrors(false);
   };
@@ -303,6 +380,11 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
   };
 
   const handleRestartSimulation = () => {
+    try {
+      localStorage.removeItem(draftStorageKey);
+    } catch {
+      // ignore
+    }
     const targetClient =
       mode === 'admin' && selectedClientId
         ? clients.find((c) => c.id === selectedClientId) || null
@@ -330,19 +412,83 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
     setSubmittedReceipt(null);
   };
 
+  // Configura teste interativo de armadilha comum por etapa no Guia Lateral
+  const trapConfig = useMemo<{ label: string; action: () => void } | null>(() => {
+    if (currentStep === 'tramite') {
+      return {
+        label: 'Testar bloqueio Art. 69 (Turista no Chile)',
+        action: () => {
+          const mercosul = activeVisas.find((v) => v.codigo === '15' || v.id.includes('mercosul')) || selectedVisa;
+          setForm((prev) => ({
+            ...prev,
+            tramiteType: 'rt_chile',
+            visaCategoryId: mercosul.id,
+            possuiResidenciaVigenteChile: false,
+            vinculoFamiliarChile: false,
+          }));
+          setStepAttemptedErrors(true);
+        },
+      };
+    }
+    if (currentStep === 'datos_personales') {
+      return {
+        label: 'Testar e-mail divergente (Art. 146)',
+        action: () => {
+          setForm((prev) => ({
+            ...prev,
+            correoNotificacion: prev.correoNotificacion || 'cliente@exemplo.com',
+            confirmarCorreo: 'cliente.errado@exemplo.com',
+          }));
+          setStepAttemptedErrors(true);
+        },
+      };
+    }
+    if (currentStep === 'identificacion_domicilio') {
+      return {
+        label: 'Testar passaporte vencido',
+        action: () => {
+          setForm((prev) => ({
+            ...prev,
+            tipoDocumento: 'Pasaporte',
+            numeroDocumento: prev.numeroDocumento || 'GL847291',
+            fechaVencimientoDoc: addDaysIso(new Date(), -20),
+          }));
+          setStepAttemptedErrors(true);
+        },
+      };
+    }
+    if (currentStep === 'documentos') {
+      return {
+        label: 'Testar Certidão PF vencida (> 60d)',
+        action: () => {
+          const expiredPfIso = addDaysIso(new Date(), -75);
+          const allDemo = buildDemoAttachments(documentSlots, expiredPfIso);
+          updateField('attachments', allDemo);
+          setStepAttemptedErrors(true);
+        },
+      };
+    }
+    return null;
+  }, [currentStep, activeVisas, selectedVisa, documentSlots]);
+
   const authenticatedLabel =
     form.authMethod === 'cuenta_sermig'
       ? form.loginEmail || 'usuario@sermig.cl'
       : form.loginRun || 'ClaveÚnica';
+
+  const applicantFullName = [form.nombres, form.primerApellido, form.segundoApellido]
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join(' ');
 
   const inputClass =
     'w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#090F1A] text-sm text-[#0F172A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0039A6] dark:focus:border-blue-400';
 
   return (
     <div className="space-y-5" data-testid={`sermig-simulator-${mode}`}>
-      {/* Barra superior de controle do ambiente de simulação */}
+      {/* Barra superior executiva + navegação em 3 módulos completos do Simulador SERMIG */}
       <section className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#0D1524] p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-[#0039A6] dark:text-blue-400">
               {mode === 'admin'
@@ -350,85 +496,125 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                 : 'Treinamento Liberado · tramites.extranjeria.gob.cl'}
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-white tracking-tight text-balance">
-              Simulador do Portal de Entrada SERMIG
+              Simulador Completo do Portal SERMIG
             </h2>
             <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 max-w-3xl leading-relaxed">
-              Pratique passo a passo todo o procedimento oficial de dar entrada na solicitação de residência no site do
-              SERMIG — do login até o upload de PDFs, declaração jurada e emissão do Comprobante de Ingreso — sem risco
-              de errar no portal governamental real.
+              Treine o ciclo migratório inteiro sem risco: protocolo passo a passo, validação de regras da Ley Nº 21.325,
+              resposta a <strong>Subsanación (5 dias úteis)</strong>, pagamento da <strong>Orden de Giro</strong>,{' '}
+              <strong>Estampado Electrónico + RUT</strong> e planejador de prazos e taxas.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {mode === 'admin' && (
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F1F5F9] dark:bg-[#090F1A]">
-                <button
-                  type="button"
-                  onClick={() => setAdminView('portal')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    adminView === 'portal'
-                      ? 'bg-white dark:bg-[#131F33] text-[#0F172A] dark:text-white shadow-xs'
-                      : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
-                  }`}
-                >
-                  Simulador do Portal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAdminView('permissoes')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                    adminView === 'permissoes'
-                      ? 'bg-white dark:bg-[#131F33] text-[#0F172A] dark:text-white shadow-xs'
-                      : 'text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
-                  }`}
-                >
-                  Liberação Clientes ({releasedClientsCount})
-                </button>
-              </div>
-            )}
+          {workspaceTab === 'portal' && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowGuide((v) => !v)}
+                aria-pressed={showGuide}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                  showGuide
+                    ? 'border-[#0039A6]/30 dark:border-blue-500/40 bg-[#EFF6FF] dark:bg-blue-950/30 text-[#0039A6] dark:text-blue-300'
+                    : 'border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-[#475569] dark:text-slate-300'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                {showGuide ? 'Guia PT: Ativo' : 'Ativar Guia PT'}
+              </button>
 
-            {adminView === 'portal' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowGuide((v) => !v)}
-                  aria-pressed={showGuide}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
-                    showGuide
-                      ? 'border-[#0039A6]/30 dark:border-blue-500/40 bg-[#EFF6FF] dark:bg-blue-950/30 text-[#0039A6] dark:text-blue-300'
-                      : 'border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-[#475569] dark:text-slate-300'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  {showGuide ? 'Guia Português: Ativo' : 'Ativar Guia Português'}
-                </button>
-
-                {currentStep !== 'comprobante' && (
+              {currentStep !== 'comprobante' && (
+                <div className="relative" ref={scenariosMenuRef}>
                   <button
                     type="button"
-                    onClick={handleFillDemoTrainingData}
-                    className="px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#131F33] text-xs font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap"
+                    onClick={() => setScenariosOpen((v) => !v)}
+                    aria-expanded={scenariosOpen}
+                    data-testid="sermig-scenarios-btn"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#131F33] text-xs font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap"
                   >
-                    Preencher exemplo de treino
+                    <Sparkles className="w-3.5 h-3.5 text-[#0039A6] dark:text-blue-400" aria-hidden="true" />
+                    Cenários de treino
+                    <ChevronDown className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
                   </button>
-                )}
+                  {scenariosOpen && (
+                    <div
+                      role="menu"
+                      className="absolute right-0 mt-1.5 w-72 sm:w-80 rounded-xl bg-white dark:bg-[#0D1524] border border-[#CBD5E1] dark:border-[#1E293B] shadow-xl p-1.5 z-40 space-y-1"
+                    >
+                      <p className="px-2.5 py-1 text-[11px] font-semibold text-[#64748B] dark:text-slate-400">
+                        Carregar perfil realista completo:
+                      </p>
+                      {SERMIG_TRAINING_SCENARIOS.map((sc) => (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleApplyTrainingScenario(sc.id)}
+                          className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#EFF6FF] dark:hover:bg-blue-950/35 transition-colors"
+                        >
+                          <p className="text-xs font-bold text-[#0F172A] dark:text-white">{sc.titulo}</p>
+                          <p className="text-[11px] text-[#0039A6] dark:text-blue-400 font-medium">{sc.perfil}</p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug mt-0.5">
+                            {sc.resumo}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={handleRestartSimulation}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] text-xs font-semibold text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-[#131F33] transition-colors whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  Reiniciar
-                </button>
-              </>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={handleRestartSimulation}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] text-xs font-semibold text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-[#131F33] transition-colors whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                Reiniciar
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Abas limpas do ecossistema Simulador SERMIG */}
+        <div
+          role="tablist"
+          aria-label="Módulos do Simulador SERMIG"
+          data-testid="sermig-workspace-tabs"
+          className="flex items-center gap-1 border-b border-[#E2E8F0] dark:border-[#1E293B] overflow-x-auto -mb-1"
+        >
+          {(
+            [
+              { id: 'portal', label: '1. Simulador do Portal (Entrada)' },
+              { id: 'pos_protocolo', label: '2. Pós-Protocolo & Subsanación' },
+              { id: 'planejador', label: '3. Prazos, Taxas & Comparador' },
+              ...(mode === 'admin'
+                ? [{ id: 'permissoes' as const, label: `Liberação Clientes (${releasedClientsCount})` }]
+                : []),
+            ] as { id: SimulatorWorkspaceTab; label: string }[]
+          ).map((t) => {
+            const active = workspaceTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`sermig-tab-${t.id}`}
+                onClick={() => setWorkspaceTab(t.id)}
+                className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                  active
+                    ? 'border-[#0039A6] dark:border-blue-400 text-[#0039A6] dark:text-blue-300'
+                    : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Seletor de cliente no modo Admin para demonstrar o portal já pré-preenchido */}
-        {mode === 'admin' && adminView === 'portal' && clients.length > 0 && (
-          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        {mode === 'admin' && workspaceTab === 'portal' && clients.length > 0 && (
+          <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
             <label
               htmlFor="admin-sim-client-loader"
               className="font-medium text-[#475569] dark:text-slate-300"
@@ -454,15 +640,50 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
         )}
       </section>
 
-      {/* Modo Admin -> Aba de Controle de Liberação por Cliente */}
-      {mode === 'admin' && adminView === 'permissoes' ? (
+      {/* ABA ADMIN: CONTROLE DE LIBERAÇÃO */}
+      {mode === 'admin' && workspaceTab === 'permissoes' && (
         <SermigAdminReleaseManager
           clients={clients}
           canManageRelease={canManageRelease}
           onToggleClientSimulatorAccess={onToggleClientSimulatorAccess}
         />
-      ) : (
-        /* Layout Two-Zone Sandbox: Portal SERMIG Interativo + Guia Lateral em Português */
+      )}
+
+      {/* ABA 2: PÓS-PROTOCOLO, SUBSANACIÓN, ORDEN DE GIRO & ESTAMPADO */}
+      {workspaceTab === 'pos_protocolo' && (
+        <SermigPostProtocolSimulator
+          receipt={submittedReceipt}
+          selectedVisa={selectedVisa}
+          tramiteType={form.tramiteType}
+          applicantName={applicantFullName}
+          applicantEmail={form.correoNotificacion || form.loginEmail}
+          documentNumber={form.numeroDocumento}
+          dependentsCount={form.dependientes.length}
+          empresa={empresa}
+          onGoToPortal={() => setWorkspaceTab('portal')}
+        />
+      )}
+
+      {/* ABA 3: PLANEJADOR DE PRAZOS, TAXAS, COMPARADOR & DICIONÁRIO */}
+      {workspaceTab === 'planejador' && (
+        <SermigTimelineFeesPlanner
+          visaCategories={activeVisas}
+          selectedVisaId={selectedVisa.id}
+          tramiteType={form.tramiteType}
+          dependentsCount={form.dependientes.length}
+          empresa={empresa}
+          onSelectVisaForPortal={(visaId) => {
+            updateField('visaCategoryId', visaId);
+            setWorkspaceTab('portal');
+            if (currentStep === 'acceso' && form.authenticated) {
+              setCurrentStep('tramite');
+            }
+          }}
+        />
+      )}
+
+      {/* ABA 1: SIMULADOR DO PORTAL DE ENTRADA SERMIG (ETAPAS 0 A 6) */}
+      {workspaceTab === 'portal' && (
         <div className={`grid grid-cols-1 ${showGuide ? 'xl:grid-cols-12' : ''} gap-6 items-start`}>
           <div className={showGuide ? 'xl:col-span-8 min-w-0' : 'min-w-0'}>
             <SermigPortalChrome
@@ -629,7 +850,7 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
               )}
 
               {/* ============================================================
-                  ETAPA 1: SELECCIÓN DE TRÁMITE Y SUBCATEGORÍA
+                  ETAPA 1: SELECCIÓN DE TRÁMITE, SUBCATEGORÍA Y JANELA LEGAL
                  ============================================================ */}
               {currentStep === 'tramite' && (
                 <div className="space-y-5" data-testid="sermig-step-tramite">
@@ -638,11 +859,11 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                       Seleccione el Trámite que desea iniciar
                     </h4>
                     <p className="text-xs text-[#64748B] dark:text-slate-400">
-                      Escolha o formulário correspondente à sua localização atual conforme a Ley Nº 21.325.
+                      Escolha o formulário correspondente à sua localização e situação atual conforme a Ley Nº 21.325.
                     </p>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {SERMIG_TRAMITE_OPTIONS.map((opt) => {
                       const active = form.tramiteType === opt.id;
                       return (
@@ -650,11 +871,23 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => {
-                            updateField('tramiteType', opt.id);
-                            if (opt.id === 'rd_definitiva') {
-                              const defVisa = activeVisas.find((v) => v.codigo === 'DEF');
-                              if (defVisa) updateField('visaCategoryId', defVisa.id);
-                            }
+                            setForm((prev) => {
+                              const next: SermigPortalFormState = { ...prev, tramiteType: opt.id };
+                              if (opt.id === 'rd_definitiva') {
+                                const defVisa = activeVisas.find((v) => v.codigo === 'DEF');
+                                if (defVisa) next.visaCategoryId = defVisa.id;
+                                next.possuiResidenciaVigenteChile = true;
+                                if (!next.fechaVencimientoResidenciaAtual) {
+                                  next.fechaVencimientoResidenciaAtual = addDaysIso(new Date(), 45);
+                                }
+                              } else if (opt.id === 'rt_prorroga') {
+                                next.possuiResidenciaVigenteChile = true;
+                                if (!next.fechaVencimientoResidenciaAtual) {
+                                  next.fechaVencimientoResidenciaAtual = addDaysIso(new Date(), 45);
+                                }
+                              }
+                              return next;
+                            });
                           }}
                           className={`w-full text-left p-4 rounded-xl border transition-colors space-y-1 ${
                             active
@@ -662,22 +895,19 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                               : 'border-[#CBD5E1] dark:border-[#1E293B] bg-[#F8FAFC]/70 dark:bg-[#0B1320] hover:border-[#0039A6]/50'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-bold text-[#0F172A] dark:text-white">{opt.tituloEs}</p>
-                            <span className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">
-                              {opt.artigoLegal}
-                            </span>
-                          </div>
-                          <p className="text-xs font-medium text-[#0039A6] dark:text-blue-300">{opt.subtituloPt}</p>
-                          <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                            {opt.descripcionEs}
+                          <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-white leading-snug">
+                            {opt.tituloEs}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#0039A6] dark:text-blue-300">{opt.subtituloPt}</p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 font-mono pt-1">
+                            {opt.artigoLegal} · ~{opt.tempoMedioMeses[0]}–{opt.tempoMedioMeses[1]} meses
                           </p>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-3">
+                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-4">
                     <div className="space-y-1.5">
                       <label htmlFor="sermig-subcategoria" className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200">
                         Subcategoría Migratoria (Decreto Supremo Nº 177/2022) *
@@ -696,8 +926,36 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                       </select>
                     </div>
 
+                    {/* Resumo normativo instantâneo da subcategoria selecionada */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-[#1E293B] text-xs">
+                      <div>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">Vigência</p>
+                        <p className="font-mono font-bold text-[#0F172A] dark:text-white tabular-nums mt-0.5">
+                          {selectedVisa.codigo === 'DEF' ? 'Indefinida' : `${selectedVisa.vigenciaMeses || 24} meses`}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">Permite trabalhar</p>
+                        <p className="font-semibold text-[#0F172A] dark:text-white mt-0.5">
+                          {selectedVisa.permiteTrabalhar ? 'Sim (irrestrito)' : 'Com restrições'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">Dentro do Chile?</p>
+                        <p className="font-semibold text-[#0F172A] dark:text-white mt-0.5">
+                          {selectedVisa.permiteDentroChile || 'Não'}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">Taxa Orden de Giro</p>
+                        <p className="font-mono font-bold text-[#0039A6] dark:text-blue-400 tabular-nums mt-0.5">
+                          {formatCurrency(selectedVisaFees.taxaSermigUnitUsd, 'USD')}/pess.
+                        </p>
+                      </div>
+                    </div>
+
                     {form.tramiteType !== 'rt_exterior' && (
-                      <div className="space-y-2 p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-[#1E293B]">
+                      <div className="space-y-3 p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-[#1E293B]">
                         <label className="flex items-start gap-2.5 text-xs text-[#334155] dark:text-slate-200 cursor-pointer">
                           <input
                             type="checkbox"
@@ -724,6 +982,48 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                             </span>
                           </label>
                         )}
+
+                        {/* Verificador da janela legal 90 a 10 dias para Prórroga e Definitiva */}
+                        {(form.tramiteType === 'rt_prorroga' || form.tramiteType === 'rd_definitiva') && (
+                          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2.5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <label
+                                htmlFor="sermig-venc-atual"
+                                className="text-xs font-semibold text-[#0F172A] dark:text-slate-200 flex items-center gap-1.5"
+                              >
+                                <CalendarClock className="w-3.5 h-3.5 text-[#0039A6] dark:text-blue-400" aria-hidden="true" />
+                                Data de vencimento da sua Residência Temporal atual:
+                              </label>
+                              <input
+                                id="sermig-venc-atual"
+                                type="date"
+                                value={form.fechaVencimientoResidenciaAtual || ''}
+                                onChange={(e) => updateField('fechaVencimientoResidenciaAtual', e.target.value)}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#090F1A] font-mono text-xs text-[#0F172A] dark:text-slate-100"
+                              />
+                            </div>
+                            <div
+                              className={`p-3 rounded-lg border text-xs ${
+                                renewalWindowEval.status === 'janela_aberta'
+                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                                  : renewalWindowEval.status === 'urgente'
+                                    ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                                    : renewalWindowEval.status === 'sem_data'
+                                      ? 'bg-white dark:bg-[#0D1524] border-[#E2E8F0] dark:border-[#1E293B] text-[#475569] dark:text-slate-300'
+                                      : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+                              }`}
+                            >
+                              <p className="font-bold">{renewalWindowEval.headline}</p>
+                              <p className="mt-0.5 leading-relaxed">{renewalWindowEval.detail}</p>
+                              {renewalWindowEval.windowStartIso && renewalWindowEval.windowEndIso && (
+                                <p className="font-mono text-[11px] mt-1 tabular-nums">
+                                  Janela legal oficial: {formatDateBR(renewalWindowEval.windowStartIso)} até{' '}
+                                  {formatDateBR(renewalWindowEval.windowEndIso)}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -731,7 +1031,7 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
               )}
 
               {/* ============================================================
-                  ETAPA 2: ANTECEDENTES PERSONALES
+                  ETAPA 2: ANTECEDENTES PERSONALES + PRÉVIA MRZ
                  ============================================================ */}
               {currentStep === 'datos_personales' && (
                 <div className="space-y-5" data-testid="sermig-step-datos-personales">
@@ -784,6 +1084,24 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                         className={inputClass}
                       />
                     </div>
+                  </div>
+
+                  {/* Prévia ao vivo do Nome no Estampado Electrónico + Linha MRZ do Passaporte */}
+                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-[#1E293B] space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[#475569] dark:text-slate-400">
+                        Prévia no Estampado Electrónico / Cédula RUT:
+                      </span>
+                      <span className="font-mono font-bold text-[#0F172A] dark:text-white tracking-wide">
+                        {mrzPreview.estampadoLine}
+                      </span>
+                    </div>
+                    <p className="font-mono text-[11px] text-[#64748B] dark:text-slate-400 overflow-x-auto whitespace-nowrap">
+                      MRZ: {mrzPreview.mrzLine}
+                    </p>
+                    {mrzPreview.tip && (
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300 pt-1">{mrzPreview.tip}</p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -907,7 +1225,7 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
               )}
 
               {/* ============================================================
-                  ETAPA 3: DOCUMENTO DE VIAJE, DOMICILIO Y DEPENDIENTES
+                  ETAPA 3: DOCUMENTO DE VIAJE, DOMICILIO (16 REGIÕES) Y DEPENDIENTES
                  ============================================================ */}
               {currentStep === 'identificacion_domicilio' && (
                 <div className="space-y-5" data-testid="sermig-step-identificacion">
@@ -916,11 +1234,11 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                       Documento de Identificación, Domicilio y Destino en Chile
                     </h4>
                     <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
-                      Informe o documento válido que será vinculado ao seu Estampado Electrónico.
+                      Informe o documento válido que será vinculado ao seu Estampado Electrónico (todas as 16 regiões do Chile disponíveis).
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                     <div className="space-y-1.5">
                       <label htmlFor="sermig-tipodoc" className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200">
                         Tipo de Documento *
@@ -947,6 +1265,18 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                         value={form.numeroDocumento}
                         onChange={(e) => updateField('numeroDocumento', e.target.value.toUpperCase())}
                         placeholder="Ex.: GL123456"
+                        className={`${inputClass} font-mono`}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="sermig-emissaodoc" className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200">
+                        Fecha de Emisión {form.tipoDocumento.includes('RG') ? '(máx. 10 anos) *' : ''}
+                      </label>
+                      <input
+                        id="sermig-emissaodoc"
+                        type="date"
+                        value={form.fechaEmisionDoc}
+                        onChange={(e) => updateField('fechaEmisionDoc', e.target.value)}
                         className={`${inputClass} font-mono`}
                       />
                     </div>
@@ -993,7 +1323,7 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                     </div>
                     <div className="space-y-1.5">
                       <label htmlFor="sermig-region" className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200">
-                        Región de Destino en Chile *
+                        Región de Destino en Chile (16 regiões) *
                       </label>
                       <select
                         id="sermig-region"
@@ -1069,7 +1399,8 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                                 {dep.nombreCompleto}
                               </span>{' '}
                               <span className="text-[#64748B] dark:text-slate-400">
-                                · {dep.parentesco} · Doc. {dep.numeroDocumento}
+                                · {dep.parentesco} · Nasc. {dep.fechaNacimiento ? formatDateBR(dep.fechaNacimiento) : '—'} · Doc.{' '}
+                                <span className="font-mono">{dep.numeroDocumento}</span>
                               </span>
                             </div>
                             <button
@@ -1087,7 +1418,7 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                      <div className="sm:col-span-4 space-y-1">
+                      <div className="sm:col-span-3 space-y-1">
                         <label htmlFor="dep-name" className="block text-[11px] font-medium text-[#475569] dark:text-slate-300">
                           Nombre completo
                         </label>
@@ -1118,7 +1449,19 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                           <option value="Padre / Madre">Padre / Madre</option>
                         </select>
                       </div>
-                      <div className="sm:col-span-3 space-y-1">
+                      <div className="sm:col-span-2 space-y-1">
+                        <label htmlFor="dep-birth" className="block text-[11px] font-medium text-[#475569] dark:text-slate-300">
+                          Nacimiento
+                        </label>
+                        <input
+                          id="dep-birth"
+                          type="date"
+                          value={newDepBirth}
+                          onChange={(e) => setNewDepBirth(e.target.value)}
+                          className={`${inputClass} font-mono`}
+                        />
+                      </div>
+                      <div className="sm:col-span-2 space-y-1">
                         <label htmlFor="dep-doc" className="block text-[11px] font-medium text-[#475569] dark:text-slate-300">
                           Pasaporte / RG
                         </label>
@@ -1200,8 +1543,8 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                       <div className="space-y-1">
                         <p className="font-bold text-[#0F172A] dark:text-white">2. Antecedentes Personales</p>
                         <p className="text-[#475569] dark:text-slate-300">
-                          {[form.nombres, form.primerApellido, form.segundoApellido].filter(Boolean).join(' ')} ·{' '}
-                          {form.nacionalidad} · Nasc. {form.fechaNacimiento ? formatDateBR(form.fechaNacimiento) : '—'}
+                          {applicantFullName || '—'} · {form.nacionalidad} · Nasc.{' '}
+                          {form.fechaNacimiento ? formatDateBR(form.fechaNacimiento) : '—'}
                         </p>
                         <p className="text-[#475569] dark:text-slate-300">
                           Notificación: <strong className="text-[#0F172A] dark:text-white">{form.correoNotificacion}</strong>
@@ -1316,7 +1659,11 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
                   ETAPA 6: COMPROBANTE DE INGRESO SIMULADO
                  ============================================================ */}
               {currentStep === 'comprobante' && submittedReceipt && (
-                <SermigSubmissionReceipt receipt={submittedReceipt} onRestart={handleRestartSimulation} />
+                <SermigSubmissionReceipt
+                  receipt={submittedReceipt}
+                  onRestart={handleRestartSimulation}
+                  onOpenPostProtocol={() => setWorkspaceTab('pos_protocolo')}
+                />
               )}
 
               {/* Barra inferior de navegação do formulário SERMIG (Etapas 1 a 5) */}
@@ -1356,7 +1703,13 @@ export const SermigSimulator: React.FC<SermigSimulatorProps> = ({
           {/* Guia lateral em português (Two-Zone Sandbox) */}
           {showGuide && (
             <div className="xl:col-span-4 min-w-0">
-              <SermigGuideSidebar currentStep={currentStep} />
+              <SermigGuideSidebar
+                currentStep={currentStep}
+                progressPct={simulationProgressPct}
+                visaName={selectedVisa.nomePortugues}
+                trapActionLabel={trapConfig?.label}
+                onTriggerTrap={trapConfig?.action}
+              />
             </div>
           )}
         </div>

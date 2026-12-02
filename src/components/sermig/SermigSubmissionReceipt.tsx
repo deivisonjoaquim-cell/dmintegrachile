@@ -1,5 +1,13 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, Printer, RotateCcw, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  FileDown,
+  Printer,
+  RotateCcw,
+  ShieldCheck,
+} from 'lucide-react';
 import { QrCodeSvg } from '../ui/DesignSystem';
 import { formatCurrency, formatDateTimeBR } from '../../utils/formatters';
 import type { SermigSimulatedReceipt } from '../../utils/sermigSimulator';
@@ -7,12 +15,151 @@ import type { SermigSimulatedReceipt } from '../../utils/sermigSimulator';
 interface SermigSubmissionReceiptProps {
   receipt: SermigSimulatedReceipt;
   onRestart: () => void;
+  onOpenPostProtocol?: () => void;
 }
 
 export const SermigSubmissionReceipt: React.FC<SermigSubmissionReceiptProps> = ({
   receipt,
   onRestart,
+  onOpenPostProtocol,
 }) => {
+  const [pdfBusy, setPdfBusy] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    setPdfBusy(true);
+    try {
+      const { jsPDF } = await import('jspdf');
+      const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+      const margin = 44;
+      const maxWidth = 507;
+      let y = 48;
+
+      // Cabeçalho institucional
+      doc.setFillColor(0, 57, 166);
+      doc.rect(0, 0, 595, 76, 'F');
+      doc.setFillColor(213, 43, 30);
+      doc.rect(0, 76, 595, 4, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text('Comprobante de Ingreso Simulado — Portal SERMIG', margin, 36);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.text('Ambiente de Treinamento D&M Integra Chile · Nenhum dado foi transmitido ao governo', margin, 56);
+
+      y = 104;
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text(`Folio Simulado: ${receipt.folioSolicitud}`, margin, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        `Código verificador: ${receipt.codigoVerificacion}  |  Data: ${formatDateTimeBR(receipt.fechaHoraIngresoIso)}  |  Prontidão: ${receipt.readinessScore}/100`,
+        margin,
+        y + 16,
+      );
+
+      y += 38;
+      doc.setDrawColor(203, 213, 225);
+      doc.line(margin, y, margin + maxWidth, y);
+      y += 18;
+
+      const rows: [string, string][] = [
+        ['Trâmite', receipt.tramiteLabelEs],
+        ['Subcategoria', `${receipt.subcategoriaEs} (${receipt.subcategoriaPt})`],
+        ['Titular Solicitante', receipt.titularCompleto],
+        ['Documento', receipt.documentoResumo],
+        ['E-mail de Notificação (Art. 146)', receipt.correoNotificacion],
+        ['Destino no Chile', `${receipt.comunaDestino}, ${receipt.regionDestino}`],
+        [
+          'Expediente',
+          `${receipt.totalDocumentosAnexados} documentos anexados · ${receipt.totalDependientes} dependente(s)`,
+        ],
+        [
+          'Taxa Estimada (Orden de Giro)',
+          `${formatCurrency(receipt.taxaEstimadaUsd, 'USD')} (≈ ${formatCurrency(receipt.taxaEstimadaBrl, 'BRL')}) — paga somente após aprovação`,
+        ],
+      ];
+
+      for (const [label, value] of rows) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        doc.text(label, margin, y);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        const lines = doc.splitTextToSize(value || '—', maxWidth - 155);
+        doc.text(lines, margin + 155, y);
+        y += Math.max(18, lines.length * 13 + 6);
+      }
+
+      y += 10;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(0, 57, 166);
+      doc.text('Auditoria do Treino (Itens Validados)', margin, y);
+      y += 16;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(30, 41, 59);
+      for (const item of receipt.passedChecks) {
+        const lines = doc.splitTextToSize(`• ${item}`, maxWidth);
+        doc.text(lines, margin, y);
+        y += lines.length * 13 + 4;
+      }
+
+      if (receipt.warnings.length > 0) {
+        y += 8;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10.5);
+        doc.setTextColor(180, 83, 9);
+        doc.text(`Pontos de Atenção antes do Envio Real (${receipt.warnings.length})`, margin, y);
+        y += 15;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.2);
+        for (const w of receipt.warnings) {
+          const lines = doc.splitTextToSize(`! ${w.message}`, maxWidth);
+          doc.text(lines, margin, y);
+          y += lines.length * 13 + 4;
+        }
+      }
+
+      y += 10;
+      if (y > 680) {
+        doc.addPage();
+        y = 50;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(0, 57, 166);
+      doc.text('Próximas Etapas no Portal SERMIG Real', margin, y);
+      y += 16;
+
+      for (const st of receipt.proximasEtapasReais) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`${st.ordem}. ${st.titulo} (${st.prazoReferencia})`, margin, y);
+        y += 13;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        const lines = doc.splitTextToSize(st.detalhe, maxWidth);
+        doc.text(lines, margin + 8, y);
+        y += lines.length * 12 + 8;
+      }
+
+      doc.save(`comprovante-treino-sermig-${receipt.folioSolicitud.toLowerCase()}.pdf`);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6" data-testid="sermig-simulated-receipt">
       {/* Comprovante oficial simulado */}
@@ -33,16 +180,25 @@ export const SermigSubmissionReceipt: React.FC<SermigSubmissionReceiptProps> = (
           <div className="flex flex-wrap items-center gap-2 no-print">
             <button
               type="button"
+              disabled={pdfBusy}
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-xs font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap disabled:opacity-50"
+            >
+              <FileDown className="w-3.5 h-3.5 text-[#0039A6] dark:text-blue-400" aria-hidden="true" />
+              {pdfBusy ? 'Gerando PDF...' : 'Baixar PDF do Treino'}
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-xs font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-xs font-semibold text-[#0F172A] dark:text-slate-100 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-              Imprimir Comprovante
+              Imprimir
             </button>
             <button
               type="button"
               onClick={onRestart}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0039A6] hover:bg-[#002F87] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] bg-white dark:bg-[#131F33] text-xs font-semibold text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-[#1E293B] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Nova Simulação
@@ -71,6 +227,29 @@ export const SermigSubmissionReceipt: React.FC<SermigSubmissionReceiptProps> = (
               </div>
             </div>
           </div>
+
+          {/* CTA de continuação natural para o Simulador Pós-Protocolo */}
+          {onOpenPostProtocol && (
+            <div className="p-4 rounded-xl bg-[#EFF6FF] dark:bg-blue-950/30 border border-[#0039A6]/25 dark:border-blue-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 no-print">
+              <div className="space-y-0.5 text-xs">
+                <p className="font-bold text-[#0039A6] dark:text-blue-300">
+                  Continue o treinamento: o que fazer após protocolar?
+                </p>
+                <p className="text-[#334155] dark:text-slate-300">
+                  Use este folio para simular <strong>Subsanación (5 dias úteis)</strong>, pagamento da{' '}
+                  <strong>Orden de Giro</strong> e download do <strong>Estampado Electrónico + RUT</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPostProtocol}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0039A6] hover:bg-[#002F87] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+              >
+                Simular Pós-Protocolo
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           {/* Tabela de dados protocolados */}
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">

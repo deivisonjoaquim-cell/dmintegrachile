@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Check, Globe, Lock, ShieldCheck } from 'lucide-react';
+import { BookOpen, Check, FlaskConical, Globe, Lock, ShieldCheck } from 'lucide-react';
 import { SERMIG_PORTAL_STEPS, type SermigPortalStepId, type SermigStepMeta } from '../../utils/sermigSimulator';
 
 interface SermigPortalChromeProps {
@@ -174,9 +174,19 @@ export const SermigPortalChrome: React.FC<SermigPortalChromeProps> = ({
 
 interface SermigGuideSidebarProps {
   currentStep: SermigPortalStepId;
+  progressPct?: number;
+  visaName?: string;
+  trapActionLabel?: string;
+  onTriggerTrap?: () => void;
 }
 
-export const SermigGuideSidebar: React.FC<SermigGuideSidebarProps> = ({ currentStep }) => {
+export const SermigGuideSidebar: React.FC<SermigGuideSidebarProps> = ({
+  currentStep,
+  progressPct,
+  visaName,
+  trapActionLabel,
+  onTriggerTrap,
+}) => {
   const stepMeta = SERMIG_PORTAL_STEPS.find((s) => s.id === currentStep) || SERMIG_PORTAL_STEPS[0];
 
   return (
@@ -184,6 +194,26 @@ export const SermigGuideSidebar: React.FC<SermigGuideSidebarProps> = ({ currentS
       aria-label="Guia passo a passo em português"
       className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B1320] p-5 space-y-4"
     >
+      {/* Progresso ao vivo do treino */}
+      {typeof progressPct === 'number' && (
+        <div className="pb-3 border-b border-[#E2E8F0] dark:border-[#1E293B] space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-[#475569] dark:text-slate-400 truncate">
+              {visaName ? `Treino: ${visaName}` : 'Progresso da simulação'}
+            </span>
+            <span className="font-mono font-bold tabular-nums text-[#0039A6] dark:text-blue-400 shrink-0">
+              {progressPct}%
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#0039A6] dark:bg-blue-400 transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(0, progressPct))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="space-y-1">
         <p className="text-xs font-semibold text-[#0039A6] dark:text-[#60A5FA] flex items-center gap-1.5">
           <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
@@ -197,6 +227,23 @@ export const SermigGuideSidebar: React.FC<SermigGuideSidebarProps> = ({ currentS
       <p className="text-xs sm:text-[13px] text-[#334155] dark:text-slate-300 leading-relaxed">
         {stepMeta.guideSummary}
       </p>
+
+      {/* Mini dicionário contextual da tela */}
+      {stepMeta.keyTerms.length > 0 && (
+        <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2">
+          <p className="text-xs font-semibold text-[#0F172A] dark:text-slate-200">
+            Termos desta tela (ES → PT)
+          </p>
+          <dl className="space-y-1.5 text-xs">
+            {stepMeta.keyTerms.map((term) => (
+              <div key={term.es} className="flex flex-col">
+                <dt className="font-semibold text-[#0039A6] dark:text-blue-400">{term.es}</dt>
+                <dd className="text-[#475569] dark:text-slate-300">{term.pt}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] space-y-2">
         <p className="text-xs font-semibold text-[#991B1B] dark:text-rose-300">
@@ -219,6 +266,20 @@ export const SermigGuideSidebar: React.FC<SermigGuideSidebarProps> = ({ currentS
           {stepMeta.proTip}
         </p>
       </div>
+
+      {/* Botão interativo de teste de armadilha real SERMIG */}
+      {onTriggerTrap && trapActionLabel && (
+        <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B]">
+          <button
+            type="button"
+            onClick={onTriggerTrap}
+            className="w-full py-2 px-3 rounded-lg border border-amber-300 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-950/50 inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <FlaskConical className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{trapActionLabel}</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 };
