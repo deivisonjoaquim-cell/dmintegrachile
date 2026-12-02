@@ -16,6 +16,7 @@ import {
   Copy,
   Download,
   Eye,
+  FileDown,
   FileSignature,
   FileText,
   FolderOpen,
@@ -60,7 +61,10 @@ import { buildImmigrationDossierHighlights } from '../utils/immigrationDossierMo
 import { getSignatureDocTypeMeta, summarizeClientSignatureQueue } from '../utils/multiDocumentPackage';
 import { importModuleWithRetry, lazyWithRetry } from '../utils/dynamicImportRecovery';
 import { subscribeClientDocumentChat } from '../services/chatService';
+import { listUserCostSimulations } from '../services/costSimulationService';
 import { subscribeUserIdentityDocuments } from '../services/identityDocumentService';
+import type { LiveCostSimulationSnapshot } from '../utils/clientConsolidatedPdfModel';
+import { buildProcessEvolutionModel } from '../utils/processEvolutionModel';
 import type { PortalChatTopicId } from '../utils/documentChat';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -236,7 +240,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [lawOpen, setLawOpen] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-  const [pdfBusy, setPdfBusy] = useState<'diagnostico' | 'resumo_consolidado' | 'progresso' | 'preview' | null>(null);
+  const [pdfBusy, setPdfBusy] = useState<
+    'diagnostico' | 'resumo_consolidado' | 'consolidado_cliente' | 'progresso' | 'preview' | null
+  >(null);
   const [pdfPreview, setPdfPreview] = useState<{ title: string; filename: string; blobUrl: string } | null>(null);
   const [viewingGenDoc, setViewingGenDoc] = useState<GeneratedDocument | null>(null);
   const [signingGenDoc, setSigningGenDoc] = useState<GeneratedDocument | null>(null);
@@ -753,6 +759,114 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     );
   }
 
+  // Exportação consolidada em PDF (Status do Processo + Alertas + Honorários/Pagamentos + Simulações de Custo no Chile)
+  // Compartilhada entre o portal pré-contratual (diagnóstico/pendente) e o portal completo do cliente.
+  const handlePreviewClientConsolidatedPdf = async (liveSnapshot?: LiveCostSimulationSnapshot | null) => {
+    if (pdfBusy) return;
+    setPdfBusy('consolidado_cliente');
+    setFeedbackMsg(null);
+    try {
+      const currentCase = portalStage === 'contratado' ? cases[0] || null : null;
+      const scopedDocs =
+        portalStage === 'contratado'
+          ? currentCase
+            ? (() => {
+                const byCase = docs.filter((d) => d.caseId === currentCase.id);
+                return byCase.length > 0 ? byCase : docs;
+              })()
+            : docs
+          : [];
+      const currentClient = client || portalClient;
+      const currentLead = clientLeads[0] || null;
+      const currentThermo =
+        portalStage === 'contratado'
+          ? calcularTermometroDocumentos(scopedDocs, empresa.bloqueioProtocoloMinimo || 100)
+          : null;
+
+      let resolvedModality: 'completa' | 'orientativa' = 'completa';
+      if (portalStage === 'contratado') {
+        const accessRes =
+          portalAccess?.kind === 'active_paid'
+            ? portalAccess
+            : resolveClientPortalAccess({
+                userProfile,
+                client: currentClient,
+                activeCase: currentCase,
+                leads: clientLeads,
+              });
+        if (accessRes.kind === 'active_paid') {
+          resolvedModality = accessRes.modality;
+        }
+      }
+
+      const stageLabel =
+        portalStage === 'contratado'
+          ? CONSULTANCY_PLANS[resolvedModality].nome
+          : portalStage === 'pendente'
+            ? 'Liberação em Andamento'
+            : 'Diagnóstico Gratuito';
+
+      const currentProcessEvolution = currentCase
+        ? buildProcessEvolutionModel({
+            activeCase: currentCase,
+            docs: scopedDocs,
+            assessments,
+            lead: currentLead,
+            deadlines,
+            modality: resolvedModality,
+            currentReadinessPct: currentThermo?.notaGeral,
+          })
+        : null;
+
+      const savedCostSimulations = await listUserCostSimulations(userProfile.uid).catch(() => []);
+
+      const { buildClientConsolidatedPdfBlob } = await importModuleWithRetry(
+        () => import('../components/pdf/ClientConsolidatedSummaryPdf'),
+      );
+      const { blob, filename } = await buildClientConsolidatedPdfBlob({
+        empresa,
+        userProfile,
+        client: currentClient,
+        dependents: portalStage === 'contratado' ? dependents : [],
+        activeCase: currentCase,
+        lead: currentLead,
+        docs: scopedDocs,
+        identityDocs,
+        deadlines: portalStage === 'contratado' ? deadlines : [],
+        appointments: portalStage === 'contratado' ? appointments : [],
+        budgets: portalStage === 'contratado' ? budgets : [],
+        financials: portalStage === 'contratado' ? financials : [],
+        costSimulations: savedCostSimulations,
+        liveCostSimulation: liveSnapshot || null,
+        criticalAlertsSnapshot: criticalDocumentAlertsSnapshot,
+        processEvolution: currentProcessEvolution,
+        thermo: currentThermo,
+        portalStageLabel: stageLabel,
+      });
+
+      const blobUrl = URL.createObjectURL(blob);
+      setPdfPreview((prev) => {
+        if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+        return {
+          title: 'Pré-visualização: Resumo Consolidado — Processo & Custos (PDF)',
+          filename,
+          blobUrl,
+        };
+      });
+    } catch (err) {
+      reportAppError(err, { source: 'pdf' });
+      const friendly = translateAppError(err, { source: 'pdf' });
+      setFeedbackMsg(
+        friendly?.message ||
+          (err instanceof Error
+            ? err.message
+            : 'Não foi possível gerar o Resumo Consolidado em PDF.'),
+      );
+    } finally {
+      setPdfBusy(null);
+    }
+  };
+
   // Transição unificada: Modo Diagnóstico Gratuito ou Liberação Pendente gerenciado centralmente pelo AppContext.
   // Assim que a equipe liberar portalLiberado=true no Firestore, o AppContext transiciona automaticamente para 'contratado'.
   if (portalStage === 'gratuito' || portalStage === 'pendente') {
@@ -909,6 +1023,16 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             <div className="hidden md:flex items-center gap-2 shrink-0">
               <button
                 type="button"
+                data-testid="portal-consolidated-summary-pdf-btn"
+                disabled={pdfBusy !== null}
+                onClick={() => void handlePreviewClientConsolidatedPdf()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <FileDown className="w-3.5 h-3.5 shrink-0" />
+                <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo PDF'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={toggleTheme}
                 aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
                 aria-pressed={isDark}
@@ -958,6 +1082,20 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   role="menu"
                   className="absolute right-0 mt-1.5 w-56 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-xl py-1.5 z-50"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="mobile-portal-consolidated-pdf-btn"
+                    disabled={pdfBusy !== null}
+                    onClick={() => {
+                      setMobileUtilityOpen(false);
+                      void handlePreviewClientConsolidatedPdf();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0F3D91] dark:text-[#C9A86A] hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5 disabled:opacity-50"
+                  >
+                    <FileDown className="w-4 h-4 shrink-0" />
+                    {pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Exportar Resumo PDF'}
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -1234,6 +1372,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               dependents={[]}
               leads={clientLeads}
               empresa={empresa}
+              onExportConsolidatedPdf={handlePreviewClientConsolidatedPdf}
+              exportConsolidatedBusy={pdfBusy === 'consolidado_cliente'}
             />
           )}
 
@@ -1271,6 +1411,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
+                setFeedbackMsg(`PDF baixado com sucesso (${pdfPreview.filename}).`);
               }}
             />
           </Suspense>
@@ -1920,6 +2061,16 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           <div className="hidden md:flex items-center gap-1.5 lg:gap-2 shrink-0">
             <button
               type="button"
+              data-testid="portal-consolidated-summary-pdf-btn"
+              disabled={pdfBusy !== null}
+              onClick={() => void handlePreviewClientConsolidatedPdf()}
+              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <FileDown className="w-3.5 h-3.5 shrink-0" />
+              <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo PDF'}</span>
+            </button>
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
               aria-pressed={isDark}
@@ -1989,6 +2140,20 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   role="menu"
                   className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-xl py-1.5 z-50"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="mobile-portal-consolidated-pdf-btn"
+                    disabled={pdfBusy !== null}
+                    onClick={() => {
+                      setMobileUtilityOpen(false);
+                      void handlePreviewClientConsolidatedPdf();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0F3D91] dark:text-[#C9A86A] hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5 disabled:opacity-50"
+                  >
+                    <FileDown className="w-4 h-4 shrink-0" />
+                    {pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Exportar Resumo PDF'}
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -3174,6 +3339,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 dependents={dependents}
                 leads={clientLeads}
                 empresa={empresa}
+                onExportConsolidatedPdf={handlePreviewClientConsolidatedPdf}
+                exportConsolidatedBusy={pdfBusy === 'consolidado_cliente'}
               />
             )}
 
@@ -3855,6 +4022,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               document.body.appendChild(a);
               a.click();
               document.body.removeChild(a);
+              setFeedbackMsg(`PDF baixado com sucesso (${pdfPreview.filename}).`);
             }}
           />
         </Suspense>

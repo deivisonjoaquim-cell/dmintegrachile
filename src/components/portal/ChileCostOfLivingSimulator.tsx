@@ -6,6 +6,7 @@ import {
   CalendarRange,
   Check,
   Compass,
+  FileDown,
   FolderCheck,
   GraduationCap,
   HeartPulse,
@@ -80,6 +81,7 @@ import { formatDateBR } from '../../utils/formatters';
 import { ChileArrivalProjectionPanel } from './ChileArrivalProjectionPanel';
 import { ChileCostRankingPanel } from './ChileCostRankingPanel';
 import { ChileLocalitySelector } from './ChileLocalitySelector';
+import type { LiveCostSimulationSnapshot } from '../../utils/clientConsolidatedPdfModel';
 
 interface ChileCostOfLivingSimulatorProps {
   userProfile: UserProfile;
@@ -87,6 +89,8 @@ interface ChileCostOfLivingSimulatorProps {
   dependents?: Dependent[];
   leads?: Lead[];
   empresa: EmpresaConfig;
+  onExportConsolidatedPdf?: (liveSnapshot: LiveCostSimulationSnapshot) => void | Promise<void>;
+  exportConsolidatedBusy?: boolean;
 }
 
 type SimulatorAnalysisTab = 'distribuicao' | 'ranking' | 'chegada';
@@ -107,6 +111,8 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   dependents = [],
   leads = [],
   empresa,
+  onExportConsolidatedPdf,
+  exportConsolidatedBusy = false,
 }) => {
   const primaryLead = leads[0] || null;
 
@@ -412,6 +418,31 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
     }
   };
 
+  const handleExportConsolidatedPdfClick = () => {
+    if (!onExportConsolidatedPdf || exportConsolidatedBusy) return;
+    const liveSnapshot: LiveCostSimulationSnapshot = {
+      title: scenarioTitle.trim() || undefined,
+      cityId,
+      compareCityId: compareEnabled ? compareCityId : undefined,
+      housingProfile,
+      lifestyleTier,
+      healthPlan,
+      mobilityMode,
+      educationTier,
+      seasonMode,
+      adults,
+      dependentsCount,
+      exchangeRateBrlClp,
+      monthlyClpTotal: comparison.primary.monthlyClpTotal,
+      monthlyBrlTotal: comparison.primary.monthlyBrlTotal,
+      compareMonthlyClpTotal: comparison.compare?.monthlyClpTotal,
+      arrivalReserveClp: comparison.primary.arrivalReserveClp,
+      arrivalReserveBrl: comparison.primary.arrivalReserveBrl,
+      notes: scenarioNotes.trim() || undefined,
+    };
+    void onExportConsolidatedPdf(liveSnapshot);
+  };
+
   return (
     <div className="space-y-6" data-testid="chile-cost-simulator">
       {/* Cabeçalho Institucional + Seletor de Moeda (CLP / BRL / UF) */}
@@ -468,14 +499,28 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
               <Compass className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5 sm:mt-0" />
               <span className="leading-relaxed">{diagnosticDefaults.summaryBannerText}</span>
             </div>
-            <button
-              type="button"
-              onClick={applyDiagnosticDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#192842] whitespace-nowrap shrink-0 self-start sm:self-auto"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Sincronizar do diagnóstico
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={applyDiagnosticDefaults}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#192842] whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Sincronizar do diagnóstico
+              </button>
+              {onExportConsolidatedPdf && (
+                <button
+                  type="button"
+                  data-testid="simulator-consolidated-pdf-btn"
+                  disabled={exportConsolidatedBusy}
+                  onClick={handleExportConsolidatedPdfClick}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  <FileDown className="w-3.5 h-3.5 shrink-0" />
+                  <span>{exportConsolidatedBusy ? 'Gerando PDF...' : 'Exportar PDF Consolidado'}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
