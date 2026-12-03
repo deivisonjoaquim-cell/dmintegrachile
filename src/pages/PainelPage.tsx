@@ -1142,8 +1142,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 },
                 {
                   id: 'apostila_apresentacoes',
-                  label: 'Apostila & Apresentações',
-                  title: 'Manual de uso do painel e apresentações PDF para clientes e parceiros B2B',
+                  label: 'Manual de Uso & Apresentações',
+                  title: 'Manual oficial de uso do painel, FAQ, rotinas e apresentações PDF para clientes e parceiros',
                   icon: <BookOpen className="w-4 h-4 shrink-0" />,
                   active: activeHub === 'config' && configTab === 'apostila_apresentacoes',
                   badge: 0,
@@ -1415,6 +1415,25 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <kbd className="hidden md:inline px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-[#0D1422] border border-[#DDD6C7] dark:border-[#263652] text-[#4A5A6D] dark:text-slate-300 rounded">
                 Ctrl+K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              data-testid="panel-header-manual-btn"
+              onClick={() => {
+                setActiveHub('config');
+                setConfigTab('apostila_apresentacoes');
+                setSelectedCaseId(null);
+              }}
+              title="Abrir Manual de Uso do Painel e Apresentações PDF"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                activeHub === 'config' && configTab === 'apostila_apresentacoes'
+                  ? 'border-[#C9A86A] bg-[#070E1C] text-[#E5C77B]'
+                  : 'border-[#DDD6C7] dark:border-[#263652] bg-white dark:bg-[#111C30] text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#16243A]'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
+              <span className="hidden md:inline">Manual de Uso</span>
             </button>
 
             <button
@@ -1744,7 +1763,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   >
                     <span className="flex items-center gap-2">
                       <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>Apostila &amp; Apresentações</span>
+                      <span>Manual de Uso &amp; Apresentações</span>
                     </span>
                   </button>
                   <button

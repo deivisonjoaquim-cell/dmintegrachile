@@ -322,8 +322,8 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
   },
   {
     id: 'apostila_apresentacoes',
-    label: 'Apostila & Apresentações',
-    description: 'Manual de uso do painel e apresentações PDF para clientes e parceiros B2B',
+    label: 'Manual de Uso & Apresentações',
+    description: 'Manual completo do painel, FAQ operacional e apresentações PDF para clientes e parceiros B2B',
     roles: ['admin', 'consultor', 'assistente'],
   },
   {

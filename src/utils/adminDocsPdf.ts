@@ -3,6 +3,8 @@ import type { EmpresaConfig } from '../types/domain';
 import type {
   ExecutivePresentationDeck,
   ManualChapter,
+  ManualFaqItem,
+  ManualShortcutItem,
   RoutineBlock,
 } from './adminDocsLibrary';
 
@@ -41,8 +43,10 @@ export function downloadAdminManualPdf(params: {
   empresa: EmpresaConfig;
   chapters: ManualChapter[];
   routines: RoutineBlock[];
+  faqs?: ManualFaqItem[];
+  shortcuts?: ManualShortcutItem[];
 }): string {
-  const { empresa, chapters, routines } = params;
+  const { empresa, chapters, routines, faqs = [], shortcuts = [] } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -287,9 +291,77 @@ export function downloadAdminManualPdf(params: {
     y += blockNeeded + 4;
   }
 
+  // --- FAQ & SHORTCUTS APPENDIX ---
+  if (faqs.length > 0) {
+    ensureSpace(50);
+    doc.setFillColor(...NAVY);
+    doc.roundedRect(margin, y, contentW, 18, 2.5, 2.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(...GOLD_BRIGHT);
+    doc.text('SOLUCAO RAPIDA · DUVIDAS FREQUENTES DA EQUIPE', margin + 5, y + 6.5);
+    doc.setFontSize(11.5);
+    doc.setTextColor(...WHITE);
+    doc.text('Perguntas Frequentes de Operacao do Painel (FAQ)', margin + 5, y + 13.5);
+    y += 24;
+
+    for (const faq of faqs) {
+      const qLines = doc.splitTextToSize(cleanPdfText(faq.question), contentW - 10);
+      const aLines = doc.splitTextToSize(cleanPdfText(faq.answer), contentW - 10);
+      const boxH = 11 + qLines.length * 4.5 + aLines.length * 4.2;
+      ensureSpace(boxH + 3);
+
+      doc.setFillColor(...SURFACE);
+      doc.setDrawColor(...BORDER);
+      doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(...NAVY);
+      doc.text(qLines, margin + 5, y + 6);
+
+      const ay = y + 6 + qLines.length * 4.5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.4);
+      doc.setTextColor(...MUTED);
+      doc.text(aLines, margin + 5, ay);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...ROYAL);
+      doc.text(cleanPdfText(`Onde resolver: ${faq.whereToFix}`), margin + 5, ay + aLines.length * 4.2 + 1.5);
+
+      y += boxH + 3.5;
+    }
+  }
+
+  if (shortcuts.length > 0) {
+    const sNeeded = 20 + shortcuts.length * 7;
+    ensureSpace(sNeeded);
+    doc.setFillColor(...WHITE);
+    doc.setDrawColor(...GOLD);
+    doc.roundedRect(margin, y, contentW, sNeeded - 2, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(...NAVY);
+    doc.text('ATALHOS DE TECLADO & NAVEGACAO RAPIDA', margin + 5, y + 7);
+    let sy = y + 14;
+    for (const sc of shortcuts) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...ROYAL);
+      doc.text(`[${cleanPdfText(sc.keys)}]`, margin + 5, sy);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(...INK);
+      const desc = doc.splitTextToSize(`${cleanPdfText(sc.action)} - ${cleanPdfText(sc.detail)}`, contentW - 34)[0] || '';
+      doc.text(desc, margin + 28, sy);
+      sy += 6.5;
+    }
+  }
+
   drawFooter(pageNum);
 
-  const fileName = `apostila-uso-painel-dm-integra-chile.pdf`;
+  const fileName = `manual-uso-painel-dm-integra-chile.pdf`;
   doc.save(fileName);
   return fileName;
 }

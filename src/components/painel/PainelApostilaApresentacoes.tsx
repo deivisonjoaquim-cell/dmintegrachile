@@ -1,16 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
   FileText,
   Handshake,
+  HelpCircle,
+  Keyboard,
   Mail,
   MessageCircle,
   Presentation,
+  Printer,
+  RotateCcw,
   Search,
   Users,
 } from 'lucide-react';
@@ -18,9 +23,12 @@ import type { EmpresaConfig, Lead, UserRole } from '../../types/domain';
 import {
   ADMIN_DAILY_ROUTINES,
   ADMIN_MANUAL_CHAPTERS,
+  ADMIN_MANUAL_FAQS,
+  ADMIN_MANUAL_SHORTCUTS,
   buildClientPresentationDeck,
   buildPartnerPresentationDeck,
   filterManualChapters,
+  filterManualFaqs,
   getRoleManualSummary,
   type ClientPresentationInput,
   type ExecutivePresentationDeck,
@@ -74,10 +82,27 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveStudioTab>('apostila');
 
-  // Manual State
+  // Manual State (checklist progress persisted in localStorage)
+  const MANUAL_PROGRESS_KEY = 'dm_painel_manual_checklist_v1';
   const [manualQuery, setManualQuery] = useState('');
   const [activeChapterId, setActiveChapterId] = useState<string>(ADMIN_MANUAL_CHAPTERS[0].id);
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [openFaqId, setOpenFaqId] = useState<string | null>(ADMIN_MANUAL_FAQS[0].id);
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem(MANUAL_PROGRESS_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MANUAL_PROGRESS_KEY, JSON.stringify(checkedItems));
+    } catch {
+      // ignore storage errors
+    }
+  }, [checkedItems]);
 
   // Client Presentation State
   const [clientForm, setClientForm] = useState<ClientPresentationInput>({
@@ -113,6 +138,18 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
   };
 
   const filteredChapters = useMemo(() => filterManualChapters(manualQuery), [manualQuery]);
+  const filteredFaqs = useMemo(() => filterManualFaqs(manualQuery), [manualQuery]);
+  const totalChecklistCount = useMemo(
+    () => ADMIN_MANUAL_CHAPTERS.reduce((acc, ch) => acc + ch.checklist.length, 0),
+    [],
+  );
+  const completedChecklistCount = useMemo(
+    () => Object.values(checkedItems).filter(Boolean).length,
+    [checkedItems],
+  );
+  const checklistPct =
+    totalChecklistCount > 0 ? Math.round((completedChecklistCount / totalChecklistCount) * 100) : 0;
+
   const activeChapter = useMemo(
     () =>
       filteredChapters.find((c) => c.id === activeChapterId) ||
@@ -147,8 +184,10 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
       empresa,
       chapters: ADMIN_MANUAL_CHAPTERS,
       routines: ADMIN_DAILY_ROUTINES,
+      faqs: ADMIN_MANUAL_FAQS,
+      shortcuts: ADMIN_MANUAL_SHORTCUTS,
     });
-    showFeedback(`Apostila baixada: ${file}`);
+    showFeedback(`Manual de Uso baixado: ${file}`);
   };
 
   const handleDownloadDeck = (deck: ExecutivePresentationDeck, orientation: 'landscape' | 'portrait') => {
@@ -579,20 +618,28 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-3xl">
             <p className="text-xs font-semibold tracking-[0.06em] uppercase text-[#0F3D91] dark:text-[#E5C77B]">
-              Central Editorial &amp; Comercial · Uso Interno da Equipe
+              Manual Oficial &amp; Central Comercial · Painel Administrativo
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1F33] dark:text-white text-balance">
-              Apostila de Uso &amp; Apresentações Comerciais
+              Manual de Uso do Painel &amp; Apresentações Comerciais
             </h1>
             <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-              Consulte o manual operacional completo do painel administrativo e gere apresentações executivas em PDF (Slides 16:9 ou Proposta A4) prontas para enviar a clientes em potencial e parceiros B2B.
+              Guia passo a passo de todas as telas, permissões, rotinas diárias e FAQ operacional da equipe — integrado ao gerador de apresentações em PDF para clientes e parceiros B2B.
             </p>
             <p className="text-xs text-[#6B7280] dark:text-slate-400 pt-0.5">
               {getRoleManualSummary(role)}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0 no-print">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold border border-[#D8D0C0] dark:border-[#243754] bg-[#FAF9F6] dark:bg-[#132038] text-[#0B1F33] dark:text-slate-100 hover:bg-[#F1ECE2] dark:hover:bg-[#1B2C4A] transition-colors whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 shrink-0 text-[#0F3D91] dark:text-[#E5C77B]" />
+              Imprimir Guia
+            </button>
             <button
               type="button"
               data-testid="download-manual-pdf-header"
@@ -600,7 +647,7 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
               <Download className="w-4 h-4 shrink-0" />
-              Baixar Apostila Completa (PDF)
+              Baixar Manual Completo (PDF)
             </button>
           </div>
         </div>
@@ -609,15 +656,15 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
         <div
           role="tablist"
           aria-label="Documentos da central editorial"
-          className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[#E5DFD2] dark:border-[#1E2E47]"
+          className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[#E5DFD2] dark:border-[#1E2E47] no-print"
         >
           {(
             [
               {
                 id: 'apostila' as const,
                 num: '01.',
-                title: 'Apostila Oficial de Uso',
-                desc: '6 módulos operacionais + rotinas diárias + PDF A4',
+                title: 'Manual de Uso do Painel',
+                desc: '6 capítulos passo a passo + FAQ + atalhos + PDF A4',
                 icon: BookOpen,
               },
               {
@@ -702,14 +749,34 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Chapter Search & Index */}
             <div className="xl:col-span-4 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-4">
-              <div className="space-y-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B]">
-                  Sumário Interativo
-                </p>
-                <div className="flex items-center gap-2 text-xs text-[#6B7280] dark:text-slate-400 tabular-nums">
-                  <span>{ADMIN_MANUAL_CHAPTERS.length} capítulos</span>
-                  <span aria-hidden="true">·</span>
-                  <span>22 min leitura total</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B]">
+                    Sumário do Manual
+                  </p>
+                  {completedChecklistCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCheckedItems({})}
+                      title="Reiniciar progresso do treinamento"
+                      className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-white"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Zerar
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-slate-400 tabular-nums">
+                  <span>{ADMIN_MANUAL_CHAPTERS.length} capítulos · 22 min</span>
+                  <span className="font-mono font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
+                    {completedChecklistCount}/{totalChecklistCount} ({checklistPct}%)
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#EFECE4] dark:bg-[#132038] overflow-hidden">
+                  <div
+                    className="h-full bg-[#0F3D91] dark:bg-[#E5C77B] transition-all duration-300"
+                    style={{ width: `${checklistPct}%` }}
+                  />
                 </div>
               </div>
 
@@ -929,6 +996,96 @@ export const PainelApostilaApresentacoes: React.FC<PainelApostilaApresentacoesPr
                   </ul>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Operational FAQ & Keyboard Shortcuts Row */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <div
+              data-testid="manual-faq-section"
+              className="xl:col-span-8 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 space-y-4"
+            >
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B] flex items-center gap-1.5">
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  Solução Rápida · Perguntas Frequentes da Equipe
+                </p>
+                <h2 className="font-display text-lg font-bold text-[#0B1F33] dark:text-white">
+                  Dúvidas Comuns no Dia a Dia do Painel
+                </h2>
+              </div>
+
+              {filteredFaqs.length === 0 ? (
+                <p className="text-xs text-[#6B7280] dark:text-slate-400 py-3">
+                  Nenhuma dúvida frequente corresponde à busca atual.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#EFECE4] dark:divide-[#18253A] border-y border-[#EFECE4] dark:border-[#18253A]">
+                  {filteredFaqs.map((faq) => {
+                    const isOpen = openFaqId === faq.id;
+                    return (
+                      <div key={faq.id}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
+                          className="w-full py-3.5 flex items-center justify-between gap-4 text-left group"
+                        >
+                          <span className="text-xs sm:text-[13px] font-semibold text-[#0B1F33] dark:text-white group-hover:text-[#0F3D91] dark:group-hover:text-[#E5C77B] transition-colors">
+                            {faq.question}
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 shrink-0 text-[#6B7280] dark:text-slate-400 transition-transform ${
+                              isOpen ? 'rotate-180 text-[#0F3D91] dark:text-[#E5C77B]' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="pb-4 space-y-1.5">
+                            <p className="text-xs text-[#374151] dark:text-slate-300 leading-relaxed">
+                              {faq.answer}
+                            </p>
+                            <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#93C5FD]">
+                              Onde resolver: {faq.whereToFix}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="xl:col-span-4 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 space-y-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B] flex items-center gap-1.5">
+                  <Keyboard className="w-3.5 h-3.5" />
+                  Produtividade
+                </p>
+                <h2 className="font-display text-lg font-bold text-[#0B1F33] dark:text-white">
+                  Atalhos Rápidos
+                </h2>
+              </div>
+
+              <div className="space-y-3">
+                {ADMIN_MANUAL_SHORTCUTS.map((sc) => (
+                  <div
+                    key={sc.keys}
+                    className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#09111E] p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#0B1F33] dark:text-white">{sc.action}</span>
+                      <kbd className="px-2 py-0.5 rounded border border-[#D8D0C0] dark:border-[#243754] bg-white dark:bg-[#0D1422] font-mono text-[11px] font-bold text-[#0F3D91] dark:text-[#E5C77B] whitespace-nowrap shrink-0">
+                        {sc.keys}
+                      </kbd>
+                    </div>
+                    <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 leading-relaxed">
+                      {sc.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

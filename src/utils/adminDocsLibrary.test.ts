@@ -4,9 +4,12 @@ import type { EmpresaConfig } from '../types/domain';
 import {
   ADMIN_DAILY_ROUTINES,
   ADMIN_MANUAL_CHAPTERS,
+  ADMIN_MANUAL_FAQS,
+  ADMIN_MANUAL_SHORTCUTS,
   buildClientPresentationDeck,
   buildPartnerPresentationDeck,
   filterManualChapters,
+  filterManualFaqs,
   getRoleManualSummary,
 } from './adminDocsLibrary';
 
@@ -37,14 +40,18 @@ const sampleEmpresa: EmpresaConfig = {
   diasAlertaRevisaoLegal: 90,
 };
 
-describe('adminDocsLibrary — Apostila de Uso & Apresentações Comerciais', () => {
-  it('provides 6 structured operational manual chapters and 3 daily/weekly routine blocks', () => {
+describe('adminDocsLibrary — Manual de Uso & Apresentações Comerciais', () => {
+  it('provides 6 structured operational manual chapters, 3 routines, 6 FAQs, and 4 shortcuts', () => {
     assert.equal(ADMIN_MANUAL_CHAPTERS.length, 6);
     assert.equal(ADMIN_DAILY_ROUTINES.length, 3);
+    assert.equal(ADMIN_MANUAL_FAQS.length, 6);
+    assert.equal(ADMIN_MANUAL_SHORTCUTS.length, 4);
     for (const ch of ADMIN_MANUAL_CHAPTERS) {
       assert.ok(ch.steps.length >= 3, `Chapter ${ch.id} should have at least 3 detailed steps`);
       assert.ok(ch.checklist.length >= 3, `Chapter ${ch.id} should have at least 3 checklist items`);
     }
+    assert.ok(filterManualFaqs('simulador').length >= 1);
+    assert.equal(filterManualFaqs('').length, ADMIN_MANUAL_FAQS.length);
   });
 
   it('filters manual chapters cleanly with accent-insensitive search', () => {

@@ -268,6 +268,71 @@ export const ADMIN_DAILY_ROUTINES: RoutineBlock[] = [
   },
 ];
 
+export interface ManualFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  whereToFix: string;
+}
+
+export interface ManualShortcutItem {
+  keys: string;
+  action: string;
+  detail: string;
+}
+
+export const ADMIN_MANUAL_FAQS: ManualFaqItem[] = [
+  {
+    id: 'faq-portal-login',
+    question: 'O cliente fez login com Google, mas não vê o caso completo no Portal. O que fazer?',
+    answer:
+      'Verifique na Etapa 3 (Clientes & Portal) se o botão "Portal Liberado" está ativo e se o e-mail salvo no cadastro é idêntico ao Gmail usado pelo cliente no login.',
+    whereToFix: 'Etapa 3 · Clientes & Portal',
+  },
+  {
+    id: 'faq-modalidade',
+    question: 'Como mudar um cliente da Consultoria Orientativa (6 etapas) para Completa (15 etapas)?',
+    answer:
+      'Abra a ficha do cliente na Etapa 3 (Clientes & Portal), altere a modalidade contratada para "Consultoria Completa" e salve. O Portal do Cliente atualiza automaticamente a linha do tempo.',
+    whereToFix: 'Etapa 3 · Clientes & Portal',
+  },
+  {
+    id: 'faq-simulador',
+    question: 'Como liberar o Simulador SERMIG para um cliente específico treinar?',
+    answer:
+      'Acesse "Simulador SERMIG" no menu lateral, localize o cliente na barra de liberação e ative a chave "Liberado". O cliente passa a ver o simulador imediatamente no Portal.',
+    whereToFix: 'Rede & Ferramentas · Simulador SERMIG',
+  },
+  {
+    id: 'faq-validade-60d',
+    question: 'Como evitar que certidões vençam antes do protocolo no SERMIG?',
+    answer:
+      'Use a Etapa 4 (Documentação & Dossiê) seguindo a ordem numérica de emissão. O sistema destaca documentos próximos de 60 dias para você segurar a emissão de antecedentes até o momento certo.',
+    whereToFix: 'Etapa 4 · Documentação & Dossiê',
+  },
+  {
+    id: 'faq-parceiros',
+    question: 'Onde aprovar empresas e profissionais que se inscreveram em /seja-parceiro?',
+    answer:
+      'Todas as inscrições B2B chegam em tempo real em "Parceiros" no menu lateral. Revise os dados enviados, valide os documentos e publique para aparecer na vitrine /parceiros e no Portal.',
+    whereToFix: 'Rede & Ferramentas · Parceiros',
+  },
+  {
+    id: 'faq-backup-auditoria',
+    question: 'Como conferir quem alterou um caso ou baixar backup dos dados?',
+    answer:
+      'Usuários Admin podem acessar Configurações → Equipe, Backups & Auditoria para exportar backup completo em JSON e consultar a trilha cronológica de ações da equipe.',
+    whereToFix: 'Configurações · Equipe, Backups & Auditoria',
+  },
+];
+
+export const ADMIN_MANUAL_SHORTCUTS: ManualShortcutItem[] = [
+  { keys: 'Ctrl + K', action: 'Busca Global & Comandos', detail: 'Localiza qualquer cliente, processo, lead, parceiro ou tela em 1 segundo.' },
+  { keys: '/', action: 'Atalho Rápido de Busca', detail: 'Abre a paleta de busca global fora de campos de texto.' },
+  { keys: 'Esc', action: 'Fechar Janelas & Menus', detail: 'Fecha modais, gavetas rápidas e a paleta de comandos imediatamente.' },
+  { keys: 'Hoje', action: 'Triagem Matinal', detail: 'Mostra automaticamente a ação mais urgente do dia no topo da tela.' },
+];
+
 export function filterManualChapters(query: string): ManualChapter[] {
   const q = normalizeSearchText(query);
   if (!q) return ADMIN_MANUAL_CHAPTERS;
@@ -285,6 +350,14 @@ export function filterManualChapters(query: string): ManualChapter[] {
     );
     return haystack.includes(q);
   });
+}
+
+export function filterManualFaqs(query: string): ManualFaqItem[] {
+  const q = normalizeSearchText(query);
+  if (!q) return ADMIN_MANUAL_FAQS;
+  return ADMIN_MANUAL_FAQS.filter((item) =>
+    normalizeSearchText(`${item.question} ${item.answer} ${item.whereToFix}`).includes(q),
+  );
 }
 
 export interface DeckKpiItem {
