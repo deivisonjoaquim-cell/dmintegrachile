@@ -71,6 +71,7 @@ import {
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
+import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
 
 const PainelAnalyticsRecharts = lazy(() =>
   import('./PainelAnalyticsRecharts').then((m) => ({ default: m.PainelAnalyticsRecharts })),
@@ -971,6 +972,106 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           {/* ABA 1: ATENÇÃO HOJE (Urgências + Tarefas & Agenda) */}
           {workTab === 'hoje' && (
             <div className="space-y-4">
+              {/* Lead Scoring Automático & SLA de Primeiro Contato (> 2h) */}
+              {(() => {
+                const slaLeads = computeLeadSlaAlerts(leads, { slaThresholdHours: 2 }).slice(0, 5);
+                if (slaLeads.length === 0) return null;
+                const breachedCount = slaLeads.filter((l) => l.slaBreached).length;
+                return (
+                  <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#102033] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                        <div>
+                          <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
+                            Lead Scoring &amp; SLA de 1º Contato (Meta &le; 2h)
+                          </p>
+                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400">
+                            {breachedCount > 0
+                              ? `${breachedCount} lead(s) novo(s) aguardando resposta há mais de 2 horas — priorize o primeiro contato agora.`
+                              : 'Leads abertos ordenados por pontuação de conversão (0–100) com abordagem pronta no WhatsApp.'}
+                          </p>
+                        </div>
+                      </div>
+                      {onNavigateSection && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateSection('leads')}
+                          className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                        >
+                          Ver todos os leads →
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="divide-y divide-[#E5DFD2] dark:divide-[#1C324B] rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] overflow-hidden">
+                      {slaLeads.map((item) => (
+                        <div
+                          key={item.leadId}
+                          className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+                                {item.nome}
+                              </span>
+                              <span
+                                className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
+                                  item.score >= 75
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                    : item.score >= 55
+                                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                Score {item.score}/100 · {item.temperature}
+                              </span>
+                              {item.slaBreached ? (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 tabular-nums">
+                                  SLA +2h ({item.hoursWaiting}h sem 1º contato)
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
+                                  {item.hoursWaiting}h desde o cadastro
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">
+                              {item.recommendedRoute} · Origem: {item.origem}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {item.whatsapp ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openExternalSafe(
+                                    buildWhatsAppUrl(item.whatsapp, item.contextualWhatsAppMessage),
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                Abordar no WhatsApp
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onNavigateSection?.('leads')}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]"
+                              >
+                                Abrir lead
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Filtro rápido de busca na fila diária */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="relative flex-1 max-w-md">

@@ -13,6 +13,7 @@ import {
   Printer,
   Search,
   Trash2,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import {
@@ -52,6 +53,7 @@ import {
   type ThirdPartyCostEstimate,
   type ThirdPartyCostInput,
 } from '../../utils/financeUtils';
+import { computeRevenueForecast306090 } from '../../utils/strategicUpgradesEngine';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 import { ContractGeneratorModal } from './ContractGeneratorModal';
 import { BudgetPrintModal } from './BudgetPrintModal';
@@ -911,6 +913,15 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
     ...financeMetrics.monthlySeries.map((m) => m.recebidoBrl + m.previstoBrl),
   );
 
+  const revenueForecast = useMemo(
+    () =>
+      computeRevenueForecast306090(financialRecords, {
+        brlToClp: exchangeRates.brlClp,
+        usdBrl: exchangeRates.usdBrl,
+      }),
+    [financialRecords, exchangeRates.brlClp, exchangeRates.usdBrl],
+  );
+
   return (
     <div className="space-y-6">
       {/* Cabeçalho do Módulo */}
@@ -1007,6 +1018,53 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
       {/* KPIs Consolidados + Resumo por Moeda */}
       {sectionGroup !== 'contratos' && (
         <div className="space-y-3 no-print">
+          {/* Painel de Previsão de Receita (30 / 60 / 90 dias · R$ & CLP) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                <div>
+                  <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    Previsão de Receita (30 / 60 / 90 dias · BRL &amp; CLP)
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Projeção acumulada de parcelas pendentes com câmbio 1 BRL = {exchangeRates.brlClp} CLP · Eficiência de cobrança {revenueForecast.collectionEfficiencyPct}%
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Recebido no mês atual</span>
+                <span className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {formatCurrency(revenueForecast.receivedThisMonthBrl, 'BRL')}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {revenueForecast.buckets.map((bucket) => (
+                <div
+                  key={bucket.horizonDays}
+                  className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#101B2E] p-3.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      {bucket.label}
+                    </span>
+                    <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-[#1B2B46] text-slate-700 dark:text-slate-300 tabular-nums">
+                      {bucket.count} título(s)
+                    </span>
+                  </div>
+                  <p className="font-mono text-lg font-bold text-[#0F3D91] dark:text-[#60A5FA] tabular-nums">
+                    {formatCurrency(bucket.expectedBrl, 'BRL')}
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    ≈ {formatCurrency(bucket.expectedClp, 'CLP')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Recebido Consolidado (BRL)</p>

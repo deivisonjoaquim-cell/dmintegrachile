@@ -6,3 +6,4 @@ export { RelocationTimelinePlanner } from './RelocationTimelinePlanner';
 export { SalaryPurchasingPowerTool } from './SalaryPurchasingPowerTool';
 export { SermigRiskScannerTool } from './SermigRiskScannerTool';
 export { TotalMoveCapitalSimulator } from './TotalMoveCapitalSimulator';
+export { VisaQuizComparatorTool } from './VisaQuizComparatorTool';

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Scale,
   ShieldAlert,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
@@ -39,6 +40,7 @@ import {
   SalaryPurchasingPowerTool,
   SermigRiskScannerTool,
   TotalMoveCapitalSimulator,
+  VisaQuizComparatorTool,
 } from '../components/tools';
 
 interface FerramentasPageProps {
@@ -46,6 +48,7 @@ interface FerramentasPageProps {
 }
 
 const TOOL_ICON_MAP: Record<ExtendedToolId, React.ComponentType<{ className?: string }>> = {
+  quiz_visto: Sparkles,
   radar_risco: ShieldAlert,
   embarque: Calendar,
   checklist: FileCheck2,
@@ -130,8 +133,8 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
                   {isEsCL
-                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 7 Simuladores Gratuitos'
-                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 7 Ferramentas Gratuitas'}
+                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 8 Simuladores Gratuitos'
+                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 8 Ferramentas Gratuitas'}
                 </p>
               </div>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.08] text-balance">
@@ -294,6 +297,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
       {/* Active Tool Workspace */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
+        {activeTool === 'quiz_visto' && (
+          <VisaQuizComparatorTool
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
+        )}
         {activeTool === 'radar_risco' && (
           <SermigRiskScannerTool
             whatsapp={empresa.whatsapp}

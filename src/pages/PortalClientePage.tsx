@@ -48,7 +48,10 @@ import { DocumentChatWidget } from '../components/portal/DocumentChatWidget';
 import { ImmigrationJourneyStepper } from '../components/portal/ImmigrationJourneyStepper';
 import { ProcessTimeline } from '../components/portal/ProcessTimeline';
 import { QuickConsultantChat } from '../components/portal/QuickConsultantChat';
+import { ChileFirst90DaysGuide } from '../components/portal/ChileFirst90DaysGuide';
+import { FamilyPortalSummaryCard } from '../components/portal/FamilyPortalSummaryCard';
 import { SecureDocumentUploadSection } from '../components/portal/SecureDocumentUploadSection';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
 import { SkeletonBlock, UiButton } from '../components/ui/DesignSystem';
@@ -286,7 +289,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [npsComent, setNpsComent] = useState('');
   const [showPortalRadar, setShowPortalRadar] = useState(false);
   const [showEvolutionChart, setShowEvolutionChart] = useState(false);
-  const [overviewSection, setOverviewSection] = useState<'jornada' | 'prazos' | 'dossie'>('jornada');
+  const [overviewSection, setOverviewSection] = useState<'jornada' | 'chegada90' | 'familia' | 'prazos' | 'dossie'>('jornada');
   const [docsSection, setDocsSection] = useState<'checklist' | 'oficiais' | 'identidade'>('checklist');
   const [helpSection, setHelpSection] = useState<'suporte' | 'biblioteca' | 'parceiros' | 'simulador'>('suporte');
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
@@ -1062,6 +1065,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               >
                 {isDark ? <Sun className="w-3.5 h-3.5 text-[#C9A86A]" /> : <Moon className="w-3.5 h-3.5" />}
               </button>
+              <PWAInstallButton variant="portal" />
               <button
                 type="button"
                 disabled={syncCheckBusy}
@@ -2771,6 +2775,12 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     {(
                       [
                         { id: 'jornada', label: 'Jornada & Etapas', count: undefined },
+                        { id: 'chegada90', label: 'Primeiros 90 Dias no Chile', count: undefined },
+                        {
+                          id: 'familia',
+                          label: 'Resumo Familiar',
+                          count: dependents.length > 0 ? dependents.length + 1 : undefined,
+                        },
                         {
                           id: 'prazos',
                           label: 'Prazos & Alertas',
@@ -2870,6 +2880,28 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         </Suspense>
                       )}
                     </div>
+                  )}
+
+                  {/* SUB-ABA A2: PRIMEIROS 90 DIAS NO CHILE */}
+                  {overviewSection === 'chegada90' && (
+                    <ChileFirst90DaysGuide
+                      clientId={client?.id}
+                      clientName={client?.nomeCompleto}
+                    />
+                  )}
+
+                  {/* SUB-ABA A3: RESUMO FAMILIAR CONSOLIDADO */}
+                  {overviewSection === 'familia' && (
+                    <FamilyPortalSummaryCard
+                      client={client}
+                      activeCase={activeCase}
+                      dependents={dependents}
+                      docs={activeDocs}
+                      onGoToDocuments={() => {
+                        setDocsSection('checklist');
+                        setTab('documentos');
+                      }}
+                    />
                   )}
 
                   {/* SUB-ABA B: PRAZOS & ALERTAS */}

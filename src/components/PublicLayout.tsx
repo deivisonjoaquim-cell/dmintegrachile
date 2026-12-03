@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -8,6 +8,7 @@ import { buildWhatsAppUrl, formatDateBR, openExternalSafe } from '../utils/forma
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
 import { LanguageFlagSelector } from './LanguageFlagSelector';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface PublicLayoutProps {
   currentPath: string;
@@ -30,6 +31,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const { locale, setLocale, t, translateText } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 520);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -228,6 +239,8 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                 <Moon className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
+
+            <PWAInstallButton variant="header" />
 
             <span aria-hidden="true" className="hidden lg:inline-block h-5 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" />
 
@@ -458,6 +471,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               </div>
 
               <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
+                <PWAInstallButton variant="footer" />
                 <LanguageFlagSelector
                   locale={locale}
                   onChange={setLocale}
@@ -516,6 +530,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             {t.mobileBar.whatsappCta}
           </a>
         </div>
+      )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label={locale === 'es-CL' ? 'Volver arriba' : 'Voltar ao topo'}
+          title={locale === 'es-CL' ? 'Volver arriba' : 'Voltar ao topo'}
+          className={`fixed right-4 z-40 inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#D1D5DB] dark:border-[#263652] bg-white/95 dark:bg-[#0D1422]/95 text-[#0B1628] dark:text-slate-100 shadow-md hover:bg-[#F1F4F8] dark:hover:bg-[#16233B] transition-all no-print ${
+            showMobileCtaBar ? 'bottom-16 md:bottom-6' : 'bottom-6'
+          }`}
+        >
+          <ArrowUp className="w-4 h-4" aria-hidden="true" />
+        </button>
       )}
     </div>
   );

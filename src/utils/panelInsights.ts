@@ -9,9 +9,11 @@ import type {
   Task,
   UserRole,
 } from '../types/domain';
+import { ADMIN_MANUAL_CHAPTERS, ADMIN_MANUAL_FAQS } from './adminDocsLibrary';
 import type { calcularUrgencias } from './caseMetrics';
 import { daysUntilDate, formatCurrency, formatDateBR } from './formatters';
 import type { OperationalWorkflowStage, PanelHubDefinition } from './panelNavigation';
+import { TOOLS_CATALOG } from './toolsCatalog';
 
 export type PanelUrgencyItem = ReturnType<typeof calcularUrgencias>[number];
 
@@ -279,6 +281,7 @@ export type CommandItemCategory =
   | 'Documento'
   | 'Parceiro'
   | 'Base Legal'
+  | 'Manual'
   | 'Ferramenta';
 
 export type CommandItemAction =
@@ -549,6 +552,51 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
           action: { type: 'legacy', section: 'legal' },
         });
       }
+    }
+  }
+
+  // Indexa as 8 ferramentas públicas/consultivas do catálogo (/ferramentas)
+  for (const tool of TOOLS_CATALOG) {
+    if (
+      normalizeSearchText(`${tool.labelPt} ${tool.shortDescPt} ${tool.num}`).includes(q)
+    ) {
+      results.push({
+        id: `catalog_tool_${tool.id}`,
+        category: 'Ferramenta',
+        title: `${tool.num} · ${tool.labelPt}`,
+        subtitle: tool.shortDescPt,
+        keywords: `${tool.labelPt} ${tool.shortDescPt}`,
+        action: { type: 'legacy', section: 'ferramentas' },
+      });
+    }
+  }
+
+  // Indexa capítulos e FAQs do Manual de Uso & Apostila do Painel
+  for (const ch of ADMIN_MANUAL_CHAPTERS) {
+    if (
+      normalizeSearchText(`${ch.title} ${ch.summary} ${ch.whereInPanel} ${ch.audience}`).includes(q)
+    ) {
+      results.push({
+        id: `manual_ch_${ch.id}`,
+        category: 'Manual',
+        title: `Manual ${ch.number} · ${ch.title}`,
+        subtitle: `${ch.whereInPanel} · ${ch.summary}`,
+        keywords: `${ch.title} ${ch.whereInPanel} manual apostila`,
+        action: { type: 'legacy', section: 'apostila_apresentacoes' },
+      });
+    }
+  }
+
+  for (const faq of ADMIN_MANUAL_FAQS) {
+    if (normalizeSearchText(`${faq.question} ${faq.answer} ${faq.whereToFix}`).includes(q)) {
+      results.push({
+        id: `manual_faq_${faq.id}`,
+        category: 'Manual',
+        title: faq.question,
+        subtitle: `FAQ · ${faq.whereToFix}`,
+        keywords: `${faq.question} ${faq.whereToFix} faq ajuda manual`,
+        action: { type: 'legacy', section: 'apostila_apresentacoes' },
+      });
     }
   }
 

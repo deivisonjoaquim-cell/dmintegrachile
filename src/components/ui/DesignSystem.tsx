@@ -1,7 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { BrandRibbon } from '../BrandLogo';
-import { SignaturePadCanvas } from '../contracts/SignaturePadCanvas';
+
+const LazySignaturePadCanvas = React.lazy(() =>
+  import('../contracts/SignaturePadCanvas').then((m) => ({ default: m.SignaturePadCanvas })),
+);
 
 interface UiButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'success' | 'ghost';
@@ -464,14 +467,20 @@ export const DrawSignaturePad: React.FC<{
 
   return (
     <div className="space-y-2.5">
-      <SignaturePadCanvas
-        initialDataUrl={initialDataUrl}
-        disabled={disabled}
-        onChange={(dataUrl) => {
-          setCurrentDataUrl(dataUrl);
-          onChange?.(dataUrl);
-        }}
-      />
+      <Suspense
+        fallback={
+          <div className="h-[180px] rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] animate-pulse" />
+        }
+      >
+        <LazySignaturePadCanvas
+          initialDataUrl={initialDataUrl}
+          disabled={disabled}
+          onChange={(dataUrl) => {
+            setCurrentDataUrl(dataUrl);
+            onChange?.(dataUrl);
+          }}
+        />
+      </Suspense>
 
       {!hideSaveButton && onSave && (
         <div className="flex items-center justify-end">
@@ -516,6 +525,18 @@ export function useSeoMetadata(params: {
     ensureMeta('meta[name="description"]', 'name', 'description', params.description);
     ensureMeta('meta[property="og:title"]', 'property', 'og:title', params.title);
     ensureMeta('meta[property="og:description"]', 'property', 'og:description', params.description);
+    ensureMeta('meta[property="og:site_name"]', 'property', 'og:site_name', params.orgName);
+    ensureMeta('meta[property="og:url"]', 'property', 'og:url', params.url || window.location.href);
+    ensureMeta('meta[name="twitter:title"]', 'name', 'twitter:title', params.title);
+    ensureMeta('meta[name="twitter:description"]', 'name', 'twitter:description', params.description);
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = params.url || `${window.location.origin}${window.location.pathname}`;
 
     const scriptId = 'dm-integra-org-jsonld';
     let script = document.getElementById(scriptId) as HTMLScriptElement | null;
@@ -534,6 +555,7 @@ export function useSeoMetadata(params: {
       telephone: params.whatsapp || undefined,
       url: params.url || window.location.origin,
       areaServed: ['BR', 'CL'],
+      serviceType: ['Assessoria de Imigração para o Chile', 'Visto SERMIG', 'RUT Chileno', 'Relocation Brasil-Chile'],
     });
   }, [params.title, params.description, params.orgName, params.email, params.whatsapp, params.url]);
 }

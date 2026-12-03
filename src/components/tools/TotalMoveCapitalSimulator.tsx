@@ -7,6 +7,7 @@ import {
   MessageCircle,
   PiggyBank,
   Target,
+  Users,
 } from 'lucide-react';
 import {
   Bar,
@@ -33,6 +34,7 @@ import {
 } from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import type { SimpleHouseholdProfile } from '../../utils/relocationToolsEngine';
+import { computeFamilyRelocationBudget } from '../../utils/strategicUpgradesEngine';
 
 interface TotalMoveCapitalSimulatorProps {
   whatsapp: string;
@@ -57,6 +59,10 @@ export const TotalMoveCapitalSimulator: React.FC<TotalMoveCapitalSimulatorProps>
   const [airfarePerPersonBrl, setAirfarePerPersonBrl] = useState<number>(1850);
   const [currentSavingsBrl, setCurrentSavingsBrl] = useState<number>(30000);
   const [monthlySavingsCapacityBrl, setMonthlySavingsCapacityBrl] = useState<number>(4000);
+  const [familyAdults, setFamilyAdults] = useState<number>(2);
+  const [familyChildren, setFamilyChildren] = useState<number>(1);
+  const [healthSystem, setHealthSystem] = useState<'fonasa' | 'isapre'>('fonasa');
+  const [schoolTier, setSchoolTier] = useState<'publica' | 'subvencionada' | 'privada'>('subvencionada');
 
   const result = useMemo(
     () =>
@@ -82,6 +88,20 @@ export const TotalMoveCapitalSimulator: React.FC<TotalMoveCapitalSimulatorProps>
       rate.brlToClp,
       rate.ufClp,
     ],
+  );
+
+  const familyBudget = useMemo(
+    () =>
+      computeFamilyRelocationBudget({
+        adultsCount: familyAdults,
+        childrenCount: familyChildren,
+        healthSystem,
+        schoolTier,
+        baseMonthlyCityClp: result.monthlyLivingClp,
+        brlToClp: rate.brlToClp,
+        reserveMonths,
+      }),
+    [familyAdults, familyChildren, healthSystem, schoolTier, result.monthlyLivingClp, rate.brlToClp, reserveMonths],
   );
 
   const chartData = useMemo(
@@ -484,6 +504,132 @@ export const TotalMoveCapitalSimulator: React.FC<TotalMoveCapitalSimulatorProps>
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* Calculadora de Custo Familiar (Titular + Dependentes · Fonasa vs Isapre · Escola) */}
+        <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#E5C77B] inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                Calculadora Familiar · Titular + Dependentes
+              </p>
+              <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white mt-0.5">
+                Projeção com Saúde (Fonasa vs Isapre) e Escola em {result.city.shortName}
+              </h3>
+            </div>
+            <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-[#F1F5FF] dark:bg-[#132038] text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
+              {familyBudget.totalMembers} pessoa(s)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-[#0B1628] dark:text-slate-200 block">Adultos</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[1, 2].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setFamilyAdults(n)}
+                    className={`py-2 rounded-lg font-semibold border ${
+                      familyAdults === n
+                        ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-transparent'
+                        : 'border-[#E5E7EB] dark:border-[#1E2E47] text-[#475569] dark:text-slate-300'
+                    }`}
+                  >
+                    {n === 1 ? '1 adulto' : 'Casal (2)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-[#0B1628] dark:text-slate-200 block">
+                Filhos / Dependentes ({familyChildren})
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={4}
+                value={familyChildren}
+                onChange={(e) => setFamilyChildren(Number(e.target.value))}
+                className="w-full accent-[#0F3D91] dark:accent-[#E5C77B] mt-2"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-[#0B1628] dark:text-slate-200 block">Sistema de Saúde</label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'fonasa', label: 'Fonasa' },
+                    { id: 'isapre', label: 'Isapre' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setHealthSystem(s.id)}
+                    className={`py-2 rounded-lg font-semibold border ${
+                      healthSystem === s.id
+                        ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-transparent'
+                        : 'border-[#E5E7EB] dark:border-[#1E2E47] text-[#475569] dark:text-slate-300'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-[#0B1628] dark:text-slate-200 block">Escola dos Filhos</label>
+              <select
+                value={schoolTier}
+                onChange={(e) => setSchoolTier(e.target.value as 'publica' | 'subvencionada' | 'privada')}
+                className="w-full rounded-lg border border-[#E5E7EB] dark:border-[#1E2E47] px-2.5 py-2 text-xs bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-white"
+              >
+                <option value="publica">Pública Municipal</option>
+                <option value="subvencionada">Subvencionada</option>
+                <option value="privada">Colégio Particular</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#0B1220] p-3.5">
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">Custo Mensal Familiar</p>
+              <p className="font-mono text-lg font-bold text-[#0B1628] dark:text-white tabular-nums mt-0.5">
+                {formatBrl(familyBudget.monthlyTotalBrl)}
+              </p>
+              <p className="font-mono text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                {formatClp(familyBudget.monthlyTotalClp)} / mês
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#0B1220] p-3.5">
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                Saúde ({healthSystem.toUpperCase()}) + Escola
+              </p>
+              <p className="font-mono text-lg font-bold text-[#0F3D91] dark:text-[#60A5FA] tabular-nums mt-0.5">
+                {formatClpCompact(familyBudget.monthlyHealthClp + familyBudget.monthlySchoolClp)}
+              </p>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                Saúde {formatClpCompact(familyBudget.monthlyHealthClp)} · Escola {formatClpCompact(familyBudget.monthlySchoolClp)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#0B1220] p-3.5">
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                Reserva Familiar ({reserveMonths} meses)
+              </p>
+              <p className="font-mono text-lg font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
+                {formatBrl(familyBudget.arrivalFamilyReserveBrl)}
+              </p>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                + {formatBrl(familyBudget.visaAndDocsExtraBrl)} est. docs dependentes
+              </p>
+            </div>
           </div>
         </div>
       </div>

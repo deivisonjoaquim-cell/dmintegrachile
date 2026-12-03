@@ -16,6 +16,7 @@ import {
 import type { SimpleHouseholdProfile } from './relocationToolsEngine';
 
 export type ExtendedToolId =
+  | 'quiz_visto'
   | 'radar_risco'
   | 'mapa_chile'
   | 'capital_total'

@@ -542,6 +542,33 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
 
+app.get('/sitemap.xml', (req, res) => {
+  const forwardedProto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const host = (req.get('x-forwarded-host') || req.get('host') || 'dmintegrachile.com').split(',')[0].trim();
+  const safeBase = `${forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : 'https'}://${host.replace(/[^\w.:-]/g, '')}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const publicRoutes = [
+    { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/diagnostico', changefreq: 'weekly', priority: '0.95' },
+    { path: '/ferramentas', changefreq: 'weekly', priority: '0.95' },
+    { path: '/quem-somos', changefreq: 'monthly', priority: '0.8' },
+    { path: '/videos', changefreq: 'weekly', priority: '0.8' },
+    { path: '/parceiros', changefreq: 'weekly', priority: '0.8' },
+    { path: '/seja-parceiro', changefreq: 'monthly', priority: '0.75' },
+    { path: '/acompanhar', changefreq: 'monthly', priority: '0.7' },
+  ];
+  const urlsXml = publicRoutes
+    .map(
+      (r) =>
+        `  <url>\n    <loc>${safeBase}${r.path}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>`,
+    )
+    .join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.status(200).send(xml);
+});
+
 interface CachedChileIndicators {
   brlToClp: number;
   clpToBrl: number;

@@ -51,9 +51,19 @@ export const TOOL_PILLARS: ToolPillarMeta[] = [
 
 export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
-    id: 'radar_risco',
+    id: 'quiz_visto',
     pillarId: 'visto_seguranca',
     num: '01',
+    labelPt: 'Qual Visto Combina Comigo? (45s)',
+    labelEs: '¿Qué Visa Combina Conmigo? (45s)',
+    shortDescPt: 'Compare 5 vistos lado a lado com prazo e custo',
+    shortDescEs: 'Compara 5 visas lado a lado con plazo y costo',
+    nextSuggestedToolId: 'radar_risco',
+  },
+  {
+    id: 'radar_risco',
+    pillarId: 'visto_seguranca',
+    num: '02',
     labelPt: 'Radar Anti-Rejeição SERMIG',
     labelEs: 'Radar Anti-Rechazo SERMIG',
     shortDescPt: 'Auditoria Ley 21.325 + Parecer PDF',
@@ -63,7 +73,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'embarque',
     pillarId: 'visto_seguranca',
-    num: '02',
+    num: '03',
     labelPt: 'Planejador de Embarque',
     labelEs: 'Planificador de Viaje',
     shortDescPt: 'Calendário reverso mês a mês até o RUT',
@@ -73,7 +83,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'checklist',
     pillarId: 'visto_seguranca',
-    num: '03',
+    num: '04',
     labelPt: 'Checklist & Taxas Oficiais',
     labelEs: 'Checklist y Tasas Oficiales',
     shortDescPt: 'Documentos, apostilas e taxas SERMIG/RUT',
@@ -83,7 +93,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'mapa_chile',
     pillarId: 'destinos_chile',
-    num: '04',
+    num: '05',
     labelPt: 'Mapa do Chile (16 Cidades)',
     labelEs: 'Mapa de Chile (16 Ciudades)',
     shortDescPt: 'Custos, clima e comparador lado a lado',
@@ -93,7 +103,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'cidades',
     pillarId: 'destinos_chile',
-    num: '05',
+    num: '06',
     labelPt: 'Descobridor de Cidade Ideal',
     labelEs: 'Descubridor de Ciudad Ideal',
     shortDescPt: 'Top 3 cidades pelo seu orçamento em R$',
@@ -103,22 +113,22 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
   {
     id: 'capital_total',
     pillarId: 'financas_cambio',
-    num: '06',
-    labelPt: 'Capital Total de Mudança',
-    labelEs: 'Capital Total de Mudanza',
-    shortDescPt: 'Do zero ao 3º mês + meta de poupança',
-    shortDescEs: 'Del día 0 al mes 3 + meta de ahorro',
+    num: '07',
+    labelPt: 'Capital Total & Custo Familiar',
+    labelEs: 'Capital Total y Costo Familiar',
+    shortDescPt: 'Do zero ao 3º mês + modo família Fonasa/Isapre',
+    shortDescEs: 'Del día 0 al mes 3 + modo familiar Fonasa/Isapre',
     nextSuggestedToolId: 'renda',
   },
   {
     id: 'renda',
     pillarId: 'financas_cambio',
-    num: '07',
+    num: '08',
     labelPt: 'Poder de Compra R$ ↔ CLP',
     labelEs: 'Poder Adquisitivo R$ ↔ CLP',
     shortDescPt: 'Quanto sua renda rende no Chile hoje',
     shortDescEs: 'Cuánto rinde tu ingreso en Chile hoy',
-    nextSuggestedToolId: 'radar_risco',
+    nextSuggestedToolId: 'quiz_visto',
   },
 ];
 

@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Allow: /ferramentas
+Allow: /diagnostico
+Allow: /quem-somos
+Allow: /videos
+Allow: /parceiros
+Allow: /seja-parceiro
+Disallow: /painel
+Disallow: /portal
+Disallow: /entrar-equipe
+Disallow: /api/
+
+Sitemap: /sitemap.xml
+

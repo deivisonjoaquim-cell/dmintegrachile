@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { BrandRibbon } from './components/BrandLogo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalErrorToast } from './components/GlobalErrorToast';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PublicLayout } from './components/PublicLayout';
 import { SkeletonBlock } from './components/ui/DesignSystem';
 import { AppProvider } from './contexts/AppContext';
@@ -90,6 +91,17 @@ const ROUTE_TITLES: Record<string, string> = {
   '/kit-logos': 'Kit de Identidade & Logos | D&M Integra Chile',
 };
 
+const ROUTE_DESCRIPTIONS: Record<string, string> = {
+  '/': 'Assessoria completa de imigração e relocation para brasileiros no Chile: visto SERMIG, RUT, diagnóstico gratuito e Portal do Cliente.',
+  '/ferramentas': '8 ferramentas gratuitas para morar no Chile: Quiz de Vistos, Custo Familiar BRL/CLP, Apostila de Haia, Poder de Compra e Cronograma.',
+  '/quem-somos': 'Conheça a D&M Integra Chile, nossa metodologia jurídica transparente sob a Ley 21.325 e nossa atuação Brasil-Chile.',
+  '/videos': 'Guias em vídeo sobre vistos chilenos, Acordo Mercosul, SERMIG, PDI, RUT e planejamento da mudança.',
+  '/parceiros': 'Rede curada de parceiros no Brasil e no Chile: imobiliárias, contabilidade fiscal, tradutores juramentados e RH.',
+  '/seja-parceiro': 'Cadastre sua empresa na rede de parceiros B2B da D&M Integra Chile e atenda brasileiros em mudança para o Chile.',
+  '/diagnostico': 'Faça seu diagnóstico migratório gratuito em 2 minutos, salve ou compartilhe com a família e receba sua rota SERMIG ideal.',
+  '/acompanhar': 'Acesse o Portal do Cliente da D&M Integra Chile para acompanhar documentos, prazos SERMIG e sua chegada ao Chile.',
+};
+
 function RouterView() {
   const [currentPath, setCurrentPath] = useState<string>(getInitialPath);
 
@@ -111,7 +123,36 @@ function RouterView() {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = ROUTE_TITLES[currentPath] || 'D&M Integra Chile – Relocation & Assessoria';
+    const title = ROUTE_TITLES[currentPath] || 'D&M Integra Chile – Relocation & Assessoria';
+    const description =
+      ROUTE_DESCRIPTIONS[currentPath] || ROUTE_DESCRIPTIONS['/'];
+    const canonicalUrl = `${window.location.origin}${currentPath === '/' ? '' : currentPath}`;
+
+    document.title = title;
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(selector);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    setMeta('meta[name="description"]', 'name', 'description', description);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', description);
+    setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', title);
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
   }, [currentPath]);
 
   const navigate = useCallback(
@@ -201,6 +242,7 @@ export default function App() {
         <LanguageProvider>
           <AppProvider>
             <RouterView />
+            <OfflineIndicator />
             <GlobalErrorToast />
           </AppProvider>
         </LanguageProvider>

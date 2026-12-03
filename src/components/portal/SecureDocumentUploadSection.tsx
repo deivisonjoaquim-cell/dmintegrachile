@@ -44,6 +44,7 @@ import {
   formatDateTimeBR,
   formatStandardDocFilename,
 } from '../../utils/formatters';
+import { preValidateClientDocumentUpload } from '../../utils/strategicUpgradesEngine';
 
 function addDaysIso(isoDate: string, days: number): string {
   const base = new Date(`${isoDate}T00:00:00Z`);
@@ -145,6 +146,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
 
   const [selectedDocId, setSelectedDocId] = useState<string>('');
   const [issueDate, setIssueDate] = useState<string>('');
+  const [stagedFile, setStagedFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -231,6 +233,18 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     return preview.metadataTags;
   }, [selectedDoc, userProfile, client]);
 
+  const stagedPreValidation = useMemo(() => {
+    if (!stagedFile || !selectedDoc) return null;
+    return preValidateClientDocumentUpload({
+      fileName: stagedFile.name,
+      fileSizeBytes: stagedFile.size,
+      mimeType: stagedFile.type,
+      issueDateIso: issueDate || selectedDoc.dataEmissao || undefined,
+      validityDays: selectedDoc.validadeDias || undefined,
+      docName: selectedDoc.nomeDocumento,
+    });
+  }, [stagedFile, selectedDoc, issueDate]);
+
   const executeSecureUpload = async (targetDoc: CaseDocument, file: File, explicitIssueDate?: string) => {
     setUploadFeedback(null);
     const check = validateClientUploadFile({
@@ -309,6 +323,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
       );
 
       setIssueDate('');
+      setStagedFile(null);
       setUploadFeedback({
         type: 'success',
         text: `Documento "${targetDoc.nomeDocumento}" enviado com sucesso (v${uploadRes.nextVersion}, ${formatFileSizeBytes(uploadRes.arquivoTamanhoBytes)}) e marcado automaticamente para revisão técnica.`,
@@ -335,7 +350,8 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     setDragActive(false);
     const droppedFile = e.dataTransfer.files?.[0];
     if (droppedFile && selectedDoc) {
-      void executeSecureUpload(selectedDoc, droppedFile, issueDate);
+      setUploadFeedback(null);
+      setStagedFile(droppedFile);
     }
   };
 
@@ -453,6 +469,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                   value={effectiveSelectedId}
                   onChange={(e) => {
                     setSelectedDocId(e.target.value);
+                    setStagedFile(null);
                     setUploadFeedback(null);
                   }}
                   disabled={uploadingDocId !== null}
@@ -542,12 +559,92 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file && selectedDoc) {
-                        void executeSecureUpload(selectedDoc, file, issueDate);
+                        setUploadFeedback(null);
+                        setStagedFile(file);
                       }
                       e.target.value = '';
                     }}
                   />
                 </div>
+
+                {/* Pré-validação Inteligente SERMIG antes do Envio */}
+                {stagedFile && stagedPreValidation && (
+                  <div
+                    role="region"
+                    aria-label="Pré-validação inteligente do documento antes do envio"
+                    className={`mt-4 rounded-xl border p-4 text-left space-y-3 ${
+                      stagedPreValidation.severity === 'blocker'
+                        ? 'border-red-300 dark:border-red-800/70 bg-red-50/70 dark:bg-red-950/35'
+                        : stagedPreValidation.severity === 'warning'
+                          ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30'
+                          : 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+                          Pré-validação SERMIG: {stagedFile.name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {stagedPreValidation.canUpload
+                            ? stagedPreValidation.severity === 'warning'
+                              ? 'Arquivo apto com observações — revise antes de confirmar o envio.'
+                              : 'Aprovado em todas as checagens automáticas. Pronto para enviar.'
+                            : 'Envio bloqueado para evitar reprovação no SERMIG — corrija o(s) item(ns) em vermelho.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStagedFile(null)}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                        aria-label="Cancelar arquivo selecionado"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <ul className="space-y-1.5">
+                      {stagedPreValidation.checks.map((item) => (
+                        <li key={item.id} className="flex items-start gap-2 text-xs">
+                          {item.status === 'ok' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                          ) : item.status === 'warning' ? (
+                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <span className="font-semibold text-[#0B1F33] dark:text-slate-100">{item.label}: </span>
+                            <span className="text-slate-700 dark:text-slate-300">{item.detail}</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setStagedFile(null)}
+                        className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                      >
+                        Trocar arquivo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!stagedPreValidation.canUpload || uploadingDocId !== null}
+                        onClick={() => {
+                          if (stagedFile && selectedDoc) {
+                            void executeSecureUpload(selectedDoc, stagedFile, issueDate);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Confirmar e enviar ao cofre
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Barra de progresso ao vivo */}
                 {uploadingDocId !== null && (
