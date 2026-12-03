@@ -7,10 +7,13 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   MessageCircle,
   Users,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   calculateReverseRelocationPlan,
@@ -21,6 +24,7 @@ import {
 interface RelocationTimelinePlannerProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
+  onRequestPdf?: (payload: LeadMagnetDossierPayload) => void;
 }
 
 const MONTH_OPTIONS = [
@@ -41,8 +45,10 @@ const MONTH_OPTIONS = [
 export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps> = ({
   whatsapp,
   onNavigate,
+  onRequestPdf,
 }) => {
   const { isEsCL } = useLanguage();
+  const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const defaultTarget = useMemo(() => {
     const d = new Date();
     d.setMonth(d.getMonth() + 8);
@@ -326,12 +332,68 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
+            {onRequestPdf && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRequestPdf({
+                    toolId: 'embarque',
+                    toolTitle: 'Planejador Reverso de Embarque (Brasil -> Chile)',
+                    headline: `Início recomendado: ${plan.recommendedStartLabel} (Meta: ${plan.targetMonthLabel})`,
+                    subtitle: `${plan.routeLabel} · ${plan.legalBasis}`,
+                    recommendedRoute: plan.routeLabel,
+                    leadTemperature: plan.urgencyStatus === 'ideal' ? 'Morno' : 'Quente',
+                    kpis: [
+                      {
+                        label: 'Início Ideal',
+                        value: plan.recommendedStartLabel,
+                        sublabel: statusVisual.label,
+                      },
+                      {
+                        label: 'Meta de Chegada',
+                        value: plan.targetMonthLabel,
+                        sublabel: hasFamily ? 'Mudança em família' : 'Mudança individual',
+                      },
+                      {
+                        label: 'Ciclo Estimado',
+                        value: `${plan.totalEstimatedMonthsMin}-${plan.totalEstimatedMonthsMax} meses`,
+                        sublabel: 'Até Estampado + RUT',
+                      },
+                    ],
+                    sections: [
+                      {
+                        title: 'Diagnóstico da Janela de Prazo',
+                        bullets: [plan.urgencyHeadline, plan.urgencyGuidance],
+                      },
+                      {
+                        title: 'Cronograma em 5 Fases (Brasil -> Chile)',
+                        bullets: plan.milestones.map(
+                          (m) => `${m.phaseNumber}. ${m.title} (${m.dateWindowLabel} · ${m.locationLabel}): ${m.summary}`,
+                        ),
+                      },
+                    ],
+                    consultantNotesSummary: `Cronograma reverso: meta ${plan.targetMonthLabel}, início ${plan.recommendedStartLabel}, rota ${plan.routeLabel}, família=${hasFamily}.`,
+                    whatsappSummary: plan.whatsappSummary,
+                    exchangeRateBrlClp: rate.brlToClp,
+                    ufRateClp: rate.ufClp,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                {isEsCL ? 'Descargar Cronograma PDF Gratis' : 'Baixar Cronograma PDF Grátis'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('/diagnostico')}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                onRequestPdf
+                  ? 'border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white'
+                  : 'text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]'
+              }`}
             >
-              {isEsCL ? 'Validar en el Diagnóstico Gratuito' : 'Validar no Diagnóstico Gratuito'}
+              {isEsCL ? 'Validar en el Diagnóstico' : 'Validar no Diagnóstico'}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <a

@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   Compass,
+  Download,
   MapPin,
   MessageCircle,
   Mountain,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { formatBrl, formatClpCompact, formatUf } from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
@@ -24,11 +26,13 @@ import {
 interface ChileCityMatcherToolProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
+  onRequestPdf?: (payload: LeadMagnetDossierPayload) => void;
 }
 
 export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
   whatsapp,
   onNavigate,
+  onRequestPdf,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
@@ -363,12 +367,53 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
           </div>
 
           <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-wrap items-center gap-3">
+            {onRequestPdf && top3[0] && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRequestPdf({
+                    toolId: 'cidades',
+                    toolTitle: 'Ranking Personalizado — Top 3 Cidades Ideais no Chile',
+                    headline: `Melhor encaixe para ${formatBrl(monthlyBudgetBrl)}/mês: ${top3[0].city.shortName}`,
+                    subtitle: `Perfil ${household === 'solo' ? '1 pessoa' : household === 'casal' ? 'Casal' : 'Família com filhos'} · 16 cidades avaliadas com câmbio ao vivo.`,
+                    recommendedRoute: 'Residência Temporária Mercosul',
+                    leadTemperature: 'Morno',
+                    kpis: top3.map((m, idx) => ({
+                      label: `Top ${idx + 1} · ${m.city.shortName}`,
+                      value: `${formatBrl(m.monthlyBrl)}/mês`,
+                      sublabel: `Chegada: ${formatBrl(m.arrivalReserveBrl)}`,
+                    })),
+                    sections: [
+                      {
+                        title: 'Detalhamento do Seu Top 3 no Chile',
+                        bullets: top3.map(
+                          (m, idx) =>
+                            `${idx + 1}. ${m.city.name} (${m.city.region}): ${formatBrl(m.monthlyBrl)}/mês (${formatClpCompact(m.monthlyClp)} · ${formatUf(m.monthlyUf)}) — ${m.reasons[0]}`,
+                        ),
+                      },
+                    ],
+                    consultantNotesSummary: `Descobridor de Cidades: orçamento ${formatBrl(monthlyBudgetBrl)}/mês, perfil ${household}, Top 3: ${top3.map((m) => m.city.shortName).join(', ')}.`,
+                    whatsappSummary: whatsappText,
+                    exchangeRateBrlClp: rate.brlToClp,
+                    ufRateClp: rate.ufClp,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {isEsCL ? 'Descargar Top 3 en PDF Gratis' : 'Baixar Top 3 em PDF Grátis'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('/diagnostico')}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                onRequestPdf
+                  ? 'border border-[#D1D5DB] dark:border-[#2B3D5B] bg-[#F8FAFC] dark:bg-[#131D30] text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1B2A44]'
+                  : 'text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]'
+              }`}
             >
-              {isEsCL ? 'Iniciar Diagnóstico para estas ciudades' : 'Iniciar Diagnóstico para morar lá'}
+              {isEsCL ? 'Iniciar Diagnóstico' : 'Iniciar Diagnóstico'}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <a

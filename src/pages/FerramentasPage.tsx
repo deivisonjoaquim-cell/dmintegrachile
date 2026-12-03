@@ -23,34 +23,49 @@ import {
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../utils/breakthroughToolsEngine';
 import { formatClp } from '../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../utils/formatters';
-import { ChileCityMatcherTool } from '../components/tools/ChileCityMatcherTool';
-import { ChileInteractiveMapExplorer } from '../components/tools/ChileInteractiveMapExplorer';
-import { DocumentFeeEstimatorTool } from '../components/tools/DocumentFeeEstimatorTool';
-import { LeadMagnetPdfModal } from '../components/tools/LeadMagnetPdfModal';
-import { RelocationTimelinePlanner } from '../components/tools/RelocationTimelinePlanner';
-import { SalaryPurchasingPowerTool } from '../components/tools/SalaryPurchasingPowerTool';
-import { SermigRiskScannerTool } from '../components/tools/SermigRiskScannerTool';
-import { TotalMoveCapitalSimulator } from '../components/tools/TotalMoveCapitalSimulator';
+import {
+  TOOL_PILLARS,
+  VALID_TOOL_IDS,
+  getToolEntry,
+  getToolsByPillar,
+  type ToolPillarId,
+} from '../utils/toolsCatalog';
+import {
+  ChileCityMatcherTool,
+  ChileInteractiveMapExplorer,
+  DocumentFeeEstimatorTool,
+  LeadMagnetPdfModal,
+  RelocationTimelinePlanner,
+  SalaryPurchasingPowerTool,
+  SermigRiskScannerTool,
+  TotalMoveCapitalSimulator,
+} from '../components/tools';
 
 interface FerramentasPageProps {
   onNavigate: (path: string) => void;
 }
 
-const VALID_TOOLS: ExtendedToolId[] = [
-  'radar_risco',
-  'mapa_chile',
-  'capital_total',
-  'embarque',
-  'cidades',
-  'renda',
-  'checklist',
-];
+const TOOL_ICON_MAP: Record<ExtendedToolId, React.ComponentType<{ className?: string }>> = {
+  radar_risco: ShieldAlert,
+  embarque: Calendar,
+  checklist: FileCheck2,
+  mapa_chile: Map,
+  cidades: Compass,
+  capital_total: Landmark,
+  renda: Scale,
+};
+
+const PILLAR_ICON_MAP: Record<ToolPillarId, React.ComponentType<{ className?: string }>> = {
+  visto_seguranca: ShieldAlert,
+  destinos_chile: Map,
+  financas_cambio: Landmark,
+};
 
 function readInitialToolFromUrl(): ExtendedToolId {
   if (typeof window === 'undefined') return 'radar_risco';
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('tool') as ExtendedToolId | null;
-  if (raw && VALID_TOOLS.includes(raw)) return raw;
+  if (raw && VALID_TOOL_IDS.includes(raw)) return raw;
   return 'radar_risco';
 }
 
@@ -76,79 +91,19 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
     }
   };
 
-  const tabs: Array<{
-    id: ExtendedToolId;
-    num: string;
-    labelPt: string;
-    labelEs: string;
-    shortDescPt: string;
-    shortDescEs: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    {
-      id: 'radar_risco',
-      num: '01',
-      labelPt: 'Radar Anti-Rejeição',
-      labelEs: 'Radar Anti-Rechazo',
-      shortDescPt: 'Auditoria Ley 21.325 + Parecer PDF',
-      shortDescEs: 'Auditoría Ley 21.325 + Informe PDF',
-      icon: ShieldAlert,
-    },
-    {
-      id: 'mapa_chile',
-      num: '02',
-      labelPt: 'Mapa do Chile (16 Cidades)',
-      labelEs: 'Mapa de Chile (16 Ciudades)',
-      shortDescPt: 'Custos, clima e comparador no mapa',
-      shortDescEs: 'Costos, clima y comparador en mapa',
-      icon: Map,
-    },
-    {
-      id: 'capital_total',
-      num: '03',
-      labelPt: 'Capital Total de Mudança',
-      labelEs: 'Capital Total de Mudanza',
-      shortDescPt: 'Do zero ao 3º mês + meta financeira',
-      shortDescEs: 'Del día 0 al mes 3 + meta financiera',
-      icon: Landmark,
-    },
-    {
-      id: 'embarque',
-      num: '04',
-      labelPt: 'Planejador de Embarque',
-      labelEs: 'Planificador de Viaje',
-      shortDescPt: 'Calendário reverso até o RUT',
-      shortDescEs: 'Calendario inverso hasta el RUT',
-      icon: Calendar,
-    },
-    {
-      id: 'cidades',
-      num: '05',
-      labelPt: 'Cidade Ideal',
-      labelEs: 'Ciudad Ideal',
-      shortDescPt: 'Top 3 pelo seu orçamento em R$',
-      shortDescEs: 'Top 3 según tu presupuesto',
-      icon: Compass,
-    },
-    {
-      id: 'renda',
-      num: '06',
-      labelPt: 'Poder de Compra',
-      labelEs: 'Poder Adquisitivo',
-      shortDescPt: 'Quanto sua renda R$ / CLP rende',
-      shortDescEs: 'Cuánto rinde tu ingreso R$ / CLP',
-      icon: Scale,
-    },
-    {
-      id: 'checklist',
-      num: '07',
-      labelPt: 'Checklist & Taxas',
-      labelEs: 'Checklist y Tasas',
-      shortDescPt: 'Documentos, apostilas e SERMIG',
-      shortDescEs: 'Documentos, apostillas y SERMIG',
-      icon: FileCheck2,
-    },
-  ];
+  const activeEntry = getToolEntry(activeTool);
+  const activePillarId = activeEntry.pillarId;
+  const activePillarTools = getToolsByPillar(activePillarId);
+  const nextSuggestedEntry = getToolEntry(activeEntry.nextSuggestedToolId);
+  const NextToolIcon = TOOL_ICON_MAP[nextSuggestedEntry.id];
+
+  const handleSelectPillar = (pillarId: ToolPillarId) => {
+    if (pillarId === activePillarId) return;
+    const pillarTools = getToolsByPillar(pillarId);
+    if (pillarTools.length > 0) {
+      handleSelectTool(pillarTools[0].id);
+    }
+  };
 
   const waGeneral = buildWhatsAppUrl(
     empresa.whatsapp,
@@ -168,15 +123,15 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             background: 'radial-gradient(circle, rgba(201,168,106,0.45) 0%, rgba(7,14,28,0) 70%)',
           }}
         />
-        <div className="relative max-w-7xl mx-auto px-5 sm:px-8 py-12 lg:py-14 space-y-7">
+        <div className="relative max-w-7xl mx-auto px-5 sm:px-8 py-12 lg:py-14 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
             <div className="lg:col-span-8 space-y-3">
               <div className="flex items-center gap-3">
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
                   {isEsCL
-                    ? 'Suite Exclusiva de Herramientas · 7 Simuladores Gratuitos'
-                    : 'Suíte Exclusiva de Planejamento · 7 Ferramentas Gratuitas'}
+                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 7 Simuladores Gratuitos'
+                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 7 Ferramentas Gratuitas'}
                 </p>
               </div>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.08] text-balance">
@@ -186,8 +141,8 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               </h1>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
                 {isEsCL
-                  ? 'Tecnología real aplicada a la Ley Nº 21.325 y al cambio CLP/BRL en vivo. Simula tu escenario en segundos y descarga un dossier ejecutivo personalizado.'
-                  : 'Inteligência jurídica da Ley Nº 21.325 combinada com câmbio CLP/BRL e UF em tempo real. Simule seu cenário sem burocracia e baixe seu dossiê executivo em PDF.'}
+                  ? 'Inteligencia aplicada a la Ley Nº 21.325 y al cambio CLP/BRL en vivo. Elige un pilar abajo, simula tu escenario y descarga tu dossier ejecutivo en PDF.'
+                  : 'Inteligência jurídica da Ley Nº 21.325 combinada com câmbio CLP/BRL e UF em tempo real. Escolha um pilar abaixo, simule seu cenário e baixe seu dossiê executivo em PDF.'}
               </p>
             </div>
 
@@ -224,64 +179,121 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             </div>
           </div>
 
-          {/* 7-Tool Clean Tab Navigation */}
-          <div
-            role="tablist"
-            aria-label={isEsCL ? 'Herramientas interactivas' : 'Ferramentas interativas'}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1"
-          >
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTool === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`tool-tab-${tab.id}`}
-                  onClick={() => handleSelectTool(tab.id)}
-                  className={`text-left rounded-xl p-3.5 border transition-all flex items-start gap-3 ${
-                    active
-                      ? 'bg-white text-[#070E1C] border-[#E5C77B] shadow-[0_12px_30px_rgba(0,0,0,0.28)]'
-                      : 'bg-white/[0.04] text-white border-white/12 hover:bg-white/[0.08] hover:border-white/25'
-                  }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#070E1C] text-[#E5C77B]' : 'bg-white/[0.06] text-[#E5C77B]'
+          {/* 3 Symmetrical Thematic Pillars */}
+          <div className="space-y-4">
+            <div
+              role="navigation"
+              aria-label={isEsCL ? 'Pilares de herramientas' : 'Pilares de ferramentas'}
+              className="grid grid-cols-1 md:grid-cols-3 gap-3"
+            >
+              {TOOL_PILLARS.map((pillar) => {
+                const PillarIcon = PILLAR_ICON_MAP[pillar.id];
+                const isActivePillar = pillar.id === activePillarId;
+                const count = getToolsByPillar(pillar.id).length;
+                return (
+                  <button
+                    key={pillar.id}
+                    type="button"
+                    data-testid={`pillar-tab-${pillar.id}`}
+                    aria-pressed={isActivePillar}
+                    onClick={() => handleSelectPillar(pillar.id)}
+                    className={`text-left rounded-xl p-4 border transition-all flex items-start gap-3.5 ${
+                      isActivePillar
+                        ? 'bg-white/[0.11] border-[#E5C77B] text-white shadow-[0_12px_30px_rgba(0,0,0,0.28)]'
+                        : 'bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.07] hover:border-white/25'
                     }`}
                   >
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p
-                      className={`font-mono text-[10px] font-bold ${
-                        active ? 'text-[#0F3D91]' : 'text-[#C9A86A]'
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        isActivePillar
+                          ? 'bg-[#E5C77B] text-[#070E1C]'
+                          : 'bg-white/[0.06] text-[#E5C77B]'
                       }`}
                     >
-                      {tab.num}.
-                    </p>
-                    <p className="text-xs sm:text-[13px] font-bold leading-snug truncate">
-                      {isEsCL ? tab.labelEs : tab.labelPt}
-                    </p>
-                    <p
-                      className={`text-[11px] mt-0.5 leading-snug truncate ${
-                        active ? 'text-[#475569]' : 'text-slate-300'
+                      <PillarIcon className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold text-[#E5C77B]">
+                          {isEsCL ? `PILAR ${pillar.order}` : `PILAR ${pillar.order}`}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {count} {isEsCL ? 'herramientas' : 'ferramentas'}
+                        </span>
+                      </div>
+                      <p className="font-display text-sm font-bold text-white leading-snug">
+                        {isEsCL ? pillar.labelEs : pillar.labelPt}
+                      </p>
+                      <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
+                        {isEsCL ? pillar.summaryEs : pillar.summaryPt}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active Pillar Tool Tabs (Symmetrical 2-col or 3-col bar, zero orphan slots) */}
+            <div
+              role="tablist"
+              aria-label={isEsCL ? 'Herramientas del pilar activo' : 'Ferramentas do pilar ativo'}
+              className={`grid grid-cols-1 gap-2.5 pt-1 ${
+                activePillarTools.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              }`}
+            >
+              {activePillarTools.map((tool) => {
+                const Icon = TOOL_ICON_MAP[tool.id];
+                const active = activeTool === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`tool-tab-${tool.id}`}
+                    onClick={() => handleSelectTool(tool.id)}
+                    className={`text-left rounded-xl p-3.5 border transition-all flex items-start gap-3 ${
+                      active
+                        ? 'bg-white text-[#070E1C] border-[#E5C77B] shadow-[0_12px_30px_rgba(0,0,0,0.28)]'
+                        : 'bg-white/[0.04] text-white border-white/12 hover:bg-white/[0.08] hover:border-white/25'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        active ? 'bg-[#070E1C] text-[#E5C77B]' : 'bg-white/[0.06] text-[#E5C77B]'
                       }`}
                     >
-                      {isEsCL ? tab.shortDescEs : tab.shortDescPt}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p
+                        className={`font-mono text-[10px] font-bold ${
+                          active ? 'text-[#0F3D91]' : 'text-[#C9A86A]'
+                        }`}
+                      >
+                        {tool.num}.
+                      </p>
+                      <p className="text-xs sm:text-[13px] font-bold leading-snug truncate">
+                        {isEsCL ? tool.labelEs : tool.labelPt}
+                      </p>
+                      <p
+                        className={`text-[11px] mt-0.5 leading-snug truncate ${
+                          active ? 'text-[#475569]' : 'text-slate-300'
+                        }`}
+                      >
+                        {isEsCL ? tool.shortDescEs : tool.shortDescPt}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
 
       {/* Active Tool Workspace */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14">
+      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
         {activeTool === 'radar_risco' && (
           <SermigRiskScannerTool
             whatsapp={empresa.whatsapp}
@@ -304,17 +316,69 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
           />
         )}
         {activeTool === 'embarque' && (
-          <RelocationTimelinePlanner whatsapp={empresa.whatsapp} onNavigate={onNavigate} />
+          <RelocationTimelinePlanner
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
         )}
         {activeTool === 'cidades' && (
-          <ChileCityMatcherTool whatsapp={empresa.whatsapp} onNavigate={onNavigate} />
+          <ChileCityMatcherTool
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
         )}
         {activeTool === 'renda' && (
-          <SalaryPurchasingPowerTool whatsapp={empresa.whatsapp} onNavigate={onNavigate} />
+          <SalaryPurchasingPowerTool
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
         )}
         {activeTool === 'checklist' && (
-          <DocumentFeeEstimatorTool whatsapp={empresa.whatsapp} onNavigate={onNavigate} />
+          <DocumentFeeEstimatorTool
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
         )}
+
+        {/* Guided Next-Tool Progression Strip */}
+        <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#070E1C] dark:bg-[#132038] text-[#E5C77B] flex items-center justify-center shrink-0">
+              <NextToolIcon className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
+                {isEsCL
+                  ? `Siguiente herramienta sugerida · Paso ${nextSuggestedEntry.num}`
+                  : `Próxima ferramenta recomendada · Passo ${nextSuggestedEntry.num}`}
+              </p>
+              <p className="font-display text-base font-bold text-[#0B1628] dark:text-white truncate">
+                {isEsCL ? nextSuggestedEntry.labelEs : nextSuggestedEntry.labelPt}
+              </p>
+              <p className="text-xs text-[#4B5563] dark:text-slate-300">
+                {isEsCL ? nextSuggestedEntry.shortDescEs : nextSuggestedEntry.shortDescPt}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="next-suggested-tool-btn"
+            onClick={() => {
+              handleSelectTool(nextSuggestedEntry.id);
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] hover:bg-[#152544] dark:hover:bg-[#F0D692] transition-colors whitespace-nowrap shrink-0"
+          >
+            {isEsCL ? 'Continuar simulación' : 'Continuar planejamento'}
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       {/* Bottom Executive Conversion Strip */}

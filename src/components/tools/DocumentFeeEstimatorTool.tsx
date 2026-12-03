@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   CheckSquare,
+  Download,
   FileCheck2,
   MessageCircle,
   Receipt,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { formatBrl, formatClp } from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
@@ -20,11 +22,13 @@ import {
 interface DocumentFeeEstimatorToolProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
+  onRequestPdf?: (payload: LeadMagnetDossierPayload) => void;
 }
 
 export const DocumentFeeEstimatorTool: React.FC<DocumentFeeEstimatorToolProps> = ({
   whatsapp,
   onNavigate,
+  onRequestPdf,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
@@ -342,13 +346,75 @@ export const DocumentFeeEstimatorTool: React.FC<DocumentFeeEstimatorToolProps> =
         {/* Conversion CTA Row */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex flex-wrap items-center gap-3">
+            {onRequestPdf && (
+              <button
+                type="button"
+                onClick={() =>
+                  onRequestPdf({
+                    toolId: 'checklist',
+                    toolTitle: `Checklist & Taxas Oficiais — ${result.routeLabel}`,
+                    headline: `Prontidão documental: ${result.readinessPercent}% (${result.completedCount}/${result.totalCount}) · Taxas estimadas: ${formatBrl(result.totalBrl)}`,
+                    subtitle: `${adults} adulto(s)${dependents > 0 ? ` + ${dependents} dependente(s)` : ''} · Referência de taxas governamentais e cartório.`,
+                    recommendedRoute: result.routeLabel,
+                    viabilityScore: result.readinessPercent,
+                    leadTemperature: result.readinessPercent >= 50 ? 'Quente' : 'Morno',
+                    kpis: [
+                      {
+                        label: 'Prontidão',
+                        value: `${result.readinessPercent}%`,
+                        sublabel: `${result.completedCount} de ${result.totalCount} itens`,
+                      },
+                      {
+                        label: 'Total Estimado',
+                        value: formatBrl(result.totalBrl),
+                        sublabel: `≈ ${formatClp(result.totalClp)}`,
+                      },
+                      {
+                        label: 'Governo Chile',
+                        value: formatBrl(result.totalChileGovBrl),
+                        sublabel: `Brasil/Cartório: ${formatBrl(result.totalBrazilDocsBrl)}`,
+                      },
+                    ],
+                    sections: [
+                      {
+                        title: 'Checklist de Documentos Exigidos',
+                        bullets: result.documents.map(
+                          (d) =>
+                            `[${d.checked ? 'OK' : 'PENDENTE'}] ${d.title} (${d.ownerLabel}${
+                              d.requiresApostille ? ' · Apostila de Haia' : ''
+                            }) — ${d.validityNote}`,
+                        ),
+                      },
+                      {
+                        title: 'Detalhamento de Taxas Oficiais e Cartório',
+                        bullets: result.feeLines.map(
+                          (f) => `${f.label}: ${formatBrl(f.amountBrl)} (${formatClp(f.amountClp)}) — ${f.detail}`,
+                        ),
+                      },
+                    ],
+                    consultantNotesSummary: `Checklist & Taxas: rota ${result.routeLabel}, ${adults} adulto(s), ${dependents} dependente(s), prontidão ${result.readinessPercent}%, taxas ${formatBrl(result.totalBrl)}.`,
+                    whatsappSummary: result.whatsappSummary,
+                    exchangeRateBrlClp: rate.brlToClp,
+                    ufRateClp: rate.ufClp,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                {isEsCL ? 'Descargar Checklist PDF Gratis' : 'Baixar Checklist PDF Grátis'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('/diagnostico')}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                onRequestPdf
+                  ? 'border border-[#D1D5DB] dark:border-[#2B3D5B] bg-[#F8FAFC] dark:bg-[#131D30] text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1B2A44]'
+                  : 'text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]'
+              }`}
             >
               <Check className="w-4 h-4" aria-hidden="true" />
-              {isEsCL ? 'Validar mi dossier en el Diagnóstico' : 'Validar meu dossiê no Diagnóstico'}
+              {isEsCL ? 'Validar en Diagnóstico' : 'Validar no Diagnóstico'}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <a

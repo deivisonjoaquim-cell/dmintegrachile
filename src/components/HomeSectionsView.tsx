@@ -20,13 +20,15 @@ import type {
 import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/formatters';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
-import { HeroShowcase } from './home/HeroShowcase';
-import { HomeClientToolsShowcase } from './home/HomeClientToolsShowcase';
-import { HomeLiveChileCostBand } from './home/HomeLiveChileCostBand';
-import { InteractiveJourneyShowcase } from './home/InteractiveJourneyShowcase';
-import { RouteComparatorCard } from './home/RouteComparatorCard';
-import { SermigSimulatorShowcase } from './home/SermigSimulatorShowcase';
-import { HomeVideoGuidesShowcase } from './home/HomeVideoGuidesShowcase';
+import {
+  HeroShowcase,
+  HomeClientToolsShowcase,
+  HomeLiveChileCostBand,
+  HomeVideoGuidesShowcase,
+  InteractiveJourneyShowcase,
+  RouteComparatorCard,
+  SermigSimulatorShowcase,
+} from './home';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
@@ -184,11 +186,11 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       const plans = t.services.plans;
 
       return (
-        <section
-          key={sec.id}
-          className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white`}
-        >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-20 lg:space-y-24">
+        <React.Fragment key={sec.id}>
+          <section
+            className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white`}
+          >
+            <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-20 lg:space-y-24">
             {/* 1. Áreas de Prática — Editorial header with CMS photo + Hairline-separated grid */}
             <div className="space-y-12">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -268,13 +270,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
             {/* 2. Consulta Rápida de Rota Legal */}
             {showComparator && <RouteComparatorCard onNavigateAction={navigateAction} />}
 
-            {/* 3. Câmbio CLP/BRL em Tempo Real & Prévia de Custo de Vida no Chile */}
-            <HomeLiveChileCostBand onNavigateAction={navigateAction} />
-
-            {/* 3.5. Central de Ferramentas Gratuitas para Atrair e Qualificar Clientes */}
-            <HomeClientToolsShowcase onNavigateAction={navigateAction} />
-
-            {/* 4. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
+            {/* 3. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
             <div className="space-y-10">
               <div className="max-w-3xl space-y-3">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
@@ -412,7 +408,23 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               </div>
             </div>
           </div>
-        </section>
+          </section>
+
+          {/* Dedicated Alternating Section: Live CLP/BRL Exchange Rate & Free Interactive Tools Suite */}
+          <section
+            aria-label={
+              locale === 'es-CL'
+                ? 'Planificación financiera y herramientas gratuitas'
+                : 'Planejamento financeiro e ferramentas gratuitas'
+            }
+            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E2E47] text-[#0B1628] dark:text-white`}
+          >
+            <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-16 lg:space-y-20">
+              <HomeLiveChileCostBand onNavigateAction={navigateAction} />
+              <HomeClientToolsShowcase onNavigateAction={navigateAction} />
+            </div>
+          </section>
+        </React.Fragment>
       );
     }
 
