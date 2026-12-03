@@ -22,6 +22,7 @@ import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
 import {
   ConsultancyDecisionComparator,
+  FaqLegalAiAssistant,
   HeroShowcase,
   HomeClientToolsShowcase,
   HomeLiveChileCostBand,
@@ -30,6 +31,7 @@ import {
   PortalPreviewShowcase,
   RouteComparatorCard,
   SermigSimulatorShowcase,
+  SmartJourneyConcierge,
 } from './home';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
 
@@ -165,20 +167,25 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       const rawHeroTitle = !sec.titulo ? DEFAULT_HERO_TITLE : sec.titulo;
 
       return (
-        <HeroShowcase
-          key={sec.id}
-          eyebrow={eyebrow}
-          heroTitle={translateText(rawHeroTitle)}
-          heroSubtitle={translateText(sec.subtitulo)}
-          heroHtml={translateText(sec.conteudoHtml)}
-          ctaPrimario={ctaPrimario}
-          ctaSecundario={ctaSecundario}
-          ctaDestino={sec.ctaDestino || '/diagnostico'}
-          whatsappUrl={whatsappHeroUrl}
-          imagemUrl={sec.imagemUrl}
-          heroDestaques={heroDestaques}
-          onNavigateAction={navigateAction}
-        />
+        <React.Fragment key={sec.id}>
+          <HeroShowcase
+            eyebrow={eyebrow}
+            heroTitle={translateText(rawHeroTitle)}
+            heroSubtitle={translateText(sec.subtitulo)}
+            heroHtml={translateText(sec.conteudoHtml)}
+            ctaPrimario={ctaPrimario}
+            ctaSecundario={ctaSecundario}
+            ctaDestino={sec.ctaDestino || '/diagnostico'}
+            whatsappUrl={whatsappHeroUrl}
+            imagemUrl={sec.imagemUrl}
+            heroDestaques={heroDestaques}
+            onNavigateAction={navigateAction}
+          />
+          <SmartJourneyConcierge
+            whatsapp={empresa.whatsapp}
+            onNavigate={navigateAction}
+          />
+        </React.Fragment>
       );
     }
 
@@ -909,6 +916,9 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   </div>
                 );
               })}
+              <div className="pt-2">
+                <FaqLegalAiAssistant onNavigateAction={navigateAction} />
+              </div>
             </div>
           </div>
         </section>

@@ -817,7 +817,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
     let retriedWithoutThinking = false;
     const effectiveAttemptTimeoutCap =
       isLiveExecution && tier === 'principal' && hasDistinctBackupModel
-        ? Math.min(runtime.timeoutMs, 15000)
+        ? Math.min(runtime.timeoutMs, 12000)
         : runtime.timeoutMs;
 
     for (let attempt = 1; attempt <= maxTries; attempt++) {
@@ -850,7 +850,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         const schemaHint = hasTools ? describeResponseSchemaHint(params.responseSchema) : '';
         const isGemini4 = /^gemini-4-/i.test(modelName);
         const includeThinking = isGemini4 && !omitThinkingConfig;
-        const geminiThinkingLevel = ThinkingLevel.MINIMAL ?? ThinkingLevel.LOW;
+        const geminiThinkingLevel = ThinkingLevel.LOW;
         const requestConfig: Record<string, unknown> = hasTools
           ? {
               // When search grounding tools are active, omit responseMimeType/responseSchema to prevent 400 INVALID_ARGUMENT

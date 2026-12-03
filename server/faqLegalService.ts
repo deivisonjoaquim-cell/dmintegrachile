@@ -424,7 +424,10 @@ export async function answerFaqFromLegalBase(
 
   for (let idx = 0; idx < candidateModels.length; idx += 1) {
     const activeModel = candidateModels[idx];
+    const hasMoreCandidates = idx + 1 < candidateModels.length;
     const isGemini4 = /^gemini-4-/i.test(activeModel);
+    const attemptTimeoutMs =
+      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 12000) : timeoutMs;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -432,8 +435,8 @@ export async function answerFaqFromLegalBase(
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
           controller.abort();
-          reject(new Error(`Timeout after ${timeoutMs}ms`));
-        }, timeoutMs);
+          reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
+        }, attemptTimeoutMs);
       });
 
       const callPromise = generateFn({
@@ -465,7 +468,7 @@ export async function answerFaqFromLegalBase(
               : 'A consulta foi bloqueada pelos filtros de segurança. Reformule sua pergunta.',
           };
         }
-        if (idx + 1 < candidateModels.length) continue;
+        if (hasMoreCandidates) continue;
         return {
           ok: false,
           statusCode: 502,
@@ -487,7 +490,15 @@ export async function answerFaqFromLegalBase(
     } catch (err) {
       const classified = classifyGeminiError(err);
       lastClassified = classified;
-      if ((classified.retryable || classified.statusCode === 404) && idx + 1 < candidateModels.length) {
+      if (
+        (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
+        hasMoreCandidates
+      ) {
+        if (!options.generateFn) {
+          console.warn(
+            `[Gemini][/api/ai/faq] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
+          );
+        }
         continue;
       }
       break;

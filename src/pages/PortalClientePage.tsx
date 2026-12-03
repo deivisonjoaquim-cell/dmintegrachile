@@ -2644,6 +2644,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   <div className="p-5 sm:p-6 space-y-5">
                     <ClientActionCenterCard
                       center={clientActionCenter}
+                      clientName={client?.nomeCompleto}
+                      visaLabel={activeCase?.subcategoriaIa || activeCase?.tipoServico}
                       onSelectTab={(nextTab) => {
                         if (nextTab === 'documentos' && signatureQueue.pendingCount > 0 && thermo.faltantesObrigatorios === 0) {
                           setDocsSection('oficiais');
@@ -2659,6 +2661,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           setTab('documentos');
                         }
                       }}
+                      onNavigateToPartners={(macroGroup) => onNavigate(`/parceiros?area=${macroGroup}`)}
                     />
 
                     {/* Atalhos Rápidos Inteligentes do Cliente */}

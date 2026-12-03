@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calculator,
@@ -29,6 +29,7 @@ import {
   resolveDemandAreaFromParam,
   type DemandAreaConfig,
 } from '../../utils/partnerProgramConfig';
+import { evaluatePartnerQualification } from '../../utils/platformIntelligenceEngine';
 import { getPartnerCategoryIcon } from './PartnerCategoryIcon';
 import { PartnerRoiSimulator } from './PartnerRoiSimulator';
 
@@ -68,6 +69,24 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [prefilledNotice, setPrefilledNotice] = useState<PartnerCategory | null>(null);
+  const [qualPt, setQualPt] = useState(true);
+  const [qualRegistro, setQualRegistro] = useState(true);
+  const [qualSla24h, setQualSla24h] = useState(true);
+  const [qualAtuacao, setQualAtuacao] = useState(true);
+
+  const qualification = useMemo(
+    () =>
+      evaluatePartnerQualification(
+        {
+          atendePortugues: qualPt,
+          possuiRegistroAtivo: qualRegistro,
+          retornoAte24h: qualSla24h,
+          atendimentoChileOuRemoto: qualAtuacao,
+        },
+        locale,
+      ),
+    [qualPt, qualRegistro, qualSla24h, qualAtuacao, locale],
+  );
 
   const scrollToForm = () => {
     window.setTimeout(() => {
@@ -173,6 +192,7 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
     setSubmitting(true);
     try {
       const composedMessage = [
+        qualification.summaryTag,
         mensagem.trim(),
         validation.normalizedSite ? `Site/Instagram: ${validation.normalizedSite}` : '',
       ]
@@ -404,6 +424,74 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
                 {isEs
                   ? 'Llena los campos básicos y te respondemos en hasta 48h hábiles.'
                   : 'Preencha os dados básicos e nossa equipe retorna em até 48h úteis.'}
+              </p>
+            </div>
+
+            {/* Pré-qualificação instantânea (30s) */}
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B1324] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
+                  {isEs ? 'Auto-chequeo rápido de perfil (opcional)' : 'Autoavaliação rápida de perfil (opcional)'}
+                </p>
+                <span
+                  className={`text-xs font-semibold tabular-nums ${
+                    qualification.tier === 'prioritario'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : qualification.tier === 'aderente'
+                        ? 'text-[#0F3D91] dark:text-[#60A5FA]'
+                        : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {qualification.label}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {[
+                  {
+                    checked: qualPt,
+                    toggle: () => setQualPt((v) => !v),
+                    label: isEs ? 'Atención en portugués o español' : 'Atendimento em português',
+                  },
+                  {
+                    checked: qualRegistro,
+                    toggle: () => setQualRegistro((v) => !v),
+                    label: isEs ? 'RUT o CNPJ formal activo' : 'CNPJ ou RUT formal ativo',
+                  },
+                  {
+                    checked: qualSla24h,
+                    toggle: () => setQualSla24h((v) => !v),
+                    label: isEs ? 'Respuesta inicial en hasta 24h' : 'Retorno inicial em até 24h úteis',
+                  },
+                  {
+                    checked: qualAtuacao,
+                    toggle: () => setQualAtuacao((v) => !v),
+                    label: isEs ? 'Operación en Chile o 100% remota' : 'Atuação no Chile ou 100% remota',
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    aria-pressed={item.checked}
+                    onClick={item.toggle}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left text-xs font-medium transition-colors cursor-pointer ${
+                      item.checked
+                        ? 'border-[#0F3D91]/40 dark:border-[#E5C77B]/50 bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-transparent text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        item.checked
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-300 dark:text-slate-600'
+                      }`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#4B5563] dark:text-slate-400 leading-relaxed">
+                {qualification.detail}
               </p>
             </div>
 

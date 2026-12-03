@@ -12,6 +12,7 @@ import {
   Map as MapIcon,
   MapPin,
   MessageCircle,
+  Scale,
   Search,
   ShieldCheck,
   Sparkles,
@@ -83,6 +84,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
   const [rhSearch, setRhSearch] = useState('');
   const [rhFocus, setRhFocus] = useState<RecruitmentFocusFilter>('todos');
   const [selectedPartner, setSelectedPartner] = useState<PartnerPublic | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [synergyResult, setSynergyResult] = useState<PartnerSynergyResult | null>(null);
   const { favoriteIds, isFavorite, toggleFavorite, removeFavorite, clearFavorites } = useFavoritePartners();
@@ -432,6 +434,16 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         {isEs ? 'Pedir Presentación VIP' : 'Pedir Apresentação VIP'}
                       </a>
+                      {savedPartners.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setCompareOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#0F3D91]/40 dark:border-[#E5C77B]/45 bg-[#F0F5FF] dark:bg-[#13223A] text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:opacity-90 whitespace-nowrap cursor-pointer"
+                        >
+                          <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                          {isEs ? 'Comparar lado a lado' : 'Comparar lado a lado'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -1071,6 +1083,119 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                   );
                 })()}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SIDE-BY-SIDE PARTNER COMPARISON MODAL */}
+      {compareOpen && savedPartners.length >= 2 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isEs ? 'Comparar aliados seleccionados' : 'Comparar parceiros selecionados'}
+          className="fixed inset-0 z-50 bg-[#070E1C]/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            className="w-full max-w-5xl max-h-[88vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur border-b border-[#E5E7EB] dark:border-[#1E293B] px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#E5C77B]">
+                  {isEs ? 'Comparación rápida' : 'Comparação lado a lado'}
+                </p>
+                <h3 className="font-display text-lg font-bold text-[#0B1628] dark:text-white">
+                  {isEs
+                    ? `Comparando ${Math.min(savedPartners.length, 3)} aliados guardados`
+                    : `Comparando ${Math.min(savedPartners.length, 3)} parceiros salvos`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                aria-label={isEs ? 'Cerrar comparación' : 'Fechar comparação'}
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+              {savedPartners.slice(0, 3).map((partner) => (
+                <div
+                  key={partner.id}
+                  className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0A111F] p-4 flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                        {translatePartnerCategory(partner.categoria, locale)}
+                      </p>
+                      <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white mt-0.5">
+                        {partner.nome}
+                      </h4>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-200 dark:border-slate-800 pt-3">
+                      <p className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {isEs ? 'Evaluación' : 'Avaliação'}
+                        </span>
+                        <span className="font-semibold text-[#0B1628] dark:text-white tabular-nums inline-flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 fill-[#D97706] text-[#D97706] dark:fill-[#E5C77B] dark:text-[#E5C77B]" />
+                          {Number(partner.avaliacao || 5).toFixed(1)}/5
+                        </span>
+                      </p>
+                      <p className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {isEs ? 'País' : 'País'}
+                        </span>
+                        <span className="font-medium text-[#0B1628] dark:text-white">
+                          {translatePartnerCountry(partner.pais, locale)}
+                        </span>
+                      </p>
+                      <p className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {isEs ? 'Ciudad' : 'Cidade'}
+                        </span>
+                        <span className="font-medium text-[#0B1628] dark:text-white text-right truncate">
+                          {partner.cidadeRegiao || 'Chile / Online'}
+                        </span>
+                      </p>
+                    </div>
+
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-200 dark:border-slate-800 pt-3">
+                      {partner.descricaoPublica}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    {partner.whatsapp && (
+                      <a
+                        href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        {isEs ? 'Hablar por WhatsApp' : 'Falar via indicação D&M'}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompareOpen(false);
+                        setSelectedPartner(partner);
+                      }}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                    >
+                      {isEs ? 'Ver perfil completo' : 'Ver perfil completo'}
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

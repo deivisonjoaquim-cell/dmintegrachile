@@ -71,6 +71,7 @@ import {
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
+import { buildStaffSmartActions } from '../../utils/platformIntelligenceEngine';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
 
 const PainelAnalyticsRecharts = lazy(() =>
@@ -361,6 +362,20 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
     const latestPending = rows.find((r) => r.isPending) || null;
     return { metrics, latestPending };
   }, [generatedDocuments, clients, cases]);
+
+  const staffSmartActions = useMemo(
+    () =>
+      buildStaffSmartActions({
+        leads,
+        clients,
+        cases: scopedCases,
+        docs: scopedDocs,
+        pendingProposalsCount: pendingPartnerProposalsCount,
+        pendingSignaturesCount: contractSignatureOverview.metrics.pendentes,
+        now: nowDate,
+      }),
+    [leads, clients, scopedCases, scopedDocs, pendingPartnerProposalsCount, contractSignatureOverview.metrics.pendentes, nowDate],
+  );
 
   const operationalHealth = useMemo(
     () =>
@@ -686,6 +701,84 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </button>
         )}
       </div>
+
+      {/* Próximas Ações Inteligentes da Equipe (1 clique + WhatsApp direto) */}
+      {staffSmartActions.length > 0 && (
+        <section
+          aria-label="Próximas ações prioritárias da equipe"
+          className="rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] overflow-hidden shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+        >
+          <div className="px-4 py-3 border-b border-[#EFECE4] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0A1829] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Rocket className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
+              <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#0B1F33] dark:text-slate-100">
+                Prioridades Inteligentes de Hoje
+              </h2>
+            </div>
+            <span className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
+              {staffSmartActions.length} ação(ões) sugerida(s)
+            </span>
+          </div>
+          <div className="divide-y divide-[#EFECE4] dark:divide-[#1C324B]">
+            {staffSmartActions.map((act) => (
+              <div
+                key={act.id}
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9F6]/70 dark:hover:bg-[#11263D]/60 transition-colors"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider ${
+                        act.priority === 'alta'
+                          ? 'text-[#C82333] dark:text-rose-400'
+                          : 'text-[#8C6D14] dark:text-[#E5C76B]'
+                      }`}
+                    >
+                      {act.priority === 'alta' ? 'Alta' : 'Atenção'}
+                    </span>
+                    <p className="text-xs sm:text-sm font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
+                      {act.title}
+                    </p>
+                  </div>
+                  <p className="text-xs text-[#4A5A6D] dark:text-slate-400 leading-snug">
+                    {act.detail}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {act.whatsappPhone && act.whatsappText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = buildWhatsAppUrl(act.whatsappPhone!, act.whatsappText!);
+                        openExternalSafe(url);
+                        void onLogWhatsApp(undefined, act.caseId, act.title, act.whatsappText!);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100/70 transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      WhatsApp
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (act.caseId) {
+                        onOpenCase(act.caseId, 'resumo');
+                      } else if (act.targetSection && onNavigateSection) {
+                        onNavigateSection(act.targetSection);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                  >
+                    {act.ctaLabel}
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Atalhos Rápidos + Filtro de Escopo Dinâmico */}
       <div

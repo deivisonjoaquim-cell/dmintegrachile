@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, ArrowUpRight, Mail, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -34,6 +34,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const isEs = locale === 'es-CL';
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -96,7 +97,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
       localizedLabel: t.nav[item.path] || translateText(item.label),
     }));
 
-  // Strict 3-Zone Enterprise Top Bar: Brand | 4–5 clean links | 1 primary CTA
+  // Clean 3-Zone Enterprise Top Bar: Brand | Focused Navigation | Quiet Utilities + 1 Primary CTA
   const desktopNavItems = [
     ...allNavItems.filter((item) => item.path !== '/diagnostico'),
     ...(isStaff
@@ -105,11 +106,17 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             path: '/painel',
             label: 'Painel',
             visivel: true,
-            localizedLabel: locale === 'es-CL' ? 'Panel' : 'Painel',
+            localizedLabel: isEs ? 'Panel' : 'Painel',
           },
         ]
       : []),
   ];
+
+  const footerPlatformPaths = new Set(['/', '/quem-somos', '/ferramentas', '/videos', '/diagnostico']);
+  const footerPlatformLinks = allNavItems.filter((item) => footerPlatformPaths.has(item.path));
+  const footerExtraLinks = allNavItems.filter(
+    (item) => !footerPlatformPaths.has(item.path) && item.path !== '/parceiros' && item.path !== '/acompanhar',
+  );
 
   const logoHeight = Math.min(48, Math.max(34, Number(lc.logoAlturaPx || 40)));
   const isCompleteLogo = isCompleteHorizontalBrandLogo(empresa.logoUrl);
@@ -148,10 +155,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
   const headerClass =
     headerStyle === 'minimal'
-      ? 'bg-white dark:bg-[#070B12] border-b border-[#E5E7EB] dark:border-[#1E293B] no-print'
+      ? 'bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 no-print'
       : headerStyle === 'solido'
-        ? 'sticky top-0 z-40 bg-white dark:bg-[#070B12] border-b border-[#E5E7EB] dark:border-[#1E293B] no-print'
-        : 'sticky top-0 z-40 bg-white/92 dark:bg-[#070B12]/92 backdrop-blur-md border-b border-[#E5E7EB]/90 dark:border-[#1E293B] no-print';
+        ? 'sticky top-0 z-40 bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 no-print'
+        : 'sticky top-0 z-40 bg-white/88 dark:bg-[#070C16]/88 backdrop-blur-xl border-b border-slate-200/75 dark:border-slate-800/75 no-print';
 
   const footerLogoSrc = empresa.logoDarkUrl || empresa.logoUrl;
   const headerLogoSrc = isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl;
@@ -164,11 +171,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#0B1628] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
       >
-        {locale === 'es-CL' ? 'Saltar al contenido principal' : 'Pular para o conteúdo principal'}
+        {isEs ? 'Saltar al contenido principal' : 'Pular para o conteúdo principal'}
       </a>
+
       <header className={headerClass}>
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-8 h-[66px] lg:h-[82px] flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
-          {/* Zona 1: Marca Institucional de Alta Fidelidade */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[68px] lg:h-[76px] flex items-center justify-between gap-3 lg:gap-6">
+          {/* Zona 1: Marca Institucional (padrão original preservado) */}
           <a
             href="#/"
             aria-label={empresa.nome_empresa}
@@ -200,8 +208,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             )}
           </a>
 
-          {/* Zona 2: Navegação Institucional (linha única, tipografia executiva refinada) */}
-          <nav className="hidden lg:flex items-center gap-7" aria-label="Navegação principal">
+          {/* Zona 2: Navegação Principal Limpa */}
+          <nav
+            className="hidden lg:flex items-center justify-center gap-1 xl:gap-1.5 min-w-0"
+            aria-label={isEs ? 'Navegación principal' : 'Navegação principal'}
+          >
             {desktopNavItems.map((item) => {
               const active = currentPath === item.path;
               return (
@@ -216,36 +227,35 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     e.preventDefault();
                     onNavigate(item.path);
                   }}
-                  className={`text-[13.5px] tracking-[0.014em] whitespace-nowrap shrink-0 py-2 border-b-[1.5px] transition-colors ${
+                  className={`relative px-2.5 xl:px-3 py-2 rounded-lg text-[13.5px] tracking-[-0.005em] whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'text-[#0B1628] dark:text-white font-semibold border-[#0F3D91] dark:border-[#60A5FA]'
-                      : 'text-[#4B5563] dark:text-slate-300 font-medium border-transparent hover:text-[#0B1628] dark:hover:text-white hover:border-[#CBD5E1] dark:hover:border-slate-600'
+                      ? 'text-[#0B1628] dark:text-white font-semibold bg-slate-100/80 dark:bg-white/[0.06]'
+                      : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100/60 dark:hover:bg-white/[0.04]'
                   }`}
                 >
                   {item.localizedLabel}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-3 -bottom-[1px] h-[2px] rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]"
+                    />
+                  )}
                 </a>
               );
             })}
           </nav>
 
-          {/* Zona 3: Seleção de idioma com bandeiras + Alternador de tema + 1 CTA Primário + Menu Mobile */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            <LanguageFlagSelector
-              locale={locale}
-              onChange={setLocale}
-              variant="header"
-              testId="header-language-selector"
-            />
-
+          {/* Zona 3: Utilitários Discretos + CTA Primário */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               data-testid="navbar-quick-search"
               onClick={() => setQuickSearchOpen(true)}
-              aria-label={locale === 'es-CL' ? 'Buscar herramientas y páginas (Ctrl+K)' : 'Buscar ferramentas e páginas (Ctrl+K)'}
-              title={locale === 'es-CL' ? 'Buscar (Ctrl+K)' : 'Buscar (Ctrl+K)'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#151F32] transition-colors shrink-0"
+              aria-label={isEs ? 'Buscar herramientas y páginas (Ctrl+K)' : 'Buscar ferramentas e páginas (Ctrl+K)'}
+              title={isEs ? 'Buscar (Ctrl+K)' : 'Buscar (Ctrl+K)'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
-              <Search className="w-4 h-4" aria-hidden="true" />
+              <Search className="w-[17px] h-[17px]" aria-hidden="true" />
             </button>
 
             <button
@@ -254,28 +264,35 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               onClick={toggleTheme}
               aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
               aria-pressed={isDark}
-              title={isDark ? 'Modo Claro' : 'Modo Escuro'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#151F32] transition-colors shrink-0"
+              title={isDark ? (isEs ? 'Modo claro' : 'Modo claro') : isEs ? 'Modo oscuro' : 'Modo escuro'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
               {isDark ? (
-                <Sun className="w-4 h-4 text-[#C9A86A]" aria-hidden="true" />
+                <Sun className="w-[17px] h-[17px] text-[#E5C77B]" aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4" aria-hidden="true" />
+                <Moon className="w-[17px] h-[17px]" aria-hidden="true" />
               )}
             </button>
 
-            <PWAInstallButton variant="header" />
+            <div className="hidden sm:flex items-center">
+              <LanguageFlagSelector
+                locale={locale}
+                onChange={setLocale}
+                variant="header"
+                testId="header-language-selector"
+              />
+            </div>
 
-            <span aria-hidden="true" className="hidden lg:inline-block h-5 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" />
+            <span aria-hidden="true" className="hidden lg:inline-block mx-1.5 h-5 w-px bg-slate-200 dark:bg-slate-800" />
 
             <button
               type="button"
               onMouseEnter={() => prefetchRouteChunk(headerCtaDest)}
               onClick={handleHeaderCtaClick}
-              className={`hidden lg:inline-flex items-center justify-center gap-2 px-5 py-2.5 text-[13px] tracking-[0.006em] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+              className={`hidden lg:inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                 currentPath === headerCtaDest
-                  ? 'bg-[#F1F4F8] dark:bg-[#151F32] text-[#0B1628] dark:text-white border border-[#D1D5DB] dark:border-[#334155]'
-                  : 'bg-[#0B1628] dark:bg-white text-white dark:text-[#0B1628] hover:bg-[#16233B] dark:hover:bg-slate-200'
+                  ? 'bg-slate-100 dark:bg-white/[0.08] text-[#0B1628] dark:text-white border border-slate-200 dark:border-slate-700'
+                  : 'bg-[#0B1628] hover:bg-[#142544] text-white dark:bg-[#E5C77B] dark:hover:bg-[#d8b865] dark:text-[#070E1C] shadow-xs'
               }`}
             >
               {headerCtaLabel}
@@ -289,94 +306,158 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden p-2 rounded-lg text-[#0B1628] dark:text-slate-200 hover:bg-[#F1F4F8] dark:hover:bg-[#151F32] min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors"
+              className="lg:hidden p-2 rounded-lg text-[#0B1628] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.07] min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
+        {/* Menu Mobile Modernizado */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] px-5 py-5 space-y-1.5">
-            {allNavItems.map((item) => (
-              <a
-                key={item.path}
-                href={`#${item.path}`}
-                aria-current={currentPath === item.path ? 'page' : undefined}
-                onTouchStart={() => prefetchRouteChunk(item.path)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setMobileMenuOpen(false);
-                  onNavigate(item.path);
-                }}
-                className={`block px-3 py-2.5 rounded-lg text-sm font-medium ${
-                  currentPath === item.path
-                    ? 'bg-[#F1F4F8] dark:bg-[#151F32] text-[#0B1628] dark:text-white font-semibold'
-                    : 'text-[#4B5563] dark:text-slate-300 hover:bg-[#F7F8FA] dark:hover:bg-[#151F32]'
-                }`}
-              >
-                {item.localizedLabel}
-              </a>
-            ))}
-
-            <button
-              type="button"
-              onTouchStart={() => prefetchRouteChunk(headerCtaDest)}
-              onClick={handleHeaderCtaClick}
-              className="w-full mt-3 px-4 py-3 text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white rounded-lg text-center inline-flex items-center justify-center gap-2"
-            >
-              {headerCtaLabel}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <div className="pt-4 mt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <LanguageFlagSelector
-                  locale={locale}
-                  onChange={setLocale}
-                  variant="compact"
-                />
+          <div className="lg:hidden bg-white dark:bg-[#0A111F] border-t border-slate-200/80 dark:border-slate-800/80 shadow-xl">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {allNavItems.map((item) => {
+                  const active = currentPath === item.path;
+                  return (
+                    <a
+                      key={item.path}
+                      href={`#${item.path}`}
+                      aria-current={active ? 'page' : undefined}
+                      onTouchStart={() => prefetchRouteChunk(item.path)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setMobileMenuOpen(false);
+                        onNavigate(item.path);
+                      }}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm transition-colors ${
+                        active
+                          ? 'bg-slate-100 dark:bg-white/[0.08] text-[#0B1628] dark:text-white font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span>{item.localizedLabel}</span>
+                      {active && <span className="w-1.5 h-1.5 rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]" />}
+                    </a>
+                  );
+                })}
               </div>
 
-              <div className="flex items-center gap-3 flex-wrap">
-                <a
-                  href="#/seja-parceiro"
-                  onTouchStart={() => prefetchRouteChunk('/seja-parceiro')}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setMobileMenuOpen(false);
-                    onNavigate('/seja-parceiro');
-                  }}
-                  className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onTouchStart={() => prefetchRouteChunk(headerCtaDest)}
+                  onClick={handleHeaderCtaClick}
+                  className="flex-1 px-4 py-3 text-sm font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] rounded-lg text-center inline-flex items-center justify-center gap-2"
                 >
-                  {t.nav['/seja-parceiro']}
-                </a>
+                  {headerCtaLabel}
+                  <ArrowRight className="w-4 h-4" />
+                </button>
                 <a
-                  href={isStaff ? '#/painel' : '#/entrar-equipe'}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setMobileMenuOpen(false);
-                    onNavigate(isStaff ? '/painel' : '/entrar-equipe');
-                  }}
-                  className="text-xs font-medium text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white underline underline-offset-4"
+                  href={waFloatingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-3 text-sm font-semibold text-[#0B1628] dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg text-center inline-flex items-center justify-center gap-2"
                 >
-                  {isStaff ? (locale === 'es-CL' ? 'Panel interno' : 'Abrir painel') : t.footer.teamArea}
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  WhatsApp
                 </a>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <LanguageFlagSelector
+                    locale={locale}
+                    onChange={setLocale}
+                    variant="compact"
+                  />
+                  <PWAInstallButton variant="header" />
+                </div>
+
+                <div className="flex items-center gap-4 text-xs">
+                  <a
+                    href="#/seja-parceiro"
+                    onTouchStart={() => prefetchRouteChunk('/seja-parceiro')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setMobileMenuOpen(false);
+                      onNavigate('/seja-parceiro');
+                    }}
+                    className="font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline"
+                  >
+                    {t.nav['/seja-parceiro']}
+                  </a>
+                  <a
+                    href={isStaff ? '#/painel' : '#/entrar-equipe'}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setMobileMenuOpen(false);
+                      onNavigate(isStaff ? '/painel' : '/entrar-equipe');
+                    }}
+                    className="font-medium text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white"
+                  >
+                    {isStaff ? (isEs ? 'Panel interno' : 'Abrir painel') : t.footer.teamArea}
+                  </a>
+                </div>
               </div>
             </div>
           </div>
         )}
       </header>
 
-      <main id="main-content" tabIndex={-1} className={`flex-1 focus:outline-none ${showMobileCtaBar ? 'pb-14 md:pb-0' : ''}`}>{children}</main>
+      <main id="main-content" tabIndex={-1} className={`flex-1 focus:outline-none ${showMobileCtaBar ? 'pb-14 md:pb-0' : ''}`}>
+        {children}
+      </main>
 
       <footer
-        className="text-slate-300 border-t border-[#1E293B] no-print cv-auto"
+        className="text-slate-300 border-t border-white/[0.08] no-print cv-auto"
         style={{ backgroundColor: 'var(--color-footer-bg)' }}
       >
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-16 lg:py-20">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-12 pb-12 border-b border-white/10">
-            <div className="md:col-span-5 space-y-4">
+        <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 pt-14 pb-12 lg:pt-16 lg:pb-14">
+          {/* Faixa Executiva de Conversão no Topo do Rodapé */}
+          <div className="rounded-2xl bg-white/[0.035] border border-white/[0.08] p-6 sm:p-8 mb-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-2xl">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E5C77B]">
+                {isEs ? 'Planificación migratoria estructurada' : 'Planejamento migratório estruturado'}
+              </p>
+              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+                {isEs
+                  ? '¿Listo para organizar tu mudanza o residencia en Chile con seguridad?'
+                  : 'Pronto para organizar sua mudança ou residência no Chile com segurança?'}
+              </h2>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                {isEs
+                  ? 'Completa el diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo.'
+                  : 'Faça o diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
+                onClick={() => onNavigate('/diagnostico')}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#E5C77B] hover:bg-[#d8b865] text-[#070E1C] text-sm font-semibold transition-colors cursor-pointer"
+              >
+                {t.headerCtaDiagnostic}
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <a
+                href={waFloatingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-white text-sm font-medium transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                {isEs ? 'WhatsApp directo' : 'Falar no WhatsApp'}
+              </a>
+            </div>
+          </div>
+
+          {/* Grade Equilibrada de 4 Colunas */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-12 border-b border-white/[0.08]">
+            {/* Coluna 1: Marca (padrão original da logo preservado) + Dados Institucionais */}
+            <div className="sm:col-span-2 lg:col-span-4 space-y-4 lg:pr-6">
               {useInstitutionalFooterLogo ? (
                 <InstitutionalBrandMark tone="dark" size="footer" />
               ) : (
@@ -394,34 +475,86 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   )}
                 </>
               )}
-              <p className="text-sm text-slate-400 leading-relaxed max-w-md">
+              <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
                 {translateText(lc.rodapeSubtitulo) || t.footer.defaultSubtitle}
               </p>
-              <div className="pt-1 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <div className="pt-1 space-y-1 text-xs text-slate-400/90">
                 <p>{translateText(empresa.endereco_cidade)}</p>
                 <p>{translateText(empresa.razao_social_cnpj_rut)}</p>
               </div>
             </div>
 
-            <div className="md:col-span-3">
-              <p className="text-xs font-semibold text-white mb-5">
-                {t.footer.quickAccess}
+            {/* Coluna 2: Plataforma */}
+            <div className="lg:col-span-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 mb-4">
+                {isEs ? 'Plataforma' : 'Plataforma'}
               </p>
-              <ul className="space-y-3 text-sm">
-                {allNavItems.map((item) => (
+              <ul className="space-y-2.5 text-sm">
+                {footerPlatformLinks.map((item) => (
                   <li key={item.path}>
                     <a
                       href={`#${item.path}`}
+                      onMouseEnter={() => prefetchRouteChunk(item.path)}
                       onClick={(e) => {
                         e.preventDefault();
                         onNavigate(item.path);
                       }}
-                      className="text-slate-400 hover:text-white transition-colors"
+                      className="text-slate-300/90 hover:text-white transition-colors"
                     >
                       {item.localizedLabel}
                     </a>
                   </li>
                 ))}
+                {footerExtraLinks.map((item) => (
+                  <li key={item.path}>
+                    <a
+                      href={`#${item.path}`}
+                      onMouseEnter={() => prefetchRouteChunk(item.path)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate(item.path);
+                      }}
+                      className="text-slate-300/90 hover:text-white transition-colors"
+                    >
+                      {item.localizedLabel}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Coluna 3: Clientes & Parceiros */}
+            <div className="lg:col-span-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 mb-4">
+                {isEs ? 'Clientes y Aliados' : 'Clientes & Parceiros'}
+              </p>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <a
+                    href="#/acompanhar"
+                    onMouseEnter={() => prefetchRouteChunk('/acompanhar')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/acompanhar');
+                    }}
+                    className="text-slate-300/90 hover:text-white transition-colors"
+                  >
+                    {t.nav['/acompanhar'] || (isEs ? 'Portal del Cliente' : 'Portal do Cliente')}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#/parceiros"
+                    onMouseEnter={() => prefetchRouteChunk('/parceiros')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/parceiros');
+                    }}
+                    className="text-slate-300/90 hover:text-white transition-colors"
+                  >
+                    {isEs ? 'Aliados Acreditados' : 'Parceiros Credenciados'}
+                  </a>
+                </li>
                 <li>
                   <a
                     href="#/seja-parceiro"
@@ -430,103 +563,114 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                       e.preventDefault();
                       onNavigate('/seja-parceiro');
                     }}
-                    className="text-[#E5C77B] hover:text-white transition-colors"
+                    className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white transition-colors font-medium"
                   >
                     {t.nav['/seja-parceiro']}
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </a>
                 </li>
-                <li className="pt-1">
+                <li className="pt-2">
                   <a
                     href={isStaff ? '#/painel' : '#/entrar-equipe'}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigate(isStaff ? '/painel' : '/entrar-equipe');
                     }}
-                    className="text-slate-500 dark:text-slate-400 hover:text-slate-200 transition-colors text-xs"
+                    className="text-xs text-slate-400 hover:text-slate-200 transition-colors"
                   >
-                    {t.footer.teamArea}
+                    {isStaff ? (isEs ? 'Abrir panel interno' : 'Abrir painel da equipe') : t.footer.teamArea}
                   </a>
                 </li>
               </ul>
             </div>
 
-            <div className="md:col-span-4 space-y-4">
-              <p className="text-xs font-semibold text-white">
+            {/* Coluna 4: Atendimento & Canais */}
+            <div className="lg:col-span-3 space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                 {t.footer.supportCompliance}
               </p>
-              <div className="space-y-1.5 text-sm">
-                <p className="text-slate-200 font-medium">{empresa.email}</p>
-                <p className="text-slate-400 tabular-nums">{empresa.whatsapp}</p>
-                <p className="text-xs text-slate-400 pt-1 leading-relaxed">
-                  {locale === 'es-CL'
-                    ? '¿Tienes dudas sobre tu visa, RUT o aliados indicados en Chile? Escríbenos sin compromiso.'
-                    : 'Tem dúvidas sobre visto, RUT ou indicação de parceiros no Chile? Chame nossa equipe sem compromisso.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-5 text-xs">
+              <div className="space-y-2 text-sm">
+                <a
+                  href={`mailto:${empresa.email}`}
+                  className="flex items-center gap-2 text-slate-200 hover:text-white transition-colors break-all"
+                >
+                  <Mail className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                  <span>{empresa.email}</span>
+                </a>
                 <a
                   href={waFloatingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-slate-300 hover:text-white underline underline-offset-4 transition-colors"
+                  className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors tabular-nums"
                 >
-                  {locale === 'es-CL' ? 'Hablar por WhatsApp' : 'Tirar dúvidas no WhatsApp'}
+                  <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>{empresa.whatsapp}</span>
                 </a>
-                {empresa.siteInstagram && (
-                  <a
-                    href={empresa.siteInstagram}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-slate-300 hover:text-white underline underline-offset-4 transition-colors"
-                  >
-                    {t.footer.instagramLabel}
-                  </a>
-                )}
-                {empresa.siteLinkedIn && (
-                  <a
-                    href={empresa.siteLinkedIn}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-slate-300 hover:text-white underline underline-offset-4 transition-colors"
-                  >
-                    {t.footer.linkedinLabel}
-                  </a>
-                )}
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
-                <PWAInstallButton variant="footer" />
-                <LanguageFlagSelector
-                  locale={locale}
-                  onChange={setLocale}
-                  variant="footer"
-                />
-
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-pressed={isDark}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/10 dark:hover:bg-[#162238] text-xs font-medium text-slate-300 transition-colors"
-                >
-                  {isDark ? <Sun className="w-3.5 h-3.5 text-[#C9A86A]" /> : <Moon className="w-3.5 h-3.5 text-slate-400" />}
-                  {isDark ? 'Modo claro' : locale === 'es-CL' ? 'Modo oscuro' : 'Modo escuro'}
-                </button>
-              </div>
+              {(empresa.siteInstagram || empresa.siteLinkedIn) && (
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                  {empresa.siteInstagram && (
+                    <a
+                      href={empresa.siteInstagram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
+                    >
+                      {t.footer.instagramLabel}
+                      <ArrowUpRight className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    </a>
+                  )}
+                  {empresa.siteLinkedIn && (
+                    <a
+                      href={empresa.siteLinkedIn}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
+                    >
+                      {t.footer.linkedinLabel}
+                      <ArrowUpRight className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
 
               {empresa.ultimaRevisaoNormativa && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <p className="text-xs text-slate-400/80 tabular-nums pt-1">
                   {t.footer.lastLegalReview} {formatDateBR(empresa.ultimaRevisaoNormativa)}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="pt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-            <p className="leading-relaxed max-w-4xl">
+          {/* Rodapé Inferior: Preferências Agrupadas + Copyright + Aviso Legal */}
+          <div className="pt-8 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <p className="text-xs text-slate-400">
+                © {new Date().getFullYear()} {brandShortName} · {translateText(lc.rodapeCopyright) || t.footer.defaultCopyright}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <PWAInstallButton variant="footer" />
+                <LanguageFlagSelector
+                  locale={locale}
+                  onChange={setLocale}
+                  variant="footer"
+                />
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-pressed={isDark}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-xs font-medium text-slate-300 transition-colors cursor-pointer"
+                >
+                  {isDark ? <Sun className="w-3.5 h-3.5 text-[#E5C77B]" /> : <Moon className="w-3.5 h-3.5 text-slate-400" />}
+                  {isDark ? 'Modo claro' : isEs ? 'Modo oscuro' : 'Modo escuro'}
+                </button>
+              </div>
+            </div>
+
+            <p className="text-[11.5px] leading-relaxed text-slate-400/75 max-w-5xl">
               {translateText(empresa.avisoLegal) || t.footer.defaultLegalNotice}
-            </p>
-            <p className="whitespace-nowrap shrink-0 text-slate-500 dark:text-slate-400">
-              © {new Date().getFullYear()} {brandShortName} · {translateText(lc.rodapeCopyright) || t.footer.defaultCopyright}
             </p>
           </div>
         </div>

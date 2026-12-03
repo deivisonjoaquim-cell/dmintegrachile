@@ -25,6 +25,7 @@ export const AI_CACHE_TTL_BY_ENDPOINT: Record<string, number> = {
   '/api/ai/custos': 6 * 60 * 60 * 1000, // 6h
   '/api/ai/proposta': 6 * 60 * 60 * 1000, // 6h
   '/api/ai/parceiros-sinergia': 6 * 60 * 60 * 1000, // 6h
+  '/api/ai/faq': 6 * 60 * 60 * 1000, // 6h
   '/api/ai/norma': 12 * 60 * 60 * 1000, // 12h
   '/api/ai/norma-verificar': 12 * 60 * 60 * 1000, // 12h
   '/api/ai/analisar-documento': 24 * 60 * 60 * 1000, // 24h

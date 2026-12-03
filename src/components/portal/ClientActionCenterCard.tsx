@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   FileCheck2,
   FileSignature,
+  Handshake,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
@@ -15,19 +18,54 @@ import type {
   ClientNextAction,
   PortalActionTab,
 } from '../../utils/clientPortalIntelligence';
+import { computeClientSmartForecast } from '../../utils/platformIntelligenceEngine';
 
 interface ClientActionCenterCardProps {
   center: ClientActionCenterResult;
+  clientName?: string;
+  visaLabel?: string;
   onSelectTab: (tab: PortalActionTab) => void;
   onOpenSignDoc?: (genDocId: string) => void;
+  onNavigateToPartners?: (macroGroup: string) => void;
 }
 
 export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
   center,
+  clientName,
+  visaLabel,
   onSelectTab,
   onOpenSignDoc,
+  onNavigateToPartners,
 }) => {
   const { kpis, actions, allClearMessage } = center;
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  const forecast = useMemo(
+    () =>
+      computeClientSmartForecast({
+        clientName: clientName || 'Cliente D&M',
+        visaLabel: visaLabel || 'Residência no Chile',
+        pipelineStage: kpis.pipelineStage,
+        pipelineTotal: kpis.pipelineTotal,
+        statusSermig: kpis.statusSermig,
+        approvedDocsCount: kpis.approvedDocsCount,
+        mandatoryDocsCount: kpis.mandatoryDocsCount,
+        reprovedDocsCount: kpis.reprovedDocsCount,
+        unsignedDocsCount: kpis.unsignedDocsCount,
+        nextMilestoneLabel: kpis.nextMilestoneLabel,
+      }),
+    [clientName, visaLabel, kpis],
+  );
+
+  const handleCopyFamilySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(forecast.shareableFamilySummary);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2400);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const handleActionClick = (action: ClientNextAction) => {
     if (action.targetGenDocId && onOpenSignDoc) {
@@ -221,6 +259,70 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
           </div>
         )}
       </div>
+
+      {/* Previsão Inteligente + Resumo para Família + Parceiro Ideal para esta Etapa */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 no-print">
+        <div className="lg:col-span-7 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#0B1324] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#60A5FA]">
+              Previsão de Prontidão
+            </p>
+            <p className="text-sm font-semibold text-[#0B1628] dark:text-white">
+              {forecast.readinessLabel}
+            </p>
+            <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
+              {forecast.stageAdvice}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyFamilySummary}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] hover:bg-slate-50 dark:hover:bg-[#192842] text-xs font-semibold text-[#0B1628] dark:text-slate-100 whitespace-nowrap shrink-0 self-start sm:self-center transition-colors cursor-pointer"
+          >
+            {copiedSummary ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                Resumo copiado
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                Copiar resumo p/ família
+              </>
+            )}
+          </button>
+        </div>
+
+        <div className="lg:col-span-5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#0B1324] p-4 flex flex-col justify-between gap-2.5">
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8C6D14] dark:text-[#E5C77B] inline-flex items-center gap-1">
+              <Handshake className="w-3.5 h-3.5" />
+              Apoio recomendado para esta etapa
+            </p>
+            <p className="text-sm font-semibold text-[#0B1628] dark:text-white">
+              {forecast.recommendedPartnerTitle}
+            </p>
+            <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
+              {forecast.recommendedPartnerReason}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (onNavigateToPartners) {
+                onNavigateToPartners(forecast.recommendedPartnerMacro);
+              } else {
+                window.location.hash = `#/parceiros?area=${forecast.recommendedPartnerMacro}`;
+              }
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline underline-offset-4 self-start cursor-pointer"
+          >
+            Ver parceiros credenciados desta área
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
     </section>
   );
 };
+

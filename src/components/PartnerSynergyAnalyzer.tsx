@@ -276,11 +276,19 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
         return;
       }
 
-      const resp = await fetch('/api/ai/parceiros-sinergia', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 35000);
+      let resp: Response;
+      try {
+        resp = await fetch('/api/ai/parceiros-sinergia', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
 
       const json = (await resp.json().catch(() => ({}))) as PartnerSynergyResult & { error?: string };
       if (!resp.ok) {
@@ -302,12 +310,17 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
       setResult(json);
       onResultChange?.(json);
     } catch (err) {
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : isEs
-            ? 'Error de conexión al analizar la sinergia con IA.'
-            : 'Erro de conexão ao analisar a sinergia com IA.',
+        isTimeout
+          ? isEs
+            ? 'La consulta de IA tardó más de lo esperado. Intenta analizar nuevamente en unos segundos.'
+            : 'A consulta com IA demorou mais do que o esperado. Tente analisar novamente em alguns segundos.'
+          : err instanceof Error
+            ? err.message
+            : isEs
+              ? 'Error de conexión al analizar la sinergia con IA.'
+              : 'Erro de conexão ao analisar a sinergia com IA.',
       );
     } finally {
       setLoading(false);
@@ -333,7 +346,28 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
     return 'text-[#4A5A6D] dark:text-slate-400';
   };
 
-  if (partnersPublic.length === 0) return null;
+  if (partnersPublic.length === 0) {
+    return (
+      <section
+        id="sinergia-ia"
+        className="scroll-mt-24 bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl p-6 sm:p-8 text-center space-y-3"
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0F3D91] dark:text-[#E5C76B]">
+          {isEs ? 'Recomendador inteligente de aliados' : 'Recomendador inteligente de parceiros'}
+        </p>
+        <h2 className="font-display text-xl font-bold text-[#0B1F33] dark:text-white">
+          {isEs
+            ? 'Estamos actualizando nuestro catálogo público de aliados'
+            : 'Estamos atualizando o catálogo público de parceiros credenciados'}
+        </h2>
+        <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xl mx-auto">
+          {isEs
+            ? 'Mientras tanto, nuestro equipo puede recomendar directamente a los especialistas adecuados según tu diagnóstico.'
+            : 'Enquanto isso, nossa equipe pode indicar diretamente os especialistas ideais conforme o seu diagnóstico migratório.'}
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section
