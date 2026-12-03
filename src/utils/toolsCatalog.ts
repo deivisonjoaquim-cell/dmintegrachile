@@ -128,6 +128,16 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     labelEs: 'Poder Adquisitivo R$ ↔ CLP',
     shortDescPt: 'Quanto sua renda rende no Chile hoje',
     shortDescEs: 'Cuánto rinde tu ingreso en Chile hoy',
+    nextSuggestedToolId: 'residencia_fiscal',
+  },
+  {
+    id: 'residencia_fiscal',
+    pillarId: 'financas_cambio',
+    num: '09',
+    labelPt: 'Residência Fiscal BR ↔ CL',
+    labelEs: 'Residencia Fiscal BR ↔ CL',
+    shortDescPt: 'Regra 183d, isenção 3 anos (DL 824) e Saída Definitiva',
+    shortDescEs: 'Regla 183d, exención 3 años (DL 824) y Salida Definitiva',
     nextSuggestedToolId: 'quiz_visto',
   },
 ];

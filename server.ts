@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -1682,11 +1683,34 @@ app.use('/api', (err: unknown, _req: express.Request, res: Response, next: NextF
 // Na Vercel, arquivos estáticos são servidos pelo CDN (dist/) e /api/* via api/index.ts
 // =============================================================================
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
     const vitePkg = 'vite';
     const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      plugins: disableHmr
+        ? [
+            {
+              name: 'disable-vite-client-ws-when-hmr-off',
+              transform(code: string, id: string) {
+                if (id.includes('vite/dist/client/client.mjs')) {
+                  return code
+                    .replace('await wsTransport.connect(handlers);', 'return;')
+                    .replace('await wsTransport.disconnect();', 'return;')
+                    .replace('wsTransport.send(data);', 'return;');
+                }
+                return null;
+              },
+            },
+          ]
+        : [],
+      server: {
+        middlewareMode: true,
+        hmr: disableHmr ? false : { server: httpServer },
+        ws: disableHmr ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1711,7 +1735,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor D&M Integra Chile ativo em http://localhost:${PORT}`);
   });
 }

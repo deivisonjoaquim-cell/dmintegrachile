@@ -10,6 +10,7 @@ import {
   Eye,
   FileCheck2,
   FileText,
+  Printer,
   Scale,
   Search,
   ShieldCheck,
@@ -45,6 +46,7 @@ import {
   formatStandardDocFilename,
 } from '../../utils/formatters';
 import { preValidateClientDocumentUpload } from '../../utils/strategicUpgradesEngine';
+import { buildCartorioPreparationGuide } from '../../utils/nextLevelUpgradesEngine';
 
 function addDaysIso(isoDate: string, days: number): string {
   const base = new Date(`${isoDate}T00:00:00Z`);
@@ -156,7 +158,13 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraTargetDoc, setCameraTargetDoc] = useState<CaseDocument | null>(null);
   const [previewDoc, setPreviewDoc] = useState<CaseDocument | null>(null);
+  const [cartorioGuideOpen, setCartorioGuideOpen] = useState(false);
   const dropInputRef = useRef<HTMLInputElement | null>(null);
+
+  const cartorioGuide = useMemo(
+    () => buildCartorioPreparationGuide(sortedDocs),
+    [sortedDocs],
+  );
 
   const effectiveSelectedId =
     selectedDocId && sortedDocs.some((d) => d.id === selectedDocId)
@@ -372,6 +380,14 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 no-print shrink-0">
+            <button
+              type="button"
+              onClick={() => setCartorioGuideOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+              Guia de Cartório ({cartorioGuide.items.length})
+            </button>
             <button
               type="button"
               disabled={pdfBusy !== null}
@@ -973,6 +989,125 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 {previewDoc.arquivoTamanhoBytes ? `${formatFileSizeBytes(previewDoc.arquivoTamanhoBytes)} · ` : ''}
                 {previewDoc.enviadoEm ? `Enviado em ${formatDateTimeBR(previewDoc.enviadoEm)}` : `Status: ${previewDoc.status}`}
               </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Guia Imprimível para Cartório & Tradutor (Despachante) */}
+      {cartorioGuideOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#071422]/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cartorio-guide-title"
+          onClick={() => setCartorioGuideOpen(false)}
+        >
+          <div
+            className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-3xl w-full my-6 overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#0B1F33] text-white flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[#E5C76B]">
+                  Checklist de Despachante · Ordem Oficial de Emissão
+                </p>
+                <h3 id="cartorio-guide-title" className="text-base font-bold truncate mt-0.5">
+                  Guia para Cartório, Apostila de Haia &amp; Tradutor
+                </h3>
+                <p className="text-xs text-slate-300 mt-0.5 truncate">
+                  {client?.nomeCompleto || 'Titular'}
+                  {activeCase?.titulo ? ` · ${activeCase.titulo}` : ''} · Emitido em {formatDateBR(new Date())}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 no-print shrink-0">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  Imprimir Guia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCartorioGuideOpen(false)}
+                  aria-label="Fechar guia de cartório"
+                  className="p-2 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* Resumo tipográfico sem pílulas */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#4A5A6D] dark:text-slate-300 pb-4 border-b border-[#ECE6DA] dark:border-[#1E2E47]">
+                <span className="font-mono font-semibold text-[#0B1F33] dark:text-slate-100 tabular-nums">
+                  {cartorioGuide.items.length} documento(s) pendente(s)
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {cartorioGuide.apostilaCount} exigem Apostila de Haia
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  {cartorioGuide.traducaoCount} exigem Tradução Juramentada
+                </span>
+                {cartorioGuide.shortValidityCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-amber-700 dark:text-amber-300 font-mono tabular-nums">
+                      {cartorioGuide.shortValidityCount} com regra crítica de 60 dias
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {cartorioGuide.items.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <CheckCircle2 className="w-8 h-8 text-[#146B43] dark:text-emerald-400 mx-auto" aria-hidden="true" />
+                  <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                    Todos os documentos do checklist já estão aprovados!
+                  </p>
+                  <p className="text-xs text-[#4A5A6D] dark:text-slate-400">
+                    Não há nenhuma pendência de cartório, apostilamento ou tradução neste momento.
+                  </p>
+                </div>
+              ) : (
+                <ol className="divide-y divide-[#ECE6DA] dark:divide-[#1E2E47]">
+                  {cartorioGuide.items.map((item, idx) => (
+                    <li key={item.id} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                      <span className="w-7 h-7 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-[#FAF9F6] dark:bg-[#111C30] flex items-center justify-center text-xs font-bold font-mono text-[#0B1F33] dark:text-slate-100 shrink-0 tabular-nums mt-0.5">
+                        {item.ordem || idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                            {item.nomeDocumento}
+                          </p>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {item.pessoa} · Status: {item.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
+                          {item.instruction}
+                        </p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {item.precisaApostila ? 'Apostila de Haia: Obrigatória' : 'Apostila de Haia: Não exigida'}
+                          {' · '}
+                          {item.precisaTraducao ? 'Tradução Juramentada: Obrigatória' : 'Tradução: Não exigida'}
+                          {item.validadeDias > 0 ? ` · Validade: ${item.validadeDias} dias` : ''}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <div className="pt-3 border-t border-[#ECE6DA] dark:border-[#1E2E47] text-[11px] text-[#4A5A6D] dark:text-slate-400 leading-relaxed">
+                Dica de ouro: apresente esta folha ao cartório para solicitar todas as Apostilas de Haia de uma única vez e só emita certidões de antecedentes criminais (validade 60 dias) após o sinal verde da consultoria.
+              </div>
             </div>
           </div>
         </div>

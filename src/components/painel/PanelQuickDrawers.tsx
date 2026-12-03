@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Clock,
+  Copy,
   ExternalLink,
   FileCheck2,
   FolderOpen,
@@ -31,7 +32,11 @@ import {
   deleteDocumentAudited,
 } from '../../services/firestoreService';
 import { PIPELINE_STAGES } from '../../data/seeds';
-import { formatDateBR, buildWhatsAppUrl } from '../../utils/formatters';
+import { formatDateBR, buildWhatsAppUrl, openExternalSafe } from '../../utils/formatters';
+import {
+  buildLeadFollowUpCadence,
+  type LeadFollowUpScript,
+} from '../../utils/nextLevelUpgradesEngine';
 import {
   buildUpdatedCaseFromDrawer,
   buildUpdatedClientFromDrawer,
@@ -74,6 +79,8 @@ export interface LeadQuickDrawerProps {
   staffUsers: UserProfile[];
   onRefresh: () => Promise<void>;
   onOpenConvertWizard?: (lead: Lead) => void;
+  companyName?: string;
+  onSendCadenceScript?: (lead: Lead, script: LeadFollowUpScript) => Promise<void>;
 }
 
 export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
@@ -83,6 +90,8 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
   staffUsers,
   onRefresh,
   onOpenConvertWizard,
+  companyName,
+  onSendCadenceScript,
 }) => {
   const [statusFunil, setStatusFunil] = useState<Lead['statusFunil']>('Novo');
   const [temperatura, setTemperatura] = useState<Lead['temperatura']>('Morno');
@@ -94,6 +103,19 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
   const [notas, setNotas] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [selectedCadenceId, setSelectedCadenceId] = useState<LeadFollowUpScript['id']>('d0_boas_vindas');
+  const [copiedCadenceId, setCopiedCadenceId] = useState<string | null>(null);
+  const [sendingCadence, setSendingCadence] = useState(false);
+
+  const cadenceScripts = useMemo(
+    () => (lead ? buildLeadFollowUpCadence(lead, companyName) : []),
+    [lead, companyName],
+  );
+
+  const activeCadenceScript = useMemo(
+    () => cadenceScripts.find((s) => s.id === selectedCadenceId) || cadenceScripts[0] || null,
+    [cadenceScripts, selectedCadenceId],
+  );
 
   useEffect(() => {
     if (!lead) return;
@@ -316,6 +338,103 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
               { value: 'Solicitou retorno após organizar passaporte e certidões.', label: 'Aguardando passaporte' },
             ]}
           />
+
+          {/* Central de Cadência Comercial WhatsApp (D+0 · D+1 · D+3 · D+7 · D+14) */}
+          {activeCadenceScript && (
+            <div className="pt-4 border-t border-[#ECE6DA] dark:border-[#1C324B] space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
+                    Cadência Comercial WhatsApp
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Scripts personalizados por etapa de acompanhamento (registra histórico automaticamente)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Etapas da cadência comercial">
+                {cadenceScripts.map((script) => {
+                  const active = script.id === activeCadenceScript.id;
+                  return (
+                    <button
+                      key={script.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedCadenceId(script.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? 'bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#0B1F33] border-[#0B1F33] dark:border-[#E5C76B]'
+                          : 'bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-300 border-[#DDD6C7] dark:border-[#2C3F5E] hover:bg-[#FAF9F6] dark:hover:bg-[#162238]'
+                      }`}
+                    >
+                      {script.dayLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl border border-[#ECE6DA] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-2.5">
+                <div>
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
+                    {activeCadenceScript.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Objetivo: {activeCadenceScript.goal}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line bg-white dark:bg-[#0D1422] border border-[#ECE6DA] dark:border-[#1E2E47] rounded-lg p-3">
+                  {activeCadenceScript.message}
+                </p>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(activeCadenceScript.message);
+                      setCopiedCadenceId(activeCadenceScript.id);
+                      window.setTimeout(() => setCopiedCadenceId(null), 2000);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                  >
+                    {copiedCadenceId === activeCadenceScript.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Texto copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copiar texto
+                      </>
+                    )}
+                  </button>
+                  {lead.whatsapp && (
+                    <button
+                      type="button"
+                      disabled={sendingCadence}
+                      onClick={async () => {
+                        setSendingCadence(true);
+                        try {
+                          if (onSendCadenceScript) {
+                            await onSendCadenceScript(lead, activeCadenceScript);
+                          } else {
+                            openExternalSafe(buildWhatsAppUrl(lead.whatsapp, activeCadenceScript.message));
+                          }
+                        } finally {
+                          setSendingCadence(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E7E34] hover:bg-[#17662A] text-white text-xs font-semibold disabled:opacity-60"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      {sendingCadence ? 'Abrindo...' : 'Enviar no WhatsApp'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </SlideOverDrawer>

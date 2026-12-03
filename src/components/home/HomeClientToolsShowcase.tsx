@@ -9,6 +9,8 @@ import {
   Map,
   Scale,
   ShieldAlert,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
@@ -40,8 +42,26 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
-      id: 'embarque',
+      id: 'quiz_visto',
       num: '04',
+      labelPt: 'Quiz: Qual Visto Combina? (45s)',
+      labelEs: 'Quiz: ¿Qué Visa Combina? (45s)',
+      descPt: 'Compare 5 vistos lado a lado',
+      descEs: 'Compara 5 visas lado a lado',
+      icon: Sparkles,
+    },
+    {
+      id: 'residencia_fiscal',
+      num: '05',
+      labelPt: 'Residência Fiscal BR ↔ CL',
+      labelEs: 'Residencia Fiscal BR ↔ CL',
+      descPt: 'Regra 183d, DL 824 e bitributação',
+      descEs: 'Regla 183d, DL 824 y doble tributación',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'embarque',
+      num: '06',
       labelPt: 'Planejador Reverso de Embarque',
       labelEs: 'Planificador Inverso de Viaje',
       descPt: 'Calendário mês a mês até o RUT',
@@ -50,7 +70,7 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
     },
     {
       id: 'cidades',
-      num: '05',
+      num: '07',
       labelPt: 'Descobridor de Cidade Ideal',
       labelEs: 'Descubridor de Ciudad Ideal',
       descPt: 'Top 3 pelo seu orçamento mensal',
@@ -59,7 +79,7 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
     },
     {
       id: 'renda',
-      num: '06',
+      num: '08',
       labelPt: 'Poder de Compra R$ ↔ CLP',
       labelEs: 'Poder Adquisitivo R$ ↔ CLP',
       descPt: `${formatBrlToClpLabel(rate.brlToClp)} · 3 padrões`,
@@ -68,7 +88,7 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
     },
     {
       id: 'checklist',
-      num: '07',
+      num: '09',
       labelPt: 'Checklist & Taxas Oficiais',
       labelEs: 'Checklist y Tasas Oficiales',
       descPt: 'SERMIG, Registro Civil e Haia',
@@ -83,13 +103,13 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
             {isEsCL
-              ? '7 Herramientas Exclusivas · Acceso Libre + Dossier PDF'
-              : '7 Ferramentas Exclusivas · Acesso Livre + Dossiê PDF'}
+              ? '9 Herramientas Exclusivas · Acceso Libre + Dossier PDF'
+              : '9 Ferramentas Exclusivas · Acesso Livre + Dossiê PDF'}
           </p>
           <h3 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-tight text-balance">
             {isEsCL
-              ? 'Audita riesgos SERMIG, explora el mapa de Chile y calcula tu capital total antes de viajar'
-              : 'Audite riscos no SERMIG, explore o mapa do Chile e calcule seu capital total antes de embarcar'}
+              ? 'Audita riesgos SERMIG, simula tu residencia fiscal y calcula tu capital familiar antes de viajar'
+              : 'Audite riscos no SERMIG, simule sua residência fiscal e calcule seu capital familiar antes de embarcar'}
           </h3>
         </div>
         <button
@@ -98,7 +118,7 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
           onClick={() => onNavigateAction('/ferramentas')}
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start lg:self-auto"
         >
-          {isEsCL ? 'Explorar las 7 herramientas gratis' : 'Explorar todas as 7 ferramentas'}
+          {isEsCL ? 'Explorar las 9 herramientas gratis' : 'Explorar todas as 9 ferramentas'}
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
@@ -216,8 +236,8 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
         </div>
       </div>
 
-      {/* Compact 4-Column Secondary Tools Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* Symmetrical 3-Column x 2-Row Secondary Tools Strip (6 tools) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {secondaryTools.map((tool) => {
           const Icon = tool.icon;
           return (

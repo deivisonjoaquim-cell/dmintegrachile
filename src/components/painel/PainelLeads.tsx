@@ -63,6 +63,7 @@ import { buildLocalDiagnosticSynthesis } from '../../utils/offlineRuleEngineStor
 import { LEAD_STATUS_OPTIONS, PRIORIDADE_OPTIONS } from '../../utils/panelFieldCatalog';
 import { InlineStatusSelect } from './SmartFieldControls';
 import { LeadQuickDrawer } from './PanelQuickDrawers';
+import type { LeadFollowUpScript } from '../../utils/nextLevelUpgradesEngine';
 type PanelTheme = 'light' | 'dark';
 
 interface PainelLeadsProps {
@@ -618,6 +619,27 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
       );
     }
     await onLogWhatsApp(lead.convertedClientId, lead.convertedCaseId, `WhatsApp Lead: ${tpl.titulo}`, text);
+  };
+
+  const handleSendCadenceScript = async (lead: Lead, script: LeadFollowUpScript) => {
+    openExternalSafe(buildWhatsAppUrl(lead.whatsapp, script.message));
+    if (lead.statusFunil === 'Novo' && !lead.primeiroContatoEm) {
+      await saveDocumentAudited(
+        'leads',
+        lead.id,
+        { ...lead, statusFunil: 'Contatado', primeiroContatoEm: new Date().toISOString() },
+        false,
+        role,
+        'primeiro_contato_cadencia_whatsapp',
+      );
+      await onRefresh();
+    }
+    await onLogWhatsApp(
+      lead.convertedClientId,
+      lead.convertedCaseId,
+      `Cadência WhatsApp (${script.dayLabel}): ${script.title}`,
+      script.message,
+    );
   };
 
   const toggleSelect = (id: string) => {
@@ -1277,6 +1299,8 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         role={role}
         staffUsers={staffUsers}
         onRefresh={onRefresh}
+        companyName={empresa.nome_empresa}
+        onSendCadenceScript={handleSendCadenceScript}
         onOpenConvertWizard={(targetLead) => {
           setEditingLead(null);
           if (onOpenConvertWizard) {

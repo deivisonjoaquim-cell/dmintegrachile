@@ -8,6 +8,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { CHILE_FIRST_90_DAYS_STEPS } from '../../utils/strategicUpgradesEngine';
+import { DefinitivaEligibilityCalculator } from './DefinitivaEligibilityCalculator';
 
 interface ChileFirst90DaysGuideProps {
   clientId?: string;
@@ -78,6 +79,7 @@ export const ChileFirst90DaysGuide: React.FC<ChileFirst90DaysGuideProps> = ({
   }, [completedIds]);
 
   return (
+    <div className="space-y-5">
     <section
       aria-label="Linha do Tempo da Chegada — Primeiros 90 Dias no Chile"
       className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E2E47] rounded-xl p-5 sm:p-6 space-y-5"
@@ -215,5 +217,8 @@ export const ChileFirst90DaysGuide: React.FC<ChileFirst90DaysGuideProps> = ({
         })}
       </ol>
     </section>
+
+    <DefinitivaEligibilityCalculator compact />
+    </div>
   );
 };

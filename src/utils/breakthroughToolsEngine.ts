@@ -23,7 +23,8 @@ export type ExtendedToolId =
   | 'embarque'
   | 'cidades'
   | 'renda'
-  | 'checklist';
+  | 'checklist'
+  | 'residencia_fiscal';
 
 /* ============================================================================
  * SHARED LEAD MAGNET DOSSIER PAYLOAD (USED BY PDF GENERATOR + CRM LEAD CAPTURE)

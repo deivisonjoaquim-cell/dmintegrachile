@@ -7,7 +7,9 @@ import {
   ClipboardCheck,
   Copy,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
+import { DefinitivaEligibilityCalculator } from '../portal/DefinitivaEligibilityCalculator';
 import {
   FALLBACK_CHILE_INDICATORS,
   fetchChileEconomicIndicators,
@@ -36,7 +38,7 @@ interface PainelFerramentasProps {
   onRefresh: () => Promise<void>;
 }
 
-type ToolTab = 'prazos' | 'moedas' | 'checklist';
+type ToolTab = 'prazos' | 'definitiva' | 'moedas' | 'checklist';
 
 type DeadlineRuleKey =
   | 'estampado_90d'
@@ -327,6 +329,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
           {(
             [
               { id: 'prazos', label: 'Prazos Migratórios', icon: <CalendarPlus className="w-3.5 h-3.5" /> },
+              { id: 'definitiva', label: 'Elegibilidade Definitiva', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
               { id: 'moedas', label: 'Câmbio & Custos', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
               { id: 'checklist', label: 'Simulador Checklist', icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
             ] as const
@@ -792,6 +795,11 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* 4. Calculadora de Elegibilidade à Residência Definitiva (Ley 21.325 / DS 296) */}
+      {tab === 'definitiva' && (
+        <DefinitivaEligibilityCalculator />
       )}
     </div>
   );

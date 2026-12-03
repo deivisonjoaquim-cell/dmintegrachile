@@ -1,3 +1,4 @@
+export { BrazilChileTaxResidencyTool } from './BrazilChileTaxResidencyTool';
 export { ChileCityMatcherTool } from './ChileCityMatcherTool';
 export { ChileInteractiveMapExplorer } from './ChileInteractiveMapExplorer';
 export { DocumentFeeEstimatorTool } from './DocumentFeeEstimatorTool';

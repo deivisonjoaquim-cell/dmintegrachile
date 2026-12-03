@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -9,6 +9,7 @@ import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
 import { LanguageFlagSelector } from './LanguageFlagSelector';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PublicQuickSearchModal } from './PublicQuickSearchModal';
 
 interface PublicLayoutProps {
   currentPath: string;
@@ -31,7 +32,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const { locale, setLocale, t, translateText } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -223,6 +236,17 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               variant="header"
               testId="header-language-selector"
             />
+
+            <button
+              type="button"
+              data-testid="navbar-quick-search"
+              onClick={() => setQuickSearchOpen(true)}
+              aria-label={locale === 'es-CL' ? 'Buscar herramientas y páginas (Ctrl+K)' : 'Buscar ferramentas e páginas (Ctrl+K)'}
+              title={locale === 'es-CL' ? 'Buscar (Ctrl+K)' : 'Buscar (Ctrl+K)'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] text-[#4B5563] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#151F32] transition-colors shrink-0"
+            >
+              <Search className="w-4 h-4" aria-hidden="true" />
+            </button>
 
             <button
               type="button"
@@ -545,6 +569,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           <ArrowUp className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
+      <PublicQuickSearchModal
+        open={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 };

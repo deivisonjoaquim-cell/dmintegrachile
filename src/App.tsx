@@ -93,7 +93,7 @@ const ROUTE_TITLES: Record<string, string> = {
 
 const ROUTE_DESCRIPTIONS: Record<string, string> = {
   '/': 'Assessoria completa de imigração e relocation para brasileiros no Chile: visto SERMIG, RUT, diagnóstico gratuito e Portal do Cliente.',
-  '/ferramentas': '8 ferramentas gratuitas para morar no Chile: Quiz de Vistos, Custo Familiar BRL/CLP, Apostila de Haia, Poder de Compra e Cronograma.',
+  '/ferramentas': '9 ferramentas gratuitas para morar no Chile: Quiz de Vistos, Custo Familiar BRL/CLP, Residência Fiscal, Apostila de Haia, Poder de Compra e Cronograma.',
   '/quem-somos': 'Conheça a D&M Integra Chile, nossa metodologia jurídica transparente sob a Ley 21.325 e nossa atuação Brasil-Chile.',
   '/videos': 'Guias em vídeo sobre vistos chilenos, Acordo Mercosul, SERMIG, PDI, RUT e planejamento da mudança.',
   '/parceiros': 'Rede curada de parceiros no Brasil e no Chile: imobiliárias, contabilidade fiscal, tradutores juramentados e RH.',
@@ -163,6 +163,9 @@ function RouterView() {
       if (next !== currentPath || queryPart) {
         window.history.pushState({}, '', nextFull);
         setCurrentPath(next);
+        if (next === currentPath && queryPart) {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
       }
       if (!queryPart || !queryPart.includes('secao=')) {
         window.scrollTo({ top: 0, behavior: 'smooth' });

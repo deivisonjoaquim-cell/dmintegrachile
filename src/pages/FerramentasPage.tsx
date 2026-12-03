@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import {
   type ToolPillarId,
 } from '../utils/toolsCatalog';
 import {
+  BrazilChileTaxResidencyTool,
   ChileCityMatcherTool,
   ChileInteractiveMapExplorer,
   DocumentFeeEstimatorTool,
@@ -56,6 +58,7 @@ const TOOL_ICON_MAP: Record<ExtendedToolId, React.ComponentType<{ className?: st
   cidades: Compass,
   capital_total: Landmark,
   renda: Scale,
+  residencia_fiscal: ShieldCheck,
 };
 
 const PILLAR_ICON_MAP: Record<ToolPillarId, React.ComponentType<{ className?: string }>> = {
@@ -133,8 +136,8 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
                   {isEsCL
-                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 8 Simuladores Gratuitos'
-                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 8 Ferramentas Gratuitas'}
+                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 9 Simuladores Gratuitos'
+                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 9 Ferramentas Gratuitas'}
                 </p>
               </div>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.08] text-balance">
@@ -299,6 +302,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
         {activeTool === 'quiz_visto' && (
           <VisaQuizComparatorTool
+            whatsapp={empresa.whatsapp}
+            onNavigate={onNavigate}
+            onRequestPdf={setPdfDossier}
+          />
+        )}
+        {activeTool === 'residencia_fiscal' && (
+          <BrazilChileTaxResidencyTool
             whatsapp={empresa.whatsapp}
             onNavigate={onNavigate}
             onRequestPdf={setPdfDossier}
