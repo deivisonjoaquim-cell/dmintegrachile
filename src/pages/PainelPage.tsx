@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Briefcase,
   Calculator,
   CalendarClock,
@@ -47,6 +48,11 @@ const PainelAdminConfig = lazyWithRetry(() =>
 );
 const PainelAgendaTarefas = lazyWithRetry(() =>
   import('../components/painel/PainelAgendaTarefas').then((m) => ({ default: m.PainelAgendaTarefas })),
+);
+const PainelApostilaApresentacoes = lazyWithRetry(() =>
+  import('../components/painel/PainelApostilaApresentacoes').then((m) => ({
+    default: m.PainelApostilaApresentacoes,
+  })),
 );
 const PainelAssinaturasContratos = lazyWithRetry(() =>
   import('../components/painel/PainelAssinaturasContratos').then((m) => ({ default: m.PainelAssinaturasContratos })),
@@ -1135,6 +1141,20 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   },
                 },
                 {
+                  id: 'apostila_apresentacoes',
+                  label: 'Apostila & Apresentações',
+                  title: 'Manual de uso do painel e apresentações PDF para clientes e parceiros B2B',
+                  icon: <BookOpen className="w-4 h-4 shrink-0" />,
+                  active: activeHub === 'config' && configTab === 'apostila_apresentacoes',
+                  badge: 0,
+                  onClick: () => {
+                    setActiveHub('config');
+                    setConfigTab('apostila_apresentacoes');
+                    setSelectedCaseId(null);
+                    setMobileMenuOpen(false);
+                  },
+                },
+                {
                   id: 'simulador',
                   label: 'Simulador SERMIG',
                   title: 'Simulador fiel do Portal de Entrada SERMIG e liberação por cliente',
@@ -1705,6 +1725,30 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      setActiveHub('config');
+                      setConfigTab('apostila_apresentacoes');
+                      setSelectedCaseId(null);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                      activeHub === 'config' && configTab === 'apostila_apresentacoes'
+                        ? 'text-white'
+                        : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                    }`}
+                    style={
+                      activeHub === 'config' && configTab === 'apostila_apresentacoes'
+                        ? { backgroundColor: 'var(--color-primary)' }
+                        : undefined
+                    }
+                  >
+                    <span className="flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 shrink-0" />
+                      <span>Apostila &amp; Apresentações</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleSelectHub('simulador')}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
                       activeHub === 'simulador'
@@ -2119,6 +2163,15 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   visaCategories={visaCategories}
                   visaRequirements={visaRequirements}
                   onRefresh={handleRefreshAll}
+                />
+              )}
+
+              {activeHub === 'config' && configTab === 'apostila_apresentacoes' && (
+                <PainelApostilaApresentacoes
+                  role={userProfile.role}
+                  empresa={empresa}
+                  leads={effectiveWorkspace.leads}
+                  onNavigateSection={(sec) => handleNavigateLegacySection(sec)}
                 />
               )}
 

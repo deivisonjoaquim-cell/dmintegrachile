@@ -110,15 +110,24 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
 
     assert.deepEqual(
       getVisibleConfigSubTabs('assistente').map((t) => t.id),
-      ['ferramentas'],
+      ['ferramentas', 'apostila_apresentacoes'],
     );
     assert.deepEqual(
       getVisibleConfigSubTabs('consultor').map((t) => t.id),
-      ['ferramentas', 'legal', 'parceiros'],
+      ['ferramentas', 'apostila_apresentacoes', 'legal', 'parceiros'],
     );
     assert.deepEqual(
       getVisibleConfigSubTabs('admin').map((t) => t.id),
-      ['ferramentas', 'legal', 'parceiros', 'admin_lembretes', 'admin_site', 'admin_regras', 'admin_gov'],
+      [
+        'ferramentas',
+        'apostila_apresentacoes',
+        'legal',
+        'parceiros',
+        'admin_lembretes',
+        'admin_site',
+        'admin_regras',
+        'admin_gov',
+      ],
     );
   });
 
@@ -165,6 +174,10 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
     assert.deepEqual(resolveLegacyPanelRoute('admin_lembretes', 'consultor'), {
       hub: 'config',
       configTab: 'ferramentas',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('apostila_apresentacoes', 'assistente'), {
+      hub: 'config',
+      configTab: 'apostila_apresentacoes',
     });
   });
 

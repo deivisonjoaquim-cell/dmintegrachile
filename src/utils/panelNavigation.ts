@@ -25,6 +25,7 @@ export type DocumentacaoSubTab = 'checklist' | 'dossies';
 export type FinanceiroSubTab = 'financeiro' | 'contratos' | 'assinaturas';
 export type ConfigSubTab =
   | 'ferramentas'
+  | 'apostila_apresentacoes'
   | 'legal'
   | 'parceiros'
   | 'admin_lembretes'
@@ -48,6 +49,7 @@ export type LegacyPanelSection =
   | 'parceiros'
   | 'legal'
   | 'ferramentas'
+  | 'apostila_apresentacoes'
   | 'simulador'
   | 'admin_lembretes'
   | 'admin_site'
@@ -319,6 +321,12 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
     roles: ['admin', 'consultor', 'assistente'],
   },
   {
+    id: 'apostila_apresentacoes',
+    label: 'Apostila & Apresentações',
+    description: 'Manual de uso do painel e apresentações PDF para clientes e parceiros B2B',
+    roles: ['admin', 'consultor', 'assistente'],
+  },
+  {
     id: 'legal',
     label: 'Base Legal',
     description: 'Normas SERMIG/BCN, vistos e verificação de vigência',
@@ -453,6 +461,8 @@ export function resolveLegacyPanelRoute(
       return { hub: 'simulador' };
     case 'ferramentas':
       return { hub: 'config', configTab: 'ferramentas' };
+    case 'apostila_apresentacoes':
+      return { hub: 'config', configTab: 'apostila_apresentacoes' };
     case 'legal':
       return canCommercial
         ? { hub: 'config', configTab: 'legal' }

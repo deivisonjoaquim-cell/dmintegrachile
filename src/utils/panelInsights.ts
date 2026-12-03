@@ -285,7 +285,17 @@ export type CommandItemAction =
   | { type: 'hub'; hubId: PanelHubDefinition['id'] }
   | { type: 'stage'; stage: OperationalWorkflowStage }
   | { type: 'quick_create'; action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro' }
-  | { type: 'legacy'; section: 'assinaturas' | 'ferramentas' | 'legal' | 'clientes' | 'parceiros' | 'checklist' }
+  | {
+      type: 'legacy';
+      section:
+        | 'assinaturas'
+        | 'ferramentas'
+        | 'apostila_apresentacoes'
+        | 'legal'
+        | 'clientes'
+        | 'parceiros'
+        | 'checklist';
+    }
   | { type: 'case'; caseId: string }
   | { type: 'toggle_theme' }
   | { type: 'refresh' };
@@ -372,6 +382,14 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
       subtitle: 'Abrir triagem e validades documentais por visto',
       keywords: 'checklist documento conferir triagem apostila',
       action: { type: 'legacy', section: 'checklist' },
+    },
+    {
+      id: 'qa_apostila_apresentacoes',
+      category: 'Ação Rápida',
+      title: 'Apostila de Uso & Apresentações PDF',
+      subtitle: 'Manual do painel e apresentações comerciais para clientes e parceiros B2B',
+      keywords: 'apostila manual guia uso apresentacao pdf slides clientes parceiros b2b proposta comercial',
+      action: { type: 'legacy', section: 'apostila_apresentacoes' },
     },
     {
       id: 'qa_refresh',
