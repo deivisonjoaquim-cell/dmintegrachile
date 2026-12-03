@@ -252,6 +252,17 @@ export async function enrichBodyWithRemoteAttachment(
     });
     if (!resp.ok) return body;
 
+    if (resp.url) {
+      try {
+        const finalUrl = new URL(resp.url);
+        if (finalUrl.protocol !== 'https:' || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(finalUrl.hostname)) {
+          return body;
+        }
+      } catch {
+        return body;
+      }
+    }
+
     const headerMime = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const fallbackMime = /\.pdf(\?|$)/i.test(rawUrl)
       ? 'application/pdf'

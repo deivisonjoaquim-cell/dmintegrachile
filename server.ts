@@ -304,95 +304,92 @@ async function optionalAuth(req: AuthedRequest, _res: Response, next: NextFuncti
 }
 
 // =============================================================================
-// Rate limiter (per UID) for /api/ai/*
+// Bounded in-memory rate limiter (auto-prunes expired entries to prevent leaks)
 // =============================================================================
-const rateWindows = new Map<string, number[]>();
-function aiRateLimit(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const key = req.authUser?.uid || req.ip || 'anon';
-  const now = Date.now();
-  const windowMs = 5 * 60 * 1000;
-  const maxReqs = 25;
-  const hits = (rateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (hits.length >= maxReqs) {
-    res.status(429).json({ error: 'Limite temporário de requisições de IA atingido. Aguarde alguns minutos.' });
-    return;
-  }
-  hits.push(now);
-  rateWindows.set(key, hits);
-  next();
+function createBoundedRateLimiter(options: {
+  windowMs: number;
+  maxReqs: number | ((req: AuthedRequest) => number);
+  keyFn: (req: AuthedRequest) => string;
+  errorMessage: string;
+  maxEntries?: number;
+}) {
+  const buckets = new Map<string, number[]>();
+  const maxEntries = options.maxEntries ?? 2000;
+
+  return (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    const key = options.keyFn(req);
+    const now = Date.now();
+    const limit = typeof options.maxReqs === 'function' ? options.maxReqs(req) : options.maxReqs;
+    const hits = (buckets.get(key) || []).filter((ts) => now - ts < options.windowMs);
+
+    if (hits.length >= limit) {
+      res.status(429).json({ error: options.errorMessage });
+      return;
+    }
+
+    hits.push(now);
+    buckets.set(key, hits);
+
+    if (buckets.size > maxEntries) {
+      for (const [bucketKey, timestamps] of buckets.entries()) {
+        const fresh = timestamps.filter((ts) => now - ts < options.windowMs);
+        if (fresh.length === 0) {
+          buckets.delete(bucketKey);
+        }
+        if (buckets.size <= maxEntries) break;
+      }
+      while (buckets.size > maxEntries) {
+        const oldest = buckets.keys().next().value;
+        if (!oldest) break;
+        buckets.delete(oldest);
+      }
+    }
+
+    next();
+  };
 }
 
-const publicDiagnosticoRateWindows = new Map<string, number[]>();
-function publicDiagnosticoRateLimit(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const key = req.authUser?.uid ? `uid:${req.authUser.uid}` : `ip:${req.ip || 'anon_diag'}`;
-  const now = Date.now();
-  const windowMs = 5 * 60 * 1000;
-  const maxReqs = req.authUser?.uid ? 25 : 15;
-  const hits = (publicDiagnosticoRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (hits.length >= maxReqs) {
-    res.status(429).json({
-      error: 'Limite temporário de requisições de IA atingido. Aguarde alguns minutos.',
-    });
-    return;
-  }
-  hits.push(now);
-  publicDiagnosticoRateWindows.set(key, hits);
-  next();
-}
+const aiRateLimit = createBoundedRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxReqs: 25,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Limite temporário de requisições de IA atingido. Aguarde alguns minutos.',
+});
 
-const publicSynergyRateWindows = new Map<string, number[]>();
-function publicSynergyRateLimit(req: Request, res: Response, next: NextFunction): void {
-  const key = req.ip || 'anon_synergy';
-  const now = Date.now();
-  const windowMs = 5 * 60 * 1000;
-  const maxReqs = 15;
-  const hits = (publicSynergyRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (hits.length >= maxReqs) {
-    res.status(429).json({
-      error: 'Limite temporário de análises de sinergia atingido. Aguarde alguns minutos e tente novamente.',
-    });
-    return;
-  }
-  hits.push(now);
-  publicSynergyRateWindows.set(key, hits);
-  next();
-}
+const publicDiagnosticoRateLimit = createBoundedRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxReqs: (req) => (req.authUser?.uid ? 25 : 15),
+  keyFn: (req) => (req.authUser?.uid ? `uid:${req.authUser.uid}` : `ip:${req.ip || 'anon_diag'}`),
+  errorMessage: 'Limite temporário de requisições de IA atingido. Aguarde alguns minutos.',
+});
 
-const publicFaqRateWindows = new Map<string, number[]>();
-function publicFaqRateLimit(req: Request, res: Response, next: NextFunction): void {
-  const key = req.ip || 'anon_faq';
-  const now = Date.now();
-  const windowMs = 5 * 60 * 1000;
-  const maxReqs = 20;
-  const hits = (publicFaqRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (hits.length >= maxReqs) {
-    res.status(429).json({
-      error: 'Limite temporário de consultas ao FAQ Jurídico atingido. Aguarde alguns minutos e tente novamente.',
-    });
-    return;
-  }
-  hits.push(now);
-  publicFaqRateWindows.set(key, hits);
-  next();
-}
+const publicSynergyRateLimit = createBoundedRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxReqs: 15,
+  keyFn: (req) => req.ip || 'anon_synergy',
+  errorMessage: 'Limite temporário de análises de sinergia atingido. Aguarde alguns minutos e tente novamente.',
+});
 
-const testimonialVideoRateWindows = new Map<string, number[]>();
-function testimonialVideoRateLimit(req: Request, res: Response, next: NextFunction): void {
-  const key = req.ip || 'anon_video';
-  const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-  const maxReqs = 6;
-  const hits = (testimonialVideoRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (hits.length >= maxReqs) {
-    res.status(429).json({
-      error: 'Limite temporário de envio de vídeos atingido. Aguarde alguns minutos e tente novamente.',
-    });
-    return;
-  }
-  hits.push(now);
-  testimonialVideoRateWindows.set(key, hits);
-  next();
-}
+const publicFaqRateLimit = createBoundedRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxReqs: 20,
+  keyFn: (req) => req.ip || 'anon_faq',
+  errorMessage: 'Limite temporário de consultas ao FAQ Jurídico atingido. Aguarde alguns minutos e tente novamente.',
+});
+
+const testimonialVideoRateLimit = createBoundedRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxReqs: 6,
+  keyFn: (req) => req.ip || 'anon_video',
+  errorMessage: 'Limite temporário de envio de vídeos atingido. Aguarde alguns minutos e tente novamente.',
+});
+
+const uploadRateLimit = createBoundedRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxReqs: 30,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon_upload',
+  errorMessage: 'Limite temporário de envios de arquivos atingido. Aguarde alguns minutos.',
+});
 
 const uploadTestimonialVideo = multer({
   storage: multer.memoryStorage(),
@@ -464,12 +461,22 @@ const upload = multer({
 });
 
 function sanitizeSvgContent(raw: string): string {
-  return raw
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
-    .replace(/\son\w+\s*=\s*[^\s>]+/gi, '')
-    .replace(/javascript:/gi, '');
+  let clean = raw;
+  let prev = '';
+  let passes = 0;
+  while (clean !== prev && passes < 5) {
+    prev = clean;
+    clean = clean
+      .replace(/<(script|foreignObject|iframe|object|embed|animate|set)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<(script|foreignObject|iframe|object|embed|animate|set)[^>]*\/?>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '')
+      .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, '')
+      .replace(/(?:xlink:)?href\s*=\s*(['"]?)\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^'">\s]*\1/gi, '')
+      .replace(/javascript:/gi, '')
+      .replace(/vbscript:/gi, '');
+    passes += 1;
+  }
+  return clean;
 }
 
 // =============================================================================
@@ -477,6 +484,12 @@ function sanitizeSvgContent(raw: string): string {
 // =============================================================================
 const app = express();
 app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), payment=()');
+  next();
+});
 
 // Compressão HTTP leve (gzip via node:zlib) para respostas JSON/HTML/JS/CSS/SVG > 1 KB
 app.use((req, res, next) => {
@@ -512,6 +525,9 @@ app.use(
     maxAge: '365d',
     setHeaders: (res, filePath) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (/\.svg$/i.test(filePath)) {
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      }
       if (/\.(webp|svg|png|jpe?g|ico)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       } else if (/\.(webm|mp4|mov)$/i.test(filePath)) {
@@ -1033,25 +1049,14 @@ app.post(
 // Portal do Cliente — Monitoramento de Prazos com Alertas Automáticos via SMTP
 // Segurança: o destinatário é SEMPRE fixado no e-mail verificado do token Firebase (req.authUser.email)
 // -----------------------------------------------------------------------------
-const clientEmailAlertRateWindows = new Map<string, number[]>();
 const clientEmailAutoCooldowns = new Map<string, number>();
 
-function clientEmailAlertRateLimit(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const key = req.authUser?.uid || req.ip || 'anon';
-  const now = Date.now();
-  const windowMs = 60 * 60 * 1000;
-  const maxReqs = 15;
-  const prev = (clientEmailAlertRateWindows.get(key) || []).filter((t) => now - t < windowMs);
-  if (prev.length >= maxReqs) {
-    res.status(429).json({
-      error: 'Limite temporário de solicitações de alerta por e-mail atingido. Tente novamente em breve.',
-    });
-    return;
-  }
-  prev.push(now);
-  clientEmailAlertRateWindows.set(key, prev);
-  next();
-}
+const clientEmailAlertRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  maxReqs: 15,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Limite temporário de solicitações de alerta por e-mail atingido. Tente novamente em breve.',
+});
 
 app.get(
   '/api/portal/expiration-alerts/status',
@@ -1160,7 +1165,11 @@ app.post('/api/auth/check-admin', requireAuth, (req: AuthedRequest, res: Respons
   });
 });
 
-app.post('/api/upload', requireAuth, (req: AuthedRequest, res: Response) => {
+app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: Response) => {
+  if (req.authUser?.status === 'inativo') {
+    res.status(403).json({ error: 'Usuário inativo. Contate o administrador.' });
+    return;
+  }
   upload.single('file')(req, res, async (err: unknown) => {
     if (err) {
       const msg = err instanceof Error ? err.message : 'Falha no upload do arquivo.';

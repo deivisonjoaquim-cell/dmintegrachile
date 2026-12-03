@@ -94,6 +94,8 @@ Acesse `http://localhost:3000` no navegador. Para habilitar recursos de IA, e-ma
 | `npm run build` | Executa `prebuild` (otimização de imagens + `tsc --noEmit`) e gera bundle de produção em `dist/`. |
 | `npm run start` | Inicia o servidor de produção (`node server.ts`). |
 | `npm run lint` | Executa verificação estática completa de tipos TypeScript (`tsc --noEmit`). |
+| `npm test` | Executa a suíte principal de testes unitários (backend, segurança, motores e serviços). |
+| `npm run test:all` | Executa todas as suítes unitárias de `src/` e `server/`. |
 | `npm run optimize:images` | Executa `scripts/preprocess-images.ts` para gerar ativos otimizados com `sharp`. |
 | `npm run preview` | Pré-visualiza o bundle estático gerado em `dist/`. |
 | `npm run clean` | Remove artefatos de build (`dist/` e `server.js`). |

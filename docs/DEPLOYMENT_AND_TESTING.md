@@ -100,24 +100,12 @@ npm run build
 
 ### Executar Suítes Principais
 ```bash
-npx --yes tsx --test \
-  src/utils/adminDocsLibrary.test.ts \
-  src/utils/breakthroughToolsEngine.test.ts \
-  src/utils/relocationToolsEngine.test.ts \
-  src/utils/chileCostOfLiving.test.ts \
-  src/utils/clientPortalIntelligence.test.ts \
-  src/utils/panelNavigation.test.ts \
-  src/utils/portalAccess.test.ts \
-  src/utils/diagnosticEngine.test.ts \
-  src/utils/sermigSimulator.test.ts \
-  src/utils/caseMetrics.test.ts \
-  src/services/exchangeRateService.test.ts \
-  src/services/adminSecurityService.test.ts
+npm test
 ```
 
-### Executar Todas as 79 Suítes Unitárias
+### Executar Todas as Suítes Unitárias (`src/` + `server/`)
 ```bash
-npx --yes tsx --test $(find src -name '*.test.ts' | sort)
+npm run test:all
 ```
 
 ---

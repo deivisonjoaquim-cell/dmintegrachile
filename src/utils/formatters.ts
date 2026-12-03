@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import type { CurrencyCode } from '../types/domain';
 
 export function formatDateBR(input?: string | Date | null): string {
@@ -140,13 +141,16 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
+export function sanitizeCsvCell(cell: string | number | boolean | null | undefined): string {
+  const raw = cell === null || cell === undefined ? '' : String(cell);
+  const needsFormulaGuard =
+    /^[=+\-@\t\r]/.test(raw) && !/^-\d+(?:[.,]\d+)?$/.test(raw.trim());
+  const safe = needsFormulaGuard ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportToCSV(filename: string, headers: string[], rows: (string | number | boolean | null | undefined)[][]): void {
-  const escapeCell = (cell: string | number | boolean | null | undefined) => {
-    const str = cell === null || cell === undefined ? '' : String(cell);
-    const escaped = str.replace(/"/g, '""');
-    return `"${escaped}"`;
-  };
-  const csvLines = [headers.map(escapeCell).join(';'), ...rows.map((r) => r.map(escapeCell).join(';'))];
+  const csvLines = [headers.map(sanitizeCsvCell).join(';'), ...rows.map((r) => r.map(sanitizeCsvCell).join(';'))];
   const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -218,12 +222,30 @@ export function downloadIcsFile(params: {
 
 export function sanitizeHtml(html: string): string {
   if (!html) return '';
-  return html
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
-    .replace(/\son\w+\s*=\s*[^\s>]+/gi, '')
-    .replace(/javascript:/gi, '');
+  if (typeof window !== 'undefined' && typeof DOMPurify?.sanitize === 'function') {
+    return DOMPurify.sanitize(html, {
+      FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style', 'link', 'meta', 'base', 'svg', 'math'],
+      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur', 'srcdoc'],
+      ALLOW_UNKNOWN_PROTOCOLS: false,
+    });
+  }
+  let clean = html;
+  let prev = '';
+  let passes = 0;
+  while (clean !== prev && passes < 5) {
+    prev = clean;
+    clean = clean
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<(script|iframe|object|embed|form|style|svg|math)[\s\S]*?>[\s\S]*?<\/\1>/gi, '')
+      .replace(/<(script|iframe|object|embed|form|style|link|meta|base|svg|math)[^>]*\/?>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '')
+      .replace(/\son[a-z]+\s*=\s*[^\s>]+/gi, '')
+      .replace(/(?:href|src|xlink:href)\s*=\s*(['"]?)\s*(?:javascript|vbscript|data\s*:\s*text\/html)[^'">\s]*\1/gi, '')
+      .replace(/javascript:/gi, '')
+      .replace(/vbscript:/gi, '');
+    passes += 1;
+  }
+  return clean;
 }
 
 export function applyTemplateVariables(body: string, vars: Record<string, string>): string {

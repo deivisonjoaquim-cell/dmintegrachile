@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Menu, MessageCircle, Moon, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
@@ -30,6 +30,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const { locale, setLocale, t, translateText } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const isStaff = Boolean(
     userProfile &&
@@ -123,6 +136,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-bg)] text-[var(--color-text)] transition-colors duration-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#0B1628] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        {locale === 'es-CL' ? 'Saltar al contenido principal' : 'Pular para o conteúdo principal'}
+      </a>
       <header className={headerClass}>
         <div className="max-w-7xl mx-auto px-3.5 sm:px-8 h-[66px] lg:h-[82px] flex items-center justify-between gap-2 sm:gap-4 lg:gap-8">
           {/* Zona 1: Marca Institucional de Alta Fidelidade */}
@@ -165,6 +184,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                 <a
                   key={item.path}
                   href={`#${item.path}`}
+                  aria-current={active ? 'page' : undefined}
                   onMouseEnter={() => prefetchRouteChunk(item.path)}
                   onFocus={() => prefetchRouteChunk(item.path)}
                   onTouchStart={() => prefetchRouteChunk(item.path)}
@@ -245,6 +265,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               <a
                 key={item.path}
                 href={`#${item.path}`}
+                aria-current={currentPath === item.path ? 'page' : undefined}
                 onTouchStart={() => prefetchRouteChunk(item.path)}
                 onClick={(e) => {
                   e.preventDefault();
@@ -310,7 +331,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         )}
       </header>
 
-      <main className={`flex-1 ${showMobileCtaBar ? 'pb-14 md:pb-0' : ''}`}>{children}</main>
+      <main id="main-content" tabIndex={-1} className={`flex-1 focus:outline-none ${showMobileCtaBar ? 'pb-14 md:pb-0' : ''}`}>{children}</main>
 
       <footer
         className="text-slate-300 border-t border-[#1E293B] no-print cv-auto"

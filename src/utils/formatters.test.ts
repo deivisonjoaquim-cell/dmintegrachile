@@ -4,6 +4,8 @@ import {
   daysUntilDate,
   formatStandardDocFilename,
   isValidCPF,
+  sanitizeCsvCell,
+  sanitizeHtml,
   valorPorExtenso,
 } from './formatters';
 import { buildZipBlob } from './zipBuilder';
@@ -60,3 +62,20 @@ test('buildZipBlob gera arquivo ZIP valido com assinatura PK\\x03\\x04', async (
   assert.equal(buf[2], 0x03);
   assert.equal(buf[3], 0x04);
 });
+
+test('sanitizeHtml remove scripts, iframes, handlers inline e tags aninhadas mantendo HTML seguro', () => {
+  const dirty =
+    '<p>Olá <strong>cliente</strong></p><scr<script>ipt>alert(1)</scr</script>ipt><img src="x" onerror="alert(2)"><a href="javascript:alert(3)">link</a><iframe src="https://evil.test"></iframe>';
+  const clean = sanitizeHtml(dirty);
+  assert.ok(clean.includes('<p>Olá <strong>cliente</strong></p>'));
+  assert.equal(/<script|<iframe|onerror|javascript:/i.test(clean), false);
+});
+
+test('sanitizeCsvCell neutraliza formulas de planilha mantendo numeros negativos validos', () => {
+  assert.equal(sanitizeCsvCell('=SUM(A1:A2)'), '"\'=SUM(A1:A2)"');
+  assert.equal(sanitizeCsvCell('+cmd|"/C calc"!A0'), '"\'+cmd|""/C calc""!A0"');
+  assert.equal(sanitizeCsvCell('@HYPERLINK("http://x")'), '"\'@HYPERLINK(""http://x"")"');
+  assert.equal(sanitizeCsvCell('-150.50'), '"-150.50"');
+  assert.equal(sanitizeCsvCell('Maria Silva'), '"Maria Silva"');
+});
+

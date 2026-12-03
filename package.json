@@ -11,7 +11,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test server/sermigLegalService.test.ts src/utils/formatters.test.ts src/utils/adminDocsLibrary.test.ts src/utils/breakthroughToolsEngine.test.ts src/utils/relocationToolsEngine.test.ts src/utils/panelNavigation.test.ts src/utils/portalAccess.test.ts src/utils/diagnosticEngine.test.ts src/utils/sermigSimulator.test.ts src/services/exchangeRateService.test.ts src/services/adminSecurityService.test.ts",
+    "test:all": "sh -c 'tsx --test $(find src server -name \"*.test.ts\" -o -name \"*.test.tsx\" | sort)'"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

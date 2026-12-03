@@ -19,11 +19,16 @@ export const GlobalErrorToast: React.FC = () => {
 
   useEffect(() => {
     if (entries.length === 0) return;
-    const timers = entries.map((entry) =>
-      window.setTimeout(() => {
+    const now = Date.now();
+    const timers = entries.map((entry) => {
+      const ttl = entry.level === 'info' ? 5000 : AUTO_DISMISS_MS;
+      const createdMs = Date.parse(entry.timestamp);
+      const elapsed = Number.isFinite(createdMs) ? Math.max(0, now - createdMs) : 0;
+      const remaining = Math.max(250, ttl - elapsed);
+      return window.setTimeout(() => {
         dismissAppError(entry.id);
-      }, entry.level === 'info' ? 5000 : AUTO_DISMISS_MS),
-    );
+      }, remaining);
+    });
     return () => {
       for (const timer of timers) {
         window.clearTimeout(timer);
