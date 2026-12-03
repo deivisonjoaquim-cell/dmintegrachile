@@ -32,6 +32,7 @@ import {
 } from '../../utils/partnerProgramConfig';
 import { OptimizedImage } from '../OptimizedImage';
 import { getPartnerCategoryIcon } from './PartnerCategoryIcon';
+import { PartnerRoiSimulator } from './PartnerRoiSimulator';
 
 const BENTO_COLLAB_IMAGE = '/src/assets/images/partners_collaboration_advisory_1795948406082.jpg';
 
@@ -98,6 +99,25 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
     setPais(area.defaultPais);
     setMoeda(area.defaultMoeda);
     setPrefilledNotice(area.category);
+    setSubmittedId(null);
+    setFormError(null);
+    scrollToForm();
+    window.setTimeout(() => {
+      companyInputRef.current?.focus({ preventScroll: true });
+    }, 350);
+  };
+
+  const handleApplyFromRoi = (payload: {
+    category: PartnerCategory;
+    currency: CurrencyCode;
+    suggestedProposalText: string;
+  }) => {
+    setCategoria(payload.category);
+    setMoeda(payload.currency);
+    if (!proposta.trim()) {
+      setProposta(payload.suggestedProposalText);
+    }
+    setPrefilledNotice(payload.category);
     setSubmittedId(null);
     setFormError(null);
     scrollToForm();
@@ -374,6 +394,55 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Prévia ao vivo de como a marca aparecerá na Vitrine Oficial */}
+            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-5 space-y-3.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                  {isEs ? 'Vista previa en la vitrina oficial' : 'Prévia ao vivo na vitrine oficial'}
+                </span>
+                <span className="font-mono text-[11px] text-[#6B7280] dark:text-slate-400">
+                  {isEs ? 'Así te verán las familias' : 'Como os clientes verão sua marca'}
+                </span>
+              </div>
+              <div className="flex items-center gap-3.5 pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+                <div className="w-12 h-12 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#111C30] flex items-center justify-center overflow-hidden shrink-0">
+                  {safeFormLogoPreview ? (
+                    <img
+                      src={safeFormLogoPreview}
+                      alt={nomeEmpresa || 'Logo da empresa'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-contain p-1.5"
+                    />
+                  ) : (
+                    React.createElement(getPartnerCategoryIcon(categoria), {
+                      className: 'w-5 h-5 text-[#0F3D91] dark:text-[#E5C77B]',
+                    })
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#0B1628] dark:text-white truncate">
+                    {nomeEmpresa.trim() || (isEs ? 'Tu Empresa Aquí' : 'Nome da Sua Empresa')}
+                  </p>
+                  <p className="text-xs text-[#4B5563] dark:text-slate-400 truncate mt-0.5">
+                    {translatePartnerCategory(categoria, locale)} · {cidade.trim() || (pais === 'Brasil' ? 'São Paulo / Online' : 'Santiago')} · {pais}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-2">
+                {mensagem.trim() ||
+                  (isEs
+                    ? 'Aliado verificado por D&M Integra Chile con atención dedicada a familias y profesionales brasileños en traslado.'
+                    : 'Parceiro homologado D&M Integra Chile com atendimento dedicado a famílias e profissionais em mudança para o Chile.')}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-[#6B7280] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  {isEs ? 'Sello Curaduría D&M' : 'Selo Curadoria D&M'}
+                </span>
+                <span>{isEs ? 'WhatsApp directo · Sin tarifas expuestas' : 'WhatsApp direto · Valores em sigilo'}</span>
+              </div>
             </div>
 
             <div className="space-y-4 pt-2">
@@ -709,6 +778,9 @@ export const PartnerApplicationTab: React.FC<PartnerApplicationTabProps> = ({
           </div>
         </div>
       </section>
+
+      {/* 1B. INTERACTIVE B2B ROI & REFERRAL POTENTIAL SIMULATOR */}
+      <PartnerRoiSimulator onApplyWithProjection={handleApplyFromRoi} />
 
       {/* 2. HIGH-DEMAND SPECIALTIES PRE-FILL GRID + CLIENT JOURNEY */}
       <section className="bg-white dark:bg-[#0B1220] border-y border-[#E5E7EB] dark:border-[#1E293B]">

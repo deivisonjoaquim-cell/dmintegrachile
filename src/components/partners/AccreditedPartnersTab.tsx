@@ -23,6 +23,7 @@ import { useFavoritePartners } from '../../hooks/useFavoritePartners';
 import type { PartnerCategory, PartnerPublic } from '../../types/domain';
 import { lazyWithRetry } from '../../utils/dynamicImportRecovery';
 import { buildWhatsAppUrl } from '../../utils/formatters';
+import { buildVipMultiPartnerIntroMessage } from '../../utils/attractionUpgradesEngine';
 import {
   filterAndSortPublicPartners,
   isRecruitmentPartner,
@@ -271,20 +272,63 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
               {savedPartners.length > 0 && (
                 <section
                   id="parceiros-salvos"
-                  className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-4"
+                  className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-5"
                 >
-                  <div className="flex items-center justify-between gap-4">
-                    <h3 className="text-sm font-bold text-[#0B1628] dark:text-white">
-                      {isEs ? 'Aliados Guardados' : 'Parceiros Salvos'} ({savedPartners.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={clearFavorites}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6B7280] hover:text-[#B91C1C] transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      {isEs ? 'Limpiar' : 'Limpar'}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0B1628] dark:text-white">
+                        {isEs ? 'Tu Red de Apoyo Seleccionada' : 'Sua Rede de Apoio Selecionada'} ({savedPartners.length})
+                      </h3>
+                      <p className="text-xs text-[#4B5563] dark:text-slate-400 mt-0.5">
+                        {isEs
+                          ? 'Solicita una presentación VIP directa de toda tu lista con un solo clic por WhatsApp.'
+                          : 'Peça à equipe D&M uma apresentação VIP direta de toda a sua lista em um único clique no WhatsApp.'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={buildWhatsAppUrl(
+                          empresa.whatsapp,
+                          buildVipMultiPartnerIntroMessage(savedPartners, locale),
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#0B1628] text-xs font-bold hover:opacity-90 transition-opacity whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                        {isEs ? 'Pedir Presentación VIP (WhatsApp)' : 'Pedir Apresentação VIP (WhatsApp)'}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyText(
+                            buildVipMultiPartnerIntroMessage(savedPartners, locale),
+                            'vip_saved_list',
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#1E293B] whitespace-nowrap"
+                      >
+                        {copiedId === 'vip_saved_list' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            {isEs ? 'Lista copiada' : 'Lista copiada'}
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            {isEs ? 'Copiar lista' : 'Copiar lista'}
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearFavorites}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#B91C1C] transition-colors whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        {isEs ? 'Limpiar' : 'Limpar'}
+                      </button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {savedPartners.map((partner) => (

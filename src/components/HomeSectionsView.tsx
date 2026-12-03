@@ -21,11 +21,13 @@ import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/forma
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
 import {
+  ConsultancyDecisionComparator,
   HeroShowcase,
   HomeClientToolsShowcase,
   HomeLiveChileCostBand,
   HomeVideoGuidesShowcase,
   InteractiveJourneyShowcase,
+  PortalPreviewShowcase,
   RouteComparatorCard,
   SermigSimulatorShowcase,
 } from './home';
@@ -406,6 +408,11 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   </a>
                 </div>
               </div>
+
+              <ConsultancyDecisionComparator
+                whatsapp={empresa.whatsapp}
+                onNavigateAction={navigateAction}
+              />
             </div>
           </div>
           </section>
@@ -441,6 +448,10 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           />
           <SermigSimulatorShowcase
             whatsapp={empresa.whatsapp}
+            onNavigateAction={navigateAction}
+          />
+          <PortalPreviewShowcase
+            sectionPad={sectionPad}
             onNavigateAction={navigateAction}
           />
         </React.Fragment>
