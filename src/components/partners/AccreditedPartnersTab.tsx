@@ -8,6 +8,8 @@ import {
   Copy,
   ExternalLink,
   Heart,
+  LayoutGrid,
+  Map as MapIcon,
   MapPin,
   MessageCircle,
   Search,
@@ -21,15 +23,14 @@ import { useApp } from '../../contexts/AppContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useFavoritePartners } from '../../hooks/useFavoritePartners';
 import type { PartnerCategory, PartnerPublic } from '../../types/domain';
+import { buildVipMultiPartnerIntroMessage } from '../../utils/attractionUpgradesEngine';
 import { lazyWithRetry } from '../../utils/dynamicImportRecovery';
 import { buildWhatsAppUrl } from '../../utils/formatters';
-import { buildVipMultiPartnerIntroMessage } from '../../utils/attractionUpgradesEngine';
 import {
   filterAndSortPublicPartners,
   isRecruitmentPartner,
   matchesPartnerMacroGroup,
   normalizePartnerExternalUrl,
-  PARTNER_CATEGORIES,
   PARTNER_MACRO_GROUPS,
   sanitizePartnerImageUrl,
   translatePartnerCategory,
@@ -44,11 +45,9 @@ import {
   resolvePartnerDisplayPhoto,
   type RecruitmentFocusFilter,
 } from '../../utils/trustedPartnersShowcase';
-import { ClientTestimonialsCarousel } from '../ClientTestimonialsCarousel';
 import { OptimizedImage } from '../OptimizedImage';
 import type { PartnerSynergyResult } from '../PartnerSynergyAnalyzer';
 import { getPartnerCategoryIcon } from './PartnerCategoryIcon';
-import { TrustedPartnersShowcase } from './TrustedPartnersShowcase';
 
 const PartnerGeolocationMap = lazyWithRetry(() =>
   import('../PartnerGeolocationMap').then((m) => ({ default: m.PartnerGeolocationMap })),
@@ -76,9 +75,9 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
   const { locale } = useLanguage();
   const isEs = locale === 'es-CL';
 
+  const [directoryView, setDirectoryView] = useState<'lista' | 'mapa'>('lista');
   const [search, setSearch] = useState('');
   const [filterPais, setFilterPais] = useState<'Todos' | 'Brasil' | 'Chile' | 'Ambos'>('Todos');
-  const [filterCat, setFilterCat] = useState('Todas');
   const [filterMacroGroup, setFilterMacroGroup] = useState<PartnerMacroGroupId>(initialMacroGroup || 'Todos');
   const [sortBy, setSortBy] = useState<PublicPartnerSort>('avaliacao');
   const [rhSearch, setRhSearch] = useState('');
@@ -133,11 +132,6 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
     return map;
   }, [synergyResult]);
 
-  const activeCategories = useMemo(() => {
-    const present = new Set(partnersPublic.map((p) => p.categoria));
-    return PARTNER_CATEGORIES.filter((c) => present.has(c));
-  }, [partnersPublic]);
-
   const allRhPartners = useMemo(
     () => partnersPublic.filter((p) => isRecruitmentPartner(p)),
     [partnersPublic],
@@ -153,20 +147,18 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
       filterAndSortPublicPartners(partnersPublic, {
         search,
         pais: filterPais,
-        categoria: filterCat,
+        categoria: 'Todas',
         macroGroup: filterMacroGroup,
         sortBy,
       }),
-    [partnersPublic, search, filterPais, filterCat, filterMacroGroup, sortBy],
+    [partnersPublic, search, filterPais, filterMacroGroup, sortBy],
   );
 
-  const hasActiveFilters =
-    search.trim() !== '' || filterPais !== 'Todos' || filterCat !== 'Todas' || filterMacroGroup !== 'Todos';
+  const hasActiveFilters = search.trim() !== '' || filterPais !== 'Todos' || filterMacroGroup !== 'Todos';
 
   const resetFilters = () => {
     setSearch('');
     setFilterPais('Todos');
-    setFilterCat('Todas');
     setFilterMacroGroup('Todos');
     setSortBy('avaliacao');
   };
@@ -186,33 +178,136 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
     }
   };
 
-  return (
-    <div className="space-y-0">
-      {/* SUB-NAVIGATION BAR FOR CLIENT VIEWS */}
-      <section className="border-b border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0B1220]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-8 pb-0 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="space-y-1.5 max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#0F3D91] dark:text-[#60A5FA]">
-                {isEs ? 'Red curada para clientes' : 'Rede credenciada para clientes'}
-              </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1628] dark:text-white text-balance">
-                {isEs
-                  ? 'Encuentra al especialista ideal por área, ciudad o perfil migratorio'
-                  : 'Encontre o especialista ideal por área, cidade ou perfil migratório'}
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 max-w-md leading-relaxed">
-              {isEs
-                ? 'Explora aliados independientes verificados, mapa interactivo en Chile, consultoras de RR.HH. o recomendación inteligente con IA.'
-                : 'Consulte parceiros independentes validados, mapa interativo no Chile, consultorias de RH ou recomendação inteligente com IA.'}
-            </p>
+  const renderPartnerCard = (partner: PartnerPublic, surfaceClass: string) => {
+    const CatIcon = getPartnerCategoryIcon(partner.categoria);
+    const displayPhoto = resolvePartnerDisplayPhoto(partner);
+    const safeLogo = sanitizePartnerImageUrl(partner.logoUrl);
+    const fav = isFavorite(partner.id);
+    const synergy = synergyByPartnerId.get(partner.id);
+
+    return (
+      <article
+        key={partner.id}
+        className={`${surfaceClass} border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-[0_12px_30px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_30px_rgba(0,0,0,0.35)]`}
+      >
+        <div>
+          <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
+            <OptimizedImage
+              src={displayPhoto.url}
+              alt={partner.nome}
+              sizes="(max-width: 768px) 100vw, 33vw"
+              className={
+                displayPhoto.source === 'logo'
+                  ? 'w-full h-full object-contain bg-white p-6'
+                  : 'w-full h-full object-cover object-top'
+              }
+            />
+            <button
+              type="button"
+              onClick={() => toggleFavorite(partner.id)}
+              aria-label={fav ? `Remover ${partner.nome} dos salvos` : `Salvar ${partner.nome}`}
+              title={fav ? (isEs ? 'Quitar de tu lista' : 'Remover da lista') : isEs ? 'Guardar en tu lista' : 'Salvar na sua lista'}
+              className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-[#070E1C]/70 hover:bg-[#070E1C]/90 text-white transition-colors"
+            >
+              <Heart className={`w-4 h-4 ${fav ? 'fill-[#EF4444] text-[#EF4444]' : ''}`} />
+            </button>
           </div>
 
+          <div className="p-5 space-y-3">
+            <div className="flex items-start gap-3 min-w-0">
+              {safeLogo && displayPhoto.source !== 'logo' ? (
+                <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
+                  <OptimizedImage
+                    src={safeLogo}
+                    alt={partner.nome}
+                    sizes="40px"
+                    containerClassName="relative w-full h-full flex items-center justify-center bg-white"
+                    className="max-w-full max-h-full object-contain p-1"
+                  />
+                </div>
+              ) : (
+                <div className="w-10 h-10 rounded-lg bg-white dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-center shrink-0">
+                  <CatIcon className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] truncate">
+                  {translatePartnerCategory(partner.categoria, locale)}
+                </p>
+                <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug line-clamp-2 mt-0.5">
+                  {partner.nome}
+                </h3>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B7280] dark:text-slate-400 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-[#0B1628] dark:text-white font-semibold">
+                <Star className="w-3.5 h-3.5 fill-[#D97706] text-[#D97706] dark:fill-[#E5C77B] dark:text-[#E5C77B]" />
+                {Number(partner.avaliacao || 5).toFixed(1)}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 truncate max-w-[160px]">
+                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{partner.cidadeRegiao || translatePartnerCountry(partner.pais, locale)}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-[#047857] dark:text-emerald-400 font-medium">
+                <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {isEs ? 'Verificado' : 'Verificado'}
+              </span>
+              {synergy && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
+                    IA {synergy.score}%
+                  </span>
+                </>
+              )}
+            </div>
+
+            <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
+              {partner.descricaoPublica}
+            </p>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] flex items-center justify-between gap-3 text-xs">
+          {partner.whatsapp ? (
+            <a
+              href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#047857] dark:text-emerald-400 hover:underline whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              {isEs ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
+            </a>
+          ) : (
+            <span className="text-[#6B7280] dark:text-slate-500">
+              {isEs ? 'Indicación directa' : 'Indicação consultiva'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSelectedPartner(partner)}
+            className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+          >
+            {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="space-y-0">
+      {/* SINGLE CLEAN TOOLBAR (NO SECOND GIANT HEADER) */}
+      <section className="border-b border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0B1220]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-wrap items-center justify-between gap-4">
           <div
-            className="flex items-center gap-6 sm:gap-8 overflow-x-auto"
+            className="flex items-center gap-5 sm:gap-7 overflow-x-auto"
             role="tablist"
-            aria-label={isEs ? 'Modos de búsqueda de aliados' : 'Modos de exploração de parceiros'}
+            aria-label={isEs ? 'Modos de búsqueda de aliados' : 'Modos de busca de parceiros'}
           >
             {[
               {
@@ -220,29 +315,31 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                 label:
                   partnersPublic.length > 0
                     ? isEs
-                      ? `Directorio y Mapa (${partnersPublic.length})`
-                      : `Diretório & Mapa (${partnersPublic.length})`
+                      ? `Todos los Aliados (${partnersPublic.length})`
+                      : `Todos os Parceiros (${partnersPublic.length})`
                     : isEs
-                      ? 'Directorio y Mapa'
-                      : 'Diretório & Mapa',
+                      ? 'Todos los Aliados'
+                      : 'Todos os Parceiros',
               },
               {
                 id: 'rh' as const,
                 label:
                   allRhPartners.length > 0
                     ? isEs
-                      ? `Empresas de RR.HH. (${allRhPartners.length})`
-                      : `Empresas de RH (${allRhPartners.length})`
+                      ? `Empleo y RR.HH. (${allRhPartners.length})`
+                      : `Emprego & RH (${allRhPartners.length})`
                     : isEs
-                      ? 'Empresas de RR.HH. y Empleo'
-                      : 'Empresas de RH & Emprego',
+                      ? 'Empleo y RR.HH.'
+                      : 'Emprego & RH',
               },
               {
                 id: 'sinergia' as const,
-                label: isEs ? 'Sinergia IA' : 'Sinergia IA',
+                label: isEs ? '¿Qué aliado necesito? (IA)' : 'Qual parceiro preciso? (IA)',
+                icon: Sparkles,
               },
             ].map((tab) => {
               const active = subTab === tab.id;
+              const TabIcon = tab.icon;
               return (
                 <button
                   key={tab.id}
@@ -250,39 +347,76 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onSubTabChange(tab.id)}
-                  className={`py-3.5 text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors min-h-[44px] ${
+                  className={`inline-flex items-center gap-1.5 py-4 text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors min-h-[48px] ${
                     active
                       ? 'border-[#0F3D91] dark:border-[#E5C77B] text-[#0B1628] dark:text-white font-semibold'
                       : 'border-transparent text-[#4B5563] dark:text-slate-400 font-medium hover:text-[#0B1628] dark:hover:text-white'
                   }`}
                 >
+                  {TabIcon && <TabIcon className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C77B]" aria-hidden="true" />}
                   {tab.label}
                 </button>
               );
             })}
           </div>
+
+          {subTab === 'diretorio' && partnersPublic.length > 0 && (
+            <div
+              role="group"
+              aria-label={isEs ? 'Formato de visualización' : 'Formato de visualização'}
+              className="inline-flex items-center p-1 rounded-lg bg-[#F3F4F6] dark:bg-[#111C30] border border-[#E5E7EB] dark:border-[#1E293B] my-2"
+            >
+              <button
+                type="button"
+                aria-pressed={directoryView === 'lista'}
+                onClick={() => setDirectoryView('lista')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  directoryView === 'lista'
+                    ? 'bg-white dark:bg-[#1E293B] text-[#0B1628] dark:text-white shadow-xs'
+                    : 'text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                {isEs ? 'Lista' : 'Lista'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={directoryView === 'mapa'}
+                onClick={() => setDirectoryView('mapa')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                  directoryView === 'mapa'
+                    ? 'bg-white dark:bg-[#1E293B] text-[#0B1628] dark:text-white shadow-xs'
+                    : 'text-[#4B5563] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                {isEs ? 'Ver en Mapa' : 'Ver no Mapa'}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* ACTIVE CLIENT SUB-VIEW CONTENT */}
-      <div className="bg-white dark:bg-[#0B1220] border-b border-[#E5E7EB] dark:border-[#1E293B]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-14">
+      {/* ACTIVE CLIENT VIEW CONTENT */}
+      <div className="bg-white dark:bg-[#0B1220]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-8 lg:py-10 space-y-8">
           {subTab === 'diretorio' && (
-            <>
+            <div id="diretorio-parceiros" className="scroll-mt-24 space-y-8">
+              {/* SAVED PARTNERS / VIP INTRO BAR */}
               {savedPartners.length > 0 && (
                 <section
                   id="parceiros-salvos"
-                  className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 space-y-5"
+                  className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 space-y-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-[#0B1628] dark:text-white">
-                        {isEs ? 'Tu Red de Apoyo Seleccionada' : 'Sua Rede de Apoio Selecionada'} ({savedPartners.length})
+                        {isEs ? 'Tu lista guardada' : 'Sua lista de parceiros salvos'} ({savedPartners.length})
                       </h3>
                       <p className="text-xs text-[#4B5563] dark:text-slate-400 mt-0.5">
                         {isEs
-                          ? 'Solicita una presentación VIP directa de toda tu lista con un solo clic por WhatsApp.'
-                          : 'Peça à equipe D&M uma apresentação VIP direta de toda a sua lista em um único clique no WhatsApp.'}
+                          ? 'Solicita una presentación directa de todos estos aliados en un solo mensaje por WhatsApp.'
+                          : 'Peça uma apresentação VIP de todos esses parceiros em uma única mensagem no WhatsApp.'}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +430,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#0B1628] text-xs font-bold hover:opacity-90 transition-opacity whitespace-nowrap"
                       >
                         <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                        {isEs ? 'Pedir Presentación VIP (WhatsApp)' : 'Pedir Apresentação VIP (WhatsApp)'}
+                        {isEs ? 'Pedir Presentación VIP' : 'Pedir Apresentação VIP'}
                       </a>
                       <button
                         type="button"
@@ -311,7 +445,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         {copiedId === 'vip_saved_list' ? (
                           <>
                             <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                            {isEs ? 'Lista copiada' : 'Lista copiada'}
+                            {isEs ? 'Copiado' : 'Copiado'}
                           </>
                         ) : (
                           <>
@@ -323,80 +457,95 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                       <button
                         type="button"
                         onClick={clearFavorites}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#B91C1C] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-[#6B7280] hover:text-[#B91C1C] transition-colors whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         {isEs ? 'Limpiar' : 'Limpar'}
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="flex flex-wrap gap-2">
                     {savedPartners.map((partner) => (
                       <div
                         key={partner.id}
-                        className="p-4 rounded-lg bg-white dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] text-xs"
                       >
-                        <div className="min-w-0">
-                          <p className="text-xs text-[#6B7280] dark:text-slate-400 truncate">
-                            {translatePartnerCategory(partner.categoria, locale)}
-                          </p>
-                          <p className="text-sm font-semibold text-[#0B1628] dark:text-white truncate">
-                            {partner.nome}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPartner(partner)}
-                            className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
-                          >
-                            {isEs ? 'Ver' : 'Abrir'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeFavorite(partner.id)}
-                            aria-label={`Remover ${partner.nome}`}
-                            className="p-1 text-[#B91C1C] dark:text-red-400"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPartner(partner)}
+                          className="font-semibold text-[#0B1628] dark:text-white hover:text-[#0F3D91] dark:hover:text-[#E5C77B]"
+                        >
+                          {partner.nome}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeFavorite(partner.id)}
+                          aria-label={`Remover ${partner.nome}`}
+                          className="text-[#6B7280] hover:text-[#B91C1C]"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 </section>
               )}
 
-              <div id="diretorio-parceiros" className="scroll-mt-28">
-                <TrustedPartnersShowcase
-                  variant="directory"
-                  locale={locale}
-                  whatsapp={empresa.whatsapp}
-                  partnersPublic={partnersPublic}
-                  onSelectPartner={(partner) => setSelectedPartner(partner)}
-                  onOpenProposalTab={() => onOpenApplicationTab()}
-                />
-              </div>
-
+              {/* SINGLE UNIFIED FILTER BAR */}
               {partnersPublic.length > 0 && (
-                <section className="space-y-8">
-                  <div className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5">
+                <div className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-5 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div className="md:col-span-6 relative">
+                      <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder={
+                          isEs
+                            ? 'Buscar por nombre, ciudad o servicio (ej.: vivienda, Santiago, traducción)...'
+                            : 'Buscar por nome, cidade ou serviço (ex.: moradia, Santiago, tradução)...'
+                        }
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-sm text-[#0B1628] dark:text-white focus:border-[#0F3D91] focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      aria-label={isEs ? 'Filtrar por país' : 'Filtrar por país'}
+                      value={filterPais}
+                      onChange={(e) => setFilterPais(e.target.value as typeof filterPais)}
+                      className="md:col-span-3 px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-medium text-[#0B1628] dark:text-white"
+                    >
+                      <option value="Todos">{isEs ? 'Todos los países' : 'Todos os países'}</option>
+                      <option value="Chile">Chile</option>
+                      <option value="Brasil">Brasil</option>
+                      <option value="Ambos">{isEs ? 'Brasil y Chile' : 'Brasil e Chile'}</option>
+                    </select>
+                    <select
+                      aria-label={isEs ? 'Ordenar resultados' : 'Ordenar resultados'}
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as PublicPartnerSort)}
+                      className="md:col-span-3 px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-medium text-[#0B1628] dark:text-white"
+                    >
+                      <option value="avaliacao">{isEs ? 'Ordenar: Mejor evaluados' : 'Ordenar: Melhor avaliação'}</option>
+                      <option value="nome">{isEs ? 'Ordenar: Nombre A–Z' : 'Ordenar: Nome A–Z'}</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
                     <div className="flex flex-wrap items-center gap-2">
                       {PARTNER_MACRO_GROUPS.map((group) => {
                         const count = macroGroupCounts.get(group.id) || 0;
+                        if (group.id !== 'Todos' && count === 0) return null;
                         const active = filterMacroGroup === group.id;
                         return (
                           <button
                             key={group.id}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => {
-                              setFilterMacroGroup(group.id);
-                              setFilterCat('Todas');
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap tabular-nums ${
+                            onClick={() => setFilterMacroGroup(group.id)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
                               active
-                                ? 'bg-[#0B1628] dark:bg-white text-white dark:text-[#0B1628]'
+                                ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#0B1628]'
                                 : 'bg-white dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#24324A] text-[#4B5563] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
                             }`}
                           >
@@ -406,263 +555,133 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                       })}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-                      <div className="md:col-span-5 relative">
-                        <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="search"
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          placeholder={
-                            isEs ? 'Buscar por nombre, ciudad o especialidad...' : 'Buscar por nome, cidade ou especialidade...'
-                          }
-                          className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-sm text-[#0B1628] dark:text-white focus:border-[#0F3D91] focus:outline-none"
-                        />
-                      </div>
-                      <select
-                        aria-label="Filtrar por país"
-                        value={filterPais}
-                        onChange={(e) => setFilterPais(e.target.value as typeof filterPais)}
-                        className="md:col-span-2 px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-medium text-[#0B1628] dark:text-white"
-                      >
-                        <option value="Todos">{isEs ? 'Todos los países' : 'Todos os países'}</option>
-                        <option value="Chile">Chile</option>
-                        <option value="Brasil">Brasil</option>
-                        <option value="Ambos">{isEs ? 'Brasil y Chile' : 'Brasil e Chile'}</option>
-                      </select>
-                      <select
-                        aria-label="Filtrar por especialidade"
-                        value={filterCat}
-                        onChange={(e) => setFilterCat(e.target.value)}
-                        className="md:col-span-3 px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-medium text-[#0B1628] dark:text-white"
-                      >
-                        <option value="Todas">{isEs ? 'Todas las especialidades' : 'Todas as especialidades'}</option>
-                        {activeCategories.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {translatePartnerCategory(cat, locale)}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Ordenar resultados"
-                        value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as PublicPartnerSort)}
-                        className="md:col-span-2 px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#151F32] text-xs font-medium text-[#0B1628] dark:text-white"
-                      >
-                        <option value="avaliacao">{isEs ? 'Mejor evaluados' : 'Melhor avaliação'}</option>
-                        <option value="nome">{isEs ? 'Nombre A–Z' : 'Nome A–Z'}</option>
-                      </select>
-                    </div>
-
                     {hasActiveFilters && (
-                      <div className="flex items-center justify-between text-xs text-[#6B7280] dark:text-slate-400">
-                        <span className="tabular-nums">
-                          {filteredPartners.length} {isEs ? 'resultados encontrados' : 'resultados encontrados'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
-                        >
-                          {isEs ? 'Limpiar filtros' : 'Limpar filtros'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  {filteredPartners.length === 0 ? (
-                    <div className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-12 text-center space-y-3">
-                      <p className="text-base font-semibold text-[#0B1628] dark:text-white">
-                        {isEs ? 'Ningún aliado coincide con los filtros.' : 'Nenhum parceiro encontrado para esses filtros.'}
-                      </p>
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="px-4 py-2 rounded-lg text-xs font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white"
+                        className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
                       >
-                        {isEs ? 'Mostrar todos' : 'Ver todos os parceiros'}
+                        {isEs ? 'Limpiar filtros' : 'Limpar filtros'}
                       </button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {filteredPartners.map((partner) => {
-                        const CatIcon = getPartnerCategoryIcon(partner.categoria);
-                        const displayPhoto = resolvePartnerDisplayPhoto(partner);
-                        const safeLogo = sanitizePartnerImageUrl(partner.logoUrl);
-                        const seals = buildPartnerValidationSeals(partner, locale);
-                        const fav = isFavorite(partner.id);
-                        const synergy = synergyByPartnerId.get(partner.id);
-
-                        return (
-                          <article
-                            key={partner.id}
-                            className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/50 dark:hover:border-[#60A5FA]/50 rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-[0_12px_32px_rgba(11,22,40,0.06)] dark:hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)]"
-                          >
-                            <div>
-                              <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
-                                <OptimizedImage
-                                  src={displayPhoto.url}
-                                  alt={partner.nome}
-                                  sizes="(max-width: 768px) 100vw, 33vw"
-                                  className={
-                                    displayPhoto.source === 'logo'
-                                      ? 'w-full h-full object-contain bg-white p-6'
-                                      : 'w-full h-full object-cover object-top'
-                                  }
-                                />
-                                {displayPhoto.source !== 'logo' && (
-                                  <div
-                                    aria-hidden="true"
-                                    className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
-                                  />
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => toggleFavorite(partner.id)}
-                                  aria-label={fav ? `Remover ${partner.nome} dos salvos` : `Salvar ${partner.nome}`}
-                                  className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-[#070E1C]/75 text-white hover:text-[#FCA5A5] transition-colors"
-                                >
-                                  <Heart className={`w-4 h-4 ${fav ? 'fill-[#EF4444] text-[#EF4444]' : ''}`} />
-                                </button>
-                                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
-                                    <BadgeCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
-                                    <span className="truncate">{seals[0]}</span>
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
-                                    <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
-                                    {Number(partner.avaliacao || 5).toFixed(1)}
-                                    {synergy ? ` · IA ${synergy.score}%` : ''}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="p-5 space-y-3.5">
-                                <div className="flex items-center gap-3 min-w-0">
-                                  {safeLogo && displayPhoto.source !== 'logo' ? (
-                                    <div className="w-10 h-10 rounded-lg bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#24324A] flex items-center justify-center overflow-hidden shrink-0">
-                                      <OptimizedImage
-                                        src={safeLogo}
-                                        alt={partner.nome}
-                                        sizes="40px"
-                                        containerClassName="relative w-full h-full flex items-center justify-center bg-white"
-                                        className="max-w-full max-h-full object-contain p-1"
-                                      />
-                                    </div>
-                                  ) : (
-                                    <div className="w-10 h-10 rounded-lg bg-white dark:bg-[#151F32] border border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-center shrink-0">
-                                      <CatIcon className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                                    </div>
-                                  )}
-                                  <div className="min-w-0">
-                                    <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] truncate">
-                                      {translatePartnerCategory(partner.categoria, locale)} ·{' '}
-                                      {translatePartnerCountry(partner.pais, locale)}
-                                    </p>
-                                    <h3 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug line-clamp-2 mt-0.5">
-                                      {partner.nome}
-                                    </h3>
-                                  </div>
-                                </div>
-
-                                <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-                                  {partner.descricaoPublica}
-                                </p>
-
-                                {seals.length > 1 && (
-                                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-[#6B7280] dark:text-slate-400">
-                                    {seals.slice(1, 3).map((seal) => (
-                                      <span key={seal} className="inline-flex items-center gap-1">
-                                        <BadgeCheck className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
-                                        <span>{seal}</span>
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-
-                                <div className="flex items-center gap-1.5 text-xs text-[#6B7280] dark:text-slate-400">
-                                  <MapPin className="w-3.5 h-3.5 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
-                                  <span className="truncate">{partner.cidadeRegiao}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="px-5 py-4 border-t border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] flex items-center justify-between gap-3 text-xs">
-                              {partner.whatsapp ? (
-                                <a
-                                  href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1.5 font-semibold text-[#047857] dark:text-emerald-400 hover:underline whitespace-nowrap"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  {isEs ? 'Indicación WhatsApp' : 'Solicitar via WhatsApp'}
-                                </a>
-                              ) : (
-                                <span className="text-[#6B7280] dark:text-slate-500">
-                                  {isEs ? 'Consulta directa' : 'Indicação consultiva'}
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setSelectedPartner(partner)}
-                                className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
-                              >
-                                {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
-                              </button>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
+                    )}
+                  </div>
+                </div>
               )}
 
-              <Suspense
-                fallback={
-                  <div className="rounded-2xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#F7F8FA] dark:bg-[#0D1E31] p-12 text-center text-xs font-medium text-[#4A5A6D] dark:text-slate-300">
-                    {isEs ? 'Cargando mapa interactivo en Chile...' : 'Carregando mapa interativo no Chile...'}
+              {/* DIRECTORY CONTENT: LIST OR MAP */}
+              {partnersPublic.length === 0 ? (
+                <div className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center space-y-3">
+                  <p className="text-base font-semibold text-[#0B1628] dark:text-white">
+                    {isEs
+                      ? 'Estamos actualizando la vitrina de aliados acreditados.'
+                      : 'Estamos atualizando a vitrine de parceiros credenciados.'}
+                  </p>
+                  <p className="text-sm text-[#4B5563] dark:text-slate-300 max-w-lg mx-auto">
+                    {isEs
+                      ? 'Si necesitas una indicación inmediata de vivienda, traducción, RR.HH. o contabilidad, escríbenos por WhatsApp.'
+                      : 'Precisa de indicação imediata para moradia, tradução, RH ou contabilidade? Fale direto com nossa equipe no WhatsApp.'}
+                  </p>
+                  <a
+                    href={buildWhatsAppUrl(
+                      empresa.whatsapp,
+                      isEs
+                        ? '¡Hola! Quisiera solicitar una indicación de aliado acreditado en Chile.'
+                        : 'Olá! Gostaria de pedir a indicação de um parceiro credenciado no Chile.',
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#0B1628] text-xs font-bold"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    {isEs ? 'Pedir indicación por WhatsApp' : 'Pedir indicação no WhatsApp'}
+                  </a>
+                </div>
+              ) : directoryView === 'mapa' ? (
+                <Suspense
+                  fallback={
+                    <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0D1422] p-12 text-center text-xs font-medium text-[#4B5563] dark:text-slate-300">
+                      {isEs ? 'Cargando mapa interactivo en Chile...' : 'Carregando mapa interativo no Chile...'}
+                    </div>
+                  }
+                >
+                  <PartnerGeolocationMap
+                    partners={filteredPartners.length > 0 ? filteredPartners : partnersPublic}
+                    locale={locale}
+                    externalMacroGroup={filterMacroGroup}
+                    onSelectPartner={(partner) => setSelectedPartner(partner)}
+                    buildReferralMessage={buildReferralMessage}
+                  />
+                </Suspense>
+              ) : filteredPartners.length === 0 ? (
+                <div className="bg-[#F7F8FA] dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center space-y-3">
+                  <p className="text-base font-semibold text-[#0B1628] dark:text-white">
+                    {isEs ? 'Ningún aliado coincide con los filtros.' : 'Nenhum parceiro encontrado para esses filtros.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="px-4 py-2 rounded-lg text-xs font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white"
+                  >
+                    {isEs ? 'Mostrar todos' : 'Ver todos os parceiros'}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between text-xs text-[#6B7280] dark:text-slate-400">
+                    <span className="tabular-nums">
+                      {isEs
+                        ? `Mostrando ${filteredPartners.length} de ${partnersPublic.length} aliados`
+                        : `Mostrando ${filteredPartners.length} de ${partnersPublic.length} parceiros`}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {isEs
+                        ? 'Haz clic en el corazón para armar tu lista VIP'
+                        : 'Clique no coração para montar sua lista VIP'}
+                    </span>
                   </div>
-                }
-              >
-                <PartnerGeolocationMap
-                  partners={partnersPublic}
-                  locale={locale}
-                  externalMacroGroup={filterMacroGroup}
-                  onSelectPartner={(partner) => setSelectedPartner(partner)}
-                  buildReferralMessage={buildReferralMessage}
-                />
-              </Suspense>
-            </>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredPartners.map((partner) =>
+                      renderPartnerCard(partner, 'bg-[#F7F8FA] dark:bg-[#0D1422]'),
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* SHORT TRANSPARENCY NOTE */}
+              <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-start gap-2.5 text-xs text-[#4B5563] dark:text-slate-400">
+                <ShieldCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  {isEs
+                    ? 'Transparencia: D&M Integra Chile gestiona exclusivamente tu Visa SERMIG y RUT. Los aliados listados operan de forma independiente y negocias directamente con ellos sin costo extra.'
+                    : 'Transparência: a D&M Integra Chile cuida exclusivamente do seu Visto SERMIG e RUT. Os parceiros listados atuam de forma independente e você negocia direto com eles, sem custo adicional.'}
+                </p>
+              </div>
+            </div>
           )}
 
           {subTab === 'rh' && (
             <section
               id="empresas-rh-empregabilidade"
               data-testid="hr-partners-section"
-              className="scroll-mt-28 rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0D1422] overflow-hidden"
+              className="scroll-mt-24 rounded-2xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0D1422] overflow-hidden"
             >
               <div className="bg-[#070E1C] text-white grid grid-cols-1 lg:grid-cols-12 items-stretch border-b border-white/10">
-                <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-6">
-                  <div className="space-y-3">
+                <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                  <div className="space-y-2.5">
                     <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
                       <Briefcase className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>
-                        {isEs
-                          ? 'Complemento de Empleabilidad · Red de Empresas de RR.HH.'
-                          : 'Complemento de Empregabilidade · Rede de Empresas de RH'}
-                      </span>
+                      <span>{isEs ? 'Empleo y Carrera en Chile' : 'Emprego & Carreira no Chile'}</span>
                     </div>
                     <h3 className="font-display text-2xl sm:text-3xl font-bold text-white leading-tight text-balance">
                       {isEs
-                        ? 'Especialistas en Reclutamiento y Colocación Profesional en Chile'
-                        : 'Empresas de RH & Especialistas em Colocação Profissional no Chile'}
+                        ? 'Consultoras de RR.HH. y Recolocación Profesional'
+                        : 'Empresas de RH & Recolocação Profissional'}
                     </h3>
-                    <p className="text-sm text-slate-300 leading-relaxed">
+                    <p className="text-sm text-slate-300 leading-relaxed max-w-2xl">
                       {isEs
-                        ? 'Mientras D&M Integra Chile gestiona tu Visa (SERMIG) y tu Cédula (RUT), estas consultoras de RR.HH. independientes complementan tu llegada con adaptación de CV chileno, entrevistas y conexión con vacantes locales.'
-                        : 'Enquanto a D&M Integra Chile cuida exclusivamente do seu Visto (SERMIG) e RUT, estas empresas de RH independentes complementam sua mudança com adequação de currículo chileno, entrevistas e conexão com vagas.'}
+                        ? 'Mientras tramitamos tu Visa y RUT, estas consultoras independientes apoyan la adaptación de CV chileno, entrevistas y conexión con vacantes locales.'
+                        : 'Enquanto cuidamos do seu Visto e RUT, estas empresas independentes ajudam com currículo no padrão chileno, entrevistas e conexão com vagas.'}
                     </p>
                   </div>
 
@@ -679,28 +698,19 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-xs font-bold transition-colors whitespace-nowrap"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      {isEs ? 'Solicitar indicación de RR.HH.' : 'Pedir indicação de RH via WhatsApp'}
+                      {isEs ? 'Pedir indicación de RR.HH.' : 'Pedir indicação de RH no WhatsApp'}
                     </a>
                     <button
                       type="button"
                       onClick={() => onOpenApplicationTab('Recrutamento / RH')}
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-[#E5C77B] transition-colors whitespace-nowrap"
                     >
-                      {isEs ? '¿Eres consultora de RR.HH.? Postular →' : 'É empresa de RH? Ir ao Formulário de Candidatura →'}
+                      {isEs ? '¿Eres consultora de RR.HH.? Postular →' : 'É empresa de RH? Cadastrar-se →'}
                     </button>
-                    <span className="font-mono text-xs text-slate-400 tabular-nums">
-                      {allRhPartners.length > 0
-                        ? isEs
-                          ? `${allRhPartners.length} consultora(s) activa(s)`
-                          : `${allRhPartners.length} empresa(s) ativa(s)`
-                        : isEs
-                          ? 'Curaduría bajo demanda'
-                          : 'Indicação curada sob demanda'}
-                    </span>
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-0">
+                <div className="hidden lg:block lg:col-span-4 relative">
                   <OptimizedImage
                     src={HR_CAREERS_IMAGE}
                     alt={
@@ -708,7 +718,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         ? 'Asesoría de carrera y reclutamiento ejecutivo en Santiago'
                         : 'Consultoria de carreira e recrutamento executivo em Santiago'
                     }
-                    sizes="(max-width: 1024px) 100vw, 40vw"
+                    sizes="34vw"
                     containerClassName="w-full h-full"
                     className="w-full h-full object-cover"
                   />
@@ -723,15 +733,11 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                       type="search"
                       value={rhSearch}
                       onChange={(e) => setRhSearch(e.target.value)}
-                      aria-label={
-                        isEs
-                          ? 'Buscar empresa de RR.HH. por especialidad, ciudad o foco'
-                          : 'Buscar empresa de RH por especialidade, cidade ou área'
-                      }
+                      aria-label={isEs ? 'Buscar consultora de RR.HH.' : 'Buscar empresa de RH'}
                       placeholder={
                         isEs
                           ? 'Buscar por especialidad (TI, finanzas, CV, entrevistas, Santiago, remoto)...'
-                          : 'Buscar especialista de RH (TI, engenharia, currículo, entrevistas, Santiago, remoto)...'
+                          : 'Buscar por área (TI, engenharia, currículo, entrevistas, Santiago, remoto)...'
                       }
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-sm text-[#0B1628] dark:text-white focus:border-[#0F3D91] focus:outline-none"
                     />
@@ -743,9 +749,9 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         setRhSearch('');
                         setRhFocus('todos');
                       }}
-                      className="px-3.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-[#F7F8FA] dark:hover:bg-[#152036] whitespace-nowrap"
+                      className="px-3.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] whitespace-nowrap"
                     >
-                      {isEs ? 'Limpiar búsqueda' : 'Limpar filtros'}
+                      {isEs ? 'Limpiar' : 'Limpar filtros'}
                     </button>
                   )}
                 </div>
@@ -757,12 +763,12 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                 >
                   {(
                     [
-                      { id: 'todos', pt: 'Todas as Empresas de RH', es: 'Todas las Consultoras' },
-                      { id: 'chile', pt: 'Atuação no Chile', es: 'Operación en Chile' },
+                      { id: 'todos', pt: 'Todas', es: 'Todas' },
+                      { id: 'chile', pt: 'Atuação no Chile', es: 'En Chile' },
                       { id: 'binacional', pt: 'Brasil & Chile', es: 'Brasil y Chile' },
                       { id: 'curriculo', pt: 'Currículo & Entrevistas', es: 'CV y Entrevistas' },
-                      { id: 'ti_remoto', pt: 'TI & Trabalho Remoto', es: 'TI y Trabajo Remoto' },
-                      { id: 'executivo', pt: 'Headhunting Executivo', es: 'Headhunting Ejecutivo' },
+                      { id: 'ti_remoto', pt: 'TI & Remoto', es: 'TI y Remoto' },
+                      { id: 'executivo', pt: 'Executivo', es: 'Ejecutivo' },
                     ] as const
                   ).map((chip) => {
                     const active = rhFocus === chip.id;
@@ -785,133 +791,37 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                 </div>
               </div>
 
-              <div className="p-6 sm:p-8 space-y-6">
+              <div className="p-5 sm:p-6 space-y-6">
                 {filteredRhPartners.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {filteredRhPartners.map((partner) => {
-                      const displayPhoto = resolvePartnerDisplayPhoto(partner);
-                      const seals = buildPartnerValidationSeals(partner, locale);
-                      return (
-                        <article
-                          key={partner.id}
-                          className="bg-white dark:bg-[#0A111E] border border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/60 dark:hover:border-[#60A5FA]/60 rounded-xl overflow-hidden flex flex-col justify-between transition-all"
-                        >
-                          <div>
-                            <div className="relative aspect-[16/9] w-full bg-[#070E1C] overflow-hidden">
-                              <OptimizedImage
-                                src={displayPhoto.url}
-                                alt={partner.nome}
-                                sizes="(max-width: 768px) 100vw, 33vw"
-                                className={
-                                  displayPhoto.source === 'logo'
-                                    ? 'w-full h-full object-contain bg-white p-6'
-                                    : 'w-full h-full object-cover object-top'
-                                }
-                              />
-                              {displayPhoto.source !== 'logo' && (
-                                <div
-                                  aria-hidden="true"
-                                  className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
-                                />
-                              )}
-                              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
-                                  <BadgeCheck className="w-3 h-3 shrink-0" />
-                                  <span className="truncate">{seals[0]}</span>
-                                </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
-                                  <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
-                                  {Number(partner.avaliacao || 5).toFixed(1)}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="p-5 space-y-3">
-                              <div>
-                                <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                                  {translatePartnerCategory(partner.categoria, locale)} ·{' '}
-                                  {translatePartnerCountry(partner.pais, locale)}
-                                </p>
-                                <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white mt-0.5">
-                                  {partner.nome}
-                                </h4>
-                                {partner.cidadeRegiao && (
-                                  <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5 inline-flex items-center gap-1">
-                                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                                    {partner.cidadeRegiao}
-                                  </p>
-                                )}
-                              </div>
-
-                              <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-                                {partner.descricaoPublica}
-                              </p>
-
-                              {seals.length > 1 && (
-                                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#6B7280] dark:text-slate-400">
-                                  {seals.slice(1, 3).map((seal) => (
-                                    <span key={seal} className="inline-flex items-center gap-1">
-                                      <BadgeCheck className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C77B]" />
-                                      {seal}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="px-5 py-3.5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2 text-xs">
-                            {partner.whatsapp ? (
-                              <a
-                                href={buildWhatsAppUrl(partner.whatsapp, buildReferralMessage(partner))}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 font-semibold text-[#047857] dark:text-emerald-400 hover:underline whitespace-nowrap"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                {isEs ? 'Contactar RR.HH.' : 'Falar com RH'}
-                              </a>
-                            ) : (
-                              <span className="text-[#6B7280] dark:text-slate-400">
-                                {isEs ? 'Indicación directa' : 'Indicação direta'}
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPartner(partner)}
-                              className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
-                            >
-                              {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
+                    {filteredRhPartners.map((partner) =>
+                      renderPartnerCard(partner, 'bg-white dark:bg-[#0A111E]'),
+                    )}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#24324A] bg-white dark:bg-[#0A111E] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                    <div className="space-y-2 max-w-2xl">
+                  <div className="rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#24324A] bg-white dark:bg-[#0A111E] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="space-y-1.5 max-w-2xl">
                       <p className="text-sm font-bold text-[#0B1628] dark:text-white">
                         {allRhPartners.length === 0
                           ? isEs
-                            ? 'Solicita derivación personalizada a consultoras de RR.HH. en Chile'
-                            : 'Solicite indicação curada de empresas de RH e recolocação no Chile'
+                            ? 'Solicita derivación personalizada a consultoras de RR.HH.'
+                            : 'Solicite indicação curada de empresas de RH no Chile'
                           : isEs
-                            ? 'Ninguna consultora de RR.HH. coincide con el filtro actual.'
-                            : 'Nenhuma empresa de RH encontrada para o filtro atual.'}
+                            ? 'Ninguna consultora coincide con el filtro actual.'
+                            : 'Nenhuma empresa de RH encontrada para esse filtro.'}
                       </p>
                       <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
                         {allRhPartners.length === 0
                           ? isEs
-                            ? 'Nuestra red de empleabilidad está en homologación activa. Si ya estás tramitando tu Visa y RUT con nosotros, pídenos por WhatsApp el contacto de especialistas en CV chileno, LinkedIn y procesos selectivos.'
-                            : 'Nossa rede de empregabilidade passa por homologação contínua. Se você já está organizando seu Visto e RUT, solicite nossa ponte de indicação com especialistas em currículo chileno, entrevistas e recolocação.'
+                            ? 'Escríbenos por WhatsApp y te conectamos con especialistas en CV chileno, LinkedIn y procesos selectivos.'
+                            : 'Fale no WhatsApp e conectamos você a especialistas em currículo chileno, LinkedIn e recolocação.'
                           : isEs
-                            ? 'Limpia el filtro o prueba otro término de búsqueda para ver todas las empresas de RR.HH. disponibles.'
-                            : 'Limpe o filtro rápido ou ajuste o termo de busca para visualizar todas as empresas de RH cadastradas.'}
+                            ? 'Limpia el filtro o prueba otro término para ver todas las opciones.'
+                            : 'Limpe o filtro para ver todas as empresas de RH disponíveis.'}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div className="shrink-0">
                       {allRhPartners.length > 0 ? (
                         <button
                           type="button"
@@ -921,36 +831,27 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                           }}
                           className="px-4 py-2.5 rounded-lg bg-[#070E1C] dark:bg-white text-white dark:text-[#070E1C] text-xs font-semibold"
                         >
-                          {isEs ? 'Ver todas las empresas de RR.HH.' : 'Mostrar todas as empresas de RH'}
+                          {isEs ? 'Ver todas' : 'Mostrar todas'}
                         </button>
                       ) : (
                         <a
                           href={buildWhatsAppUrl(
                             empresa.whatsapp,
                             isEs
-                              ? '¡Hola! Quisiera solicitar indicación de empresas de RR.HH. y empleabilidad aliadas en Chile como complemento a mi proceso de Visa y RUT.'
-                              : 'Olá! Gostaria de solicitar indicação de empresas de RH e recolocação profissional parceiras no Chile como complemento ao meu processo de Visto e RUT.',
+                              ? '¡Hola! Quisiera solicitar indicación de empresas de RR.HH. aliadas en Chile.'
+                              : 'Olá! Gostaria de solicitar indicação de empresas de RH parceiras no Chile.',
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
                         >
                           <MessageCircle className="w-4 h-4" />
-                          {isEs ? 'Solicitar indicación de RR.HH.' : 'Pedir indicação de RH via WhatsApp'}
+                          {isEs ? 'Pedir indicación' : 'Pedir indicação no WhatsApp'}
                         </a>
                       )}
                     </div>
                   </div>
                 )}
-
-                <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-start gap-2.5 text-xs text-[#4B5563] dark:text-slate-400">
-                  <ShieldCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
-                    {isEs
-                      ? 'Transparencia de alcance: D&M Integra Chile actúa exclusivamente en inmigración (Visa SERMIG y RUT) y no garantiza empleo ni vivienda. Todas las empresas aliadas operan de forma independiente con contratación directa.'
-                      : 'Transparência de escopo: a D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e não garante emprego ou moradia. Todos os parceiros operam de forma independente com contratação direta.'}
-                  </p>
-                </div>
               </div>
             </section>
           )}
@@ -960,7 +861,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
               <Suspense
                 fallback={
                   <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0D1422] p-10 text-center text-xs text-[#4B5563] dark:text-slate-400">
-                    {isEs ? 'Cargando analizador de sinergia...' : 'Carregando analisador de sinergia...'}
+                    {isEs ? 'Cargando asistente de recomendación...' : 'Carregando assistente de recomendação...'}
                   </div>
                 }
               >
@@ -976,40 +877,30 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
         </div>
       </div>
 
-      {/* CLIENT TESTIMONIALS */}
-      <section id="depoimentos-clientes" className="max-w-7xl mx-auto px-5 sm:px-8 py-14 lg:py-20">
-        <ClientTestimonialsCarousel locale={locale} />
-      </section>
-
-      {/* CTA SWITCH TO APPLICATION FORM TAB */}
+      {/* COMPACT B2B SWITCH BANNER */}
       <section
         data-testid="partner-b2b-redirect-banner"
-        className="border-t border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0B1220]"
+        className="border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#070B12]"
       >
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-12 lg:py-14">
-          <div className="rounded-2xl bg-[#070E1C] text-white p-7 sm:p-9 border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10">
+          <div className="rounded-2xl bg-[#070E1C] text-white p-6 sm:p-8 border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-1.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
                 <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{isEs ? 'Alianzas Corporativas' : 'Credenciamento de Empresas'}</span>
+                <span>{isEs ? '¿Tienes una empresa?' : 'Tem uma empresa?'}</span>
               </div>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug text-balance">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
                 {isEs
-                  ? '¿Tu empresa atiende brasileños en Chile o Brasil y quiere postularse?'
-                  : 'Sua empresa atende brasileiros no Chile ou no Brasil e quer se tornar parceira?'}
+                  ? 'Integra tu empresa a nuestra red oficial de aliados sin mensualidad fija'
+                  : 'Cadastre sua empresa na nossa rede oficial de parceiros sem mensalidade fixa'}
               </h3>
-              <p className="text-sm text-slate-300 leading-relaxed">
-                {isEs
-                  ? 'Accede a la pestaña de Formulario de Postulación para enviar tu propuesta comercial confidencial sin cuota mensual.'
-                  : 'Acesse a aba Formulário de Candidatura para enviar sua proposta comercial confidencial sem mensalidade fixa.'}
-              </p>
             </div>
             <button
               type="button"
               onClick={() => onOpenApplicationTab()}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-sm font-bold transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
+              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-sm font-bold transition-colors whitespace-nowrap shrink-0 min-h-[44px]"
             >
-              {isEs ? 'Abrir Formulario de Postulación' : 'Abrir Formulário de Candidatura'}
+              {isEs ? 'Quiero ser Aliado' : 'Quero ser Parceiro'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -1059,7 +950,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                   )}
                   <div className="bg-[#0B1628] text-white p-6 flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
                         {modalLogo ? (
                           <OptimizedImage
                             src={modalLogo}
@@ -1097,7 +988,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                         type="button"
                         onClick={() => setSelectedPartner(null)}
                         aria-label="Fechar detalhes"
-                        className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white transition-colors shrink-0"
+                        className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
                       >
                         <X className="w-5 h-5" />
                       </button>
@@ -1161,7 +1052,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    {copiedId === 'whatsapp' ? (isEs ? 'Copiado' : 'Copiado') : selectedPartner.whatsapp}
+                    {copiedId === 'whatsapp' ? 'Copiado' : selectedPartner.whatsapp}
                   </button>
                 )}
                 {(() => {

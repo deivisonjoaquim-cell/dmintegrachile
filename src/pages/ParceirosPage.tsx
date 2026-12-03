@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
-import { Building2, ShieldCheck } from 'lucide-react';
+import { Building2, Search } from 'lucide-react';
 import { OptimizedImage } from '../components/OptimizedImage';
 import { AccreditedPartnersTab } from '../components/partners/AccreditedPartnersTab';
 import { PartnerApplicationTab } from '../components/partners/PartnerApplicationTab';
@@ -79,57 +79,56 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
   return (
     <MotionConfig reducedMotion="user">
       <div className="bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white">
-        {/* UNIFIED HEADER HERO + CLEAR 2-TAB NAVIGATION */}
+        {/* COMPACT HERO + UNMISTAKABLE 2-AUDIENCE SWITCHER */}
         <section className="bg-[#070E1C] text-white border-b border-white/10">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-8 sm:pt-10 lg:pt-14 pb-0">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center pb-7 sm:pb-10">
-              <div className="lg:col-span-7 space-y-4 sm:space-y-5">
-                <div className="flex items-center gap-3">
-                  <span aria-hidden="true" className="h-px w-8 bg-[#E5C77B]" />
-                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#E5C77B]">
-                    {isAccreditedActive
-                      ? isEs
-                        ? 'Red de Aliados · Para Clientes'
-                        : 'Rede Homologada · Para Clientes'
-                      : isEs
-                        ? 'Programa de Alianzas · Postulación Empresarial'
-                        : 'Programa de Parcerias · Candidatura Empresarial'}
-                  </p>
-                </div>
-
-                <h1 className="font-display text-[clamp(1.85rem,3.6vw,3.1rem)] font-bold tracking-tight leading-[1.08] text-white text-balance">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-8 sm:pt-10 pb-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pb-7 sm:pb-8">
+              <div className="lg:col-span-8 space-y-3.5">
+                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
                   {isAccreditedActive
                     ? isEs
-                      ? 'Aliados acreditados para cada etapa de tu traslado a Chile'
-                      : 'Parceiros credenciados para cada etapa da sua mudança ao Chile'
+                      ? 'Red de Aliados · D&M Integra Chile'
+                      : 'Rede de Parceiros · D&M Integra Chile'
                     : isEs
-                      ? 'Postula tu empresa para integrar la red oficial de aliados'
-                      : 'Candidate sua empresa para integrar nossa rede de parceiros'}
+                      ? 'Alianzas B2B · D&M Integra Chile'
+                      : 'Programa de Parcerias B2B · D&M Integra Chile'}
+                </p>
+
+                <h1 className="font-display text-[clamp(1.75rem,3.2vw,2.75rem)] font-bold tracking-tight leading-[1.1] text-white text-balance">
+                  {isAccreditedActive
+                    ? isEs
+                      ? 'Especialistas verificados para tu vida en Chile'
+                      : 'Especialistas verificados para sua mudança ao Chile'
+                    : isEs
+                      ? 'Postula tu empresa como aliado oficial en Chile y Brasil'
+                      : 'Cadastre sua empresa na rede oficial de parceiros'}
                 </h1>
 
                 <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
                   {isAccreditedActive
                     ? isEs
-                      ? 'D&M Integra Chile gestiona exclusivamente tu Visa SERMIG y RUT. Para vivienda, RR.HH., traducciones, contabilidad y soporte legal, conectamos directamente con especialistas independientes validados.'
-                      : 'A D&M Integra Chile conduz exclusivamente o seu Visto SERMIG e RUT. Para moradia, recolocação profissional, traduções, contabilidade e apoio jurídico, conectamos você diretamente a especialistas verificados.'
+                      ? 'Cuidamos de tu Visa SERMIG y RUT; aquí conectas directo y sin recargos con aliados de vivienda, RR.HH., traducciones, contabilidad y soporte legal.'
+                      : 'Nós cuidamos do seu Visto SERMIG e RUT; aqui você fala direto, sem taxa extra, com parceiros independentes de moradia, RH, tradução, contabilidade e jurídico.'
                     : isEs
-                      ? 'Sin competir con tu negocio ni cobrar mensualidades fijas, derivamos familias, ejecutivos e inversionistas con visa en curso directamente a empresas evaluadas por nuestra curaduría.'
-                      : 'Sem concorrer com o seu negócio nem cobrar mensalidade fixa, indicamos famílias, executivos e investidores em mudança para o Chile diretamente a empresas homologadas pela nossa curadoria.'}
+                      ? 'Recibe derivaciones calificadas de familias y ejecutivos con visa en curso. Sin cuota mensual y con condiciones comerciales bajo reserva.'
+                      : 'Receba indicações qualificadas de famílias e profissionais em mudança para o Chile. Sem mensalidade fixa e com condições comerciais em sigilo.'}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-xs text-slate-300 tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-0.5 text-xs text-slate-300 tabular-nums">
                   {isAccreditedActive ? (
                     <>
                       <span>
                         <strong className="font-mono text-sm text-[#E5C77B]">
                           {metrics.totalPartners > 0 ? metrics.totalPartners : 8}
                         </strong>{' '}
-                        {isEs ? 'aliados acreditados' : 'parceiros credenciados'}
+                        {isEs ? 'aliados acreditados' : 'parceiros ativos'}
                       </span>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">0%</strong>{' '}
-                        {isEs ? 'recargo de D&M' : 'taxa extra da D&M'}
+                        {isEs ? 'recargo de D&M' : 'taxa extra'}
                       </span>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">
                           {metrics.averageRating > 0 ? metrics.averageRating.toFixed(1) : '5.0'}
@@ -140,23 +139,25 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                   ) : (
                     <>
                       <span>
-                        <strong className="font-mono text-sm text-[#E5C77B]">0%</strong>{' '}
+                        <strong className="font-mono text-sm text-[#E5C77B]">R$ 0</strong>{' '}
                         {isEs ? 'mensualidad fija' : 'mensalidade fixa'}
                       </span>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">48h</strong>{' '}
-                        {isEs ? 'curaduría B2B' : 'curadoria B2B'}
+                        {isEs ? 'respuesta de curaduría' : 'retorno da curadoria'}
                       </span>
+                      <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">{PARTNER_CATEGORIES.length - 1}</strong>{' '}
-                        {isEs ? 'especialidades abiertas' : 'especialidades abertas'}
+                        {isEs ? 'especialidades abiertas' : 'áreas abertas'}
                       </span>
                     </>
                   )}
                 </div>
               </div>
 
-              <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-white/10 h-[180px] sm:h-[250px]">
+              <div className="hidden lg:block lg:col-span-4 relative rounded-2xl overflow-hidden border border-white/10 h-[196px]">
                 <OptimizedImage
                   src={isAccreditedActive ? CLIENT_HERO_IMAGE : HERO_B2B_IMAGE}
                   alt={
@@ -170,23 +171,23 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                   }
                   priority
                   placeholderTone="dark"
-                  sizes="(max-width: 1024px) 100vw, 42vw"
+                  sizes="34vw"
                   containerClassName="w-full h-full"
                   className="w-full h-full object-cover"
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/80 via-[#070E1C]/15 to-transparent"
+                  className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/75 via-[#070E1C]/15 to-transparent"
                 />
               </div>
             </div>
 
-            {/* CLEAR, OBJECTIVE 2-TAB BAR */}
+            {/* CLEAR 2-AUDIENCE ROLE SELECTOR */}
             <div
               data-testid="parceiros-main-tabs"
               role="tablist"
-              aria-label={isEs ? 'Secciones del ecosistema de aliados' : 'Seções da página de parceiros'}
-              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pb-5 sm:pb-0 pt-1"
+              aria-label={isEs ? 'Elige cómo quieres usar esta página' : 'Escolha como deseja usar esta página'}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pb-5 sm:pb-0"
             >
               <button
                 id="tab-parceiros-credenciados"
@@ -195,31 +196,32 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                 aria-selected={isAccreditedActive}
                 aria-controls="panel-parceiros-credenciados"
                 onClick={() => handleSelectMainTab('credenciados')}
-                className={`group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 rounded-xl sm:rounded-t-xl sm:rounded-b-none border sm:border-b-0 text-left transition-colors min-h-[56px] ${
+                className={`group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-xl sm:rounded-t-xl sm:rounded-b-none border sm:border-b-0 text-left transition-colors min-h-[60px] ${
                   isAccreditedActive
                     ? 'bg-white dark:bg-[#0B1220] border-white/25 text-[#0B1628] dark:text-white shadow-[0_-4px_20px_rgba(0,0,0,0.2)]'
                     : 'bg-white/[0.06] border-white/12 text-slate-300 hover:bg-white/[0.11] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <ShieldCheck
-                    className={`w-5 h-5 shrink-0 ${
-                      isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
+                  <div
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                      isAccreditedActive
+                        ? 'bg-[#0F3D91]/10 dark:bg-[#E5C77B]/15 text-[#0F3D91] dark:text-[#E5C77B]'
+                        : 'bg-white/10 text-[#E5C77B]'
                     }`}
-                    aria-hidden="true"
-                  />
+                  >
+                    <Search className="w-4 h-4" aria-hidden="true" />
+                  </div>
                   <div className="min-w-0">
-                    <span className="block text-sm sm:text-base font-bold leading-snug">
-                      {isEs ? 'Aliados Acreditados' : 'Parceiros Credenciados'}
-                    </span>
                     <span
-                      className={`block text-xs truncate ${
-                        isAccreditedActive ? 'text-[#4B5563] dark:text-slate-400' : 'text-slate-400'
+                      className={`block text-[11px] font-mono font-semibold uppercase tracking-[0.06em] ${
+                        isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
                       }`}
                     >
-                      {isEs
-                        ? 'Para clientes buscando especialistas verificados'
-                        : 'Para clientes buscando especialistas verificados'}
+                      {isEs ? 'Soy Cliente' : 'Sou Cliente'}
+                    </span>
+                    <span className="block text-sm sm:text-base font-bold leading-snug">
+                      {isEs ? 'Buscar Aliados Verificados' : 'Buscar Parceiros Credenciados'}
                     </span>
                   </div>
                 </div>
@@ -241,34 +243,42 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                 aria-selected={!isAccreditedActive}
                 aria-controls="panel-formulario-candidatura"
                 onClick={() => handleSelectMainTab('candidatura')}
-                className={`group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 sm:py-4 rounded-xl sm:rounded-t-xl sm:rounded-b-none border sm:border-b-0 text-left transition-colors min-h-[56px] ${
+                className={`group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-xl sm:rounded-t-xl sm:rounded-b-none border sm:border-b-0 text-left transition-colors min-h-[60px] ${
                   !isAccreditedActive
                     ? 'bg-[#F7F8FA] dark:bg-[#070B12] border-white/25 text-[#0B1628] dark:text-white shadow-[0_-4px_20px_rgba(0,0,0,0.2)]'
                     : 'bg-white/[0.06] border-white/12 text-slate-300 hover:bg-white/[0.11] hover:text-white'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Building2
-                    className={`w-5 h-5 shrink-0 ${
-                      !isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
+                  <div
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                      !isAccreditedActive
+                        ? 'bg-[#0F3D91]/10 dark:bg-[#E5C77B]/15 text-[#0F3D91] dark:text-[#E5C77B]'
+                        : 'bg-white/10 text-[#E5C77B]'
                     }`}
-                    aria-hidden="true"
-                  />
+                  >
+                    <Building2 className="w-4 h-4" aria-hidden="true" />
+                  </div>
                   <div className="min-w-0">
-                    <span className="block text-sm sm:text-base font-bold leading-snug">
-                      {isEs ? 'Formulario de Postulación' : 'Formulário de Candidatura'}
-                    </span>
                     <span
-                      className={`block text-xs truncate ${
-                        !isAccreditedActive ? 'text-[#4B5563] dark:text-slate-400' : 'text-slate-400'
+                      className={`block text-[11px] font-mono font-semibold uppercase tracking-[0.06em] ${
+                        !isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
                       }`}
                     >
-                      {isEs
-                        ? 'Para empresas que desean ser aliadas D&M'
-                        : 'Para empresas que desejam se tornar parceiras'}
+                      {isEs ? 'Soy Empresa' : 'Sou Empresa'}
+                    </span>
+                    <span className="block text-sm sm:text-base font-bold leading-snug">
+                      {isEs ? 'Quiero ser Aliado D&M' : 'Quero ser Parceiro D&M'}
                     </span>
                   </div>
                 </div>
+                <span
+                  className={`hidden sm:inline font-mono text-[11px] shrink-0 ${
+                    !isAccreditedActive ? 'text-[#4B5563] dark:text-slate-400' : 'text-slate-400'
+                  }`}
+                >
+                  {isEs ? 'Sin mensualidad' : 'Sem mensalidade'}
+                </span>
               </button>
             </div>
           </div>
