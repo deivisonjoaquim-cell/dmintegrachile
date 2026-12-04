@@ -309,13 +309,37 @@ function asStringArray(val: unknown): string[] | null {
 function asFiniteNumber(val: unknown): number | null {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   if (typeof val === 'string') {
-    const cleaned = val.trim().replace(',', '.');
-    if (cleaned && /^-?\d+(?:\.\d+)?$/.test(cleaned)) {
-      const parsed = Number(cleaned);
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    // Strip currency prefixes/suffixes (R$, US$, USD, CLP, BRL, %) and whitespace
+    const stripped = trimmed.replace(/(?:R\$|US\$|USD|CLP|BRL|\$|%|\s)/gi, '');
+    if (!stripped) return null;
+    // Handle thousand separators like "4.270" or "4.270,50" or "4,270.50"
+    let normalized = stripped;
+    if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(normalized)) {
+      normalized = normalized.replace(/\./g, '').replace(',', '.');
+    } else if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(normalized)) {
+      normalized = normalized.replace(/,/g, '');
+    } else {
+      normalized = normalized.replace(',', '.');
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(normalized)) {
+      const parsed = Number(normalized);
       if (Number.isFinite(parsed)) return parsed;
     }
   }
   return null;
+}
+
+function unwrapAiEnvelope(parsed: Record<string, unknown>, extraKeys: string[] = []): Record<string, unknown> {
+  const keys = ['data', 'resultado', 'analise', 'result', ...extraKeys];
+  for (const key of keys) {
+    const candidate = parsed[key];
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+      return candidate as Record<string, unknown>;
+    }
+  }
+  return parsed;
 }
 
 function compactServerLegalSources(raw: unknown, maxItems = 15) {
@@ -384,10 +408,11 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
     return null;
   }
 
+  const effectiveWantsStream = wantsProgressStream && !process.env.VERCEL;
   let streamStarted = false;
   let clientClosed = false;
   const writeNdjson = (obj: unknown) => {
-    if (!wantsProgressStream || clientClosed || res.writableEnded || res.destroyed) return;
+    if (!effectiveWantsStream || clientClosed || res.writableEnded || res.destroyed) return;
     if (!streamStarted) {
       streamStarted = true;
       res.status(200);
@@ -414,7 +439,7 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
   }
 
   try {
-    if (wantsProgressStream) {
+    if (effectiveWantsStream) {
       writeNdjson({ type: 'progress', attempt: 1, maxAttempts: 2, modelTier: 'principal', message: lastProgressMsg });
       heartbeatTimer = setInterval(() => {
         if (!clientClosed && !res.writableEnded && !res.destroyed) {
@@ -443,7 +468,7 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
       audit: result.audit as ChamarGeminiResult<Record<string, unknown>>['audit'],
     });
 
-    if (wantsProgressStream && streamStarted) {
+    if (effectiveWantsStream && streamStarted) {
       if (result.ok && result.payload) {
         writeNdjson({ type: 'result', data: result.payload });
       } else {
@@ -463,7 +488,7 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
     return result;
   } catch (err) {
     console.error(`[AI_ROUTE_ERROR] rota=${params.route}`, err instanceof Error ? err.message : err);
-    if (wantsProgressStream && streamStarted) {
+    if (effectiveWantsStream && streamStarted) {
       writeNdjson({ type: 'error', statusCode: 500, error: MSG_AI_OTHER_ERROR });
       res.end();
     } else if (!res.headersSent) {
@@ -874,23 +899,30 @@ export function buildAnalisarDocumentoSpec(body: Record<string, unknown>, upload
       ],
     },
     validateJson: (parsed: Record<string, unknown>) => {
-      if (
-        typeof parsed.nomeIdentificado !== 'string' ||
-        typeof parsed.sugestao !== 'string' ||
-        typeof parsed.justificativa !== 'string'
-      ) {
+      const u = unwrapAiEnvelope(parsed, ['documento']);
+      const nomeIdentificado = coerceParecerField(u.nomeIdentificado ?? u.nome_identificado);
+      const sugestao = coerceParecerField(u.sugestao ?? u.decisaoSugerida ?? u.recomendacao);
+      const justificativa = coerceParecerField(u.justificativa ?? u.observacao ?? u.resumo);
+      if (!nomeIdentificado || !sugestao || !justificativa) {
         return null;
       }
+      const rawApostila = u.possuiApostila ?? u.possui_apostila;
+      const possuiApostila =
+        typeof rawApostila === 'boolean'
+          ? rawApostila
+          : typeof rawApostila === 'string'
+            ? /^(true|sim|yes|1)$/i.test(rawApostila.trim())
+            : false;
       return {
         rascunho: true,
-        nomeIdentificado: parsed.nomeIdentificado,
-        dataEmissao: typeof parsed.dataEmissao === 'string' ? parsed.dataEmissao : 'Não informada',
-        orgaoEmissor: typeof parsed.orgaoEmissor === 'string' ? parsed.orgaoEmissor : 'fonte a cadastrar',
-        idioma: typeof parsed.idioma === 'string' ? parsed.idioma : 'A conferir',
-        possuiApostila: Boolean(parsed.possuiApostila),
-        legibilidade: typeof parsed.legibilidade === 'string' ? parsed.legibilidade : 'Regular',
-        sugestao: parsed.sugestao,
-        justificativa: parsed.justificativa,
+        nomeIdentificado,
+        dataEmissao: coerceParecerField(u.dataEmissao ?? u.data_emissao) || 'Não informada',
+        orgaoEmissor: coerceParecerField(u.orgaoEmissor ?? u.orgao_emissor) || 'fonte a cadastrar',
+        idioma: coerceParecerField(u.idioma) || 'A conferir',
+        possuiApostila,
+        legibilidade: coerceParecerField(u.legibilidade) || 'Regular',
+        sugestao,
+        justificativa,
       };
     },
     buildFallback: () => buildAnalisarDocumentoFallback(enrichedBody),
@@ -928,12 +960,13 @@ export function buildCustosSpec(body: Record<string, unknown>) {
       ],
     },
     validateJson: (parsed: Record<string, unknown>) => {
-      const m = asFiniteNumber(parsed.taxaSermigMercosulUsd);
-      const t = asFiniteNumber(parsed.taxaSermigTemporalUsd);
-      const d = asFiniteNumber(parsed.taxaSermigDefinitivaUsd);
-      const a = asFiniteNumber(parsed.apostilaCnjBrl);
-      const tr = asFiniteNumber(parsed.traducaoJuramentadaBrl);
-      const c = asFiniteNumber(parsed.cedulaIdentidadeClp);
+      const u = unwrapAiEnvelope(parsed, ['custos', 'custosPadrao']);
+      const m = asFiniteNumber(u.taxaSermigMercosulUsd ?? u.taxa_sermig_mercosul_usd);
+      const t = asFiniteNumber(u.taxaSermigTemporalUsd ?? u.taxa_sermig_temporal_usd);
+      const d = asFiniteNumber(u.taxaSermigDefinitivaUsd ?? u.taxa_sermig_definitiva_usd);
+      const a = asFiniteNumber(u.apostilaCnjBrl ?? u.apostila_cnj_brl);
+      const tr = asFiniteNumber(u.traducaoJuramentadaBrl ?? u.traducao_juramentada_brl);
+      const c = asFiniteNumber(u.cedulaIdentidadeClp ?? u.cedula_identidade_clp);
       if (m === null || t === null || d === null || a === null || tr === null || c === null) return null;
       return {
         estimativa: true,
@@ -943,8 +976,8 @@ export function buildCustosSpec(body: Record<string, unknown>) {
         apostilaCnjBrl: a,
         traducaoJuramentadaBrl: tr,
         cedulaIdentidadeClp: c,
-        observacao: typeof parsed.observacao === 'string' ? parsed.observacao : 'Estimativa — confirmar na fonte oficial.',
-        atualizadoEm: typeof parsed.atualizadoEm === 'string' ? parsed.atualizadoEm : new Date().toISOString().slice(0, 10),
+        observacao: coerceParecerField(u.observacao) || 'Estimativa — confirmar na fonte oficial.',
+        atualizadoEm: coerceParecerField(u.atualizadoEm ?? u.atualizado_em) || new Date().toISOString().slice(0, 10),
       };
     },
     buildFallback: () => buildCustosFallback(body),
@@ -982,17 +1015,20 @@ export function buildPropostaSpec(body: Record<string, unknown>) {
       required: ['nota', 'riscos', 'baseAplicada', 'sugestaoDecisao', 'textoIndicacao'],
     },
     validateJson: (parsed: Record<string, unknown>) => {
-      const nota = asFiniteNumber(parsed.nota);
-      if (nota === null || typeof parsed.baseAplicada !== 'string' || typeof parsed.sugestaoDecisao !== 'string') {
+      const u = unwrapAiEnvelope(parsed, ['proposta', 'parecer']);
+      const nota = asFiniteNumber(u.nota ?? u.score);
+      const baseAplicada = coerceParecerField(u.baseAplicada ?? u.base_aplicada);
+      const sugestaoDecisao = coerceParecerField(u.sugestaoDecisao ?? u.sugestao_decisao ?? u.sugestao);
+      if (nota === null || !baseAplicada || !sugestaoDecisao) {
         return null;
       }
       return {
         rascunho: true,
         nota: Math.round(Math.min(100, Math.max(0, nota))),
-        riscos: asStringArray(parsed.riscos) || [],
-        baseAplicada: parsed.baseAplicada.trim(),
-        sugestaoDecisao: parsed.sugestaoDecisao.trim(),
-        textoIndicacao: typeof parsed.textoIndicacao === 'string' ? parsed.textoIndicacao.trim() : '',
+        riscos: asStringArray(u.riscos) || [],
+        baseAplicada,
+        sugestaoDecisao,
+        textoIndicacao: coerceParecerField(u.textoIndicacao ?? u.texto_indicacao),
       };
     },
     buildFallback: () => buildPropostaFallback(body),
@@ -1041,14 +1077,16 @@ export function buildNormaSpec(body: Record<string, unknown>, uploadDir: string)
       required: ['artigosExtraidos', 'resumoExecutivo', 'explicacaoCliente', 'impactosVistos', 'divergencias'],
     },
     validateJson: (parsed: Record<string, unknown>) => {
-      if (typeof parsed.resumoExecutivo !== 'string' || !parsed.resumoExecutivo.trim()) return null;
+      const u = unwrapAiEnvelope(parsed, ['norma']);
+      const resumoExecutivo = coerceParecerField(u.resumoExecutivo ?? u.resumo_executivo ?? u.resumo);
+      if (!resumoExecutivo) return null;
       return {
         rascunho: true,
-        artigosExtraidos: typeof parsed.artigosExtraidos === 'string' ? parsed.artigosExtraidos : 'fonte a cadastrar',
-        resumoExecutivo: parsed.resumoExecutivo.trim(),
-        explicacaoCliente: typeof parsed.explicacaoCliente === 'string' ? parsed.explicacaoCliente.trim() : '',
-        impactosVistos: asStringArray(parsed.impactosVistos) || [],
-        divergencias: asStringArray(parsed.divergencias) || [],
+        artigosExtraidos: coerceParecerField(u.artigosExtraidos ?? u.artigos_extraidos) || 'fonte a cadastrar',
+        resumoExecutivo,
+        explicacaoCliente: coerceParecerField(u.explicacaoCliente ?? u.explicacao_cliente),
+        impactosVistos: asStringArray(u.impactosVistos ?? u.impactos_vistos) || [],
+        divergencias: asStringArray(u.divergencias) || [],
       };
     },
     buildFallback: () => buildNormaFallback(enrichedBody),
@@ -1100,23 +1138,26 @@ Verifique se existem atualizações normativas recentes, resoluções exentas co
       ],
     },
     validateJson: (parsed: Record<string, unknown>) => {
-      if (typeof parsed.resumoExecutivo !== 'string' || !parsed.resumoExecutivo.trim()) return null;
+      const u = unwrapAiEnvelope(parsed, ['norma', 'verificacao']);
+      const resumoExecutivo = coerceParecerField(u.resumoExecutivo ?? u.resumo_executivo ?? u.resumo);
+      if (!resumoExecutivo) return null;
+      const rawAtualizacao = u.possuiAtualizacao ?? u.possui_atualizacao;
+      const possuiAtualizacao =
+        typeof rawAtualizacao === 'boolean'
+          ? rawAtualizacao
+          : typeof rawAtualizacao === 'string'
+            ? /^(true|sim|yes|1)$/i.test(rawAtualizacao.trim())
+            : false;
       return {
         rascunho: true,
-        possuiAtualizacao: Boolean(parsed.possuiAtualizacao),
-        situacaoAtual:
-          typeof parsed.situacaoAtual === 'string' && parsed.situacaoAtual.trim()
-            ? parsed.situacaoAtual.trim()
-            : 'Confirmar na fonte oficial',
-        artigosExtraidos:
-          typeof parsed.artigosExtraidos === 'string' && parsed.artigosExtraidos.trim()
-            ? parsed.artigosExtraidos
-            : 'fonte a cadastrar',
-        resumoExecutivo: parsed.resumoExecutivo.trim(),
-        explicacaoCliente: typeof parsed.explicacaoCliente === 'string' ? parsed.explicacaoCliente : '',
-        impactosVistos: asStringArray(parsed.impactosVistos) || [],
-        divergencias: asStringArray(parsed.divergencias) || [],
-        fontesCitadas: asStringArray(parsed.fontesCitadas) || [],
+        possuiAtualizacao,
+        situacaoAtual: coerceParecerField(u.situacaoAtual ?? u.situacao_atual) || 'Confirmar na fonte oficial',
+        artigosExtraidos: coerceParecerField(u.artigosExtraidos ?? u.artigos_extraidos) || 'fonte a cadastrar',
+        resumoExecutivo,
+        explicacaoCliente: coerceParecerField(u.explicacaoCliente ?? u.explicacao_cliente),
+        impactosVistos: asStringArray(u.impactosVistos ?? u.impactos_vistos) || [],
+        divergencias: asStringArray(u.divergencias) || [],
+        fontesCitadas: asStringArray(u.fontesCitadas ?? u.fontes_citadas) || [],
       };
     },
     buildFallback: () => buildNormaVerificarFallback(body),

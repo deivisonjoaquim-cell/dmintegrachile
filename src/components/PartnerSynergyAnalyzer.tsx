@@ -276,39 +276,82 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
         return;
       }
 
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 35000);
-      let resp: Response;
-      try {
-        resp = await fetch('/api/ai/parceiros-sinergia', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-      } finally {
-        window.clearTimeout(timeoutId);
+      const serializedPayload = JSON.stringify(payload);
+      let resp: Response | null = null;
+      let lastFetchErr: unknown = null;
+
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 45000);
+        try {
+          resp = await fetch('/api/ai/parceiros-sinergia', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: serializedPayload,
+            signal: controller.signal,
+          });
+          if (
+            attempt < 2 &&
+            (resp.status === 429 || resp.status === 502 || resp.status === 503 || resp.status === 504)
+          ) {
+            await new Promise((r) => window.setTimeout(r, 900));
+            continue;
+          }
+          break;
+        } catch (fetchErr) {
+          lastFetchErr = fetchErr;
+          const isAbort = fetchErr instanceof DOMException && fetchErr.name === 'AbortError';
+          if (attempt < 2 && !isAbort) {
+            await new Promise((r) => window.setTimeout(r, 900));
+            continue;
+          }
+          throw fetchErr;
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
       }
 
-      const json = (await resp.json().catch(() => ({}))) as PartnerSynergyResult & { error?: string };
-      if (!resp.ok) {
-        throw new Error(
-          json.error ||
-            (isEs
+      if (!resp) {
+        throw lastFetchErr instanceof Error
+          ? lastFetchErr
+          : new Error(isEs ? 'Error de conexión al analizar la sinergia con IA.' : 'Erro de conexão ao analisar a sinergia com IA.');
+      }
+
+      const rawText = await resp.text().catch(() => '');
+      let json: (Partial<PartnerSynergyResult> & { error?: string }) | null = null;
+      if (rawText) {
+        try {
+          json = JSON.parse(rawText) as Partial<PartnerSynergyResult> & { error?: string };
+        } catch {
+          json = null;
+        }
+      }
+
+      if (!resp.ok || !json || !Array.isArray(json.recomendacoes)) {
+        const fallbackMsg =
+          resp.status === 404
+            ? isEs
+              ? 'El servicio de IA no respondió en este servidor. Intenta nuevamente en instantes.'
+              : 'O serviço de IA não respondeu neste endereço. Tente novamente em instantes.'
+            : isEs
               ? 'No fue posible ejecutar el análisis de sinergia en este momento.'
-              : 'Não foi possível executar a análise de sinergia no momento.'),
-        );
+              : 'Não foi possível executar a análise de sinergia no momento.';
+        throw new Error(json?.error || fallbackMsg);
       }
 
+      const validResult = json as PartnerSynergyResult;
       void setAiCachedResponse({
         key: cacheKey,
         endpoint: '/api/ai/parceiros-sinergia',
         userScope: 'public_synergy',
-        data: json,
+        data: validResult,
       });
 
-      setResult(json);
-      onResultChange?.(json);
+      setResult(validResult);
+      onResultChange?.(validResult);
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       setErrorMsg(

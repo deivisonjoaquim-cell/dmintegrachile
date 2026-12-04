@@ -242,19 +242,20 @@ export function getEffectiveRuntimeConfig(
   hasExplicitOverride = false,
 ): GeminiRuntimeConfig & { maxWallClockMs: number } {
   if (isVercelEnv && !hasExplicitOverride) {
-    // Otimizado para Vercel Gratuito (Hobby — limite rígido de 10s por função serverless)
+    // Alinhado ao maxDuration: 60s configurado em vercel.json para api/index.ts,
+    // garantindo folga real para o modelo principal (gemini-4-hydrogen) e failover (gemini-3.1-flash-lite).
     return {
       ...runtime,
-      timeoutMs: Math.min(runtime.timeoutMs, 6200),
-      maxAttempts: Math.min(runtime.maxAttempts, 1),
-      fallbackAttempts: Math.min(runtime.fallbackAttempts, 1),
-      baseDelayMs: Math.min(runtime.baseDelayMs, 300),
-      maxWallClockMs: Math.min(runtime.maxWallClockMs ?? 8200, 8200),
+      timeoutMs: Math.min(runtime.timeoutMs, 22000),
+      maxAttempts: Math.min(runtime.maxAttempts, 2),
+      fallbackAttempts: Math.min(runtime.fallbackAttempts, 2),
+      baseDelayMs: Math.min(runtime.baseDelayMs, 500),
+      maxWallClockMs: Math.min(runtime.maxWallClockMs ?? 48000, 48000),
     };
   }
   return {
     ...runtime,
-    maxWallClockMs: runtime.maxWallClockMs ?? (isVercelEnv ? 8200 : 180000),
+    maxWallClockMs: runtime.maxWallClockMs ?? (isVercelEnv ? 48000 : 180000),
   };
 }
 
@@ -573,7 +574,17 @@ export function extractAndValidateJson<T>(
 
   let obj = tryParseObject(cleaned);
   if (!obj) {
-    // When tools like googleSearch are active, the model may prepend/append brief prose around JSON
+    // Extract fenced ```json ... ``` block anywhere inside prose (common when Google Search grounding is active)
+    const fencedMatches = Array.from(rawText.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi));
+    for (const match of fencedMatches) {
+      const candidate = (match[1] || '').trim();
+      if (!candidate) continue;
+      obj = tryParseObject(candidate);
+      if (obj) break;
+    }
+  }
+  if (!obj) {
+    // Fallback: slice outermost JSON object braces when surrounded by brief explanatory text
     const firstBrace = cleaned.indexOf('{');
     const lastBrace = cleaned.lastIndexOf('}');
     if (firstBrace >= 0 && lastBrace > firstBrace) {
@@ -680,7 +691,7 @@ async function runSingleAttemptWithTimeout(
   }
 }
 
-const LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS = 60_000;
+const LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS = 25_000;
 const liveModelCooldownUntil = new Map<string, number>();
 
 export async function chamarGemini<T extends Record<string, unknown>>(
@@ -815,9 +826,11 @@ export async function chamarGemini<T extends Record<string, unknown>>(
     let malformedRetriesLeft = 1;
     let omitThinkingConfig = false;
     let retriedWithoutThinking = false;
+    const hasSearchTools = Boolean(params.tools && params.tools.length > 0);
+    const primaryLiveTimeoutCap = hasSearchTools ? 26000 : 20000;
     const effectiveAttemptTimeoutCap =
       isLiveExecution && tier === 'principal' && hasDistinctBackupModel
-        ? Math.min(runtime.timeoutMs, 12000)
+        ? Math.min(Math.max(runtime.timeoutMs, hasSearchTools ? 26000 : runtime.timeoutMs), primaryLiveTimeoutCap)
         : runtime.timeoutMs;
 
     for (let attempt = 1; attempt <= maxTries; attempt++) {
@@ -1008,8 +1021,11 @@ export async function chamarGemini<T extends Record<string, unknown>>(
 
         // Em execução real, ao receber 503/429 (alta demanda), timeout ou falha transitória no modelo principal,
         // alterna imediatamente para o modelo reserva para responder rapidamente sem travar o proxy.
+        // Entra em cooldown global apenas em 503/429 (alta demanda real), nunca por timeout isolado de uma rota pesada.
         if (isLiveExecution && tier === 'principal' && hasDistinctBackupModel && (classified.isHighDemand || classified.kind === 'timeout' || classified.kind === 'temporary')) {
-          liveModelCooldownUntil.set(modelName, Date.now() + LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS);
+          if (classified.isHighDemand) {
+            liveModelCooldownUntil.set(modelName, Date.now() + LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS);
+          }
           console.warn(
             `[Gemini][${params.route}] failover_to_backup from=${modelName} to=${runtime.fallbackModel} reason=${classified.safeReason} elapsedMs=${Date.now() - startedAtMs}`,
           );

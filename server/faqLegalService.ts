@@ -276,28 +276,74 @@ export function resolveLatestLegalBaseDate(
   return candidates[0];
 }
 
+function normalizeMatchKey(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function unwrapFaqEnvelope(raw: Record<string, unknown>): Record<string, unknown> {
+  if (typeof raw.resposta === 'string') return raw;
+  for (const key of ['data', 'resultado', 'faq', 'result']) {
+    const nested = raw[key];
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      return nested as Record<string, unknown>;
+    }
+  }
+  return raw;
+}
+
 export function validateAndGroundFaqResponse(
-  parsed: Record<string, unknown>,
+  rawParsed: Record<string, unknown>,
   input: SanitizedFaqInput,
 ): Omit<FaqLegalAnswerResult, 'modeloUsado' | 'respondidoEm'> | null {
+  const parsed = unwrapFaqEnvelope(rawParsed);
   const resposta = typeof parsed.resposta === 'string' ? parsed.resposta.trim().slice(0, 1800) : '';
   if (!resposta) {
     return null;
   }
 
   const sourceMap = new Map(input.legalSources.map((s) => [s.id, s]));
-  const visaMap = new Map(input.visaCategories.map((v) => [v.codigo, v]));
+  const sourceByLowerId = new Map(input.legalSources.map((s) => [s.id.toLowerCase(), s]));
+  const sourceByNumeroOrTitle = new Map<string, FaqLegalSourceInput>();
+  for (const s of input.legalSources) {
+    if (s.numeroAno) {
+      sourceByNumeroOrTitle.set(normalizeMatchKey(s.numeroAno), s);
+    }
+    sourceByNumeroOrTitle.set(normalizeMatchKey(s.titulo), s);
+  }
 
-  const rawCitedIds = Array.isArray(parsed.citedSourceIds) ? parsed.citedSourceIds : [];
+  const visaMap = new Map(input.visaCategories.map((v) => [v.codigo, v]));
+  const visaByLowerCode = new Map(input.visaCategories.map((v) => [v.codigo.toLowerCase(), v]));
+  const visaByName = new Map<string, FaqVisaCategoryInput>();
+  for (const v of input.visaCategories) {
+    visaByName.set(normalizeMatchKey(v.nomePortugues), v);
+    if (v.nomeEspanhol) {
+      visaByName.set(normalizeMatchKey(v.nomeEspanhol), v);
+    }
+  }
+
+  const rawCitedIds = Array.isArray(parsed.citedSourceIds)
+    ? parsed.citedSourceIds
+    : Array.isArray(parsed.cited_source_ids)
+      ? parsed.cited_source_ids
+      : [];
   const seenIds = new Set<string>();
   const normasCitadas: FaqCitedNorm[] = [];
 
   for (const rawId of rawCitedIds) {
     if (typeof rawId !== 'string') continue;
     const cleanId = rawId.trim();
-    const src = sourceMap.get(cleanId);
-    if (!src || seenIds.has(cleanId)) continue;
-    seenIds.add(cleanId);
+    if (!cleanId) continue;
+    const src =
+      sourceMap.get(cleanId) ??
+      sourceByLowerId.get(cleanId.toLowerCase()) ??
+      sourceByNumeroOrTitle.get(normalizeMatchKey(cleanId));
+    if (!src || seenIds.has(src.id)) continue;
+    seenIds.add(src.id);
     normasCitadas.push({
       id: src.id,
       titulo: src.titulo,
@@ -310,15 +356,23 @@ export function validateAndGroundFaqResponse(
     if (normasCitadas.length >= 4) break;
   }
 
-  const rawVisaCodes = Array.isArray(parsed.citedVisaCodes) ? parsed.citedVisaCodes : [];
+  const rawVisaCodes = Array.isArray(parsed.citedVisaCodes)
+    ? parsed.citedVisaCodes
+    : Array.isArray(parsed.cited_visa_codes)
+      ? parsed.cited_visa_codes
+      : [];
   const seenVisaCodes = new Set<string>();
   const subcategoriasRelacionadas: string[] = [];
   for (const rawCode of rawVisaCodes) {
     if (typeof rawCode !== 'string') continue;
     const cleanCode = rawCode.trim();
-    const visa = visaMap.get(cleanCode);
-    if (!visa || seenVisaCodes.has(cleanCode)) continue;
-    seenVisaCodes.add(cleanCode);
+    if (!cleanCode) continue;
+    const visa =
+      visaMap.get(cleanCode) ??
+      visaByLowerCode.get(cleanCode.toLowerCase()) ??
+      visaByName.get(normalizeMatchKey(cleanCode));
+    if (!visa || seenVisaCodes.has(visa.codigo)) continue;
+    seenVisaCodes.add(visa.codigo);
     const label = input.locale === 'es-CL' ? visa.nomeEspanhol : visa.nomePortugues;
     subcategoriasRelacionadas.push(`${visa.codigo} — ${label}`);
     if (subcategoriasRelacionadas.length >= 4) break;
@@ -330,9 +384,10 @@ export function validateAndGroundFaqResponse(
     cobertura = 'parcial';
   }
 
+  const rawAlert = parsed.alertaImportante ?? parsed.alerta_importante;
   const alertaImportante =
-    typeof parsed.alertaImportante === 'string' && parsed.alertaImportante.trim()
-      ? parsed.alertaImportante.trim().slice(0, 320)
+    typeof rawAlert === 'string' && rawAlert.trim()
+      ? rawAlert.trim().slice(0, 320)
       : undefined;
 
   return {
@@ -341,7 +396,9 @@ export function validateAndGroundFaqResponse(
     normasCitadas,
     subcategoriasRelacionadas,
     alertaImportante,
-    proximoPassoSugerido: normalizeNextStep(parsed.proximoPassoSugerido),
+    proximoPassoSugerido: normalizeNextStep(
+      parsed.proximoPassoSugerido ?? parsed.proximo_passo_sugerido,
+    ),
     dataBaseLegal: resolveLatestLegalBaseDate(
       input.legalSources,
       input.visaCategories,
@@ -359,7 +416,7 @@ export async function answerFaqFromLegalBase(
     options.model ?? process.env.GEMINI_MODEL_PRIMARY,
     DEFAULT_GEMINI_PRIMARY_MODEL,
   );
-  const timeoutMs = Math.max(2000, Math.min(45000, options.timeoutMs ?? 25000));
+  const timeoutMs = Math.max(2000, Math.min(50000, options.timeoutMs ?? 30000));
 
   let generateFn = options.generateFn;
   if (!generateFn) {
@@ -420,17 +477,13 @@ export async function answerFaqFromLegalBase(
   const candidateModels =
     fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
 
-  let lastClassified: ReturnType<typeof classifyGeminiError> | null = null;
-
-  for (let idx = 0; idx < candidateModels.length; idx += 1) {
-    const activeModel = candidateModels[idx];
-    const hasMoreCandidates = idx + 1 < candidateModels.length;
-    const isGemini4 = /^gemini-4-/i.test(activeModel);
-    const attemptTimeoutMs =
-      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 12000) : timeoutMs;
+  const invokeModelOnce = async (
+    activeModel: string,
+    attemptTimeoutMs: number,
+    includeThinkingConfig: boolean,
+  ): Promise<GenerateContentResponse> => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-
     try {
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
@@ -439,72 +492,137 @@ export async function answerFaqFromLegalBase(
         }, attemptTimeoutMs);
       });
 
-      const callPromise = generateFn({
+      const callPromise = generateFn!({
         model: activeModel,
         contents,
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: buildFaqLegalSchema(),
-          ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          ...(includeThinkingConfig ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           abortSignal: controller.signal,
         },
       });
       callPromise.catch(() => {});
-
-      const response = await Promise.race([callPromise, timeoutPromise]);
-      const extracted = extractAndValidateJson(response, (parsed) =>
-        validateAndGroundFaqResponse(parsed, input),
-      );
-
-      if (!extracted.ok) {
-        if (extracted.blocked) {
-          return {
-            ok: false,
-            statusCode: 400,
-            code: 'response_blocked',
-            error: isEs
-              ? 'La consulta fue bloqueada por filtros de seguridad. Reformula tu pregunta.'
-              : 'A consulta foi bloqueada pelos filtros de segurança. Reformule sua pergunta.',
-          };
-        }
-        if (hasMoreCandidates) continue;
-        return {
-          ok: false,
-          statusCode: 502,
-          code: 'invalid_ai_response',
-          error: isEs
-            ? 'No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente.'
-            : 'Não foi possível estruturar a resposta da Base Legal. Tente novamente.',
-        };
-      }
-
-      return {
-        ok: true,
-        data: {
-          ...extracted.data,
-          modeloUsado: activeModel,
-          respondidoEm: new Date().toISOString(),
-        },
-      };
-    } catch (err) {
-      const classified = classifyGeminiError(err);
-      lastClassified = classified;
-      if (
-        (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
-        hasMoreCandidates
-      ) {
-        if (!options.generateFn) {
-          console.warn(
-            `[Gemini][/api/ai/faq] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
-          );
-        }
-        continue;
-      }
-      break;
+      return await Promise.race([callPromise, timeoutPromise]);
     } finally {
       if (timer) clearTimeout(timer);
     }
+  };
+
+  let lastClassified: ReturnType<typeof classifyGeminiError> | null = null;
+  let lastMalformed = false;
+
+  for (let idx = 0; idx < candidateModels.length; idx += 1) {
+    const activeModel = candidateModels[idx];
+    const hasMoreCandidates = idx + 1 < candidateModels.length;
+    const isGemini4 = /^gemini-4-/i.test(activeModel);
+    const attemptTimeoutMs =
+      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 20000) : timeoutMs;
+
+    let includeThinkingConfig = isGemini4;
+    let retriedWithoutThinking = false;
+    let retriedMalformedJson = false;
+
+    while (true) {
+      try {
+        const response = await invokeModelOnce(activeModel, attemptTimeoutMs, includeThinkingConfig);
+        const extracted = extractAndValidateJson(response, (parsed) =>
+          validateAndGroundFaqResponse(parsed, input),
+        );
+
+        if (!extracted.ok) {
+          if (extracted.blocked) {
+            return {
+              ok: false,
+              statusCode: 400,
+              code: 'response_blocked',
+              error: isEs
+                ? 'La consulta fue bloqueada por filtros de seguridad. Reformula tu pregunta.'
+                : 'A consulta foi bloqueada pelos filtros de segurança. Reformule sua pergunta.',
+            };
+          }
+          lastMalformed = true;
+          if (!retriedMalformedJson && !options.generateFn) {
+            retriedMalformedJson = true;
+            console.warn(
+              `[Gemini][/api/ai/faq] malformed JSON from=${activeModel}; retrying once`,
+            );
+            continue;
+          }
+          if (hasMoreCandidates) {
+            if (!options.generateFn) {
+              console.warn(
+                `[Gemini][/api/ai/faq] malformed JSON from=${activeModel}; failing over to=${candidateModels[idx + 1]}`,
+              );
+            }
+            break;
+          }
+          return {
+            ok: false,
+            statusCode: 502,
+            code: 'invalid_ai_response',
+            error: isEs
+              ? 'No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente.'
+              : 'Não foi possível estruturar a resposta da Base Legal. Tente novamente.',
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            ...extracted.data,
+            modeloUsado: activeModel,
+            respondidoEm: new Date().toISOString(),
+          },
+        };
+      } catch (err) {
+        const classified = classifyGeminiError(err);
+        lastClassified = classified;
+
+        if (classified.statusCode === 400 && includeThinkingConfig && !retriedWithoutThinking) {
+          retriedWithoutThinking = true;
+          includeThinkingConfig = false;
+          if (!options.generateFn) {
+            console.warn(
+              `[Gemini][/api/ai/faq] HTTP 400 on ${activeModel}; retrying without thinkingConfig`,
+            );
+          }
+          continue;
+        }
+
+        if (
+          (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
+          hasMoreCandidates
+        ) {
+          if (!options.generateFn) {
+            console.warn(
+              `[Gemini][/api/ai/faq] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
+            );
+          }
+          break;
+        }
+
+        if (!options.generateFn) {
+          console.error(
+            `[Gemini][/api/ai/faq] failed model=${activeModel} status=${classified.statusCode ?? 'none'} reason=${classified.safeReason}`,
+          );
+        }
+        idx = candidateModels.length;
+        break;
+      }
+    }
+  }
+
+  if (lastMalformed && !lastClassified) {
+    return {
+      ok: false,
+      statusCode: 502,
+      code: 'invalid_ai_response',
+      error: isEs
+        ? 'No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente.'
+        : 'Não foi possível estruturar a resposta da Base Legal. Tente novamente.',
+    };
   }
 
   const classified = lastClassified || {
@@ -525,13 +643,17 @@ export async function answerFaqFromLegalBase(
             : 502;
 
   const errorMessage =
-    classified.isHighDemand || statusCode === 429 || statusCode === 504
+    classified.statusCode === 401 || classified.statusCode === 403
       ? isEs
-        ? 'El asistente de Base Legal está con alta demanda. Intenta nuevamente en unos segundos.'
-        : 'O assistente da Base Legal está com alta demanda no momento. Tente novamente em alguns segundos.'
-      : isEs
-        ? 'No fue posible consultar la Base Legal en este momento.'
-        : 'Não foi possível consultar a Base Legal neste momento.';
+        ? 'Error de autenticación en el servicio de IA en el servidor. Verifica la clave configurada.'
+        : 'Falha de autenticação no serviço de IA do servidor. Verifique a chave configurada.'
+      : classified.isHighDemand || statusCode === 429 || statusCode === 504
+        ? isEs
+          ? 'El asistente de Base Legal está con alta demanda. Intenta nuevamente en unos segundos.'
+          : 'O assistente da Base Legal está com alta demanda no momento. Tente novamente em alguns segundos.'
+        : isEs
+          ? 'No fue posible consultar la Base Legal en este momento.'
+          : 'Não foi possível consultar a Base Legal neste momento.';
 
   return {
     ok: false,

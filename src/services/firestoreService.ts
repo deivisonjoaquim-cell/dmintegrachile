@@ -2789,7 +2789,7 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
   }
 
   const clientTimeoutMs = Math.max(15000, Math.min(180000, options?.timeoutMs ?? 90000));
-  const initialUseStream = options?.streamProgress !== false && Boolean(options?.onProgress);
+  const initialUseStream = options?.streamProgress === true && Boolean(options?.onProgress);
   const serializedBody = JSON.stringify(body);
 
   const executeAttempt = async (

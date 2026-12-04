@@ -254,3 +254,97 @@ test('analyzePartnerSynergy fails over to fallback model when primary returns 50
     assert.equal(res.data.modeloUsado, 'gemini-3.1-flash-lite');
   }
 });
+
+test('validateAndGroundSynergyResponse unwraps envelopes, parses string scores, and maps partner names back to catalog IDs', () => {
+  const grounded = validateAndGroundSynergyResponse(
+    {
+      data: {
+        resumo_estrategico: 'Comece pela contabilidade e tradução juramentada.',
+        etapa_sugerida: 'Estruturação inicial',
+        recomendacoes: [
+          {
+            partner_id: 'Nexo Contábil Chile',
+            score_sinergia: '94/100',
+            prioridade: 'Esencial',
+            justificativa: 'Abertura da SpA e RUT de investidor.',
+            momento_ideal: 'Imediato',
+            proximo_passo: 'Agendar call inicial',
+          },
+          {
+            partnerId: 'PART_TRAD',
+            scoreSinergia: '88%',
+            prioridade: 'Recomendado',
+            justificativa: 'Tradução das certidões civis.',
+            momentoIdeal: 'Antes do protocolo',
+            proximoPasso: 'Enviar PDFs',
+          },
+          {
+            partnerId: 'Parceiro Inventado Ltda',
+            scoreSinergia: 99,
+            prioridade: 'Essencial',
+            justificativa: 'Não existe no catálogo.',
+            momentoIdeal: 'Agora',
+            proximoPasso: 'Contato',
+          },
+        ],
+      },
+    },
+    SAMPLE_PARTNERS,
+  );
+
+  assert.ok(grounded);
+  assert.equal(grounded.recomendacoes.length, 2);
+  assert.equal(grounded.recomendacoes[0].partnerId, 'part_contab');
+  assert.equal(grounded.recomendacoes[0].scoreSinergia, 94);
+  assert.equal(grounded.recomendacoes[0].prioridade, 'Essencial');
+  assert.equal(grounded.recomendacoes[1].partnerId, 'part_trad');
+  assert.equal(grounded.recomendacoes[1].scoreSinergia, 88);
+});
+
+test('analyzePartnerSynergy retries gemini-4 without thinkingConfig on HTTP 400', async () => {
+  const thinkingFlags: boolean[] = [];
+  const res = await analyzePartnerSynergy({
+    profile: {
+      objetivo: 'Empreender no Chile',
+      etapaAtual: 'Planejando no Brasil',
+      composicaoFamiliar: 'Casal',
+      urgencia: '1 a 3 meses',
+      locale: 'pt-BR',
+    },
+    partners: SAMPLE_PARTNERS,
+    model: 'gemini-4-hydrogen',
+    fallbackModel: 'gemini-3.1-flash-lite',
+    generateFn: async ({ config }) => {
+      const hasThinking = Boolean(config.thinkingConfig);
+      thinkingFlags.push(hasThinking);
+      if (hasThinking) {
+        const err = new Error('400 INVALID_ARGUMENT: thinkingConfig unsupported') as Error & { status?: number };
+        err.status = 400;
+        throw err;
+      }
+      return {
+        text: JSON.stringify({
+          resumoEstrategico: 'Plano via retry sem thinkingConfig.',
+          etapaSugerida: 'Fase 1',
+          recomendacoes: [
+            {
+              partnerId: 'part_contab',
+              scoreSinergia: 96,
+              prioridade: 'Essencial',
+              justificativa: 'Abertura de SpA.',
+              momentoIdeal: 'Agora',
+              proximoPasso: 'Solicitar proposta',
+            },
+          ],
+        }),
+        candidates: [{ finishReason: 'STOP' }],
+      } as unknown as GenerateContentResponse;
+    },
+  });
+
+  assert.equal(res.ok, true);
+  assert.deepEqual(thinkingFlags, [true, false]);
+  if (res.ok) {
+    assert.equal(res.data.modeloUsado, 'gemini-4-hydrogen');
+  }
+});

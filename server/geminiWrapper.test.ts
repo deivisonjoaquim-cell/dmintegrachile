@@ -27,6 +27,7 @@ import {
   DEFAULT_GEMINI_PRIMARY_MODEL,
   DEFAULT_GROQ_MODEL,
   DEFAULT_OPENROUTER_MODEL,
+  extractAndValidateJson,
   getEffectiveRuntimeConfig,
   getGeminiRuntimeConfig,
   isValidGeminiApiKey,
@@ -377,22 +378,22 @@ describe('chamarGemini() — Unified Retry, Backup Model, Timeout & Fallbacks', 
     assert.equal(res.audit.statusMotivo, 'missing_api_key');
   });
 
-  it('caps timeoutMs, retry counts, and maxWallClockMs for Vercel Hobby (10s ceiling) when no explicit override', () => {
+  it('caps timeoutMs, retry counts, and maxWallClockMs for Vercel (maxDuration=60s) when no explicit override', () => {
     const baseCfg = {
       apiKey: 'k',
       primaryModel: 'gemini-4-hydrogen',
       fallbackModel: 'gemini-3.1-flash-lite',
       timeoutMs: 40000,
       maxAttempts: 4,
-      fallbackAttempts: 2,
+      fallbackAttempts: 3,
       baseDelayMs: 1000,
     };
     const vercelCfg = getEffectiveRuntimeConfig(baseCfg, true, false);
-    assert.equal(vercelCfg.timeoutMs <= 6200, true);
-    assert.equal(vercelCfg.maxAttempts <= 1, true);
-    assert.equal(vercelCfg.fallbackAttempts <= 1, true);
-    assert.equal(vercelCfg.baseDelayMs <= 300, true);
-    assert.equal(vercelCfg.maxWallClockMs <= 8200, true);
+    assert.equal(vercelCfg.timeoutMs <= 22000, true);
+    assert.equal(vercelCfg.maxAttempts <= 2, true);
+    assert.equal(vercelCfg.fallbackAttempts <= 2, true);
+    assert.equal(vercelCfg.baseDelayMs <= 500, true);
+    assert.equal(vercelCfg.maxWallClockMs <= 48000, true);
   });
 
   it('extracts base64 inlineData from data: URIs in buildAnalisarDocumentoSpec', async () => {
@@ -1120,6 +1121,48 @@ describe('chamarGemini() — Unified Retry, Backup Model, Timeout & Fallbacks', 
     assert.equal(groundedFallback.length, 2);
     assert.ok(groundedFallback[0].includes('Ley de Migración'));
     assert.deepEqual(groundDiagnosticCitations(['Qualquer norma'], []), ['fonte a cadastrar']);
+  });
+
+  it('extractAndValidateJson extracts fenced JSON embedded inside explanatory prose', () => {
+    const proseWithFence = [
+      'Segue o resultado da verificação normativa:',
+      '```json',
+      '{"statusVerificacao":"Vigente","mudancasDetectadas":"Nenhuma alteração.","resumoAtualizado":"Norma ativa.","alertaEquipe":"Sem impacto."}',
+      '```',
+      'Fonte oficial consultada.',
+    ].join('\n');
+
+    const extracted = extractAndValidateJson(
+      { text: proseWithFence, candidates: [{ finishReason: 'STOP' }] } as unknown as GenerateContentResponse,
+      (obj) => (typeof obj.statusVerificacao === 'string' ? obj : null),
+    );
+    assert.equal(extracted.ok, true);
+    if (extracted.ok) {
+      assert.equal(extracted.data.statusVerificacao, 'Vigente');
+    }
+  });
+
+  it('buildCustosSpec parses formatted currency strings and nested envelopes cleanly', () => {
+    const spec = buildCustosSpec({ currentCustos: { taxaSermigMercosulUsd: 90 } });
+    const validated = spec.validateJson({
+      data: {
+        taxaSermigMercosulUsd: 'US$ 140,00',
+        taxaSermigTemporalUsd: '140',
+        taxaSermigDefinitivaUsd: 'US$ 120.50',
+        apostilaCnjBrl: 'R$ 155,90',
+        traducaoJuramentadaBrl: 'R$ 260,00',
+        cedulaIdentidadeClp: 'CLP 4.270',
+        observacao: 'Valores revisados.',
+        atualizadoEm: '2026-12-04',
+      },
+    });
+    assert.ok(validated);
+    assert.equal(validated.taxaSermigMercosulUsd, 140);
+    assert.equal(validated.taxaSermigTemporalUsd, 140);
+    assert.equal(validated.taxaSermigDefinitivaUsd, 120.5);
+    assert.equal(validated.apostilaCnjBrl, 155.9);
+    assert.equal(validated.traducaoJuramentadaBrl, 260);
+    assert.equal(validated.cedulaIdentidadeClp, 4270);
   });
 });
 

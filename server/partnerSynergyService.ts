@@ -213,40 +213,95 @@ export function buildPartnerSynergySchema(): Record<string, unknown> {
   };
 }
 
+function normalizeLookupKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseSynergyScore(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const match = raw.trim().match(/^(\d+(?:[.,]\d+)?)/);
+    if (match) {
+      const parsed = Number(match[1].replace(',', '.'));
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+
 export function validateAndGroundSynergyResponse(
   parsed: Record<string, unknown>,
   catalogPartners: SynergyPartnerCatalogItem[],
 ): Omit<PartnerSynergyAnalysisResult, 'modeloUsado' | 'analisadoEm'> | null {
-  const resumoEstrategico =
-    typeof parsed.resumoEstrategico === 'string' ? parsed.resumoEstrategico.trim().slice(0, 900) : '';
-  const etapaSugerida =
-    typeof parsed.etapaSugerida === 'string' ? parsed.etapaSugerida.trim().slice(0, 180) : '';
+  const unwrapped =
+    parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)
+      ? (parsed.data as Record<string, unknown>)
+      : parsed.analise && typeof parsed.analise === 'object' && !Array.isArray(parsed.analise)
+        ? (parsed.analise as Record<string, unknown>)
+        : parsed.resultado && typeof parsed.resultado === 'object' && !Array.isArray(parsed.resultado)
+          ? (parsed.resultado as Record<string, unknown>)
+          : parsed;
 
-  if (!resumoEstrategico || !Array.isArray(parsed.recomendacoes)) {
+  const rawResumo = unwrapped.resumoEstrategico ?? unwrapped.resumo_estrategico ?? unwrapped.resumo;
+  const rawEtapa = unwrapped.etapaSugerida ?? unwrapped.etapa_sugerida ?? unwrapped.etapa;
+  const rawRecs = unwrapped.recomendacoes ?? unwrapped.recommendations;
+
+  const resumoEstrategico = typeof rawResumo === 'string' ? rawResumo.trim().slice(0, 900) : '';
+  const etapaSugerida = typeof rawEtapa === 'string' ? rawEtapa.trim().slice(0, 180) : '';
+
+  if (!resumoEstrategico || !Array.isArray(rawRecs)) {
     return null;
   }
 
-  const validIds = new Set(catalogPartners.map((p) => p.id));
+  const partnerIdByExact = new Map<string, string>();
+  const partnerIdByLower = new Map<string, string>();
+  const partnerIdByName = new Map<string, string>();
+  for (const p of catalogPartners) {
+    partnerIdByExact.set(p.id, p.id);
+    partnerIdByLower.set(p.id.toLowerCase(), p.id);
+    partnerIdByName.set(normalizeLookupKey(p.nome), p.id);
+  }
+
   const seen = new Set<string>();
   const grounded: PartnerSynergyRecommendation[] = [];
 
-  for (const item of parsed.recomendacoes) {
+  for (const item of rawRecs) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
-    const partnerId = typeof rec.partnerId === 'string' ? rec.partnerId.trim() : '';
-    if (!partnerId || !validIds.has(partnerId) || seen.has(partnerId)) continue;
+    const rawCandidateId = typeof (rec.partnerId ?? rec.partner_id ?? rec.id) === 'string'
+      ? String(rec.partnerId ?? rec.partner_id ?? rec.id).trim()
+      : '';
+    const rawCandidateName = typeof (rec.nome ?? rec.partnerName ?? rec.parceiro) === 'string'
+      ? String(rec.nome ?? rec.partnerName ?? rec.parceiro).trim()
+      : '';
 
-    const rawScore = Number(rec.scoreSinergia);
-    if (!Number.isFinite(rawScore)) continue;
+    const resolvedPartnerId =
+      partnerIdByExact.get(rawCandidateId) ||
+      partnerIdByLower.get(rawCandidateId.toLowerCase()) ||
+      partnerIdByName.get(normalizeLookupKey(rawCandidateId)) ||
+      (rawCandidateName ? partnerIdByName.get(normalizeLookupKey(rawCandidateName)) : undefined);
 
-    const justificativa = typeof rec.justificativa === 'string' ? rec.justificativa.trim().slice(0, 420) : '';
-    const momentoIdeal = typeof rec.momentoIdeal === 'string' ? rec.momentoIdeal.trim().slice(0, 140) : '';
-    const proximoPasso = typeof rec.proximoPasso === 'string' ? rec.proximoPasso.trim().slice(0, 220) : '';
+    if (!resolvedPartnerId || seen.has(resolvedPartnerId)) continue;
+
+    const rawScore = parseSynergyScore(rec.scoreSinergia ?? rec.score_sinergia ?? rec.score);
+    if (rawScore === null) continue;
+
+    const rawJust = rec.justificativa ?? rec.motivo ?? rec.razao;
+    const rawMomento = rec.momentoIdeal ?? rec.momento_ideal;
+    const rawProximo = rec.proximoPasso ?? rec.proximo_passo;
+    const justificativa = typeof rawJust === 'string' ? rawJust.trim().slice(0, 420) : '';
+    const momentoIdeal = typeof rawMomento === 'string' ? rawMomento.trim().slice(0, 140) : '';
+    const proximoPasso = typeof rawProximo === 'string' ? rawProximo.trim().slice(0, 220) : '';
     if (!justificativa) continue;
 
-    seen.add(partnerId);
+    seen.add(resolvedPartnerId);
     grounded.push({
-      partnerId,
+      partnerId: resolvedPartnerId,
       scoreSinergia: Math.round(Math.min(100, Math.max(0, rawScore))),
       prioridade: normalizePriority(rec.prioridade),
       justificativa,
@@ -277,7 +332,7 @@ export async function analyzePartnerSynergy(
     options.model ?? process.env.GEMINI_MODEL_PRIMARY,
     DEFAULT_GEMINI_PRIMARY_MODEL,
   );
-  const timeoutMs = Math.max(2000, Math.min(45000, options.timeoutMs ?? 25000));
+  const timeoutMs = Math.max(2000, Math.min(45000, options.timeoutMs ?? 30000));
 
   let generateFn = options.generateFn;
   if (!generateFn) {
@@ -347,83 +402,116 @@ export async function analyzePartnerSynergy(
     const hasMoreCandidates = idx + 1 < candidateModels.length;
     const isGemini4 = /^gemini-4-/i.test(activeModel);
     const attemptTimeoutMs =
-      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 12000) : timeoutMs;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 20000) : timeoutMs;
 
-    try {
-      const timeoutPromise = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
-        }, attemptTimeoutMs);
-      });
+    let omitThinkingConfig = false;
+    let retriedWithoutThinking = false;
+    let malformedRetriesLeft = 1;
 
-      const callPromise = generateFn({
-        model: activeModel,
-        contents,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: buildPartnerSynergySchema(),
-          ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-          abortSignal: controller.signal,
-        },
-      });
-      callPromise.catch(() => {});
+    while (true) {
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
 
-      const response = await Promise.race([callPromise, timeoutPromise]);
-      const extracted = extractAndValidateJson(response, (parsed) =>
-        validateAndGroundSynergyResponse(parsed, partners),
-      );
+      try {
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
+          }, attemptTimeoutMs);
+        });
 
-      if (!extracted.ok) {
-        if (extracted.blocked) {
+        const callPromise = generateFn({
+          model: activeModel,
+          contents,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: buildPartnerSynergySchema(),
+            ...(isGemini4 && !omitThinkingConfig
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            abortSignal: controller.signal,
+          },
+        });
+        callPromise.catch(() => {});
+
+        const response = await Promise.race([callPromise, timeoutPromise]);
+        const extracted = extractAndValidateJson(response, (parsed) =>
+          validateAndGroundSynergyResponse(parsed, partners),
+        );
+
+        if (!extracted.ok) {
+          if (extracted.blocked) {
+            return {
+              ok: false,
+              statusCode: 400,
+              code: 'response_blocked',
+              error: isEs
+                ? 'La consulta fue bloqueada por filtros de seguridad. Ajusta la descripción e intenta nuevamente.'
+                : 'A análise foi bloqueada pelos filtros de segurança. Ajuste a descrição e tente novamente.',
+            };
+          }
+          if (malformedRetriesLeft > 0) {
+            malformedRetriesLeft -= 1;
+            continue;
+          }
+          if (hasMoreCandidates) break;
           return {
             ok: false,
-            statusCode: 400,
-            code: 'response_blocked',
+            statusCode: 502,
+            code: 'invalid_ai_response',
             error: isEs
-              ? 'La consulta fue bloqueada por filtros de seguridad. Ajusta la descripción e intenta nuevamente.'
-              : 'A análise foi bloqueada pelos filtros de segurança. Ajuste a descrição e tente novamente.',
+              ? 'La IA devolvió una respuesta incompleta. Intenta analizar nuevamente en unos segundos.'
+              : 'A IA retornou uma resposta incompleta. Tente analisar novamente em alguns segundos.',
           };
         }
-        if (hasMoreCandidates) continue;
-        return {
-          ok: false,
-          statusCode: 502,
-          code: 'invalid_ai_response',
-          error: isEs
-            ? 'La IA devolvió una respuesta incompleta. Intenta analizar nuevamente en unos segundos.'
-            : 'A IA retornou uma resposta incompleta. Tente analisar novamente em alguns segundos.',
-        };
-      }
 
-      return {
-        ok: true,
-        data: {
-          ...extracted.data,
-          modeloUsado: activeModel,
-          analisadoEm: new Date().toISOString(),
-        },
-      };
-    } catch (err) {
-      const classified = classifyGeminiError(err);
-      lastClassified = classified;
-      if (
-        (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
-        hasMoreCandidates
-      ) {
+        return {
+          ok: true,
+          data: {
+            ...extracted.data,
+            modeloUsado: activeModel,
+            analisadoEm: new Date().toISOString(),
+          },
+        };
+      } catch (err) {
+        const classified = classifyGeminiError(err);
+        lastClassified = classified;
+
         if (!options.generateFn) {
-          console.warn(
-            `[Gemini][/api/ai/parceiros-sinergia] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
+          const safeDetail = (err instanceof Error ? err.message : String(err || ''))
+            .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]')
+            .replace(/\s+/g, ' ')
+            .slice(0, 180);
+          console.error(
+            `[Gemini][/api/ai/parceiros-sinergia] model=${activeModel} reason=${classified.safeReason} detail=${safeDetail}`,
           );
         }
-        continue;
+
+        if (isGemini4 && classified.statusCode === 400 && !retriedWithoutThinking) {
+          omitThinkingConfig = true;
+          retriedWithoutThinking = true;
+          continue;
+        }
+
+        if (
+          (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
+          hasMoreCandidates
+        ) {
+          if (!options.generateFn) {
+            console.warn(
+              `[Gemini][/api/ai/parceiros-sinergia] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
+            );
+          }
+          break;
+        }
+
+        // Non-failoverable error -> exit outer loop
+        idx = candidateModels.length;
+        break;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-      break;
-    } finally {
-      if (timer) clearTimeout(timer);
     }
   }
 
@@ -444,8 +532,16 @@ export async function analyzePartnerSynergy(
             ? 400
             : 502;
 
-  const errorMessage =
-    classified.isHighDemand || statusCode === 429 || statusCode === 504
+  const isAuthError =
+    classified.statusCode === 401 ||
+    classified.statusCode === 403 ||
+    classified.safeReason === 'auth_api_error';
+
+  const errorMessage = isAuthError
+    ? isEs
+      ? 'No fue posible autenticar en el servicio de IA. Verifica la clave configurada en el servidor.'
+      : 'Não foi possível autenticar no serviço de IA. Verifique a chave configurada no servidor.'
+    : classified.isHighDemand || statusCode === 429 || statusCode === 504
       ? isEs
         ? 'El servicio de IA está con alta demanda en este momento. Intenta nuevamente en unos segundos.'
         : 'O serviço de IA está com alta demanda no momento. Tente novamente em alguns segundos.'

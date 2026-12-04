@@ -163,3 +163,68 @@ test('answerFaqFromLegalBase propagates missing_api_key without fabricating fake
     }
   }
 });
+
+test('validateAndGroundFaqResponse unwraps envelopes and grounds snake_case / numeroAno / case-insensitive citations', () => {
+  const sanitized = sanitizeFaqLegalInput(SAMPLE_BODY);
+  assert.equal(sanitized.ok, true);
+  if (!sanitized.ok) return;
+
+  const grounded = validateAndGroundFaqResponse(
+    {
+      data: {
+        resposta: 'O pedido inicial ocorre fora do Chile conforme Decreto Supremo N° 177/2022.',
+        cobertura: 'coberto',
+        cited_source_ids: ['Decreto Supremo N° 177/2022', 'nonexistent_source'],
+        cited_visa_codes: ['mercosul'],
+        alerta_importante: 'Valide sua documentação antes da viagem.',
+        proximo_passo_sugerido: 'diagnostico',
+      },
+    },
+    sanitized.input,
+  );
+
+  assert.ok(grounded);
+  assert.equal(grounded.cobertura, 'coberto');
+  assert.equal(grounded.normasCitadas.length, 1);
+  assert.equal(grounded.normasCitadas[0].id, 'leg_mercosul');
+  assert.equal(grounded.subcategoriasRelacionadas.length, 1);
+  assert.match(grounded.subcategoriasRelacionadas[0], /^MERCOSUL —/);
+  assert.equal(grounded.alertaImportante, 'Valide sua documentação antes da viagem.');
+});
+
+test('answerFaqFromLegalBase retries gemini-4 without thinkingConfig when receiving HTTP 400', async () => {
+  const sanitized = sanitizeFaqLegalInput(SAMPLE_BODY);
+  assert.equal(sanitized.ok, true);
+  if (!sanitized.ok) return;
+
+  const thinkingFlags: boolean[] = [];
+  const outcome = await answerFaqFromLegalBase({
+    input: sanitized.input,
+    model: 'gemini-4-hydrogen',
+    fallbackModel: 'gemini-3.1-flash-lite',
+    generateFn: async ({ config }) => {
+      const hasThinking = Boolean(config.thinkingConfig);
+      thinkingFlags.push(hasThinking);
+      if (hasThinking) {
+        const err = new Error('400 INVALID_ARGUMENT: thinkingConfig unsupported') as Error & { status?: number };
+        err.status = 400;
+        throw err;
+      }
+      return {
+        text: JSON.stringify({
+          resposta: 'Pedido inicial fora do Chile.',
+          cobertura: 'coberto',
+          citedSourceIds: ['leg_mercosul'],
+          citedVisaCodes: ['MERCOSUL'],
+          proximoPassoSugerido: 'diagnostico',
+        }),
+      } as GenerateContentResponse;
+    },
+  });
+
+  assert.equal(outcome.ok, true);
+  assert.deepEqual(thinkingFlags, [true, false]);
+  if (outcome.ok) {
+    assert.equal(outcome.data.modeloUsado, 'gemini-4-hydrogen');
+  }
+});
