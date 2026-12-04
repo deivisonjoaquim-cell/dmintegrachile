@@ -4,6 +4,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalErrorToast } from './components/GlobalErrorToast';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PublicLayout } from './components/PublicLayout';
+import { RouteAnalyticsTracker } from './components/RouteAnalyticsTracker';
 import { SkeletonBlock } from './components/ui/DesignSystem';
 import { AppProvider } from './contexts/AppContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -174,63 +175,74 @@ function RouterView() {
     [currentPath],
   );
 
+  const currentPageTitle =
+    ROUTE_TITLES[currentPath] || 'D&M Integra Chile – Relocation & Assessoria';
+
+  let contentNode: React.ReactNode;
+
   if (currentPath === '/portal') {
-    return (
+    contentNode = (
       <Suspense fallback={<PageLoader />}>
         <PortalClientePage onNavigate={navigate} />
       </Suspense>
     );
-  }
-  if (currentPath === '/painel') {
-    return (
+  } else if (currentPath === '/painel') {
+    contentNode = (
       <Suspense fallback={<PageLoader />}>
         <PainelPage onNavigate={navigate} />
       </Suspense>
     );
-  }
+  } else {
+    let pageNode: React.ReactNode;
+    switch (currentPath) {
+      case '/ferramentas':
+        pageNode = <FerramentasPage onNavigate={navigate} />;
+        break;
+      case '/quem-somos':
+        pageNode = <QuemSomosPage onNavigate={navigate} />;
+        break;
+      case '/videos':
+        pageNode = <VideosPage onNavigate={navigate} />;
+        break;
+      case '/parceiros':
+        pageNode = <ParceirosPage onNavigate={navigate} />;
+        break;
+      case '/seja-parceiro':
+        pageNode = <SejaParceiroPage onNavigate={navigate} />;
+        break;
+      case '/diagnostico':
+        pageNode = <DiagnosticoPage onNavigate={navigate} />;
+        break;
+      case '/acompanhar':
+        pageNode = <AuthGatePage mode="cliente" onNavigate={navigate} />;
+        break;
+      case '/entrar-equipe':
+        pageNode = <AuthGatePage mode="equipe" onNavigate={navigate} />;
+        break;
+      case '/logos':
+      case '/kit-logos':
+        pageNode = <LogosPage onNavigate={navigate} />;
+        break;
+      case '/':
+        pageNode = <HomePage onNavigate={navigate} />;
+        break;
+      default:
+        pageNode = <NotFoundView onNavigate={navigate} />;
+        break;
+    }
 
-  let pageNode: React.ReactNode;
-  switch (currentPath) {
-    case '/ferramentas':
-      pageNode = <FerramentasPage onNavigate={navigate} />;
-      break;
-    case '/quem-somos':
-      pageNode = <QuemSomosPage onNavigate={navigate} />;
-      break;
-    case '/videos':
-      pageNode = <VideosPage onNavigate={navigate} />;
-      break;
-    case '/parceiros':
-      pageNode = <ParceirosPage onNavigate={navigate} />;
-      break;
-    case '/seja-parceiro':
-      pageNode = <SejaParceiroPage onNavigate={navigate} />;
-      break;
-    case '/diagnostico':
-      pageNode = <DiagnosticoPage onNavigate={navigate} />;
-      break;
-    case '/acompanhar':
-      pageNode = <AuthGatePage mode="cliente" onNavigate={navigate} />;
-      break;
-    case '/entrar-equipe':
-      pageNode = <AuthGatePage mode="equipe" onNavigate={navigate} />;
-      break;
-    case '/logos':
-    case '/kit-logos':
-      pageNode = <LogosPage onNavigate={navigate} />;
-      break;
-    case '/':
-      pageNode = <HomePage onNavigate={navigate} />;
-      break;
-    default:
-      pageNode = <NotFoundView onNavigate={navigate} />;
-      break;
+    contentNode = (
+      <PublicLayout currentPath={currentPath} onNavigate={navigate}>
+        <Suspense fallback={<PageLoader />}>{pageNode}</Suspense>
+      </PublicLayout>
+    );
   }
 
   return (
-    <PublicLayout currentPath={currentPath} onNavigate={navigate}>
-      <Suspense fallback={<PageLoader />}>{pageNode}</Suspense>
-    </PublicLayout>
+    <>
+      <RouteAnalyticsTracker currentPath={currentPath} pageTitle={currentPageTitle} />
+      {contentNode}
+    </>
   );
 }
 

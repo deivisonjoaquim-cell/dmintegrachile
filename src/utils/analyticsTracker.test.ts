@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict';
+import { afterEach, describe, it } from 'node:test';
+import {
+  ANALYTICS_OPT_OUT_STORAGE_KEY,
+  __resetAnalyticsTrackerForTests,
+  buildGa4PageViewPayload,
+  isValidGa4MeasurementId,
+  normalizeGa4MeasurementId,
+  sanitizePathForAnalytics,
+  sanitizeReferrerForAnalytics,
+  shouldRespectPrivacyOptOut,
+  trackSpaPageView,
+} from './analyticsTracker';
+
+interface MockBrowserEnv {
+  dataLayer: unknown[];
+  appendedScripts: Array<{ id: string; src: string; async: boolean; referrerPolicy: string }>;
+  restore: () => void;
+}
+
+function installMockBrowserEnv(options?: {
+  origin?: string;
+  search?: string;
+  referrer?: string;
+  doNotTrack?: string | null;
+  globalPrivacyControl?: boolean;
+  localStorageOptOut?: string | null;
+}): MockBrowserEnv {
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const prevDocument = (globalThis as Record<string, unknown>).document;
+  const prevNavigator = (globalThis as Record<string, unknown>).navigator;
+
+  const dataLayer: unknown[] = [];
+  const appendedScripts: Array<{ id: string; src: string; async: boolean; referrerPolicy: string }> = [];
+  const elementsById = new Map<string, unknown>();
+
+  const mockStorage = new Map<string, string>();
+  if (options?.localStorageOptOut != null) {
+    mockStorage.set(ANALYTICS_OPT_OUT_STORAGE_KEY, options.localStorageOptOut);
+  }
+
+  const mockWindow = {
+    dataLayer,
+    location: {
+      origin: options?.origin ?? 'https://dmintegrachile.com',
+      search: options?.search ?? '',
+    },
+    localStorage: {
+      getItem: (key: string) => mockStorage.get(key) ?? null,
+    },
+  };
+
+  const mockDocument = {
+    referrer: options?.referrer ?? '',
+    getElementById: (id: string) => elementsById.get(id) ?? null,
+    createElement: () => ({ id: '', src: '', async: false, referrerPolicy: '' }),
+    head: {
+      appendChild: (node: { id: string; src: string; async: boolean; referrerPolicy: string }) => {
+        elementsById.set(node.id, node);
+        appendedScripts.push(node);
+        return node;
+      },
+    },
+  };
+
+  const mockNavigator = {
+    doNotTrack: options?.doNotTrack ?? '0',
+    globalPrivacyControl: options?.globalPrivacyControl ?? false,
+  };
+
+  Object.defineProperty(globalThis, 'window', {
+    value: mockWindow,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'document', {
+    value: mockDocument,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: mockNavigator,
+    configurable: true,
+    writable: true,
+  });
+
+  return {
+    dataLayer,
+    appendedScripts,
+    restore: () => {
+      if (prevWindow === undefined) {
+        delete (globalThis as Record<string, unknown>).window;
+      } else {
+        Object.defineProperty(globalThis, 'window', {
+          value: prevWindow,
+          configurable: true,
+          writable: true,
+        });
+      }
+      if (prevDocument === undefined) {
+        delete (globalThis as Record<string, unknown>).document;
+      } else {
+        Object.defineProperty(globalThis, 'document', {
+          value: prevDocument,
+          configurable: true,
+          writable: true,
+        });
+      }
+      if (prevNavigator === undefined) {
+        delete (globalThis as Record<string, unknown>).navigator;
+      } else {
+        Object.defineProperty(globalThis, 'navigator', {
+          value: prevNavigator,
+          configurable: true,
+          writable: true,
+        });
+      }
+    },
+  };
+}
+
+describe('analyticsTracker', () => {
+  afterEach(() => {
+    __resetAnalyticsTrackerForTests();
+  });
+
+  it('normalizes and validates GA4 Measurement IDs strictly', () => {
+    assert.equal(normalizeGa4MeasurementId('  g-ab12cd34ef  '), 'G-AB12CD34EF');
+    assert.equal(isValidGa4MeasurementId('G-AB12CD34EF'), true);
+    assert.equal(isValidGa4MeasurementId('g-9x8y7z6w'), true);
+    assert.equal(isValidGa4MeasurementId(''), false);
+    assert.equal(isValidGa4MeasurementId('UA-123456-1'), false);
+    assert.equal(isValidGa4MeasurementId('G-123'), false);
+    assert.equal(isValidGa4MeasurementId('G-BAD!CHAR'), false);
+  });
+
+  it('honors DNT, Global Privacy Control, and localStorage opt-out signals', () => {
+    assert.equal(shouldRespectPrivacyOptOut({ globalPrivacyControl: true }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ doNotTrack: '1' }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ doNotTrack: 'yes' }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ windowDoNotTrack: '1' }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ msDoNotTrack: '1' }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ localStorageOptOut: 'true' }), true);
+    assert.equal(shouldRespectPrivacyOptOut({ localStorageOptOut: '1' }), true);
+    assert.equal(
+      shouldRespectPrivacyOptOut({
+        doNotTrack: '0',
+        globalPrivacyControl: false,
+        localStorageOptOut: null,
+      }),
+      false,
+    );
+  });
+
+  it('sanitizes paths and strips PII query parameters while keeping allowlisted navigation keys', () => {
+    assert.equal(sanitizePathForAnalytics('/'), '/');
+    assert.equal(sanitizePathForAnalytics('/ferramentas///'), '/ferramentas');
+    assert.equal(
+      sanitizePathForAnalytics(
+        '/ferramentas',
+        '?tool=mapa_chile&email=cliente@dominio.com&token=secret123&cpf=00011122233&macro=chegada',
+      ),
+      '/ferramentas?tool=mapa_chile&macro=chegada',
+    );
+    assert.equal(
+      sanitizePathForAnalytics('/diagnostico', '?share=abc&nome=Joao&rut=12345678-9'),
+      '/diagnostico',
+    );
+    assert.equal(
+      sanitizePathForAnalytics('/parceiros', '?categoria=user@email.com'),
+      '/parceiros',
+    );
+  });
+
+  it('sanitizes document.referrer by stripping query strings, hashes, and unsafe protocols', () => {
+    assert.equal(
+      sanitizeReferrerForAnalytics('https://google.com/search?q=meu+cpf#section'),
+      'https://google.com/search',
+    );
+    assert.equal(sanitizeReferrerForAnalytics('javascript:alert(1)'), undefined);
+    assert.equal(sanitizeReferrerForAnalytics(''), undefined);
+  });
+
+  it('builds privacy-hardened GA4 page_view payloads', () => {
+    const payload = buildGa4PageViewPayload({
+      measurementId: 'g-1234abcd56',
+      path: '/ferramentas/',
+      search: '?tool=custo_vida&whatsapp=5511999999999',
+      title: 'Ferramentas Gratuitas | D&M Integra Chile',
+      origin: 'https://dmintegrachile.com/',
+      referrer: 'https://instagram.com/dmintegrachile?utm_secret=1',
+    });
+
+    assert.deepEqual(payload, {
+      page_path: '/ferramentas?tool=custo_vida',
+      page_title: 'Ferramentas Gratuitas | D&M Integra Chile',
+      page_location: 'https://dmintegrachile.com/ferramentas?tool=custo_vida',
+      page_referrer: 'https://instagram.com/dmintegrachile',
+      anonymize_ip: true,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+      restricted_data_processing: true,
+      send_to: 'G-1234ABCD56',
+    });
+  });
+
+  it('loads gtag once, deduplicates identical consecutive views, and attributes route transitions accurately', () => {
+    const env = installMockBrowserEnv({
+      origin: 'https://dmintegrachile.com',
+      referrer: 'https://www.google.com/search?q=morar+no+chile',
+    });
+
+    try {
+      const first = trackSpaPageView({
+        measurementId: 'G-TEST123456',
+        path: '/',
+        search: '',
+        title: 'D&M Integra Chile',
+      });
+      assert.ok(first);
+      assert.equal(first.page_path, '/');
+      assert.equal(env.appendedScripts.length, 1);
+      assert.equal(
+        env.appendedScripts[0].src,
+        'https://www.googletagmanager.com/gtag/js?id=G-TEST123456',
+      );
+
+      // Verify config disables automatic page_view and enforces privacy flags
+      const configCall = env.dataLayer.find(
+        (entry) => Array.isArray(entry) && entry[0] === 'config',
+      ) as unknown[];
+      assert.ok(configCall);
+      assert.equal(configCall[1], 'G-TEST123456');
+      assert.deepEqual(configCall[2], {
+        send_page_view: false,
+        anonymize_ip: true,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+        restricted_data_processing: true,
+        cookie_flags: 'SameSite=Lax;Secure',
+      });
+
+      // Consecutive identical route (e.g. StrictMode double-invoke) is deduplicated
+      const duplicate = trackSpaPageView({
+        measurementId: 'G-TEST123456',
+        path: '/',
+        search: '',
+        title: 'D&M Integra Chile',
+      });
+      assert.equal(duplicate, null);
+
+      // Route transition with mixed safe + sensitive query params fires clean page_view
+      const nextRoute = trackSpaPageView({
+        measurementId: 'G-TEST123456',
+        path: '/ferramentas',
+        search: '?tool=mapa_chile&email=private@test.com',
+        title: 'Ferramentas Gratuitas',
+      });
+      assert.ok(nextRoute);
+      assert.equal(nextRoute.page_path, '/ferramentas?tool=mapa_chile');
+      assert.equal(env.appendedScripts.length, 1);
+
+      const pageViewCalls = env.dataLayer.filter(
+        (entry) => Array.isArray(entry) && entry[0] === 'event' && entry[1] === 'page_view',
+      );
+      assert.equal(pageViewCalls.length, 2);
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('skips initialization and page_view dispatch when privacy opt-out is active', () => {
+    const env = installMockBrowserEnv({
+      globalPrivacyControl: true,
+    });
+
+    try {
+      const result = trackSpaPageView({
+        measurementId: 'G-TEST123456',
+        path: '/parceiros',
+        title: 'Parceiros',
+      });
+      assert.equal(result, null);
+      assert.equal(env.appendedScripts.length, 0);
+      assert.equal(env.dataLayer.length, 0);
+    } finally {
+      env.restore();
+    }
+  });
+});

@@ -18,6 +18,13 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'apple-touch-icon.png',
+          'favicon-dm-integra.svg',
+          'logo-dm-integra.svg',
+          'logo-dm-integra-dark.svg',
+          'assets/aistudio/logo-dm-integra-emblema-claro_89e6f043.svg',
+          'assets/aistudio/logo-dm-integra-emblema-escuro_f9384154.svg',
+          'assets/aistudio/logo-dm-integra-completa-clara_c33baf15.png',
+          'assets/aistudio/logo-dm-integra-completa-escura_7e8a55ea.png',
           'robots.txt',
           'sitemap.xml',
         ],
@@ -74,7 +81,11 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2,ttf,otf}'],
+          globIgnores: ['**/*.mp4', '**/*.md'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
@@ -85,30 +96,76 @@ export default defineConfig(() => {
             /firebase-messaging-sw\.js$/,
           ],
           runtimeCaching: [
+            // 1. Google Fonts stylesheets — instant render offline, refreshes in background
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
+              handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'google-fonts-cache',
+                cacheName: 'dm-google-fonts-stylesheets',
                 expiration: {
-                  maxEntries: 12,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },
+            // 2. Google Fonts binary webfonts — immutable, high-priority CacheFirst
             {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'gstatic-fonts-cache',
+                cacheName: 'dm-google-fonts-webfonts',
                 expiration: {
-                  maxEntries: 12,
+                  maxEntries: 40,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: { statuses: [0, 200] },
               },
             },
+            // 3. Self-hosted / bundled local font files — CacheFirst
+            {
+              urlPattern: /\.(?:woff2?|ttf|otf|eot)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'dm-local-fonts-cache',
+                expiration: {
+                  maxEntries: 30,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            // 4. Critical PWA icons, favicons & brand emblems — CacheFirst for zero-flicker offline shell
+            {
+              urlPattern:
+                /\/(?:pwa-.*\.png|apple-touch-icon\.png|favicon.*\.(?:ico|svg|png)|logo-dm-integra.*\.(?:svg|png|webp)|assets\/aistudio\/logo-.*\.(?:svg|png|webp))$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'dm-critical-icons-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            // 5. Static UI images (excluding API & user uploads) — StaleWhileRevalidate
+            {
+              urlPattern: ({ request, url }) =>
+                request.destination === 'image' &&
+                !url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/uploads/'),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'dm-static-images-cache',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            // 6. Live exchange rates & Chilean indicators — NetworkFirst with offline fallback
             {
               urlPattern: /\/api\/(exchange-rate|chile-indicators)/i,
               handler: 'NetworkFirst',
