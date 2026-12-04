@@ -77,7 +77,7 @@ export function getAiPublicRuntimeStatus(): AiPublicRuntimeStatus {
       ? `IA em nuvem (${groqProvider.model})`
       : openRouterProvider
         ? `IA em nuvem (${openRouterProvider.model})`
-        : 'Assistente de Regras SERMIG/BCN';
+        : 'Motor Local Gratuito (SERMIG/BCN)';
 
   return buildAiPublicRuntimeStatus({
     geminiConfigured,

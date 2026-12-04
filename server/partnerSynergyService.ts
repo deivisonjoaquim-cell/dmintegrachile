@@ -1,10 +1,12 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import {
+  callOpenAiCompatibleProvider,
   classifyGeminiError,
   DEFAULT_GEMINI_FALLBACK_MODEL,
   DEFAULT_GEMINI_PRIMARY_MODEL,
   extractAndValidateJson,
   normalizeGeminiApiKey,
+  resolveAlternativeAiProvidersFromEnv,
   resolveGeminiApiKeyFromEnv,
   resolveGeminiModelFromEnv,
 } from './geminiWrapper.ts';
@@ -56,6 +58,8 @@ export interface PartnerSynergyAnalysisResult {
   traceId?: string;
 }
 
+export const LOCAL_SYNERGY_ENGINE_MODEL = 'motor-local-gratuito';
+
 export interface AnalyzePartnerSynergyOptions {
   profile: SynergyClientProfile;
   partners: SynergyPartnerCatalogItem[];
@@ -65,6 +69,7 @@ export interface AnalyzePartnerSynergyOptions {
   timeoutMs?: number;
   maxAttemptsPerModel?: number;
   baseDelayMs?: number;
+  allowLocalFallback?: boolean;
   sleepFn?: (ms: number) => Promise<void>;
   rngFn?: () => number;
   recordTelemetry?: boolean;
@@ -80,6 +85,7 @@ export interface AnalyzePartnerSynergyOutcome {
   data: PartnerSynergyAnalysisResult;
   traceId: string;
   usedFallbackModel: boolean;
+  localFallback?: boolean;
 }
 
 export interface AnalyzePartnerSynergyError {
@@ -339,12 +345,306 @@ export function validateAndGroundSynergyResponse(
   };
 }
 
+function detectPartnerBucket(partner: SynergyPartnerCatalogItem): string {
+  const combined = normalizeLookupKey(`${partner.categoria} ${partner.nome} ${partner.descricaoPublica}`);
+  if (/tradut|traducc|jurament/.test(combined)) return 'traducao';
+  if (/cartor|apostil|notari|haia|haya/.test(combined)) return 'cartorio';
+  if (/contab|empresa|spa|tribut|sii|invest|fiscal/.test(combined)) return 'contabilidade';
+  if (/imob|inmob|reloc|alugu|arriend|apartament|morad|viviend|depto/.test(combined)) return 'imobiliaria';
+  if (/advoc|abog|jurid|legal|direit|derech/.test(combined)) return 'juridico';
+  if (/segur|saud|salud|isapre|fonasa|medic|plan/.test(combined)) return 'saude';
+  if (/escol|coleg|univers|educ|idiom|espanhol|espanol/.test(combined)) return 'educacao';
+  if (/cambi|remess|banco|financ/.test(combined)) return 'cambio';
+  return 'geral';
+}
+
+/**
+ * Pure, deterministic, zero-API-key Partner Synergy scorer grounded strictly on
+ * the approved partner catalog passed in `partners`.
+ */
+export function buildLocalPartnerSynergyAnalysis(
+  profile: SynergyClientProfile,
+  partners: SynergyPartnerCatalogItem[],
+): Omit<PartnerSynergyAnalysisResult, 'modeloUsado' | 'analisadoEm' | 'traceId'> {
+  const isEs = profile.locale === 'es-CL';
+  const objNorm = normalizeLookupKey(profile.objetivo);
+  const etapaNorm = normalizeLookupKey(profile.etapaAtual);
+  const famNorm = normalizeLookupKey(profile.composicaoFamiliar);
+  const urgNorm = normalizeLookupKey(profile.urgencia);
+  const extrasNorm = normalizeLookupKey(profile.necessidadesExtras || '');
+
+  const isEntrepreneur = /empreend|empres|spa|negoc|invest/.test(objNorm) || /spa|empres|sii|cnpj|rut invest/.test(extrasNorm);
+  const isWork = /trabalh|trabaj|contrat|laboral/.test(objNorm);
+  const isStudy = /estud|pos|postgrad|univers/.test(objNorm);
+  const isRetire = /aposent|jubil|rentist|renda/.test(objNorm);
+  const isFamilyRelocation = /reloc|famil|filh|hij|escol|coleg/.test(`${objNorm} ${famNorm} ${extrasNorm}`);
+  const hasKids = /filh|hij|menor|escol|coleg/.test(`${famNorm} ${extrasNorm}`);
+  const isCouple = /casal|parej|conjuge|conyuge/.test(famNorm);
+
+  const isEarlyBrazil = /brasil|planej|planif|inicial/.test(etapaNorm);
+  const isDocsStage = /document|apostil|traduc/.test(etapaNorm);
+  const isArrivingSoon = /chegad|llegad|30|90/.test(etapaNorm);
+  const isAlreadyInChile = /ja estou no chile|ya estoy en chile|instalac|regulariz/.test(etapaNorm);
+  const isUrgent = /imediat|inmediat|30 dias/.test(urgNorm);
+
+  const SHORT_DOMAIN_TERMS = new Set(['spa', 'sii', 'rut', 'pdi', 'cnj', 'pet']);
+  const extraTokens = extrasNorm
+    .split(/[^a-z0-9]+/)
+    .filter((tok) => tok.length >= 4 || SHORT_DOMAIN_TERMS.has(tok));
+
+  const scored = partners.map((partner) => {
+    const bucket = detectPartnerBucket(partner);
+    const partnerText = normalizeLookupKey(
+      `${partner.nome} ${partner.categoria} ${partner.pais} ${partner.cidadeRegiao} ${partner.descricaoPublica}`,
+    );
+    const partnerWords = partnerText.split(/[^a-z0-9]+/).filter(Boolean);
+
+    let rawScore = 66 + Math.round((partner.avaliacao - 4) * 4); // Base ~66-70
+
+    // Stage-based affinity
+    if (isEarlyBrazil || isDocsStage) {
+      if (bucket === 'traducao' || bucket === 'cartorio') rawScore += 14;
+      if (bucket === 'juridico') rawScore += 10;
+      if (bucket === 'imobiliaria') rawScore += 6;
+    }
+    if (isArrivingSoon || isAlreadyInChile) {
+      if (bucket === 'imobiliaria') rawScore += 18;
+      if (bucket === 'saude') rawScore += 14;
+      if (bucket === 'contabilidade') rawScore += 10;
+      if (bucket === 'juridico') rawScore += 10;
+      if (bucket === 'traducao') rawScore += 8;
+    }
+
+    // Objective-based affinity (primary intent leads)
+    if (isEntrepreneur) {
+      if (bucket === 'contabilidade') rawScore += 30;
+      if (bucket === 'juridico') rawScore += 12;
+      if (bucket === 'traducao') rawScore += 4;
+    }
+    if (isWork) {
+      if (bucket === 'traducao' || bucket === 'cartorio') rawScore += 12;
+      if (bucket === 'imobiliaria') rawScore += 12;
+      if (bucket === 'saude') rawScore += 10;
+    }
+    if (isStudy) {
+      if (bucket === 'educacao') rawScore += 28;
+      if (bucket === 'traducao' || bucket === 'cartorio') rawScore += 12;
+      if (bucket === 'imobiliaria') rawScore += 10;
+    }
+    if (isRetire) {
+      if (bucket === 'traducao' || bucket === 'cartorio') rawScore += 14;
+      if (bucket === 'saude') rawScore += 18;
+      if (bucket === 'imobiliaria') rawScore += 12;
+    }
+    if (isFamilyRelocation || hasKids) {
+      if (bucket === 'educacao') rawScore += hasKids ? 22 : 8;
+      if (bucket === 'imobiliaria') rawScore += 14;
+      if (bucket === 'saude') rawScore += 12;
+    } else if (isCouple) {
+      if (bucket === 'imobiliaria') rawScore += 8;
+    }
+
+    // Specific keyword matches from user free-text needs (word-boundary aware)
+    for (const tok of extraTokens) {
+      const matched =
+        tok.length <= 4
+          ? partnerWords.includes(tok)
+          : partnerWords.some((w) => w.startsWith(tok.slice(0, tok.length - 1)));
+      if (matched) {
+        rawScore += 7;
+      }
+    }
+
+    // Country alignment with current stage
+    const isBrazilPartner = /brasil/i.test(partner.pais);
+    const isChilePartner = /chile/i.test(partner.pais);
+    if ((isEarlyBrazil || isDocsStage) && isBrazilPartner) rawScore += 4;
+    if ((isArrivingSoon || isAlreadyInChile) && isChilePartner) rawScore += 4;
+
+    return {
+      partner,
+      bucket,
+      rawScore,
+      score: Math.min(96, Math.max(65, Math.round(rawScore))),
+    };
+  });
+
+  scored.sort((a, b) => b.rawScore - a.rawScore || b.partner.avaliacao - a.partner.avaliacao);
+  const selected = scored.slice(0, Math.min(4, scored.length));
+
+  const buildBucketTexts = (
+    item: { partner: SynergyPartnerCatalogItem; bucket: string; score: number },
+    idx: number,
+  ): { justificativa: string; momentoIdeal: string; proximoPasso: string } => {
+    const { partner, bucket } = item;
+    const regionSuffix = partner.cidadeRegiao ? ` (${partner.cidadeRegiao})` : '';
+
+    if (bucket === 'traducao') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome} agiliza traducciones oficiales exigidas por el SERMIG y organismos chilenos para tu objetivo (${profile.objetivo}), evitando rechazos por formato documental.`,
+            momentoIdeal: isAlreadyInChile ? 'Inmediato para regularización' : 'Antes de cargar el expediente en SERMIG',
+            proximoPasso: 'Enviar PDFs legibles de tus certificados para cotización por página y plazo.',
+          }
+        : {
+            justificativa: `${partner.nome} agiliza traduções juramentadas aceitas pelo SERMIG e órgãos chilenos para o seu objetivo (${profile.objetivo}), evitando exigências ou retrabalho documental.`,
+            momentoIdeal: isAlreadyInChile ? 'Imediato para regularização' : 'Antes do protocolo no SERMIG',
+            proximoPasso: 'Enviar os PDFs das certidões para orçamento de prazo e valor por página.',
+          };
+    }
+
+    if (bucket === 'cartorio') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome} facilita la emisión actualizada y Apostilla de La Haya en Brasil, etapa crítica para mantener la vigencia de antecedentes y actas civiles.`,
+            momentoIdeal: 'En la etapa documental en Brasil',
+            proximoPasso: 'Validar la lista de certificados que requieren apostilla física o digital.',
+          }
+        : {
+            justificativa: `${partner.nome} facilita emissões atualizadas e Apostila de Haia no Brasil, etapa crítica para preservar a validade de certidões civis e antecedentes criminais.`,
+            momentoIdeal: 'Na preparação documental no Brasil',
+            proximoPasso: 'Confirmar quais certidões precisam de 2ª via atualizada antes do apostilamento.',
+          };
+    }
+
+    if (bucket === 'contabilidade') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome}${regionSuffix} ofrece soporte especializado para estructurar SpA, RUT de inversionista y cumplimiento tributario ante el SII alineado a ${profile.objetivo}.`,
+            momentoIdeal: isEntrepreneur ? 'En paralelo a tu trámite migratorio' : 'Al iniciar actividades económicas en Chile',
+            proximoPasso: 'Agendar reunión inicial para definir giro comercial, capital y régimen tributario.',
+          }
+        : {
+            justificativa: `${partner.nome}${regionSuffix} apoia na estruturação societária (SpA), RUT de investidor e enquadramento tributário no SII alinhados ao seu objetivo (${profile.objetivo}).`,
+            momentoIdeal: isEntrepreneur ? 'Em paralelo ao planejamento do visto' : 'Ao estruturar renda ou empresa no Chile',
+            proximoPasso: 'Agendar alinhamento inicial sobre objeto social, capital e obrigações no SII.',
+          };
+    }
+
+    if (bucket === 'imobiliaria') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome}${regionSuffix} reduce el riesgo al arrendar sin historial crediticio local, adaptando barrios y contratos a tu perfil (${profile.composicaoFamiliar}).`,
+            momentoIdeal: isAlreadyInChile || isUrgent ? 'Inmediato' : '30 a 45 días antes del viaje',
+            proximoPasso: 'Definir comunas prioritarias, presupuesto mensual y requisitos de garantía.',
+          }
+        : {
+            justificativa: `${partner.nome}${regionSuffix} reduz riscos ao alugar sem histórico local no Chile, adequando bairros e garantias ao perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
+            momentoIdeal: isAlreadyInChile || isUrgent ? 'Imediato' : '30 a 45 dias antes do embarque',
+            proximoPasso: 'Alinhar bairros desejados, orçamento mensal em CLP/UF e documentação de locação.',
+          };
+    }
+
+    if (bucket === 'saude') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome} cubre la protección médica inicial y transición al sistema de salud en Chile (Isapre/Fonasa o seguro internacional) para ${profile.composicaoFamiliar}.`,
+            momentoIdeal: isAlreadyInChile ? 'Durante tu instalación en Chile' : 'Antes de emitir pasajes',
+            proximoPasso: 'Solicitar comparativo de coberturas para el periodo de llegada y residencia.',
+          }
+        : {
+            justificativa: `${partner.nome} garante proteção médica na chegada e apoio na transição para o sistema de saúde chileno (Fonasa/Isapre ou seguro internacional) para perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
+            momentoIdeal: isAlreadyInChile ? 'Durante a instalação no Chile' : 'Antes do embarque',
+            proximoPasso: 'Solicitar comparativo de cobertura inicial e carências para o seu núcleo familiar.',
+          };
+    }
+
+    if (bucket === 'educacao') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome}${regionSuffix} acompaña la inserción académica o búsqueda de colegios y convalidaciones clave para ${profile.composicaoFamiliar}.`,
+            momentoIdeal: '60 a 90 días antes del inicio del semestre escolar',
+            proximoPasso: 'Consultar calendario de admisión y certificados escolares apostillados requeridos.',
+          }
+        : {
+            justificativa: `${partner.nome}${regionSuffix} apoia na matrícula escolar/acadêmica e orientação sobre documentação estudantil para ${profile.composicaoFamiliar.toLowerCase()}.`,
+            momentoIdeal: '60 a 90 dias antes do período letivo',
+            proximoPasso: 'Verificar calendário de admissão e históricos escolares que exigem apostila.',
+          };
+    }
+
+    if (bucket === 'juridico') {
+      return isEs
+        ? {
+            justificativa: `${partner.nome}${regionSuffix} aporta respaldo legal especializado en contratos, poderes o situaciones complejas vinculadas a ${profile.objetivo}.`,
+            momentoIdeal: idx === 0 ? 'Desde el inicio de tu planificación' : 'Al revisar contratos o poderes bilaterales',
+            proximoPasso: 'Compartir tu escenario para validar si requieres representación o poderes específicos.',
+          }
+        : {
+            justificativa: `${partner.nome}${regionSuffix} oferece respaldo jurídico especializado para contratos, procurações ou validações bilaterais ligadas ao objetivo (${profile.objetivo}).`,
+            momentoIdeal: idx === 0 ? 'Desde o início do planejamento' : 'Na revisão de contratos e procurações',
+            proximoPasso: 'Apresentar seu cenário para confirmar necessidade de procuração ou revisão contratual.',
+          };
+    }
+
+    return isEs
+      ? {
+          justificativa: `${partner.nome} (${partner.categoria}) complementa tu transición a Chile con foco práctico en ${profile.objetivo} y etapa ${profile.etapaAtual}.`,
+          momentoIdeal: isUrgent ? 'Corto plazo' : 'Según avance de tu cronograma',
+          proximoPasso: 'Solicitar una orientación inicial indicando tu fecha estimada de llegada.',
+        }
+      : {
+          justificativa: `${partner.nome} (${partner.categoria}) complementa sua mudança para o Chile com aderência ao objetivo (${profile.objetivo}) e à etapa atual.`,
+          momentoIdeal: isUrgent ? 'Curto prazo' : 'Conforme avanço do seu cronograma',
+          proximoPasso: 'Solicitar contato inicial informando seu objetivo e janela prevista de mudança.',
+        };
+  };
+
+  const recomendacoes: PartnerSynergyRecommendation[] = selected.map((item, idx) => {
+    const prioridade: SynergyPriority =
+      idx === 0 || item.score >= 86
+        ? 'Essencial'
+        : item.score >= 76
+          ? 'Recomendado'
+          : 'Complementar';
+    const texts = buildBucketTexts(item, idx);
+    return {
+      partnerId: item.partner.id,
+      scoreSinergia: item.score,
+      prioridade,
+      ...texts,
+    };
+  });
+
+  const etapaSugerida = isAlreadyInChile
+    ? isEs
+      ? 'Instalación, vivienda y regularización en Chile'
+      : 'Instalação, moradia e regularização no Chile'
+    : isEntrepreneur
+      ? isEs
+        ? 'Documentación base y estructura societaria (SpA)'
+        : 'Documentação base e estruturação societária (SpA)'
+      : isDocsStage
+        ? isEs
+          ? 'Apostilla, traducciones y protocolo SERMIG'
+          : 'Apostilamento, traduções e protocolo SERMIG'
+        : isEs
+          ? 'Planificación documental y preparación de llegada'
+          : 'Planejamento documental e preparação da chegada';
+
+  const topNames = selected
+    .slice(0, 2)
+    .map((s) => s.partner.nome)
+    .join(isEs ? ' y ' : ' e ');
+
+  const resumoEstrategico = isEs
+    ? `Para tu perfil (${profile.objetivo} · ${profile.composicaoFamiliar}) en la etapa "${profile.etapaAtual}", priorizamos ${selected.length} aliados homologados comenzando por ${topNames}, ordenados para evitar retrasos documentales y costos duplicados.`
+    : `Para o seu perfil (${profile.objetivo} · ${profile.composicaoFamiliar}) na etapa "${profile.etapaAtual}", priorizamos ${selected.length} parceiros homologados começando por ${topNames}, na ordem mais segura para evitar retrabalho documental e custos duplicados.`;
+
+  return {
+    resumoEstrategico,
+    etapaSugerida,
+    recomendacoes,
+  };
+}
+
 export async function analyzePartnerSynergy(
   options: AnalyzePartnerSynergyOptions,
 ): Promise<AnalyzePartnerSynergyOutcome | AnalyzePartnerSynergyError> {
   const { profile, partners } = options;
   const isEs = profile.locale === 'es-CL';
   const isLiveExecution = !options.generateFn;
+  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
   const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
   const silentConsole = !isLiveExecution;
   const traceId = createAiTraceId();
@@ -375,7 +675,7 @@ export async function analyzePartnerSynergy(
   });
 
   const recordOutcome = (
-    outcome: 'primary_success' | 'backup_success' | 'error',
+    outcome: 'primary_success' | 'backup_success' | 'alt_provider_success' | 'fallback_rules' | 'error',
     usedModel: string,
     attempts: number,
     statusCode?: number,
@@ -394,10 +694,128 @@ export async function analyzePartnerSynergy(
     });
   };
 
+  const languageDirective = isEs
+    ? 'Responde EXCLUSIVAMENTE en español de Chile (es-CL), tono ejecutivo, claro y práctico.'
+    : 'Responda EXCLUSIVAMENTE em português do Brasil (pt-BR), em tom executivo, claro e objetivo.';
+
+  const systemInstruction = [
+    'Você é um especialista sênior em imigração Brasil-Chile e relocation corporativo da D&M Integra Chile.',
+    languageDirective,
+    'Sua tarefa é analisar o perfil migratório do cliente e cruzar com a lista de parceiros homologados fornecida em JSON.',
+    'REGRAS OBRIGATÓRIAS:',
+    '1. Recomende SOMENTE parceiros cujo "partnerId" exista exatamente no array "partners" enviado na entrada. Nunca invente parceiros ou IDs.',
+    '2. Selecione até 4 parceiros com maior sinergia real para o momento e objetivo do cliente, ordenados do maior scoreSinergia (0 a 100) para o menor.',
+    '3. O campo "prioridade" deve ser exatamente um destes valores: "Essencial", "Recomendado" ou "Complementar".',
+    '4. Justifique de forma personalizada por que cada parceiro ajuda esse perfil específico (ex.: tradução juramentada, apostilamento no Brasil, abertura de empresa no Chile, imóvel, seguro saúde, assessoria jurídica), indicando "momentoIdeal" e "proximoPasso" práticos.',
+    '5. Nunca invente preços, leis não citadas ou garantias de aprovação de visto.',
+  ].join('\n');
+
+  const contents = JSON.stringify({
+    clientProfile: {
+      objetivo: profile.objetivo,
+      etapaAtual: profile.etapaAtual,
+      composicaoFamiliar: profile.composicaoFamiliar,
+      urgencia: profile.urgencia,
+      paisAtual: profile.paisAtual || '',
+      necessidadesExtras: profile.necessidadesExtras || '',
+    },
+    partners,
+  });
+
+  const buildLocalFallbackOutcome = (reason: string, attemptsSoFar: number): AnalyzePartnerSynergyOutcome => {
+    const localData = buildLocalPartnerSynergyAnalysis(profile, partners);
+    logAiLifecycleEvent({
+      traceId,
+      route: '/api/ai/parceiros-sinergia',
+      phase: 'fallback_rules',
+      level: 'info',
+      model: LOCAL_SYNERGY_ENGINE_MODEL,
+      tier: 'regras',
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 200,
+      reason,
+      silentConsole,
+    });
+    recordOutcome('fallback_rules', LOCAL_SYNERGY_ENGINE_MODEL, attemptsSoFar, 200, reason);
+    return {
+      ok: true,
+      traceId,
+      usedFallbackModel: true,
+      localFallback: true,
+      data: {
+        ...localData,
+        modeloUsado: LOCAL_SYNERGY_ENGINE_MODEL,
+        analisadoEm: new Date().toISOString(),
+        traceId,
+      },
+    };
+  };
+
+  const tryAlternativeCloudProviders = async (attemptsSoFar: number): Promise<AnalyzePartnerSynergyOutcome | null> => {
+    if (!isLiveExecution) return null;
+    const altProviders = resolveAlternativeAiProvidersFromEnv();
+    for (const provider of altProviders) {
+      const altStart = Date.now();
+      const altResp = await callOpenAiCompatibleProvider({
+        provider,
+        systemInstruction,
+        responseSchema: buildPartnerSynergySchema(),
+        contents,
+        validateJson: (parsed) => validateAndGroundSynergyResponse(parsed, partners),
+        timeoutMs: Math.min(timeoutMs, 18000),
+      });
+      if (altResp.ok) {
+        logAiLifecycleEvent({
+          traceId,
+          route: '/api/ai/parceiros-sinergia',
+          phase: 'attempt_success',
+          level: 'info',
+          model: provider.model,
+          tier: 'reserva',
+          latencyMs: Date.now() - altStart,
+          reason: `alt_${provider.id}_ok`,
+          silentConsole,
+        });
+        recordOutcome('alt_provider_success', provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: true,
+          localFallback: false,
+          data: {
+            ...altResp.data,
+            modeloUsado: provider.model,
+            analisadoEm: new Date().toISOString(),
+            traceId,
+          },
+        };
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: '/api/ai/parceiros-sinergia',
+        phase: 'attempt_error',
+        level: 'warn',
+        model: provider.model,
+        tier: 'reserva',
+        latencyMs: Date.now() - altStart,
+        reason: altResp.reason,
+        silentConsole,
+      });
+    }
+    return null;
+  };
+
   let generateFn = options.generateFn;
   if (!generateFn) {
     const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
     if (!apiKey) {
+      const altResult = await tryAlternativeCloudProviders(0);
+      if (altResult) return altResult;
+
+      if (allowLocalFallback) {
+        return buildLocalFallbackOutcome('missing_api_key_local_rules', 0);
+      }
+
       logAiLifecycleEvent({
         traceId,
         route: '/api/ai/parceiros-sinergia',
@@ -431,34 +849,6 @@ export async function analyzePartnerSynergy(
         config: args.config as never,
       });
   }
-
-  const languageDirective = isEs
-    ? 'Responde EXCLUSIVAMENTE en español de Chile (es-CL), tono ejecutivo, claro y práctico.'
-    : 'Responda EXCLUSIVAMENTE em português do Brasil (pt-BR), em tom executivo, claro e objetivo.';
-
-  const systemInstruction = [
-    'Você é um especialista sênior em imigração Brasil-Chile e relocation corporativo da D&M Integra Chile.',
-    languageDirective,
-    'Sua tarefa é analisar o perfil migratório do cliente e cruzar com a lista de parceiros homologados fornecida em JSON.',
-    'REGRAS OBRIGATÓRIAS:',
-    '1. Recomende SOMENTE parceiros cujo "partnerId" exista exatamente no array "partners" enviado na entrada. Nunca invente parceiros ou IDs.',
-    '2. Selecione até 4 parceiros com maior sinergia real para o momento e objetivo do cliente, ordenados do maior scoreSinergia (0 a 100) para o menor.',
-    '3. O campo "prioridade" deve ser exatamente um destes valores: "Essencial", "Recomendado" ou "Complementar".',
-    '4. Justifique de forma personalizada por que cada parceiro ajuda esse perfil específico (ex.: tradução juramentada, apostilamento no Brasil, abertura de empresa no Chile, imóvel, seguro saúde, assessoria jurídica), indicando "momentoIdeal" e "proximoPasso" práticos.',
-    '5. Nunca invente preços, leis não citadas ou garantias de aprovação de visto.',
-  ].join('\n');
-
-  const contents = JSON.stringify({
-    clientProfile: {
-      objetivo: profile.objetivo,
-      etapaAtual: profile.etapaAtual,
-      composicaoFamiliar: profile.composicaoFamiliar,
-      urgencia: profile.urgencia,
-      paisAtual: profile.paisAtual || '',
-      necessidadesExtras: profile.necessidadesExtras || '',
-    },
-    partners,
-  });
 
   const candidateModels =
     fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
@@ -742,6 +1132,15 @@ export async function analyzePartnerSynergy(
         if (timer) clearTimeout(timer);
       }
     }
+  }
+
+  if (isLiveExecution) {
+    const altResult = await tryAlternativeCloudProviders(totalAttempts);
+    if (altResult) return altResult;
+  }
+
+  if (allowLocalFallback) {
+    return buildLocalFallbackOutcome(lastClassified?.safeReason || 'cloud_error_local_fallback', totalAttempts);
   }
 
   const classified = lastClassified || {

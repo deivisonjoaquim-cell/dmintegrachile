@@ -40,8 +40,11 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
   const message = isEs ? health.messageEs : health.messagePt;
   const checkedTime = formatCheckTime(health.lastCheckedAt, isEs);
 
+  const isFreeLocalMode =
+    health.state === 'fallback' && health.reasonCode === 'missing_api_key_local_rules';
+
   if (variant === 'banner') {
-    if (!health.initialized || health.state === 'operational' || dismissed) {
+    if (!health.initialized || health.state === 'operational' || isFreeLocalMode || dismissed) {
       return null;
     }
 
@@ -147,20 +150,24 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
 
   // Inline contextual variant — always clean, scannable, zero static pills
   const isOperational = health.state === 'operational';
-  const isFallback = health.state === 'fallback';
+  const isFallback = health.state === 'fallback' && !isFreeLocalMode;
   const isUnavailable = health.state === 'unavailable';
 
   const statusLabel = isUnavailable
     ? isEs
       ? 'IA temporalmente no disponible'
       : 'IA temporariamente indisponível'
-    : isFallback
+    : isFreeLocalMode
       ? isEs
-        ? 'IA en modo de respaldo'
-        : 'IA em modo de fallback'
-      : isEs
-        ? 'Conexión de IA activa'
-        : 'Conexão de IA ativa';
+        ? 'Modo gratuito local activo'
+        : 'Modo gratuito local ativo'
+      : isFallback
+        ? isEs
+          ? 'IA en modo de respaldo'
+          : 'IA em modo de fallback'
+        : isEs
+          ? 'Conexión de IA activa'
+          : 'Conexão de IA ativa';
 
   const inlineDetail = (isOperational ? health.activeEngine : message)?.trim() || '';
 
@@ -169,13 +176,16 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
       role="status"
       aria-live="polite"
       data-ai-health-state={health.state}
+      data-ai-free-mode={isFreeLocalMode ? 'true' : 'false'}
       data-testid="ai-health-inline"
       className={`rounded-lg border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
         isUnavailable
           ? 'bg-red-50/90 dark:bg-red-950/35 border-red-200 dark:border-red-800/60 text-[#991B1B] dark:text-red-300'
           : isFallback
             ? 'bg-amber-50/90 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/60 text-amber-950 dark:text-amber-200'
-            : 'bg-white/80 dark:bg-[#0D1628]/80 border-slate-200/80 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300'
+            : isFreeLocalMode
+              ? 'bg-slate-50/90 dark:bg-[#0D1A2D]/85 border-slate-200/90 dark:border-[#1E3554] text-slate-700 dark:text-slate-200'
+              : 'bg-white/80 dark:bg-[#0D1628]/80 border-slate-200/80 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300'
       } ${className}`}
     >
       <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
@@ -192,7 +202,7 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
           {inlineDetail && (
             <>
               <span className="mx-1.5 opacity-50" aria-hidden="true">·</span>
-              <span className={isOperational ? 'text-slate-500 dark:text-slate-400' : ''}>
+              <span className={isOperational || isFreeLocalMode ? 'text-slate-500 dark:text-slate-400' : ''}>
                 {inlineDetail}
               </span>
             </>

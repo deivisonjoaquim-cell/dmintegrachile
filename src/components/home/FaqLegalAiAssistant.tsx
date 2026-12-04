@@ -200,10 +200,16 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
       }
 
       const validResult = json as FaqLegalAiResponse;
+      const isLocalEngine =
+        aiModeHeader === 'fallback_rules' || validResult.modeloUsado === 'motor-local-gratuito';
       reportAiClientOutcome({
         route: '/api/ai/faq',
-        state: aiModeHeader === 'reserva' ? 'fallback' : 'operational',
-        reason: aiModeHeader === 'reserva' ? 'backup_model_active' : 'primary_ok',
+        state: isLocalEngine || aiModeHeader === 'reserva' ? 'fallback' : 'operational',
+        reason: isLocalEngine
+          ? 'local_free_engine'
+          : aiModeHeader === 'reserva'
+            ? 'backup_model_active'
+            : 'primary_ok',
         model: validResult.modeloUsado,
         statusCode: 200,
         traceId: traceIdHeader,

@@ -116,4 +116,34 @@ describe('aiHealthMonitor — Effective Client + Server AI Health Derivation', (
     assert.equal(recovered.state, 'operational');
     assert.equal(recovered.source, 'client_signal');
   });
+
+  it('preserves calm missing_api_key_local_rules mode when local free engine runs without cloud key', () => {
+    const keylessServer: AiServerStatusPayload = {
+      ...HEALTHY_SERVER,
+      state: 'fallback',
+      geminiConfigured: false,
+      cloudAiConfigured: false,
+      activeProvider: 'local_rules',
+      primaryModel: 'motor_local',
+      activeEngine: 'Motor Local Gratuito (SERMIG/BCN)',
+      reasonCode: 'missing_api_key_local_rules',
+      messagePt: 'Modo gratuito ativo pelo Motor Local (SERMIG/BCN) — todas as análises funcionam sem precisar de API key.',
+      messageEs: 'Modo gratuito activo mediante el Motor Local (SERMIG/BCN) — todos los análisis funcionan sin necesitar API key.',
+    };
+    const derived = deriveEffectiveAiHealth({
+      serverStatus: keylessServer,
+      clientSignal: {
+        route: '/api/ai/faq',
+        state: 'fallback',
+        reason: 'local_free_engine',
+        model: 'motor-local-gratuito',
+        timestampMs: NOW - 1_000,
+      },
+      isOnline: true,
+      nowMs: NOW,
+    });
+    assert.equal(derived.state, 'fallback');
+    assert.equal(derived.reasonCode, 'missing_api_key_local_rules');
+    assert.equal(derived.activeEngine, 'Motor Local Gratuito (SERMIG/BCN)');
+  });
 });

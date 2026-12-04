@@ -272,9 +272,9 @@ export function buildAiPublicRuntimeStatus(params: {
     state = 'fallback';
     reasonCode = 'missing_api_key_local_rules';
     messagePt =
-      'IA em nuvem não configurada no servidor. O sistema está operando em modo de fallback pelas regras SERMIG/BCN.';
+      'Motor Local (SERMIG/BCN) em operação — todas as análises funcionam sem precisar de API key.';
     messageEs =
-      'IA en la nube no configurada en el servidor. El sistema opera en modo de respaldo mediante reglas SERMIG/BCN.';
+      'Motor Local (SERMIG/BCN) en operación — todos los análisis funcionan sin necesitar API key.';
   } else if (lastWasAuthFailure || consecutiveFailureCount >= 2) {
     state = 'unavailable';
     reasonCode = last?.reason || 'upstream_unavailable';

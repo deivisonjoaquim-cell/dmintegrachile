@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { GenerateContentResponse } from '@google/genai';
 import {
   analyzePartnerSynergy,
+  buildLocalPartnerSynergyAnalysis,
+  LOCAL_SYNERGY_ENGINE_MODEL,
   sanitizeSynergyInput,
   validateAndGroundSynergyResponse,
   type SynergyPartnerCatalogItem,
@@ -102,18 +104,46 @@ test('validateAndGroundSynergyResponse filters out hallucinated partner IDs and 
   assert.equal(grounded.recomendacoes[1].scoreSinergia, 84);
 });
 
-test('analyzePartnerSynergy returns 503 error instead of fake fallback when GEMINI_API_KEY is missing', async () => {
+test('analyzePartnerSynergy works free without API key via grounded local scoring engine', async () => {
   const prev = process.env.GEMINI_API_KEY;
   const prev2 = process.env.GOOGLE_API_KEY;
   const prev3 = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   const prev4 = process.env.API_KEY;
+  const prev5 = process.env.GROQ_API_KEY;
+  const prev6 = process.env.OPENROUTER_API_KEY;
   delete process.env.GEMINI_API_KEY;
   delete process.env.GOOGLE_API_KEY;
   delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   delete process.env.API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
 
   try {
     const res = await analyzePartnerSynergy({
+      profile: {
+        objetivo: 'Empreender / Abrir empresa (SpA) no Chile',
+        etapaAtual: 'Planejando no Brasil (etapa inicial)',
+        composicaoFamiliar: 'Casal',
+        urgencia: 'Curto prazo (1 a 3 meses)',
+        necessidadesExtras: 'Preciso abrir SpA e traduzir certidões',
+        locale: 'pt-BR',
+      },
+      partners: SAMPLE_PARTNERS,
+      apiKey: '',
+      recordTelemetry: false,
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.data.modeloUsado, LOCAL_SYNERGY_ENGINE_MODEL);
+      assert.equal(res.localFallback, true);
+      assert.equal(res.data.recomendacoes.length, 3);
+      assert.equal(res.data.recomendacoes[0].partnerId, 'part_contab');
+      assert.equal(res.data.recomendacoes[0].prioridade, 'Essencial');
+      assert.ok(res.data.recomendacoes[0].scoreSinergia >= 85);
+    }
+
+    // Strict cloud-only mode (allowLocalFallback: false) still returns 503 missing_api_key
+    const strictRes = await analyzePartnerSynergy({
       profile: {
         objetivo: 'Residência Mercosul',
         etapaAtual: 'No Brasil',
@@ -123,18 +153,40 @@ test('analyzePartnerSynergy returns 503 error instead of fake fallback when GEMI
       },
       partners: SAMPLE_PARTNERS,
       apiKey: '',
+      allowLocalFallback: false,
+      recordTelemetry: false,
     });
-    assert.equal(res.ok, false);
-    if (!res.ok) {
-      assert.equal(res.statusCode, 503);
-      assert.equal(res.code, 'missing_api_key');
+    assert.equal(strictRes.ok, false);
+    if (!strictRes.ok) {
+      assert.equal(strictRes.statusCode, 503);
+      assert.equal(strictRes.code, 'missing_api_key');
     }
   } finally {
     if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
     if (prev2 !== undefined) process.env.GOOGLE_API_KEY = prev2;
     if (prev3 !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = prev3;
     if (prev4 !== undefined) process.env.API_KEY = prev4;
+    if (prev5 !== undefined) process.env.GROQ_API_KEY = prev5;
+    if (prev6 !== undefined) process.env.OPENROUTER_API_KEY = prev6;
   }
+});
+
+test('buildLocalPartnerSynergyAnalysis adapts ranking to arrival stage and es-CL locale', () => {
+  const analysis = buildLocalPartnerSynergyAnalysis(
+    {
+      objetivo: 'Relocation familiar completo (vivienda y colegios)',
+      etapaAtual: 'Ya estoy en Chile (regularización e instalación)',
+      composicaoFamiliar: 'Familia con hijos',
+      urgencia: 'Inmediata (hasta 30 días)',
+      necessidadesExtras: 'Departamento en Providencia',
+      locale: 'es-CL',
+    },
+    SAMPLE_PARTNERS,
+  );
+
+  assert.equal(analysis.recomendacoes.length, 3);
+  assert.equal(analysis.recomendacoes[0].partnerId, 'part_imob');
+  assert.match(analysis.resumoEstrategico, /aliados homologados/i);
 });
 
 test('analyzePartnerSynergy parses valid Gemini JSON response and propagates upstream errors honestly', async () => {

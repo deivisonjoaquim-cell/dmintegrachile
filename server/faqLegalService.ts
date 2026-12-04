@@ -1,10 +1,12 @@
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import {
+  callOpenAiCompatibleProvider,
   classifyGeminiError,
   DEFAULT_GEMINI_FALLBACK_MODEL,
   DEFAULT_GEMINI_PRIMARY_MODEL,
   extractAndValidateJson,
   normalizeGeminiApiKey,
+  resolveAlternativeAiProvidersFromEnv,
   resolveGeminiApiKeyFromEnv,
   resolveGeminiModelFromEnv,
 } from './geminiWrapper.ts';
@@ -77,6 +79,8 @@ export interface SanitizedFaqInput {
   ultimaRevisaoNormativa?: string;
 }
 
+export const LOCAL_FAQ_ENGINE_MODEL = 'motor-local-gratuito';
+
 export interface AnswerFaqOptions {
   input: SanitizedFaqInput;
   apiKey?: string;
@@ -85,6 +89,7 @@ export interface AnswerFaqOptions {
   timeoutMs?: number;
   maxAttemptsPerModel?: number;
   baseDelayMs?: number;
+  allowLocalFallback?: boolean;
   sleepFn?: (ms: number) => Promise<void>;
   rngFn?: () => number;
   recordTelemetry?: boolean;
@@ -100,6 +105,7 @@ export interface AnswerFaqOutcome {
   data: FaqLegalAnswerResult;
   traceId: string;
   usedFallbackModel: boolean;
+  localFallback?: boolean;
 }
 
 export interface AnswerFaqError {
@@ -423,12 +429,338 @@ export function validateAndGroundFaqResponse(
   };
 }
 
+const FAQ_STOPWORDS = new Set([
+  'a', 'o', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+  'em', 'no', 'na', 'nos', 'nas', 'para', 'pra', 'por', 'com', 'sem', 'que', 'qual',
+  'quais', 'como', 'quando', 'onde', 'posso', 'pode', 'podem', 'preciso', 'precisa',
+  'precisam', 'meu', 'minha', 'meus', 'minhas', 'seu', 'sua', 'seus', 'suas', 'eu',
+  'voce', 'nos', 'eles', 'elas', 'esta', 'estar', 'estou', 'estando', 'ja', 'se',
+  'ou', 'e', 'ao', 'aos', 'ter', 'tenho', 'tem', 'fazer', 'pedir', 'solicitar',
+  'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'del', 'al', 'en', 'con',
+  'sin', 'por', 'para', 'que', 'cual', 'cuales', 'como', 'cuando', 'donde', 'puedo',
+  'puede', 'pueden', 'necesito', 'necesita', 'mi', 'mis', 'tu', 'tus', 'yo', 'soy',
+  'estoy', 'esta', 'estan', 'ya', 'si', 'o', 'y', 'tener', 'hacer', 'visto', 'visa',
+  'chile', 'brasileiro', 'brasileiros', 'brasileno', 'brasilenos', 'brasil',
+]);
+
+interface FaqTopicDef {
+  id: string;
+  triggers: string[];
+  boostTerms: string[];
+}
+
+const FAQ_DOMAIN_TOPICS: FaqTopicDef[] = [
+  {
+    id: 'mercosul',
+    triggers: ['mercosul', 'mercosur', 'acordo', 'acuerdo', '177'],
+    boostTerms: ['mercosul', 'mercosur', '177', 'acordo', 'acuerdo', 'residencia'],
+  },
+  {
+    id: 'turista_dentro_chile',
+    triggers: ['turista', 'dentro', 'fronteira', 'frontera', 'transitoria', 'permanencia', 'entrar', 'consulado', 'fora', 'fuera'],
+    boostTerms: ['fora', 'fuera', 'dentro', 'transitoria', 'turista', '21325', '21 325', '177', 'consulado', 'plataforma'],
+  },
+  {
+    id: 'definitiva_prazo',
+    triggers: ['definitiva', 'permanente', '24', 'meses', 'tempo', 'dura', 'duracao', 'duracion', 'prazo', 'plazo', 'renovacao', 'prorroga', 'vigencia', 'cuanto', 'quanto'],
+    boostTerms: ['definitiva', 'permanente', 'temporal', '24', 'prorroga', 'renovacao', 'vigencia', '21325', '21 325'],
+  },
+  {
+    id: 'apostila_docs',
+    triggers: ['apostila', 'apostilla', 'haia', 'haya', 'antecedentes', 'policia', 'federal', 'certidao', 'certificado', 'traducao', 'traduccion', 'juramentada', 'documento', 'documentos', '60', 'passaporte', 'pasaporte'],
+    boostTerms: ['apostila', 'apostilla', 'haia', 'haya', 'antecedentes', 'certidao', 'traducao', 'documento', 'cnj', 'policia'],
+  },
+  {
+    id: 'trabalho_nomade',
+    triggers: ['trabalho', 'trabalhar', 'trabajar', 'trabajo', 'emprego', 'empleo', 'contrato', 'autonomo', 'freelancer', 'nomade', 'nomada', 'digital', 'remoto', 'empresa', 'empreender', 'emprender', 'spa', 'investidor', 'inversionista'],
+    boostTerms: ['trabalho', 'trabajo', 'laboral', 'remunerada', 'atividade', 'licita', 'autonomo', 'empreender', 'inversion', 'mercosul'],
+  },
+  {
+    id: 'familia',
+    triggers: ['familia', 'conjuge', 'conyuge', 'esposa', 'marido', 'casamento', 'matrimonio', 'filho', 'filhos', 'hijo', 'hijos', 'menor', 'menores', 'reunificacao', 'reunificacion', 'dependente', 'dependiente', 'uniao', 'estavel'],
+    boostTerms: ['familia', 'reunificacao', 'reunificacion', 'vinculo', 'dependente', 'conjuge', 'filho'],
+  },
+  {
+    id: 'estudo',
+    triggers: ['estudo', 'estudar', 'estudios', 'estudiar', 'estudante', 'estudiante', 'universidade', 'universidad', 'faculdade', 'pos', 'postgrado', 'mestrado', 'doutorado', 'graduacao'],
+    boostTerms: ['estudante', 'estudiante', 'estudo', 'estudios', 'educacao', 'academico'],
+  },
+  {
+    id: 'renda_aposentado',
+    triggers: ['renda', 'rentista', 'aposentado', 'aposentadoria', 'jubilado', 'jubilacion', 'passiva', 'pasiva', 'financeiro', 'salario', 'comprovar'],
+    boostTerms: ['renda', 'rentista', 'aposentado', 'jubilado', 'subsistencia', 'financeira'],
+  },
+  {
+    id: 'rut_pos_chegada',
+    triggers: ['rut', 'run', 'cedula', 'carnet', 'estampado', 'pdi', 'registro', 'civil', 'sermig', 'clave', 'unica', 'multa', 'irregular'],
+    boostTerms: ['rut', 'cedula', 'estampado', 'pdi', 'registro', 'civil', 'sermig', 'multa', 'sancion'],
+  },
+];
+
+function tokenizeFaqText(raw: string): string[] {
+  return normalizeMatchKey(raw)
+    .split(/\s+/)
+    .filter((token) => token.length >= 2 && !FAQ_STOPWORDS.has(token));
+}
+
+function tokenMatches(needle: string, haystack: string): boolean {
+  const words = haystack.split(' ');
+  const needleWords = needle.split(' ');
+  if (needleWords.length > 1) {
+    return ` ${haystack} `.includes(` ${needle} `);
+  }
+  if (needle.length <= 4) {
+    return words.includes(needle);
+  }
+  const stem = needle.length >= 6 ? needle.slice(0, needle.length - 1) : needle;
+  return words.some((w) => w === needle || w.startsWith(needle) || (stem.length >= 5 && w.startsWith(stem)));
+}
+
+/**
+ * Pure, deterministic, zero-API-key FAQ Legal assistant grounded strictly on
+ * the internal SERMIG/BCN legal sources and visa categories passed in `input`.
+ */
+export function buildLocalFaqLegalAnswer(
+  input: SanitizedFaqInput,
+): Omit<FaqLegalAnswerResult, 'modeloUsado' | 'respondidoEm' | 'traceId'> {
+  const isEs = input.locale === 'es-CL';
+  const normalizedQ = normalizeMatchKey(input.question);
+  const qTokens = tokenizeFaqText(input.question);
+
+  const activeTopics = new Set<string>();
+  const expandedTerms = new Set<string>(qTokens);
+  for (const topic of FAQ_DOMAIN_TOPICS) {
+    if (topic.triggers.some((trig) => tokenMatches(trig, normalizedQ))) {
+      activeTopics.add(topic.id);
+      for (const b of topic.boostTerms) {
+        expandedTerms.add(b);
+      }
+    }
+  }
+
+  const scoredSources = input.legalSources
+    .map((src) => {
+      const titleNorm = normalizeMatchKey(`${src.titulo} ${src.numeroAno} ${src.artigos || ''}`);
+      const bodyNorm = normalizeMatchKey(`${src.resumo} ${src.orgaoEmissor} ${src.tipo} ${src.pais}`);
+      const fullNorm = `${titleNorm} ${bodyNorm}`;
+      let score = 0;
+
+      for (const tok of qTokens) {
+        if (tokenMatches(tok, titleNorm)) score += 6;
+        else if (tokenMatches(tok, bodyNorm)) score += 3;
+      }
+      for (const term of expandedTerms) {
+        if (qTokens.includes(term)) continue;
+        if (tokenMatches(term, titleNorm)) score += 3;
+        else if (tokenMatches(term, bodyNorm)) score += 1.5;
+      }
+
+      if (activeTopics.has('mercosul') && /mercosul|mercosur|177/.test(fullNorm)) score += 8;
+      if (activeTopics.has('turista_dentro_chile') && /fora do chile|fuera de chile|21 325|21325|177|transitoria/.test(fullNorm)) score += 6;
+      if (activeTopics.has('apostila_docs') && /apostil|haia|haya|antecedente|traduc|cnj/.test(fullNorm)) score += 8;
+      if (activeTopics.has('definitiva_prazo') && /definitiv|permanen|24|prorroga|temporal/.test(fullNorm)) score += 6;
+      if (activeTopics.has('rut_pos_chegada') && /rut|cedula|pdi|estampado|registro civil|sermig/.test(fullNorm)) score += 6;
+
+      return { src, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const scoredVisas = input.visaCategories
+    .map((visa) => {
+      const nameNorm = normalizeMatchKey(`${visa.codigo} ${visa.nomePortugues} ${visa.nomeEspanhol}`);
+      let score = 0;
+      for (const tok of qTokens) {
+        if (tokenMatches(tok, nameNorm)) score += 7;
+      }
+      for (const term of expandedTerms) {
+        if (qTokens.includes(term)) continue;
+        if (tokenMatches(term, nameNorm)) score += 2.5;
+      }
+
+      if (activeTopics.has('mercosul') && /mercosul|mercosur/.test(nameNorm)) score += 10;
+      if (activeTopics.has('trabalho_nomade') && visa.permiteTrabalhar) score += 3;
+      if (activeTopics.has('trabalho_nomade') && /trabalh|laboral|nomad|autonom|atividades|actividades|empreend|invest/.test(nameNorm)) score += 7;
+      if (activeTopics.has('estudo') && /estud/.test(nameNorm)) score += 10;
+      if (activeTopics.has('familia') && /famil|reunif|vincul/.test(nameNorm)) score += 10;
+      if (activeTopics.has('renda_aposentado') && (visa.exigeRenda || /aposent|jubil|rentist|renda/.test(nameNorm))) score += 8;
+      if (activeTopics.has('definitiva_prazo') && visa.levaDefinitiva) score += 2;
+      if (activeTopics.has('turista_dentro_chile') && visa.permiteDentroChile) score += 2;
+
+      return { visa, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const topSources = scoredSources.slice(0, 3).map((e) => e.src);
+  const topVisas = scoredVisas.slice(0, 3).map((e) => e.visa);
+  const bestScore = Math.max(scoredSources[0]?.score ?? 0, scoredVisas[0]?.score ?? 0);
+
+  const normasCitadas: FaqCitedNorm[] = topSources.map((src) => ({
+    id: src.id,
+    titulo: src.titulo,
+    numeroAno: src.numeroAno || src.tipo,
+    orgaoEmissor: src.orgaoEmissor,
+    ultimaVerificacao: src.ultimaVerificacao || input.ultimaRevisaoNormativa || 'Vigente',
+    statusVigencia: src.statusVigencia,
+    linkOficial: src.linkOficial,
+  }));
+
+  const subcategoriasRelacionadas = topVisas.map((visa) => {
+    const label = isEs ? visa.nomeEspanhol : visa.nomePortugues;
+    return `${visa.codigo} — ${label}`;
+  });
+
+  const dataBaseLegal = resolveLatestLegalBaseDate(
+    input.legalSources,
+    input.visaCategories,
+    input.ultimaRevisaoNormativa,
+  );
+
+  // Case 1: Nothing matched in the internal legal base -> transparent fora_da_base response
+  if (topSources.length === 0 && topVisas.length === 0) {
+    return {
+      resposta: isEs
+        ? 'Este tema específico no figura de manera directa en las normas resumidas de nuestra Base Legal interna actual. Para evitar interpretaciones imprecisas, te recomendamos realizar el Diagnóstico Gratuito o validar tu situación directamente con nuestro equipo consultor.'
+        : 'Este tema específico não consta de forma direta nas normas resumidas da nossa Base Legal interna atual. Para evitar interpretações imprecisas, recomendamos realizar o Diagnóstico Gratuito ou validar sua situação diretamente com nossa equipe consultora.',
+      cobertura: 'fora_da_base',
+      normasCitadas: [],
+      subcategoriasRelacionadas: [],
+      alertaImportante: isEs
+        ? 'Las reglas del SERMIG pueden variar según historial migratorio, plazos vigentes y subcategoría aplicable.'
+        : 'As exigências do SERMIG podem variar conforme histórico migratório, prazos vigentes e subcategoria aplicável.',
+      proximoPassoSugerido: 'atendimento',
+      dataBaseLegal,
+    };
+  }
+
+  const sentences: string[] = [];
+
+  // Primary norm summary grounded directly from internal source
+  const primarySrc = topSources[0];
+  if (primarySrc) {
+    const refLabel = primarySrc.numeroAno ? `${primarySrc.titulo} (${primarySrc.numeroAno})` : primarySrc.titulo;
+    const cleanResumo = primarySrc.resumo.trim().replace(/\s+/g, ' ');
+    if (cleanResumo) {
+      const normalizedResumo = /[.!?]$/.test(cleanResumo) ? cleanResumo : `${cleanResumo}.`;
+      sentences.push(
+        isEs
+          ? `Según nuestra Base Legal interna (${refLabel}): ${normalizedResumo}`
+          : `Conforme nossa Base Legal interna (${refLabel}): ${normalizedResumo}`,
+      );
+    } else {
+      sentences.push(
+        isEs
+          ? `La referencia aplicable en nuestra Base Legal es ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.`
+          : `A referência aplicável em nossa Base Legal é ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.`,
+      );
+    }
+  }
+
+  // Secondary norm context if distinct and relevant
+  if (topSources.length > 1 && scoredSources[1].score >= 6) {
+    const secondSrc = topSources[1];
+    const secondResumo = secondSrc.resumo.trim().replace(/\s+/g, ' ');
+    if (secondResumo) {
+      const ref2 = secondSrc.numeroAno ? `${secondSrc.titulo} (${secondSrc.numeroAno})` : secondSrc.titulo;
+      const truncated = secondResumo.length > 220 ? `${secondResumo.slice(0, 217).trim()}...` : secondResumo;
+      sentences.push(
+        isEs
+          ? `De forma complementaria, ${ref2} señala: ${truncated}`
+          : `De forma complementar, ${ref2} estabelece: ${truncated}`,
+      );
+    }
+  }
+
+  // Structured facts from matched visa categories
+  const primaryVisa = topVisas[0];
+  if (primaryVisa) {
+    const visaName = isEs ? primaryVisa.nomeEspanhol : primaryVisa.nomePortugues;
+    const insideNorm = normalizeMatchKey(primaryVisa.permiteDentroChile);
+    const allowsInsideText =
+      insideNorm === 'nao' || insideNorm === 'no'
+        ? isEs
+          ? 'requiere solicitud inicial fuera de Chile (plataforma SERMIG)'
+          : 'exige protocolo inicial fora do Chile (plataforma SERMIG)'
+        : insideNorm === 'sim' || insideNorm === 'si'
+          ? isEs
+            ? 'admite solicitud dentro de Chile según requisitos vigentes'
+            : 'admite pedido dentro do Chile conforme requisitos vigentes'
+          : isEs
+            ? 'depende de excepciones o condiciones específicas para tramitar dentro de Chile'
+            : 'depende de exceções ou condições específicas para protocolo dentro do Chile';
+
+    const workText = primaryVisa.permiteTrabalhar
+      ? isEs
+        ? 'permite realizar actividades remuneradas'
+        : 'permite exercer atividade remunerada'
+      : isEs
+        ? 'no habilita trabajo remunerado por defecto'
+        : 'não habilita trabalho remunerado por padrão';
+
+    const definitivaText = primaryVisa.levaDefinitiva
+      ? isEs
+        ? 'habilita postular a Residencia Definitiva cumpliendo el plazo legal'
+        : 'permite evoluir para Residência Definitiva cumprido o prazo legal'
+      : isEs
+        ? 'no conduce directamente a Residencia Definitiva'
+        : 'não conduz diretamente à Residência Definitiva';
+
+    const incomeText = primaryVisa.exigeRenda
+      ? isEs
+        ? ' y exige acreditación de ingresos o sustento económico'
+        : ' e exige comprovação de renda ou sustento econômico'
+      : '';
+
+    sentences.push(
+      isEs
+        ? `En la subcategoría ${visaName} (${primaryVisa.codigo}): vigencia referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} y ${definitivaText}${incomeText}.`
+        : `Na subcategoria ${visaName} (${primaryVisa.codigo}): vigência referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} e ${definitivaText}${incomeText}.`,
+    );
+  }
+
+  // Contextual alert grounded in question intent & matched attributes
+  let alertaImportante: string | undefined;
+  if (activeTopics.has('turista_dentro_chile') && primaryVisa && /^n[aã]o|^no/i.test(primaryVisa.permiteDentroChile)) {
+    alertaImportante = isEs
+      ? 'Atención: ingresar como turista sin validar la regla de solicitud fuera de Chile puede obligarte a salir del país para iniciar el trámite. Confirma tu ruta antes de viajar.'
+      : 'Atenção: entrar como turista sem validar a regra de pedido fora do Chile pode exigir saída do país para protocolar a residência. Confirme sua rota antes de viajar.';
+  } else if (activeTopics.has('apostila_docs')) {
+    alertaImportante = isEs
+      ? 'Recuerda verificar la vigencia de los antecedentes (frecuentemente 60 días corridos desde la emisión) antes de apostillar o protocolar en el SERMIG.'
+      : 'Lembre-se de respeitar a janela de validade dos antecedentes criminais (em regra 60 dias da emissão) antes de apostilar e protocolar no SERMIG.';
+  } else {
+    alertaImportante = isEs
+      ? 'Respuesta generada por el Motor Local Gratuito sobre nuestra Base Legal interna verificada. La aprobación final depende siempre del análisis oficial del SERMIG.'
+      : 'Resposta gerada pelo Motor Local Gratuito sobre a nossa Base Legal interna verificada. A aprovação final depende sempre da análise oficial do SERMIG.';
+  }
+
+  const cobertura: FaqCoverageLevel = bestScore >= 7 ? 'coberto' : 'parcial';
+  const proximoPassoSugerido: FaqNextStepAction =
+    activeTopics.has('rut_pos_chegada') && /multa|irregular/.test(normalizedQ)
+      ? 'atendimento'
+      : cobertura === 'coberto'
+        ? 'diagnostico'
+        : 'atendimento';
+
+  return {
+    resposta: sentences.join('\n\n'),
+    cobertura,
+    normasCitadas,
+    subcategoriasRelacionadas,
+    alertaImportante,
+    proximoPassoSugerido,
+    dataBaseLegal,
+  };
+}
+
 export async function answerFaqFromLegalBase(
   options: AnswerFaqOptions,
 ): Promise<AnswerFaqOutcome | AnswerFaqError> {
   const { input } = options;
   const isEs = input.locale === 'es-CL';
   const isLiveExecution = !options.generateFn;
+  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
   const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
   const silentConsole = !isLiveExecution;
   const traceId = createAiTraceId();
@@ -459,7 +791,7 @@ export async function answerFaqFromLegalBase(
   });
 
   const recordOutcome = (
-    outcome: 'primary_success' | 'backup_success' | 'error',
+    outcome: 'primary_success' | 'backup_success' | 'alt_provider_success' | 'fallback_rules' | 'error',
     usedModel: string,
     attempts: number,
     statusCode?: number,
@@ -478,10 +810,126 @@ export async function answerFaqFromLegalBase(
     });
   };
 
+  const languageDirective = isEs
+    ? 'Responde EXCLUSIVAMENTE en español de Chile (es-CL), de forma clara, ejecutiva y directa.'
+    : 'Responda EXCLUSIVAMENTE em português do Brasil (pt-BR), em linguagem clara, executiva e direta.';
+
+  const systemInstruction = [
+    'Você é o Assistente Jurídico-Informativo da D&M Integra Chile responsável pelo FAQ Inteligente da página inicial.',
+    languageDirective,
+    'MODO ESTRITO — BASE LEGAL INTERNA EXCLUSIVA:',
+    '1. Responda APENAS utilizando as normas em "legalSources" e subcategorias em "visaCategories" enviadas no JSON de entrada. É PROIBIDO usar conhecimento externo, suposições ou citar leis/valores que não constem no JSON recebido.',
+    '2. Cite no array "citedSourceIds" somente os IDs exatos presentes em "legalSources" usados na resposta.',
+    '3. Cite no array "citedVisaCodes" somente os códigos exatos presentes em "visaCategories" relevantes à pergunta.',
+    '4. Defina "cobertura" como:',
+    '   - "coberto": a dúvida é respondida diretamente pelas normas/subcategorias internas fornecidas.',
+    '   - "parcial": há base geral nas normas internas, mas depende de análise individual do caso.',
+    '   - "fora_da_base": o tema perguntado não está coberto nas normas internas fornecidas (explique com transparência que o tema não consta na Base Legal interna atual e recomende validação com a equipe ou Diagnóstico).',
+    '5. Defina "proximoPassoSugerido" como "diagnostico", "atendimento" ou "leitura".',
+    '6. Seja objetivo (entre 2 e 5 frases na resposta) e nunca garanta aprovação de visto pelo SERMIG.',
+  ].join('\n');
+
+  const contents = JSON.stringify({
+    question: input.question,
+    ultimaRevisaoNormativa: input.ultimaRevisaoNormativa || '',
+    legalSources: input.legalSources,
+    visaCategories: input.visaCategories,
+  });
+
+  const buildLocalFallbackOutcome = (reason: string, attemptsSoFar: number): AnswerFaqOutcome => {
+    const localData = buildLocalFaqLegalAnswer(input);
+    logAiLifecycleEvent({
+      traceId,
+      route: '/api/ai/faq',
+      phase: 'fallback_rules',
+      level: 'info',
+      model: LOCAL_FAQ_ENGINE_MODEL,
+      tier: 'regras',
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 200,
+      reason,
+      silentConsole,
+    });
+    recordOutcome('fallback_rules', LOCAL_FAQ_ENGINE_MODEL, attemptsSoFar, 200, reason);
+    return {
+      ok: true,
+      traceId,
+      usedFallbackModel: true,
+      localFallback: true,
+      data: {
+        ...localData,
+        modeloUsado: LOCAL_FAQ_ENGINE_MODEL,
+        respondidoEm: new Date().toISOString(),
+        traceId,
+      },
+    };
+  };
+
+  const tryAlternativeCloudProviders = async (attemptsSoFar: number): Promise<AnswerFaqOutcome | null> => {
+    if (!isLiveExecution) return null;
+    const altProviders = resolveAlternativeAiProvidersFromEnv();
+    for (const provider of altProviders) {
+      const altStart = Date.now();
+      const altResp = await callOpenAiCompatibleProvider({
+        provider,
+        systemInstruction,
+        responseSchema: buildFaqLegalSchema(),
+        contents,
+        validateJson: (parsed) => validateAndGroundFaqResponse(parsed, input),
+        timeoutMs: Math.min(timeoutMs, 18000),
+      });
+      if (altResp.ok) {
+        logAiLifecycleEvent({
+          traceId,
+          route: '/api/ai/faq',
+          phase: 'attempt_success',
+          level: 'info',
+          model: provider.model,
+          tier: 'reserva',
+          latencyMs: Date.now() - altStart,
+          reason: `alt_${provider.id}_ok`,
+          silentConsole,
+        });
+        recordOutcome('alt_provider_success', provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: true,
+          localFallback: false,
+          data: {
+            ...altResp.data,
+            modeloUsado: provider.model,
+            respondidoEm: new Date().toISOString(),
+            traceId,
+          },
+        };
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: '/api/ai/faq',
+        phase: 'attempt_error',
+        level: 'warn',
+        model: provider.model,
+        tier: 'reserva',
+        latencyMs: Date.now() - altStart,
+        reason: altResp.reason,
+        silentConsole,
+      });
+    }
+    return null;
+  };
+
   let generateFn = options.generateFn;
   if (!generateFn) {
     const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
     if (!apiKey) {
+      const altResult = await tryAlternativeCloudProviders(0);
+      if (altResult) return altResult;
+
+      if (allowLocalFallback) {
+        return buildLocalFallbackOutcome('missing_api_key_local_rules', 0);
+      }
+
       logAiLifecycleEvent({
         traceId,
         route: '/api/ai/faq',
@@ -515,32 +963,6 @@ export async function answerFaqFromLegalBase(
         config: args.config as never,
       });
   }
-
-  const languageDirective = isEs
-    ? 'Responde EXCLUSIVAMENTE en español de Chile (es-CL), de forma clara, ejecutiva y directa.'
-    : 'Responda EXCLUSIVAMENTE em português do Brasil (pt-BR), em linguagem clara, executiva e direta.';
-
-  const systemInstruction = [
-    'Você é o Assistente Jurídico-Informativo da D&M Integra Chile responsável pelo FAQ Inteligente da página inicial.',
-    languageDirective,
-    'MODO ESTRITO — BASE LEGAL INTERNA EXCLUSIVA:',
-    '1. Responda APENAS utilizando as normas em "legalSources" e subcategorias em "visaCategories" enviadas no JSON de entrada. É PROIBIDO usar conhecimento externo, suposições ou citar leis/valores que não constem no JSON recebido.',
-    '2. Cite no array "citedSourceIds" somente os IDs exatos presentes em "legalSources" usados na resposta.',
-    '3. Cite no array "citedVisaCodes" somente os códigos exatos presentes em "visaCategories" relevantes à pergunta.',
-    '4. Defina "cobertura" como:',
-    '   - "coberto": a dúvida é respondida diretamente pelas normas/subcategorias internas fornecidas.',
-    '   - "parcial": há base geral nas normas internas, mas depende de análise individual do caso.',
-    '   - "fora_da_base": o tema perguntado não está coberto nas normas internas fornecidas (explique com transparência que o tema não consta na Base Legal interna atual e recomende validação com a equipe ou Diagnóstico).',
-    '5. Defina "proximoPassoSugerido" como "diagnostico", "atendimento" ou "leitura".',
-    '6. Seja objetivo (entre 2 e 5 frases na resposta) e nunca garanta aprovação de visto pelo SERMIG.',
-  ].join('\n');
-
-  const contents = JSON.stringify({
-    question: input.question,
-    ultimaRevisaoNormativa: input.ultimaRevisaoNormativa || '',
-    legalSources: input.legalSources,
-    visaCategories: input.visaCategories,
-  });
 
   const candidateModels =
     fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
@@ -834,6 +1256,19 @@ export async function answerFaqFromLegalBase(
         break;
       }
     }
+  }
+
+  // If Gemini failed during live execution, try optional free alt providers then local grounded engine
+  if (isLiveExecution) {
+    const altResult = await tryAlternativeCloudProviders(totalAttempts);
+    if (altResult) return altResult;
+  }
+
+  if (allowLocalFallback) {
+    const fallbackReason = lastMalformed && !lastClassified
+      ? 'invalid_ai_response_local_fallback'
+      : lastClassified?.safeReason || 'cloud_error_local_fallback';
+    return buildLocalFallbackOutcome(fallbackReason, totalAttempts);
   }
 
   if (lastMalformed && !lastClassified) {

@@ -1533,7 +1533,10 @@ app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, async (req: Reque
     return;
   }
 
-  res.setHeader('X-AI-Mode', outcome.usedFallbackModel ? 'reserva' : 'principal');
+  res.setHeader(
+    'X-AI-Mode',
+    outcome.localFallback ? 'fallback_rules' : outcome.usedFallbackModel ? 'reserva' : 'principal',
+  );
   res.status(200).json(outcome.data);
 });
 
@@ -1565,7 +1568,10 @@ app.post('/api/ai/faq', publicFaqRateLimit, async (req: Request, res: Response) 
     return;
   }
 
-  res.setHeader('X-AI-Mode', outcome.usedFallbackModel ? 'reserva' : 'principal');
+  res.setHeader(
+    'X-AI-Mode',
+    outcome.localFallback ? 'fallback_rules' : outcome.usedFallbackModel ? 'reserva' : 'principal',
+  );
   res.status(200).json(outcome.data);
 });
 

@@ -136,27 +136,47 @@ export function deriveEffectiveAiHealth(params: {
     }
 
     if (clientSignal.state === 'fallback') {
-      const isRulesFallback = clientSignal.model === 'regras' || clientSignal.reason === 'fallback_rules';
+      const isRulesFallback =
+        clientSignal.model === 'regras' ||
+        clientSignal.model === 'motor-local-gratuito' ||
+        clientSignal.reason === 'fallback_rules' ||
+        clientSignal.reason === 'local_free_engine';
+      const isIntentionalKeylessMode = Boolean(
+        isRulesFallback &&
+          serverStatus &&
+          serverStatus.cloudAiConfigured === false &&
+          serverStatus.reasonCode === 'missing_api_key_local_rules',
+      );
       return {
         state: 'fallback',
         initialized: true,
         source: 'client_signal',
-        activeEngine: isRulesFallback
-          ? 'Assistente de Regras SERMIG/BCN'
-          : clientSignal.model
-            ? `Modelo reserva (${clientSignal.model})`
-            : `Modelo reserva (${baseFallback})`,
+        activeEngine: isIntentionalKeylessMode
+          ? serverStatus?.activeEngine || 'Motor Local Gratuito (SERMIG/BCN)'
+          : isRulesFallback
+            ? 'Assistente de Regras SERMIG/BCN'
+            : clientSignal.model
+              ? `Modelo reserva (${clientSignal.model})`
+              : `Modelo reserva (${baseFallback})`,
         primaryModel: basePrimary,
         fallbackModel: baseFallback,
         inCooldown: Boolean(serverStatus?.inCooldown),
         cooldownRemainingSec: serverStatus?.cooldownRemainingSec ?? 0,
-        reasonCode: clientSignal.reason || (isRulesFallback ? 'fallback_rules_active' : 'backup_model_active'),
-        messagePt: isRulesFallback
-          ? 'IA operando em modo de fallback pelas regras migratórias SERMIG/BCN enquanto a conexão principal se estabiliza.'
-          : `IA operando em modo de fallback pelo modelo reserva (${clientSignal.model || baseFallback}) para manter o atendimento contínuo.`,
-        messageEs: isRulesFallback
-          ? 'IA operando en modo de respaldo con las reglas migratorias SERMIG/BCN mientras se estabiliza la conexión principal.'
-          : `IA operando en modo de respaldo mediante el modelo alternativo (${clientSignal.model || baseFallback}) para mantener la continuidad.`,
+        reasonCode: isIntentionalKeylessMode
+          ? 'missing_api_key_local_rules'
+          : clientSignal.reason || (isRulesFallback ? 'fallback_rules_active' : 'backup_model_active'),
+        messagePt: isIntentionalKeylessMode
+          ? serverStatus?.messagePt ||
+            'Motor Local (SERMIG/BCN) em operação — todas as análises funcionam sem precisar de API key.'
+          : isRulesFallback
+            ? 'IA operando em modo de fallback pelas regras migratórias SERMIG/BCN enquanto a conexão principal se estabiliza.'
+            : `IA operando em modo de fallback pelo modelo reserva (${clientSignal.model || baseFallback}) para manter o atendimento contínuo.`,
+        messageEs: isIntentionalKeylessMode
+          ? serverStatus?.messageEs ||
+            'Motor Local (SERMIG/BCN) en operación — todos los análisis funcionan sin necesitar API key.'
+          : isRulesFallback
+            ? 'IA operando en modo de respaldo con las reglas migratorias SERMIG/BCN mientras se estabiliza la conexión principal.'
+            : `IA operando en modo de respaldo mediante el modelo alternativo (${clientSignal.model || baseFallback}) para mantener la continuidad.`,
         lastCheckedAt: new Date(clientSignal.timestampMs).toISOString(),
         lastTraceId: clientSignal.traceId,
         consecutiveFailures: 0,

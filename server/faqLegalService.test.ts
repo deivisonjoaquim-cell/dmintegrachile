@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { GenerateContentResponse } from '@google/genai';
 import {
   answerFaqFromLegalBase,
+  buildLocalFaqLegalAnswer,
+  LOCAL_FAQ_ENGINE_MODEL,
   resolveLatestLegalBaseDate,
   sanitizeFaqLegalInput,
   validateAndGroundFaqResponse,
@@ -145,23 +147,78 @@ test('answerFaqFromLegalBase returns structured grounded response using Gemini g
   }
 });
 
-test('answerFaqFromLegalBase propagates missing_api_key without fabricating fake AI text', async () => {
+test('answerFaqFromLegalBase works free without API key via grounded local SERMIG/BCN engine', async () => {
   const sanitized = sanitizeFaqLegalInput(SAMPLE_BODY);
   assert.equal(sanitized.ok, true);
   if (!sanitized.ok) return;
 
-  const outcome = await answerFaqFromLegalBase({
-    input: sanitized.input,
-    apiKey: '',
-  });
-  // Only asserts cleanly when env GEMINI_API_KEY is absent; if present in env, skip key error assertion
-  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY && !process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    assert.equal(outcome.ok, false);
-    if (!outcome.ok) {
-      assert.equal(outcome.statusCode, 503);
-      assert.equal(outcome.code, 'missing_api_key');
+  const prev = process.env.GEMINI_API_KEY;
+  const prev2 = process.env.GOOGLE_API_KEY;
+  const prev3 = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  const prev4 = process.env.API_KEY;
+  const prev5 = process.env.GROQ_API_KEY;
+  const prev6 = process.env.OPENROUTER_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.GOOGLE_API_KEY;
+  delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  delete process.env.API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+
+  try {
+    const outcome = await answerFaqFromLegalBase({
+      input: sanitized.input,
+      apiKey: '',
+      recordTelemetry: false,
+    });
+    assert.equal(outcome.ok, true);
+    if (outcome.ok) {
+      assert.equal(outcome.data.modeloUsado, LOCAL_FAQ_ENGINE_MODEL);
+      assert.equal(outcome.localFallback, true);
+      assert.equal(outcome.data.cobertura, 'coberto');
+      assert.equal(outcome.data.normasCitadas.length, 1);
+      assert.equal(outcome.data.normasCitadas[0].id, 'leg_mercosul');
+      assert.equal(outcome.data.subcategoriasRelacionadas.length, 1);
+      assert.match(outcome.data.subcategoriasRelacionadas[0], /^MERCOSUL —/);
+      assert.match(outcome.data.resposta, /fora do Chile/i);
     }
+
+    // Strict cloud-only mode (allowLocalFallback: false) still returns 503 missing_api_key
+    const strictOutcome = await answerFaqFromLegalBase({
+      input: sanitized.input,
+      apiKey: '',
+      allowLocalFallback: false,
+      recordTelemetry: false,
+    });
+    assert.equal(strictOutcome.ok, false);
+    if (!strictOutcome.ok) {
+      assert.equal(strictOutcome.statusCode, 503);
+      assert.equal(strictOutcome.code, 'missing_api_key');
+    }
+  } finally {
+    if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
+    if (prev2 !== undefined) process.env.GOOGLE_API_KEY = prev2;
+    if (prev3 !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = prev3;
+    if (prev4 !== undefined) process.env.API_KEY = prev4;
+    if (prev5 !== undefined) process.env.GROQ_API_KEY = prev5;
+    if (prev6 !== undefined) process.env.OPENROUTER_API_KEY = prev6;
   }
+});
+
+test('buildLocalFaqLegalAnswer honestly returns fora_da_base for unrelated topics and supports es-CL', () => {
+  const unrelated = sanitizeFaqLegalInput({
+    ...SAMPLE_BODY,
+    question: 'Qual o melhor restaurante de frutos do mar em Valparaíso?',
+    locale: 'es-CL',
+  });
+  assert.equal(unrelated.ok, true);
+  if (!unrelated.ok) return;
+
+  const res = buildLocalFaqLegalAnswer(unrelated.input);
+  assert.equal(res.cobertura, 'fora_da_base');
+  assert.equal(res.normasCitadas.length, 0);
+  assert.equal(res.proximoPassoSugerido, 'atendimento');
+  assert.match(res.resposta, /Base Legal interna/i);
 });
 
 test('validateAndGroundFaqResponse unwraps envelopes and grounds snake_case / numeroAno / case-insensitive citations', () => {
