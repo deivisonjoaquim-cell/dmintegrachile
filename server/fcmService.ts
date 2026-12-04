@@ -1,6 +1,6 @@
-import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { getMessaging, type Messaging } from 'firebase-admin/messaging';
+import type { App } from 'firebase-admin/app';
+import type { Firestore } from 'firebase-admin/firestore';
+import type { Messaging } from 'firebase-admin/messaging';
 import { loadFirebaseServerConfig } from './firebaseServerConfig.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
@@ -116,7 +116,12 @@ let cachedAdminApp: App | null = null;
 let cachedAdminDb: Firestore | null = null;
 let cachedAdminMessaging: Messaging | null = null;
 
-function getAdminServices(): { adminDb: Firestore; adminMessaging: Messaging } {
+async function getAdminServices(): Promise<{ adminDb: Firestore; adminMessaging: Messaging }> {
+  const [{ getApp, getApps, initializeApp }, { getFirestore }, { getMessaging }] = await Promise.all([
+    import('firebase-admin/app'),
+    import('firebase-admin/firestore'),
+    import('firebase-admin/messaging'),
+  ]);
   if (!cachedAdminApp) {
     cachedAdminApp = getApps().length
       ? getApp()
@@ -147,7 +152,7 @@ export async function dispatchProcessPushNotification(
   }
 
   try {
-    const { adminDb, adminMessaging } = getAdminServices();
+    const { adminDb, adminMessaging } = await getAdminServices();
     const tokenSnap = await adminDb
       .collection('fcmTokens')
       .where('clientId', '==', input.clientId.trim())

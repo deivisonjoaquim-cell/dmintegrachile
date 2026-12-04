@@ -24,5 +24,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "functions", "api/index.mjs"]
+  "exclude": ["dist", "functions", "api/index.mjs", "api/_serverBundle.mjs"]
 }

@@ -8,10 +8,10 @@
     "start": "node server.ts",
     "prebuild": "tsx scripts/preprocess-images.ts && tsc --noEmit",
     "optimize:images": "tsx scripts/preprocess-images.ts",
-    "build:api": "esbuild server.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=api/index.mjs",
+    "build:api": "esbuild server.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outfile=api/_serverBundle.mjs",
     "build": "vite build && npm run build:api",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js api/index.mjs",
+    "clean": "rm -rf dist server.js api/_serverBundle.mjs",
     "lint": "tsc --noEmit",
     "test": "tsx --test server/sermigLegalService.test.ts src/utils/formatters.test.ts src/utils/adminDocsLibrary.test.ts src/utils/breakthroughToolsEngine.test.ts src/utils/relocationToolsEngine.test.ts src/utils/strategicUpgradesEngine.test.ts src/utils/nextLevelUpgradesEngine.test.ts src/utils/attractionUpgradesEngine.test.ts src/utils/panelNavigation.test.ts src/utils/portalAccess.test.ts src/utils/diagnosticEngine.test.ts src/utils/sermigSimulator.test.ts src/utils/analyticsTracker.test.ts src/services/exchangeRateService.test.ts src/services/adminSecurityService.test.ts",
     "test:all": "sh -c 'tsx --test $(find src server -name \"*.test.ts\" -o -name \"*.test.tsx\" | sort)'"

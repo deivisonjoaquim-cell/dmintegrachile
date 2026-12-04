@@ -1,4 +1,3 @@
-import nodemailer from 'nodemailer';
 import type { CommunicationLog, EmailReminderRunStatus, EmailReminderSchedulePolicy } from '../src/types/domain.ts';
 import type { ExpirationItemKind, ExpirationSeverity } from '../src/utils/documentExpiration.ts';
 import {
@@ -8,7 +7,7 @@ import {
   normalizeEmailReminderPolicy,
   renderEmailTemplatePreview,
 } from '../src/utils/emailReminderSchedule.ts';
-import { formatDateBR } from '../src/utils/formatters.ts';
+import { formatDateBR } from '../src/utils/dateUtils.ts';
 
 export interface SmtpRuntimeConfig {
   host: string;
@@ -441,18 +440,40 @@ export function buildExpirationEmailTemplate(params: {
 }
 
 export function createNodemailerTransporter(config: SmtpRuntimeConfig): EmailTransportLike {
-  return nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.secure,
-    auth: {
-      user: config.user,
-      pass: config.pass,
+  let innerPromise: Promise<EmailTransportLike> | null = null;
+  const getInner = async (): Promise<EmailTransportLike> => {
+    if (!innerPromise) {
+      innerPromise = import('nodemailer').then((mod) => {
+        const nm = (mod.default ?? mod) as { createTransport: (opts: Record<string, unknown>) => EmailTransportLike };
+        return nm.createTransport({
+          host: config.host,
+          port: config.port,
+          secure: config.secure,
+          auth: {
+            user: config.user,
+            pass: config.pass,
+          },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+        });
+      });
+    }
+    return innerPromise;
+  };
+  return {
+    async verify() {
+      const t = await getInner();
+      if (typeof t.verify === 'function') {
+        return t.verify();
+      }
+      return true;
     },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-  });
+    async sendMail(mailOptions) {
+      const t = await getInner();
+      return t.sendMail(mailOptions);
+    },
+  };
 }
 
 export async function verifySmtpConnection(params?: {
