@@ -15,6 +15,7 @@ import { prefetchRouteChunk } from '../../utils/routePrefetch';
 
 interface SermigSimulatorShowcaseProps {
   whatsapp: string;
+  embedded?: boolean;
   onNavigateAction: (dest: string) => void;
 }
 
@@ -36,6 +37,7 @@ const PREVIEW_STEPS: PreviewStep[] = [
 
 export const SermigSimulatorShowcase: React.FC<SermigSimulatorShowcaseProps> = ({
   whatsapp,
+  embedded = false,
   onNavigateAction,
 }) => {
   const { isEsCL } = useLanguage();
@@ -48,10 +50,16 @@ export const SermigSimulatorShowcase: React.FC<SermigSimulatorShowcaseProps> = (
       : 'Olá! Quero saber como contratar a assessoria e liberar o acesso ao Simulador do Portal SERMIG da D&M Integra Chile.',
   );
 
+  const Wrapper = embedded ? 'div' : 'section';
+
   return (
-    <section
+    <Wrapper
       data-testid="sermig-simulator-promo"
-      className="relative overflow-hidden bg-[#070E1C] text-white border-y border-white/10 py-20 lg:py-28"
+      className={
+        embedded
+          ? 'relative overflow-hidden bg-[#070E1C] text-white border border-white/10 rounded-2xl p-6 sm:p-10'
+          : 'relative overflow-hidden bg-[#070E1C] text-white border-y border-white/10 py-20 lg:py-28'
+      }
     >
       {/* Subtle architectural gradient glow — restrained Fortune 500 aesthetic */}
       <div
@@ -62,7 +70,13 @@ export const SermigSimulatorShowcase: React.FC<SermigSimulatorShowcaseProps> = (
         }}
       />
 
-      <div className="relative max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+      <div
+        className={
+          embedded
+            ? 'relative grid grid-cols-1 lg:grid-cols-12 gap-10 items-center'
+            : 'relative max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center'
+        }
+      >
         {/* Left Column — Editorial Value Proposition & High-Intent CTAs */}
         <div className="lg:col-span-6 space-y-7">
           <div className="space-y-3">
@@ -378,6 +392,6 @@ export const SermigSimulatorShowcase: React.FC<SermigSimulatorShowcaseProps> = (
           </div>
         </div>
       </div>
-    </section>
+    </Wrapper>
   );
 };

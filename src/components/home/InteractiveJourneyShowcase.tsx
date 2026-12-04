@@ -15,6 +15,7 @@ interface InteractiveJourneyShowcaseProps {
   title?: string;
   subtitle?: string;
   imagemUrl?: string;
+  embedded?: boolean;
   onNavigateAction: (dest: string) => void;
 }
 
@@ -24,6 +25,7 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
   title,
   subtitle,
   imagemUrl,
+  embedded = false,
   onNavigateAction,
 }) => {
   const { locale } = useLanguage();
@@ -34,12 +36,10 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
 
   const currentPhase = phases[activeIndex] || phases[0];
 
-  return (
-    <section
-      className={`${sectionPad} bg-white dark:bg-[#0D1422] border-y border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white`}
-    >
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-14">
-        {/* Clean Editorial Header */}
+  const innerBody = (
+    <div className={embedded ? 'space-y-10' : 'max-w-7xl mx-auto px-5 sm:px-8 space-y-14'}>
+      {!embedded && (
+        /* Clean Editorial Header */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
           <div className="lg:col-span-7 space-y-3">
             <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
@@ -61,6 +61,7 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
             </p>
           </div>
         </div>
+      )}
 
         {/* Clean 4-Column Horizontal Phase Tabs (Zero Clutter) */}
         <div
@@ -220,6 +221,15 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
           </div>
         </div>
       </div>
+  );
+
+  if (embedded) return innerBody;
+
+  return (
+    <section
+      className={`${sectionPad} bg-white dark:bg-[#0D1422] border-y border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white`}
+    >
+      {innerBody}
     </section>
   );
 };

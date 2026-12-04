@@ -12,6 +12,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 
 interface PortalPreviewShowcaseProps {
   sectionPad: string;
+  embedded?: boolean;
   onNavigateAction: (path: string) => void;
 }
 
@@ -19,6 +20,7 @@ type PreviewTabId = 'documentos' | 'timeline' | 'chegada';
 
 export const PortalPreviewShowcase: React.FC<PortalPreviewShowcaseProps> = ({
   sectionPad,
+  embedded = false,
   onNavigateAction,
 }) => {
   const { locale } = useLanguage();
@@ -46,12 +48,9 @@ export const PortalPreviewShowcase: React.FC<PortalPreviewShowcaseProps> = ({
     },
   ];
 
-  return (
-    <section
-      aria-labelledby="portal-preview-heading"
-      className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white`}
-    >
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-10">
+  const innerContent = (
+    <div className={embedded ? 'space-y-6' : 'max-w-7xl mx-auto px-5 sm:px-8 space-y-10'}>
+      {!embedded && (
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-2.5 max-w-2xl">
             <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
@@ -74,6 +73,7 @@ export const PortalPreviewShowcase: React.FC<PortalPreviewShowcaseProps> = ({
               : 'Sem e-mails perdidos nem ansiedade. Todo cliente contratado recebe acesso ao painel exclusivo com conferência documental, alertas de 60 dias e roteiro pós-chegada.'}
           </p>
         </div>
+      )}
 
         {/* Barra de seleção das 3 visões reais do Portal */}
         <div
@@ -328,6 +328,16 @@ export const PortalPreviewShowcase: React.FC<PortalPreviewShowcaseProps> = ({
           </div>
         </div>
       </div>
+  );
+
+  if (embedded) return innerContent;
+
+  return (
+    <section
+      aria-labelledby="portal-preview-heading"
+      className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white`}
+    >
+      {innerContent}
     </section>
   );
 };

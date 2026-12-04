@@ -97,7 +97,8 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
       ? partnersPublic
       : partnersPublic.filter((p) => matchesPartnerMacroGroup(p.categoria, macroGroup));
 
-  const visibleLivePartners = filteredLivePartners.slice(0, maxLiveItems);
+  const effectiveLimit = variant === 'home' ? Math.min(3, maxLiveItems) : maxLiveItems;
+  const visibleLivePartners = filteredLivePartners.slice(0, effectiveLimit);
 
   const buildPartnerWaGreeting = (partner: PartnerPublic) =>
     isEs
@@ -164,6 +165,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
       <CuratedPartnerNetwork
         locale={locale}
         whatsapp={whatsapp}
+        compact={variant === 'home'}
         onNavigate={onNavigate}
         onExploreVertical={
           variant === 'home' && partnersPublic.length > 0
@@ -386,8 +388,9 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
 
   return (
     <section
+      id="sec-parceiros"
       data-testid="home-partners-section"
-      className={`cv-auto ${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] border-t border-[#E5E7EB] dark:border-[#1E293B]`}
+      className={`cv-auto ${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] scroll-mt-20`}
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8">{innerContent}</div>
     </section>

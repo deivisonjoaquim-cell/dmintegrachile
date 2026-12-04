@@ -21,16 +21,12 @@ import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/forma
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
 import {
-  ConsultancyDecisionComparator,
   FaqLegalAiAssistant,
   HeroShowcase,
-  HomeClientToolsShowcase,
-  HomeLiveChileCostBand,
+  HomeDecisionToolsHub,
+  HomeExperienceHub,
+  HomePlanningHub,
   HomeVideoGuidesShowcase,
-  InteractiveJourneyShowcase,
-  PortalPreviewShowcase,
-  RouteComparatorCard,
-  SermigSimulatorShowcase,
   SmartJourneyConcierge,
 } from './home';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
@@ -197,9 +193,10 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       return (
         <React.Fragment key={sec.id}>
           <section
-            className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white`}
+            id="sec-servicos"
+            className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white scroll-mt-20`}
           >
-            <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-20 lg:space-y-24">
+            <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-16 lg:space-y-20">
             {/* 1. Áreas de Prática — Editorial header with CMS photo + Hairline-separated grid */}
             <div className="space-y-12">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -276,10 +273,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               </div>
             </div>
 
-            {/* 2. Consulta Rápida de Rota Legal */}
-            {showComparator && <RouteComparatorCard onNavigateAction={navigateAction} />}
-
-            {/* 3. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
+            {/* 2. Modalidades de Assessoria — Clean 3-column Corporate Tier Comparison */}
             <div className="space-y-10">
               <div className="max-w-3xl space-y-3">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
@@ -416,52 +410,36 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 </div>
               </div>
 
-              <ConsultancyDecisionComparator
+              <HomeDecisionToolsHub
                 whatsapp={empresa.whatsapp}
+                showRouteComparator={showComparator}
                 onNavigateAction={navigateAction}
               />
             </div>
           </div>
           </section>
 
-          {/* Dedicated Alternating Section: Live CLP/BRL Exchange Rate & Free Interactive Tools Suite */}
-          <section
-            aria-label={
-              locale === 'es-CL'
-                ? 'Planificación financiera y herramientas gratuitas'
-                : 'Planejamento financeiro e ferramentas gratuitas'
-            }
-            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E2E47] text-[#0B1628] dark:text-white`}
-          >
-            <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-16 lg:space-y-20">
-              <HomeLiveChileCostBand onNavigateAction={navigateAction} />
-              <HomeClientToolsShowcase onNavigateAction={navigateAction} />
-            </div>
-          </section>
+          {/* Dedicated Alternating Section: Live CLP/BRL Exchange Rate & 9 Free Interactive Tools Hub */}
+          <HomePlanningHub
+            sectionPad={sectionPad}
+            onNavigateAction={navigateAction}
+          />
         </React.Fragment>
       );
     }
 
     if (key === 'como_funciona') {
       return (
-        <React.Fragment key={sec.id}>
-          <InteractiveJourneyShowcase
-            sectionPad={sectionPad}
-            eyebrow={meta.eyebrow ? translateText(String(meta.eyebrow)) : undefined}
-            title={translateText(sec.titulo)}
-            subtitle={translateText(sec.subtitulo)}
-            imagemUrl={sec.imagemUrl}
-            onNavigateAction={navigateAction}
-          />
-          <SermigSimulatorShowcase
-            whatsapp={empresa.whatsapp}
-            onNavigateAction={navigateAction}
-          />
-          <PortalPreviewShowcase
-            sectionPad={sectionPad}
-            onNavigateAction={navigateAction}
-          />
-        </React.Fragment>
+        <HomeExperienceHub
+          key={sec.id}
+          sectionPad={sectionPad}
+          eyebrow={meta.eyebrow ? translateText(String(meta.eyebrow)) : undefined}
+          title={translateText(sec.titulo)}
+          subtitle={translateText(sec.subtitulo)}
+          imagemUrl={sec.imagemUrl}
+          whatsapp={empresa.whatsapp}
+          onNavigateAction={navigateAction}
+        />
       );
     }
 
@@ -472,8 +450,9 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
       return (
         <section
+          id="sec-diferenciais"
           key={sec.id}
-          className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white cv-auto`}
+          className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white cv-auto scroll-mt-20`}
         >
           <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
             {!noImage && (
@@ -615,7 +594,8 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       return (
         <React.Fragment key={sec.id}>
           <section
-            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-y border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white cv-auto`}
+            id="sec-quem-somos"
+            className={`${sectionPad} bg-[#F7F8FA] dark:bg-[#070B12] border-t border-[#E5E7EB] dark:border-[#1E293B] text-[#0B1628] dark:text-white cv-auto scroll-mt-20`}
           >
             <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
               <div className="lg:col-span-7 space-y-6">
@@ -717,7 +697,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
             </div>
 
             {/* Galeria Editorial de Trabalho no Escritório */}
-            <div className="max-w-7xl mx-auto px-5 sm:px-8 mt-16 pt-14 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+            <div className="max-w-7xl mx-auto px-5 sm:px-8 mt-12 pt-10 border-t border-[#E5E7EB] dark:border-[#1E293B]">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
@@ -859,7 +839,8 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
             />
           )}
           <section
-            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B]`}
+            id="sec-faq"
+            className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] scroll-mt-20`}
           >
           <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">

@@ -188,6 +188,39 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Índice Rápido da Página Inicial (não-sticky, 1 clique até cada seção) */}
+        <nav
+          aria-label={isEs ? 'Navegación rápida de la página' : 'Navegação rápida da página'}
+          className="mt-8 pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs"
+        >
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#64748B] dark:text-slate-400 shrink-0">
+            {isEs ? 'Ir directo a:' : 'Ir direto para:'}
+          </span>
+          {[
+            { id: 'sec-servicos', pt: 'Serviços & Planos', es: 'Servicios y Planes' },
+            { id: 'sec-ferramentas', pt: 'Câmbio & Ferramentas', es: 'Cambio y Herramientas' },
+            { id: 'sec-como-funciona', pt: 'Como Funciona', es: 'Cómo Funciona' },
+            { id: 'sec-quem-somos', pt: 'Quem Somos', es: 'Quiénes Somos' },
+            { id: 'sec-parceiros', pt: 'Parceiros', es: 'Aliados' },
+            { id: 'guias-em-video', pt: 'Vídeos', es: 'Videos' },
+            { id: 'sec-faq', pt: 'Dúvidas & IA', es: 'Dudas e IA' },
+          ].map((anchor) => (
+            <button
+              key={anchor.id}
+              type="button"
+              onClick={() => {
+                const target = document.getElementById(anchor.id);
+                if (target) {
+                  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }}
+              className="font-medium text-[#475569] dark:text-slate-300 hover:text-[#0F3D91] dark:hover:text-[#E5C77B] transition-colors whitespace-nowrap"
+            >
+              {isEs ? anchor.es : anchor.pt}
+            </button>
+          ))}
+        </nav>
       </div>
     </section>
   );

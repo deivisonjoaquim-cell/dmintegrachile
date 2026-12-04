@@ -130,7 +130,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const headerCtaDest = hasCustomPublicCta ? lc.destinoCtaCabecalho! : '/diagnostico';
   const headerCtaLabel = hasCustomPublicCta
     ? translateText(lc.textoCtaCabecalho || t.headerCtaDiagnostic)
-    : t.headerCtaDiagnostic;
+    : isEs
+      ? 'Diagnóstico Gratis'
+      : 'Diagnóstico Gratuito';
+  const showFooterCtaBanner = currentPath !== '/' && currentPath !== '/diagnostico';
 
   const handleHeaderCtaClick = () => {
     setMobileMenuOpen(false);
@@ -175,7 +178,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
       </a>
 
       <header className={headerClass}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[68px] lg:h-[76px] flex items-center justify-between gap-3 lg:gap-6">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] lg:h-[76px] flex items-center justify-between gap-2 xl:gap-4">
           {/* Zona 1: Marca Institucional (padrão original preservado) */}
           <a
             href="#/"
@@ -184,7 +187,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               e.preventDefault();
               onNavigate('/');
             }}
-            className="flex items-center gap-3 min-w-0 whitespace-nowrap shrink-0 rounded-md py-1 focus-visible:outline-2 focus-visible:outline-[#0F3D91] dark:focus-visible:outline-[#60A5FA]"
+            className="flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md py-1 focus-visible:outline-2 focus-visible:outline-[#0F3D91] dark:focus-visible:outline-[#60A5FA]"
           >
             {useInstitutionalHeaderLogo ? (
               <InstitutionalBrandMark tone="auto" size="header" />
@@ -210,7 +213,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
           {/* Zona 2: Navegação Principal Limpa */}
           <nav
-            className="hidden lg:flex items-center justify-center gap-1 xl:gap-1.5 min-w-0"
+            className="hidden lg:flex items-center justify-center gap-0.5 xl:gap-1"
             aria-label={isEs ? 'Navegación principal' : 'Navegação principal'}
           >
             {desktopNavItems.map((item) => {
@@ -227,7 +230,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     e.preventDefault();
                     onNavigate(item.path);
                   }}
-                  className={`relative px-2.5 xl:px-3 py-2 rounded-lg text-[13.5px] tracking-[-0.005em] whitespace-nowrap shrink-0 transition-colors ${
+                  className={`relative px-2 xl:px-2.5 py-2 rounded-lg text-[13px] tracking-[-0.005em] whitespace-nowrap shrink-0 transition-colors ${
                     active
                       ? 'text-[#0B1628] dark:text-white font-semibold bg-slate-100/80 dark:bg-white/[0.06]'
                       : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100/60 dark:hover:bg-white/[0.04]'
@@ -237,7 +240,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 -bottom-[1px] h-[2px] rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]"
+                      className="absolute inset-x-2.5 -bottom-[1px] h-[2px] rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]"
                     />
                   )}
                 </a>
@@ -246,7 +249,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           </nav>
 
           {/* Zona 3: Utilitários Discretos + CTA Primário */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               data-testid="navbar-quick-search"
@@ -289,7 +292,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               type="button"
               onMouseEnter={() => prefetchRouteChunk(headerCtaDest)}
               onClick={handleHeaderCtaClick}
-              className={`hidden lg:inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
+              className={`hidden lg:inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-[12.5px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                 currentPath === headerCtaDest
                   ? 'bg-slate-100 dark:bg-white/[0.08] text-[#0B1628] dark:text-white border border-slate-200 dark:border-slate-700'
                   : 'bg-[#0B1628] hover:bg-[#142544] text-white dark:bg-[#E5C77B] dark:hover:bg-[#d8b865] dark:text-[#070E1C] shadow-xs'
@@ -415,44 +418,46 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         style={{ backgroundColor: 'var(--color-footer-bg)' }}
       >
         <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8 pt-14 pb-12 lg:pt-16 lg:pb-14">
-          {/* Faixa Executiva de Conversão no Topo do Rodapé */}
-          <div className="rounded-2xl bg-white/[0.035] border border-white/[0.08] p-6 sm:p-8 mb-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-1.5 max-w-2xl">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E5C77B]">
-                {isEs ? 'Planificación migratoria estructurada' : 'Planejamento migratório estruturado'}
-              </p>
-              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-                {isEs
-                  ? '¿Listo para organizar tu mudanza o residencia en Chile con seguridad?'
-                  : 'Pronto para organizar sua mudança ou residência no Chile com segurança?'}
-              </h2>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                {isEs
-                  ? 'Completa el diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo.'
-                  : 'Faça o diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe.'}
-              </p>
+          {/* Faixa Executiva de Conversão no Topo do Rodapé (exibida em páginas internas para evitar duplicidade com o banner final da Home) */}
+          {showFooterCtaBanner && (
+            <div className="rounded-2xl bg-white/[0.035] border border-white/[0.08] p-6 sm:p-8 mb-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E5C77B]">
+                  {isEs ? 'Planificación migratoria estructurada' : 'Planejamento migratório estruturado'}
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  {isEs
+                    ? '¿Listo para organizar tu mudanza o residencia en Chile con seguridad?'
+                    : 'Pronto para organizar sua mudança ou residência no Chile com segurança?'}
+                </h2>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  {isEs
+                    ? 'Completa el diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo.'
+                    : 'Faça o diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
+                  onClick={() => onNavigate('/diagnostico')}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#E5C77B] hover:bg-[#d8b865] text-[#070E1C] text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  {t.headerCtaDiagnostic}
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <a
+                  href={waFloatingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-white text-sm font-medium transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  {isEs ? 'WhatsApp directo' : 'Falar no WhatsApp'}
+                </a>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
-                onClick={() => onNavigate('/diagnostico')}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#E5C77B] hover:bg-[#d8b865] text-[#070E1C] text-sm font-semibold transition-colors cursor-pointer"
-              >
-                {t.headerCtaDiagnostic}
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <a
-                href={waFloatingUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-white text-sm font-medium transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                {isEs ? 'WhatsApp directo' : 'Falar no WhatsApp'}
-              </a>
-            </div>
-          </div>
+          )}
 
           {/* Grade Equilibrada de 4 Colunas */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-12 border-b border-white/[0.08]">

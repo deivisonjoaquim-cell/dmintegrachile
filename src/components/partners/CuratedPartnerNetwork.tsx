@@ -240,84 +240,88 @@ export const CuratedPartnerNetwork: React.FC<CuratedPartnerNetworkProps> = ({
               >
                 <div>
                   {/* Editorial Visual Portrait with Contrast Scrim */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#070E1C]">
+                  <div className={`relative ${compact ? 'aspect-[16/10]' : 'aspect-[4/3]'} w-full overflow-hidden bg-[#070E1C]`}>
                     <OptimizedImage
                       src={vertical.portraitUrl}
                       alt={isEs ? vertical.portraitAltEs : vertical.portraitAltPt}
-                      sizes="(max-width: 768px) 100vw, 33vw"
+                      sizes={compact ? '(max-width: 768px) 100vw, 25vw' : '(max-width: 768px) 100vw, 33vw'}
                       className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                     />
                     <div
                       aria-hidden="true"
                       className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/95 via-[#070E1C]/35 to-transparent"
                     />
-                    <div className="absolute inset-x-0 bottom-0 p-4 space-y-1">
+                    <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 space-y-1">
                       <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#E5C77B] border-b border-[#E5C77B]/45 pb-1">
                         <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{isEs ? vertical.sealEs : vertical.sealPt}</span>
+                        <span className="truncate">{isEs ? vertical.sealEs : vertical.sealPt}</span>
                       </div>
-                      <p className="text-[11px] text-slate-200 leading-snug">
+                      <p className="text-[11px] text-slate-200 leading-snug line-clamp-1">
                         {isEs ? vertical.regionEs : vertical.regionPt}
                       </p>
                     </div>
                   </div>
 
                   {/* Card Body */}
-                  <div className="p-5 sm:p-6 space-y-4">
-                    <div className="space-y-1.5">
+                  <div className={compact ? 'p-4 sm:p-5 space-y-3' : 'p-5 sm:p-6 space-y-4'}>
+                    <div className="space-y-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8C6D14] dark:text-[#E5C77B]">
                         <VerticalIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{isEs ? vertical.categoryLabelEs : vertical.categoryLabelPt}</span>
+                        <span className="truncate">{isEs ? vertical.categoryLabelEs : vertical.categoryLabelPt}</span>
                       </div>
-                      <h4 className="font-display text-lg font-bold text-[#0B1628] dark:text-white leading-snug">
+                      <h4 className={`font-display ${compact ? 'text-base' : 'text-lg'} font-bold text-[#0B1628] dark:text-white leading-snug`}>
                         {isEs ? vertical.titleEs : vertical.titlePt}
                       </h4>
                     </div>
 
-                    <p className="text-xs sm:text-[13px] text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                    <p className={`text-xs sm:text-[13px] text-[#4B5563] dark:text-slate-300 leading-relaxed ${compact ? 'line-clamp-3' : ''}`}>
                       {isEs ? vertical.summaryEs : vertical.summaryPt}
                     </p>
 
-                    {/* Explicit Role Separation Matrix (Hairline Divided — Zero Nested Boxes) */}
-                    <dl className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2 text-xs">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="font-semibold text-[#64748B] dark:text-slate-400 shrink-0">
-                          {isEs ? 'Rol de D&M:' : 'Papel da D&M:'}
-                        </dt>
-                        <dd className="text-right font-semibold text-[#0B1628] dark:text-white">
-                          {isEs ? vertical.dmRoleEs : vertical.dmRolePt}
-                        </dd>
-                      </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="font-semibold text-[#64748B] dark:text-slate-400 shrink-0">
-                          {isEs ? 'Ejecución:' : 'Execução:'}
-                        </dt>
-                        <dd className="text-right text-[#334155] dark:text-slate-200">
-                          {isEs ? vertical.partnerExecutionEs : vertical.partnerExecutionPt}
-                        </dd>
-                      </div>
-                    </dl>
+                    {!compact && (
+                      <>
+                        {/* Explicit Role Separation Matrix (Hairline Divided — Zero Nested Boxes) */}
+                        <dl className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2 text-xs">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <dt className="font-semibold text-[#64748B] dark:text-slate-400 shrink-0">
+                              {isEs ? 'Rol de D&M:' : 'Papel da D&M:'}
+                            </dt>
+                            <dd className="text-right font-semibold text-[#0B1628] dark:text-white">
+                              {isEs ? vertical.dmRoleEs : vertical.dmRolePt}
+                            </dd>
+                          </div>
+                          <div className="flex items-baseline justify-between gap-3">
+                            <dt className="font-semibold text-[#64748B] dark:text-slate-400 shrink-0">
+                              {isEs ? 'Ejecución:' : 'Execução:'}
+                            </dt>
+                            <dd className="text-right text-[#334155] dark:text-slate-200">
+                              {isEs ? vertical.partnerExecutionEs : vertical.partnerExecutionPt}
+                            </dd>
+                          </div>
+                        </dl>
 
-                    {/* Deliverables */}
-                    <ul className="space-y-1.5 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-                      {(isEs ? vertical.deliverablesEs : vertical.deliverablesPt).map((item) => (
-                        <li
-                          key={item}
-                          className="flex items-start gap-2 text-xs text-[#374151] dark:text-slate-300 leading-snug"
-                        >
-                          <Check
-                            className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5"
-                            aria-hidden="true"
-                          />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
+                        {/* Deliverables */}
+                        <ul className="space-y-1.5 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+                          {(isEs ? vertical.deliverablesEs : vertical.deliverablesPt).map((item) => (
+                            <li
+                              key={item}
+                              className="flex items-start gap-2 text-xs text-[#374151] dark:text-slate-300 leading-snug"
+                            >
+                              <Check
+                                className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5"
+                                aria-hidden="true"
+                              />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
 
-                    {/* Scope Disclaimer */}
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-relaxed pt-2 border-t border-[#E5E7EB]/70 dark:border-[#1E293B]">
-                      {isEs ? vertical.disclaimerEs : vertical.disclaimerPt}
-                    </p>
+                        {/* Scope Disclaimer */}
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-relaxed pt-2 border-t border-[#E5E7EB]/70 dark:border-[#1E293B]">
+                          {isEs ? vertical.disclaimerEs : vertical.disclaimerPt}
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
 
