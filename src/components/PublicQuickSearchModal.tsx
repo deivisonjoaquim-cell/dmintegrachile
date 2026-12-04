@@ -3,11 +3,13 @@ import {
   ArrowRight,
   Compass,
   FileSearch,
+  RotateCcw,
   Search,
   Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { TOOLS_CATALOG, TOOL_PILLARS } from '../utils/toolsCatalog';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
@@ -52,10 +54,20 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
   onClose,
   onNavigate,
 }) => {
+  const { diagnosticCache } = useApp();
   const { isEsCL } = useLanguage();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+
+  const quickTopics = isEsCL
+    ? ['Mercosur', 'Costo familiar', 'Impuestos', 'Apostilla', 'Mapa']
+    : ['Mercosul', 'Custo familiar', 'Impostos', 'Apostila', 'Mapa'];
+
+  const activeDraft = diagnosticCache.draft && diagnosticCache.draft.completionPct > 0
+    ? diagnosticCache.draft
+    : null;
 
   const items = useMemo<SearchItem[]>(() => {
     const pillarLabelById = new Map(
@@ -152,8 +164,26 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
       },
     ];
 
-    return [...pageItems.slice(0, 1), ...toolItems, ...pageItems.slice(1)];
-  }, [isEsCL]);
+    const draftResumeItem: SearchItem[] = activeDraft
+      ? [
+          {
+            id: 'resume_diagnostico_draft',
+            group: 'pagina',
+            title: isEsCL
+              ? `Retomar mi diagnóstico (Paso ${activeDraft.step} de 6)`
+              : `Retomar meu diagnóstico (Etapa ${activeDraft.step} de 6)`,
+            subtitle: isEsCL
+              ? `${activeDraft.completionPct}% completado · Continúa exactamente donde lo dejaste`
+              : `${activeDraft.completionPct}% preenchido · Continue exatamente de onde parou`,
+            meta: isEsCL ? 'Borrador guardado' : 'Rascunho salvo',
+            path: '/diagnostico',
+            keywords: 'retomar continuar rascunho diagnostico salvo andamento visto',
+          },
+        ]
+      : [];
+
+    return [...draftResumeItem, ...pageItems.slice(0, 1), ...toolItems, ...pageItems.slice(1)];
+  }, [isEsCL, activeDraft]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim());
@@ -176,6 +206,14 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const activeButton = listRef.current.querySelector<HTMLButtonElement>(
+      `[data-search-idx="${selectedIndex}"]`,
+    );
+    activeButton?.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedIndex]);
 
   useEffect(() => {
     if (!open) return;
@@ -246,8 +284,30 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
           </button>
         </div>
 
+        {/* Atalhos rápidos de filtro quando a busca está vazia */}
+        {!query.trim() && (
+          <div className="px-4 sm:px-5 py-2.5 bg-[#FAF9F6] dark:bg-[#0A101D] border-b border-[#ECE6DA] dark:border-[#1E2E47] flex items-center gap-1.5 overflow-x-auto">
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0 mr-1">
+              {isEsCL ? 'Populares:' : 'Mais buscados:'}
+            </span>
+            {quickTopics.map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                onClick={() => setQuery(topic)}
+                className="px-2.5 py-1 rounded-md border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91]/40 dark:hover:border-[#60A5FA]/40 text-[11px] font-medium text-[#0B1F33] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Lista de resultados */}
-        <div className="max-h-[62vh] overflow-y-auto divide-y divide-[#F1EDE4] dark:divide-[#17253B]">
+        <div
+          ref={listRef}
+          className="max-h-[58vh] overflow-y-auto divide-y divide-[#F1EDE4] dark:divide-[#17253B]"
+        >
           {filtered.length === 0 ? (
             <div className="py-10 px-6 text-center space-y-2">
               <FileSearch className="w-7 h-7 text-slate-400 mx-auto" aria-hidden="true" />
@@ -263,11 +323,19 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
           ) : (
             filtered.map((item, idx) => {
               const active = idx === selectedIndex;
-              const Icon = item.group === 'ferramenta' ? Wrench : item.id === 'page_diagnostico' ? Sparkles : Compass;
+              const Icon =
+                item.id === 'resume_diagnostico_draft'
+                  ? RotateCcw
+                  : item.group === 'ferramenta'
+                    ? Wrench
+                    : item.id === 'page_diagnostico'
+                      ? Sparkles
+                      : Compass;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-search-idx={idx}
                   onMouseEnter={() => {
                     setSelectedIndex(idx);
                     prefetchRouteChunk(item.path.split('?')[0]);

@@ -5,6 +5,7 @@ import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { buildWhatsAppUrl, formatDateBR, openExternalSafe } from '../utils/formatters';
+import { computeScrollProgress, shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
 import { LanguageFlagSelector } from './LanguageFlagSelector';
@@ -28,12 +29,14 @@ const DEFAULT_NAV_LINKS = [
 ];
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate, children }) => {
-  const { empresa, userProfile } = useApp();
+  const { empresa, userProfile, hasDiagnosticDraft, diagnosticCache } = useApp();
   const { locale, setLocale, t, translateText } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [scrollY, setScrollY] = useState(0);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const isEs = locale === 'es-CL';
 
   useEffect(() => {
@@ -48,13 +51,34 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   }, []);
 
   useEffect(() => {
-    const onScroll = () => {
-      setShowScrollTop(window.scrollY > 520);
+    let rafId = 0;
+    const syncScroll = () => {
+      rafId = 0;
+      const y = window.scrollY || 0;
+      setScrollY(y);
+      setShowScrollTop(y > 520);
+      setScrollProgress(
+        computeScrollProgress(
+          y,
+          document.documentElement.scrollHeight,
+          window.innerHeight,
+        ),
+      );
     };
-    onScroll();
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(syncScroll);
+      }
+    };
+    syncScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [currentPath]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -127,12 +151,22 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
     Boolean(lc.destinoCtaCabecalho) &&
     lc.destinoCtaCabecalho !== '/entrar-equipe' &&
     lc.destinoCtaCabecalho !== '/painel';
+  const hasActiveResumeDraft = Boolean(
+    hasDiagnosticDraft &&
+      diagnosticCache.draft &&
+      diagnosticCache.draft.completionPct > 0 &&
+      currentPath !== '/diagnostico',
+  );
   const headerCtaDest = hasCustomPublicCta ? lc.destinoCtaCabecalho! : '/diagnostico';
   const headerCtaLabel = hasCustomPublicCta
     ? translateText(lc.textoCtaCabecalho || t.headerCtaDiagnostic)
-    : isEs
-      ? 'Diagnóstico Gratis'
-      : 'Diagnóstico Gratuito';
+    : hasActiveResumeDraft
+      ? isEs
+        ? `Retomar (${diagnosticCache.draft!.completionPct}%)`
+        : `Retomar (${diagnosticCache.draft!.completionPct}%)`
+      : isEs
+        ? 'Diagnóstico Gratis'
+        : 'Diagnóstico Gratuito';
   const showFooterCtaBanner = currentPath !== '/' && currentPath !== '/diagnostico';
 
   const handleHeaderCtaClick = () => {
@@ -150,11 +184,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
     t.mobileBar.waGreeting(empresa.nome_empresa),
   );
 
-  const showMobileCtaBar =
-    lc.mostrarBarraCtaMobile !== false &&
-    currentPath !== '/diagnostico' &&
-    currentPath !== '/acompanhar' &&
-    currentPath !== '/entrar-equipe';
+  const showMobileCtaBar = shouldShowMobileStickyBar({
+    enabledByConfig: lc.mostrarBarraCtaMobile !== false,
+    currentPath,
+    scrollY,
+  });
 
   const headerClass =
     headerStyle === 'minimal'
@@ -405,6 +439,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                 </div>
               </div>
             </div>
+          </div>
+        )}
+        {/* Barra sutil de progresso de leitura (GPU-composited transform, 0px de altura extra) */}
+        {scrollProgress > 0.01 && (
+          <div
+            aria-hidden="true"
+            data-testid="header-scroll-progress"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent overflow-hidden"
+          >
+            <div
+              className="h-full w-full origin-left bg-[#0F3D91] dark:bg-[#E5C77B] transition-transform duration-150 ease-out"
+              style={{ transform: `scaleX(${scrollProgress.toFixed(4)})` }}
+            />
           </div>
         )}
       </header>
@@ -681,26 +728,37 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         </div>
       </footer>
 
-      {/* Barra inferior fixa CTA compacta no mobile (mantém chrome fixo total < 15% da altura) */}
+      {/* Barra inferior fixa CTA compacta no mobile (surge após rolar o hero; mantém chrome fixo total <= 14% da altura) */}
       {showMobileCtaBar && (
-        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur border-t border-[#E5E7EB] dark:border-[#1E293B] px-4 py-2 flex items-center gap-2.5 no-print">
+        <div
+          data-testid="mobile-sticky-cta-bar"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] px-3.5 py-2 flex items-center gap-2 no-print shadow-[0_-6px_20px_rgba(11,22,40,0.08)]"
+        >
           <button
             type="button"
             onTouchStart={() => prefetchRouteChunk('/diagnostico')}
             onClick={() => onNavigate('/diagnostico')}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white min-h-[40px]"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] min-h-[38px] whitespace-nowrap shrink-0"
           >
-            {t.mobileBar.diagnosticCta}
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span className="truncate">
+              {hasActiveResumeDraft
+                ? isEs
+                  ? `Retomar (${diagnosticCache.draft!.completionPct}%)`
+                  : `Retomar (${diagnosticCache.draft!.completionPct}%)`
+                : isEs
+                  ? 'Diagnóstico Gratis'
+                  : 'Diagnóstico Grátis'}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </button>
           <a
             href={waFloatingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[#0B1628] dark:text-white text-xs font-semibold min-h-[40px]"
+            className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[#0B1628] dark:text-white text-xs font-semibold min-h-[38px] whitespace-nowrap shrink-0"
           >
-            <MessageCircle className="w-3.5 h-3.5" />
-            {t.mobileBar.whatsappCta}
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            WhatsApp
           </a>
         </div>
       )}

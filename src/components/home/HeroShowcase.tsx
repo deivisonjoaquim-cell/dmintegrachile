@@ -13,6 +13,7 @@ import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import { formatBrlToClpLabel, formatClp1000ToBrlLabel } from '../../services/exchangeRateService';
 import { formatClp } from '../../utils/chileCostOfLiving';
 import { sanitizeHtml } from '../../utils/formatters';
+import { shouldRenderHeroSecondaryCopy } from '../../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 import { OptimizedImage } from '../OptimizedImage';
 
@@ -67,6 +68,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
         { value: 'Ley 21.325', label: 'Segurança jurídica real', note: 'Conformidade total com o SERMIG' },
       ];
 
+  const showSecondaryHtml = shouldRenderHeroSecondaryCopy(heroSubtitle, heroHtml);
+
   const scopeMilestones = isEs
     ? [
         {
@@ -74,18 +77,24 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           stageTag: 'Desde Brasil',
           title: 'Diagnóstico & Estrategia Legal',
           desc: 'Definimos tu visa ideal, checklist apostillado y cronograma exacto antes de viajar.',
+          actionLabel: 'Iniciar diagnóstico',
+          actionPath: '/diagnostico',
         },
         {
           step: '02',
           stageTag: 'Portal SERMIG',
           title: 'Protocolo SERMIG & Estampado',
           desc: 'Revisión técnica rigurosa, seguimiento de plazos y acompañamiento hasta el Estampado Electrónico.',
+          actionLabel: 'Ver checklist y tasas',
+          actionPath: '/ferramentas?tool=checklist',
         },
         {
           step: '03',
           stageTag: 'En Chile',
           title: 'Emisión de Cédula (RUT)',
           desc: 'Orientación completa para PDI, agendamiento en Registro Civil y emisión de tu RUT chileno.',
+          actionLabel: 'Explorar red aliada',
+          actionPath: '/parceiros',
         },
       ]
     : [
@@ -94,18 +103,24 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           stageTag: 'No Brasil',
           title: 'Diagnóstico & Rota Legal',
           desc: 'Definimos o visto ideal, checklist apostilado e cronograma documental antes do embarque.',
+          actionLabel: 'Iniciar diagnóstico',
+          actionPath: '/diagnostico',
         },
         {
           step: '02',
           stageTag: 'Portal SERMIG',
           title: 'Protocolo SERMIG & Estampado',
           desc: 'Conferência técnica rigorosa e acompanhamento contínuo até o Estampado Electrónico.',
+          actionLabel: 'Ver checklist e taxas',
+          actionPath: '/ferramentas?tool=checklist',
         },
         {
           step: '03',
           stageTag: 'No Chile',
           title: 'Emissão da Cédula (RUT)',
           desc: 'Orientação completa para registro na PDI, agendamento no Registro Civil e emissão do seu RUT.',
+          actionLabel: 'Explorar rede parceira',
+          actionPath: '/parceiros',
         },
       ];
 
@@ -139,14 +154,14 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
         />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-12 pb-12 lg:pt-16 lg:pb-14">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-9 pb-10 lg:pt-11 lg:pb-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left 7 Columns — Editorial Headline & Primary Conversion Actions */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: EASE_EXECUTIVE }}
-            className="lg:col-span-7 space-y-5"
+            className="lg:col-span-7 space-y-4"
           >
             <div className="flex items-center gap-3">
               <span aria-hidden="true" className="h-px w-9 bg-[#C9A86A]" />
@@ -155,22 +170,22 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
               </p>
             </div>
 
-            <h1 className="font-display text-[clamp(2.15rem,4.1vw,3.45rem)] font-bold tracking-[-0.032em] text-white leading-[1.06] text-balance">
+            <h1 className="font-display text-[clamp(2rem,3.65vw,3.15rem)] font-bold tracking-[-0.032em] text-white leading-[1.07] text-balance">
               {heroTitle}
             </h1>
 
-            <p className="text-base sm:text-[17px] text-slate-200 leading-[1.62] max-w-2xl">
+            <p className="text-base sm:text-[16.5px] text-slate-200 leading-[1.6] max-w-2xl">
               {heroSubtitle}
             </p>
 
-            {heroHtml && (
+            {showSecondaryHtml && heroHtml && (
               <div
                 className="text-sm text-slate-300 leading-relaxed max-w-xl"
                 dangerouslySetInnerHTML={{ __html: sanitizeHtml(heroHtml) }}
               />
             )}
 
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-1.5">
               <button
                 type="button"
                 onMouseEnter={() => prefetchRouteChunk(ctaDestino || '/diagnostico')}
@@ -216,8 +231,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
             className="lg:col-span-5"
           >
             <div className="rounded-2xl border border-white/15 border-t-[#C9A86A]/65 bg-[#091224]/90 backdrop-blur-md overflow-hidden shadow-[0_28px_72px_rgba(0,0,0,0.52)]">
-              <div className="p-6 sm:p-7 space-y-5">
-                <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-white/10">
                   <div className="space-y-1">
                     <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
                       {isEs ? 'Alcance Exclusivo · Inmigración' : 'Atuação Exclusiva · Imigração'}
@@ -233,17 +248,26 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   </div>
                 </div>
 
-                <ol className="space-y-2.5">
+                <ol className="space-y-2">
                   {scopeMilestones.map((item, idx) => {
                     const active = activeMilestone === idx;
                     return (
                       <li key={item.step}>
                         <button
                           type="button"
-                          onMouseEnter={() => setActiveMilestone(idx)}
+                          onMouseEnter={() => {
+                            setActiveMilestone(idx);
+                            prefetchRouteChunk(item.actionPath.split('?')[0]);
+                          }}
                           onFocus={() => setActiveMilestone(idx)}
-                          onClick={() => setActiveMilestone(idx)}
-                          className={`w-full text-left rounded-xl p-3.5 border transition-all flex items-start gap-3.5 ${
+                          onClick={() => {
+                            if (active) {
+                              onNavigateAction(item.actionPath);
+                            } else {
+                              setActiveMilestone(idx);
+                            }
+                          }}
+                          className={`w-full text-left rounded-xl p-3 border transition-all flex items-start gap-3 ${
                             active
                               ? 'border-[#C9A86A]/45 bg-white/[0.06]'
                               : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.04]'
@@ -266,6 +290,12 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                               </span>
                             </div>
                             <p className="text-xs text-slate-300 leading-relaxed">{item.desc}</p>
+                            {active && (
+                              <span className="inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-[#E5C77B]">
+                                {item.actionLabel}
+                                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                              </span>
+                            )}
                           </div>
                         </button>
                       </li>
@@ -327,7 +357,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
         </div>
 
         {/* Minimalist 4-column corporate credentials bar with subtle vertical hairlines */}
-        <div className="mt-12 lg:mt-16 pt-8 border-t border-white/15 grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-0 lg:divide-x lg:divide-white/12">
+        <div className="mt-8 lg:mt-10 pt-6 border-t border-white/15 grid grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-0 lg:divide-x lg:divide-white/12">
           {credentials.map((item, idx) => (
             <div
               key={item.label}
