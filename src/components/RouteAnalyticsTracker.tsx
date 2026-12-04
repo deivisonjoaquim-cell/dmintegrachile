@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { trackSpaPageView } from '../utils/analyticsTracker';
+import { resolveGa4MeasurementId, trackSpaPageView } from '../utils/analyticsTracker';
 
 interface RouteAnalyticsTrackerProps {
   currentPath: string;
@@ -10,7 +10,8 @@ interface RouteAnalyticsTrackerProps {
 /**
  * Lightweight, privacy-respecting navigation metrics tracker mounted inside RouterView.
  *
- * - Reads VITE_GA4_MEASUREMENT_ID (or optional measurementId prop).
+ * - Uses the configured GA4 Measurement ID (G-7BBF8CDZMS by default, overridable via
+ *   VITE_GA4_MEASUREMENT_ID or disabled with "off").
  * - Respects DNT / Global Privacy Control / local opt-out and strips PII query params.
  * - Tracks every SPA route transition and safe query change (e.g. ?tool=, ?macro=, ?secao=).
  */
@@ -21,8 +22,10 @@ export const RouteAnalyticsTracker: React.FC<RouteAnalyticsTrackerProps> = ({
 }) => {
   const [navRevision, setNavRevision] = useState(0);
 
-  const resolvedMeasurementId =
-    measurementId ?? (import.meta.env.VITE_GA4_MEASUREMENT_ID as string | undefined);
+  const resolvedMeasurementId = resolveGa4MeasurementId(
+    measurementId,
+    import.meta.env.VITE_GA4_MEASUREMENT_ID as string | undefined,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

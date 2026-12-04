@@ -14,7 +14,21 @@
 
 export const ANALYTICS_OPT_OUT_STORAGE_KEY = 'dm_integra_analytics_opt_out';
 
+/**
+ * Public Google Analytics 4 web data stream configuration for dmintegrachile.
+ * Can be overridden at build time via VITE_GA4_MEASUREMENT_ID (or set to "off" to disable).
+ */
+export const DEFAULT_GA4_MEASUREMENT_ID = 'G-7BBF8CDZMS';
+
+export const GA4_STREAM_METADATA = {
+  streamName: 'dmintegrachile',
+  streamUrl: 'https://dmintegrachile.vercel.app',
+  streamId: '16477730837',
+  measurementId: DEFAULT_GA4_MEASUREMENT_ID,
+} as const;
+
 const GA4_ID_PATTERN = /^G-[A-Z0-9]{6,16}$/;
+const DISABLED_VALUES = new Set(['OFF', 'FALSE', 'DISABLED', 'NONE', '0']);
 
 /**
  * Only non-identifying navigation query keys are preserved for SPA attribution.
@@ -69,6 +83,30 @@ export function normalizeGa4MeasurementId(raw?: string | null): string {
 export function isValidGa4MeasurementId(raw?: string | null): boolean {
   const normalized = normalizeGa4MeasurementId(raw);
   return GA4_ID_PATTERN.test(normalized);
+}
+
+/**
+ * Resolves the active GA4 Measurement ID from explicit prop, Vite env var,
+ * or the configured public stream default (G-7BBF8CDZMS).
+ * Passing "off" / "false" / "disabled" explicitly disables tracking.
+ */
+export function resolveGa4MeasurementId(
+  explicitId?: string | null,
+  envId?: string | null,
+): string | null {
+  const candidate =
+    explicitId !== undefined && explicitId !== null && String(explicitId).trim() !== ''
+      ? explicitId
+      : envId !== undefined && envId !== null && String(envId).trim() !== ''
+        ? envId
+        : DEFAULT_GA4_MEASUREMENT_ID;
+
+  const normalized = normalizeGa4MeasurementId(candidate);
+  if (!normalized || DISABLED_VALUES.has(normalized)) {
+    return null;
+  }
+
+  return isValidGa4MeasurementId(normalized) ? normalized : null;
 }
 
 export function shouldRespectPrivacyOptOut(source?: PrivacySignalSource): boolean {
@@ -197,8 +235,10 @@ export function initGa4(rawMeasurementId?: string | null): boolean {
 
   window.dataLayer = window.dataLayer || [];
   if (typeof window.gtag !== 'function') {
-    window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer?.push(args);
+    window.gtag = function gtag() {
+      // gtag.js expects real Arguments objects in dataLayer, not plain Arrays
+      // eslint-disable-next-line prefer-rest-params
+      window.dataLayer?.push(arguments);
     };
   }
 

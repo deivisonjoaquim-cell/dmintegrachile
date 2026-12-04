@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import {
   ANALYTICS_OPT_OUT_STORAGE_KEY,
+  DEFAULT_GA4_MEASUREMENT_ID,
+  GA4_STREAM_METADATA,
   __resetAnalyticsTrackerForTests,
   buildGa4PageViewPayload,
   isValidGa4MeasurementId,
   normalizeGa4MeasurementId,
+  resolveGa4MeasurementId,
   sanitizePathForAnalytics,
   sanitizeReferrerForAnalytics,
   shouldRespectPrivacyOptOut,
@@ -16,6 +19,10 @@ interface MockBrowserEnv {
   dataLayer: unknown[];
   appendedScripts: Array<{ id: string; src: string; async: boolean; referrerPolicy: string }>;
   restore: () => void;
+}
+
+function asDataLayerTuple(entry: unknown): unknown[] {
+  return Array.from(entry as ArrayLike<unknown>);
 }
 
 function installMockBrowserEnv(options?: {
@@ -42,7 +49,7 @@ function installMockBrowserEnv(options?: {
   const mockWindow = {
     dataLayer,
     location: {
-      origin: options?.origin ?? 'https://dmintegrachile.com',
+      origin: options?.origin ?? 'https://dmintegrachile.vercel.app',
       search: options?.search ?? '',
     },
     localStorage: {
@@ -124,9 +131,23 @@ describe('analyticsTracker', () => {
     __resetAnalyticsTrackerForTests();
   });
 
+  it('configures the dmintegrachile GA4 stream default and supports env override or explicit disable', () => {
+    assert.equal(DEFAULT_GA4_MEASUREMENT_ID, 'G-7BBF8CDZMS');
+    assert.equal(GA4_STREAM_METADATA.streamName, 'dmintegrachile');
+    assert.equal(GA4_STREAM_METADATA.streamUrl, 'https://dmintegrachile.vercel.app');
+    assert.equal(GA4_STREAM_METADATA.streamId, '16477730837');
+
+    assert.equal(resolveGa4MeasurementId(undefined, undefined), 'G-7BBF8CDZMS');
+    assert.equal(resolveGa4MeasurementId(undefined, ''), 'G-7BBF8CDZMS');
+    assert.equal(resolveGa4MeasurementId(undefined, 'g-custom9999'), 'G-CUSTOM9999');
+    assert.equal(resolveGa4MeasurementId('G-OVERRIDE1', 'G-CUSTOM9999'), 'G-OVERRIDE1');
+    assert.equal(resolveGa4MeasurementId(undefined, 'off'), null);
+    assert.equal(resolveGa4MeasurementId('disabled', 'G-7BBF8CDZMS'), null);
+  });
+
   it('normalizes and validates GA4 Measurement IDs strictly', () => {
-    assert.equal(normalizeGa4MeasurementId('  g-ab12cd34ef  '), 'G-AB12CD34EF');
-    assert.equal(isValidGa4MeasurementId('G-AB12CD34EF'), true);
+    assert.equal(normalizeGa4MeasurementId('  g-7bbf8cdzms  '), 'G-7BBF8CDZMS');
+    assert.equal(isValidGa4MeasurementId('G-7BBF8CDZMS'), true);
     assert.equal(isValidGa4MeasurementId('g-9x8y7z6w'), true);
     assert.equal(isValidGa4MeasurementId(''), false);
     assert.equal(isValidGa4MeasurementId('UA-123456-1'), false);
@@ -183,36 +204,36 @@ describe('analyticsTracker', () => {
 
   it('builds privacy-hardened GA4 page_view payloads', () => {
     const payload = buildGa4PageViewPayload({
-      measurementId: 'g-1234abcd56',
+      measurementId: 'g-7bbf8cdzms',
       path: '/ferramentas/',
       search: '?tool=custo_vida&whatsapp=5511999999999',
       title: 'Ferramentas Gratuitas | D&M Integra Chile',
-      origin: 'https://dmintegrachile.com/',
+      origin: 'https://dmintegrachile.vercel.app/',
       referrer: 'https://instagram.com/dmintegrachile?utm_secret=1',
     });
 
     assert.deepEqual(payload, {
       page_path: '/ferramentas?tool=custo_vida',
       page_title: 'Ferramentas Gratuitas | D&M Integra Chile',
-      page_location: 'https://dmintegrachile.com/ferramentas?tool=custo_vida',
+      page_location: 'https://dmintegrachile.vercel.app/ferramentas?tool=custo_vida',
       page_referrer: 'https://instagram.com/dmintegrachile',
       anonymize_ip: true,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
       restricted_data_processing: true,
-      send_to: 'G-1234ABCD56',
+      send_to: 'G-7BBF8CDZMS',
     });
   });
 
-  it('loads gtag once, deduplicates identical consecutive views, and attributes route transitions accurately', () => {
+  it('loads gtag once with Arguments objects in dataLayer, deduplicates identical views, and attributes transitions', () => {
     const env = installMockBrowserEnv({
-      origin: 'https://dmintegrachile.com',
+      origin: 'https://dmintegrachile.vercel.app',
       referrer: 'https://www.google.com/search?q=morar+no+chile',
     });
 
     try {
       const first = trackSpaPageView({
-        measurementId: 'G-TEST123456',
+        measurementId: DEFAULT_GA4_MEASUREMENT_ID,
         path: '/',
         search: '',
         title: 'D&M Integra Chile',
@@ -222,15 +243,20 @@ describe('analyticsTracker', () => {
       assert.equal(env.appendedScripts.length, 1);
       assert.equal(
         env.appendedScripts[0].src,
-        'https://www.googletagmanager.com/gtag/js?id=G-TEST123456',
+        'https://www.googletagmanager.com/gtag/js?id=G-7BBF8CDZMS',
       );
 
+      // Every queued command must be a real Arguments object for gtag.js compatibility
+      for (const entry of env.dataLayer) {
+        assert.equal(Object.prototype.toString.call(entry), '[object Arguments]');
+      }
+
       // Verify config disables automatic page_view and enforces privacy flags
-      const configCall = env.dataLayer.find(
-        (entry) => Array.isArray(entry) && entry[0] === 'config',
-      ) as unknown[];
+      const configCall = env.dataLayer
+        .map(asDataLayerTuple)
+        .find((entry) => entry[0] === 'config');
       assert.ok(configCall);
-      assert.equal(configCall[1], 'G-TEST123456');
+      assert.equal(configCall[1], 'G-7BBF8CDZMS');
       assert.deepEqual(configCall[2], {
         send_page_view: false,
         anonymize_ip: true,
@@ -242,7 +268,7 @@ describe('analyticsTracker', () => {
 
       // Consecutive identical route (e.g. StrictMode double-invoke) is deduplicated
       const duplicate = trackSpaPageView({
-        measurementId: 'G-TEST123456',
+        measurementId: DEFAULT_GA4_MEASUREMENT_ID,
         path: '/',
         search: '',
         title: 'D&M Integra Chile',
@@ -251,7 +277,7 @@ describe('analyticsTracker', () => {
 
       // Route transition with mixed safe + sensitive query params fires clean page_view
       const nextRoute = trackSpaPageView({
-        measurementId: 'G-TEST123456',
+        measurementId: DEFAULT_GA4_MEASUREMENT_ID,
         path: '/ferramentas',
         search: '?tool=mapa_chile&email=private@test.com',
         title: 'Ferramentas Gratuitas',
@@ -260,9 +286,9 @@ describe('analyticsTracker', () => {
       assert.equal(nextRoute.page_path, '/ferramentas?tool=mapa_chile');
       assert.equal(env.appendedScripts.length, 1);
 
-      const pageViewCalls = env.dataLayer.filter(
-        (entry) => Array.isArray(entry) && entry[0] === 'event' && entry[1] === 'page_view',
-      );
+      const pageViewCalls = env.dataLayer
+        .map(asDataLayerTuple)
+        .filter((entry) => entry[0] === 'event' && entry[1] === 'page_view');
       assert.equal(pageViewCalls.length, 2);
     } finally {
       env.restore();
@@ -276,7 +302,7 @@ describe('analyticsTracker', () => {
 
     try {
       const result = trackSpaPageView({
-        measurementId: 'G-TEST123456',
+        measurementId: DEFAULT_GA4_MEASUREMENT_ID,
         path: '/parceiros',
         title: 'Parceiros',
       });
