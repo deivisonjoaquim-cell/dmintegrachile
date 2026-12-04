@@ -8,6 +8,13 @@ import {
   resolveGeminiApiKeyFromEnv,
   resolveGeminiModelFromEnv,
 } from './geminiWrapper.ts';
+import {
+  computeExponentialBackoffMs,
+  createAiTraceId,
+  logAiLifecycleEvent,
+  recordAiCallOutcome,
+  redactSensitiveAiText,
+} from './aiTelemetryAndRetry.ts';
 
 export type FaqCoverageLevel = 'coberto' | 'parcial' | 'fora_da_base';
 export type FaqNextStepAction = 'diagnostico' | 'atendimento' | 'leitura';
@@ -59,6 +66,7 @@ export interface FaqLegalAnswerResult {
   dataBaseLegal: string;
   modeloUsado: string;
   respondidoEm: string;
+  traceId?: string;
 }
 
 export interface SanitizedFaqInput {
@@ -75,6 +83,11 @@ export interface AnswerFaqOptions {
   model?: string;
   fallbackModel?: string;
   timeoutMs?: number;
+  maxAttemptsPerModel?: number;
+  baseDelayMs?: number;
+  sleepFn?: (ms: number) => Promise<void>;
+  rngFn?: () => number;
+  recordTelemetry?: boolean;
   generateFn?: (args: {
     model: string;
     contents: string;
@@ -85,6 +98,8 @@ export interface AnswerFaqOptions {
 export interface AnswerFaqOutcome {
   ok: true;
   data: FaqLegalAnswerResult;
+  traceId: string;
+  usedFallbackModel: boolean;
 }
 
 export interface AnswerFaqError {
@@ -92,6 +107,7 @@ export interface AnswerFaqError {
   statusCode: number;
   error: string;
   code: string;
+  traceId: string;
 }
 
 export function sanitizeFaqLegalInput(body: Record<string, unknown>): {
@@ -412,20 +428,76 @@ export async function answerFaqFromLegalBase(
 ): Promise<AnswerFaqOutcome | AnswerFaqError> {
   const { input } = options;
   const isEs = input.locale === 'es-CL';
+  const isLiveExecution = !options.generateFn;
+  const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
+  const silentConsole = !isLiveExecution;
+  const traceId = createAiTraceId();
+  const startedAtMs = Date.now();
+  const sleep = options.sleepFn ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const rng = options.rngFn ?? Math.random;
+  const maxAttemptsPerModel = Math.max(1, Math.min(4, options.maxAttemptsPerModel ?? 2));
+  const baseDelayMs = options.baseDelayMs ?? (isLiveExecution ? 600 : 0);
+
   const model = resolveGeminiModelFromEnv(
     options.model ?? process.env.GEMINI_MODEL_PRIMARY,
     DEFAULT_GEMINI_PRIMARY_MODEL,
   );
   const timeoutMs = Math.max(2000, Math.min(50000, options.timeoutMs ?? 30000));
+  const fallbackModel = resolveGeminiModelFromEnv(
+    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
+    DEFAULT_GEMINI_FALLBACK_MODEL,
+  );
+
+  logAiLifecycleEvent({
+    traceId,
+    route: '/api/ai/faq',
+    phase: 'request_start',
+    level: 'info',
+    model,
+    detail: `backup=${fallbackModel} timeoutMs=${timeoutMs} maxAttemptsPerModel=${maxAttemptsPerModel}`,
+    silentConsole,
+  });
+
+  const recordOutcome = (
+    outcome: 'primary_success' | 'backup_success' | 'error',
+    usedModel: string,
+    attempts: number,
+    statusCode?: number,
+    reason?: string,
+  ) => {
+    if (!shouldRecordTelemetry) return;
+    recordAiCallOutcome({
+      route: '/api/ai/faq',
+      traceId,
+      outcome,
+      model: usedModel,
+      latencyMs: Date.now() - startedAtMs,
+      attempts,
+      statusCode,
+      reason,
+    });
+  };
 
   let generateFn = options.generateFn;
   if (!generateFn) {
     const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
     if (!apiKey) {
+      logAiLifecycleEvent({
+        traceId,
+        route: '/api/ai/faq',
+        phase: 'request_failed',
+        level: 'warn',
+        model,
+        statusCode: 503,
+        reason: 'missing_api_key',
+        silentConsole,
+      });
+      recordOutcome('error', model, 0, 503, 'missing_api_key');
       return {
         ok: false,
         statusCode: 503,
         code: 'missing_api_key',
+        traceId,
         error: isEs
           ? 'El asistente de Base Legal aún no tiene clave configurada en el servidor.'
           : 'O assistente da Base Legal ainda não possui chave configurada no servidor.',
@@ -470,10 +542,6 @@ export async function answerFaqFromLegalBase(
     visaCategories: input.visaCategories,
   });
 
-  const fallbackModel = resolveGeminiModelFromEnv(
-    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
-    DEFAULT_GEMINI_FALLBACK_MODEL,
-  );
   const candidateModels =
     fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
 
@@ -484,6 +552,7 @@ export async function answerFaqFromLegalBase(
   ): Promise<GenerateContentResponse> => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
     try {
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
@@ -503,8 +572,26 @@ export async function answerFaqFromLegalBase(
           abortSignal: controller.signal,
         },
       });
-      callPromise.catch(() => {});
-      return await Promise.race([callPromise, timeoutPromise]);
+      callPromise.catch((lateErr) => {
+        if (settled) {
+          logAiLifecycleEvent({
+            traceId,
+            route: '/api/ai/faq',
+            phase: 'late_promise_rejection',
+            level: 'warn',
+            model: activeModel,
+            reason: 'late_rejection_after_timeout',
+            detail: lateErr,
+            silentConsole,
+          });
+        }
+      });
+      const res = await Promise.race([callPromise, timeoutPromise]);
+      settled = true;
+      return res;
+    } catch (err) {
+      settled = true;
+      throw err;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -512,19 +599,36 @@ export async function answerFaqFromLegalBase(
 
   let lastClassified: ReturnType<typeof classifyGeminiError> | null = null;
   let lastMalformed = false;
+  let totalAttempts = 0;
 
   for (let idx = 0; idx < candidateModels.length; idx += 1) {
     const activeModel = candidateModels[idx];
+    const tier: 'principal' | 'reserva' = idx === 0 ? 'principal' : 'reserva';
     const hasMoreCandidates = idx + 1 < candidateModels.length;
     const isGemini4 = /^gemini-4-/i.test(activeModel);
     const attemptTimeoutMs =
-      hasMoreCandidates && !options.generateFn ? Math.min(timeoutMs, 20000) : timeoutMs;
+      hasMoreCandidates && isLiveExecution ? Math.min(timeoutMs, 20000) : timeoutMs;
 
     let includeThinkingConfig = isGemini4;
     let retriedWithoutThinking = false;
     let retriedMalformedJson = false;
+    let transientAttempt = 0;
 
     while (true) {
+      totalAttempts += 1;
+      const attemptStartedAt = Date.now();
+      logAiLifecycleEvent({
+        traceId,
+        route: '/api/ai/faq',
+        phase: 'attempt_start',
+        level: 'info',
+        model: activeModel,
+        tier,
+        attempt: transientAttempt + 1,
+        maxAttempts: maxAttemptsPerModel,
+        silentConsole,
+      });
+
       try {
         const response = await invokeModelOnce(activeModel, attemptTimeoutMs, includeThinkingConfig);
         const extracted = extractAndValidateJson(response, (parsed) =>
@@ -533,81 +637,199 @@ export async function answerFaqFromLegalBase(
 
         if (!extracted.ok) {
           if (extracted.blocked) {
+            logAiLifecycleEvent({
+              traceId,
+              route: '/api/ai/faq',
+              phase: 'request_failed',
+              level: 'warn',
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              statusCode: 400,
+              reason: 'response_blocked',
+              silentConsole,
+            });
+            recordOutcome('error', activeModel, totalAttempts, 400, 'response_blocked');
             return {
               ok: false,
               statusCode: 400,
               code: 'response_blocked',
+              traceId,
               error: isEs
                 ? 'La consulta fue bloqueada por filtros de seguridad. Reformula tu pregunta.'
                 : 'A consulta foi bloqueada pelos filtros de segurança. Reformule sua pergunta.',
             };
           }
           lastMalformed = true;
-          if (!retriedMalformedJson && !options.generateFn) {
+          if (!retriedMalformedJson && isLiveExecution) {
             retriedMalformedJson = true;
-            console.warn(
-              `[Gemini][/api/ai/faq] malformed JSON from=${activeModel}; retrying once`,
-            );
+            logAiLifecycleEvent({
+              traceId,
+              route: '/api/ai/faq',
+              phase: 'malformed_json_retry',
+              level: 'warn',
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: 'malformed_json',
+              silentConsole,
+            });
             continue;
           }
           if (hasMoreCandidates) {
-            if (!options.generateFn) {
-              console.warn(
-                `[Gemini][/api/ai/faq] malformed JSON from=${activeModel}; failing over to=${candidateModels[idx + 1]}`,
-              );
-            }
+            logAiLifecycleEvent({
+              traceId,
+              route: '/api/ai/faq',
+              phase: 'model_failover',
+              level: 'warn',
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: 'malformed_json',
+              detail: `failover_to=${candidateModels[idx + 1]}`,
+              silentConsole,
+            });
             break;
           }
+          recordOutcome('error', activeModel, totalAttempts, 502, 'invalid_ai_response');
           return {
             ok: false,
             statusCode: 502,
             code: 'invalid_ai_response',
+            traceId,
             error: isEs
               ? 'No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente.'
               : 'Não foi possível estruturar a resposta da Base Legal. Tente novamente.',
           };
         }
 
+        logAiLifecycleEvent({
+          traceId,
+          route: '/api/ai/faq',
+          phase: 'attempt_success',
+          level: 'info',
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          reason: tier === 'principal' ? 'ok' : 'ok_reserva',
+          silentConsole,
+        });
+        recordOutcome(
+          tier === 'principal' ? 'primary_success' : 'backup_success',
+          activeModel,
+          totalAttempts,
+          200,
+          tier === 'principal' ? 'ok' : 'ok_reserva',
+        );
+
         return {
           ok: true,
+          traceId,
+          usedFallbackModel: tier === 'reserva',
           data: {
             ...extracted.data,
             modeloUsado: activeModel,
             respondidoEm: new Date().toISOString(),
+            traceId,
           },
         };
       } catch (err) {
         const classified = classifyGeminiError(err);
         lastClassified = classified;
 
+        logAiLifecycleEvent({
+          traceId,
+          route: '/api/ai/faq',
+          phase: 'attempt_error',
+          level: 'error',
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          statusCode: classified.statusCode,
+          reason: classified.safeReason,
+          detail: redactSensitiveAiText(err, 180),
+          silentConsole,
+        });
+
         if (classified.statusCode === 400 && includeThinkingConfig && !retriedWithoutThinking) {
           retriedWithoutThinking = true;
           includeThinkingConfig = false;
-          if (!options.generateFn) {
-            console.warn(
-              `[Gemini][/api/ai/faq] HTTP 400 on ${activeModel}; retrying without thinkingConfig`,
-            );
+          logAiLifecycleEvent({
+            traceId,
+            route: '/api/ai/faq',
+            phase: 'thinking_config_retry',
+            level: 'warn',
+            model: activeModel,
+            tier,
+            statusCode: 400,
+            reason: 'retry_without_thinking_config',
+            silentConsole,
+          });
+          continue;
+        }
+
+        // Exponential Backoff retry on retryable non-timeout errors (or on final model)
+        const shouldBackoffSameModel =
+          classified.retryable &&
+          classified.kind !== 'timeout' &&
+          transientAttempt + 1 < maxAttemptsPerModel &&
+          (!hasMoreCandidates || !classified.isHighDemand);
+
+        if (shouldBackoffSameModel) {
+          transientAttempt += 1;
+          const delayMs = computeExponentialBackoffMs({
+            attempt: transientAttempt,
+            baseDelayMs,
+            maxDelayMs: 6000,
+            retryAfterMs: classified.retryAfterMs,
+            rng,
+          });
+          logAiLifecycleEvent({
+            traceId,
+            route: '/api/ai/faq',
+            phase: 'retry_backoff',
+            level: 'warn',
+            model: activeModel,
+            tier,
+            attempt: transientAttempt + 1,
+            maxAttempts: maxAttemptsPerModel,
+            delayMs,
+            statusCode: classified.statusCode,
+            reason: classified.safeReason,
+            silentConsole,
+          });
+          if (delayMs > 0) {
+            await sleep(delayMs);
           }
           continue;
         }
 
         if (
-          (classified.retryable || classified.statusCode === 404 || classified.statusCode === 400) &&
+          (classified.retryable ||
+            classified.statusCode === 404 ||
+            classified.statusCode === 400 ||
+            (isGemini4 && classified.statusCode === 403)) &&
           hasMoreCandidates
         ) {
-          if (!options.generateFn) {
-            console.warn(
-              `[Gemini][/api/ai/faq] failover from=${activeModel} to=${candidateModels[idx + 1]} reason=${classified.safeReason}`,
-            );
-          }
+          logAiLifecycleEvent({
+            traceId,
+            route: '/api/ai/faq',
+            phase: 'model_failover',
+            level: 'warn',
+            model: activeModel,
+            tier,
+            statusCode: classified.statusCode,
+            reason: classified.safeReason,
+            detail: `failover_to=${candidateModels[idx + 1]}`,
+            silentConsole,
+          });
           break;
         }
 
-        if (!options.generateFn) {
-          console.error(
-            `[Gemini][/api/ai/faq] failed model=${activeModel} status=${classified.statusCode ?? 'none'} reason=${classified.safeReason}`,
-          );
-        }
         idx = candidateModels.length;
         break;
       }
@@ -615,10 +837,23 @@ export async function answerFaqFromLegalBase(
   }
 
   if (lastMalformed && !lastClassified) {
+    logAiLifecycleEvent({
+      traceId,
+      route: '/api/ai/faq',
+      phase: 'request_failed',
+      level: 'error',
+      model: candidateModels[candidateModels.length - 1],
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 502,
+      reason: 'invalid_ai_response',
+      silentConsole,
+    });
+    recordOutcome('error', candidateModels[candidateModels.length - 1], totalAttempts, 502, 'invalid_ai_response');
     return {
       ok: false,
       statusCode: 502,
       code: 'invalid_ai_response',
+      traceId,
       error: isEs
         ? 'No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente.'
         : 'Não foi possível estruturar a resposta da Base Legal. Tente novamente.',
@@ -655,10 +890,30 @@ export async function answerFaqFromLegalBase(
           ? 'No fue posible consultar la Base Legal en este momento.'
           : 'Não foi possível consultar a Base Legal neste momento.';
 
+  logAiLifecycleEvent({
+    traceId,
+    route: '/api/ai/faq',
+    phase: 'request_failed',
+    level: 'error',
+    model: candidateModels[candidateModels.length - 1],
+    latencyMs: Date.now() - startedAtMs,
+    statusCode: classified.statusCode ?? statusCode,
+    reason: classified.safeReason,
+    silentConsole,
+  });
+  recordOutcome(
+    'error',
+    candidateModels[candidateModels.length - 1],
+    totalAttempts,
+    classified.statusCode ?? statusCode,
+    classified.safeReason,
+  );
+
   return {
     ok: false,
     statusCode,
     code: classified.safeReason,
+    traceId,
     error: errorMessage,
   };
 }

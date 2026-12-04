@@ -27,6 +27,7 @@ const SAFE_PT_MESSAGES = [
   'Faça login com sua conta Google',
   'Autenticação obrigatória',
   'Sessão inválida',
+  'Sua sessão expirou',
   'Token expirado',
   'Token de autenticação',
   'Chave de assinatura do token',
@@ -44,6 +45,7 @@ const SAFE_PT_MESSAGES = [
   'Rascunho estruturado pelas regras',
   'Modo de regras locais ativo',
   'Não foi possível autenticar no serviço de IA',
+  'Falha de autenticação no serviço de IA',
   'Chave de IA inválida',
   'Modelo de IA indisponível',
   'Conteúdo bloqueado pelos filtros',
@@ -59,6 +61,8 @@ const SAFE_PT_MESSAGES = [
   'Formato JSON inválido',
   'Falha interna ao processar',
   'Rota de API não encontrada',
+  'O serviço de IA',
+  'O assistente da Base Legal',
   CLIENT_MSG_AI_HIGH_DEMAND,
   CLIENT_MSG_AI_GENERIC_ERROR,
 ];
@@ -110,18 +114,31 @@ export function sanitizeClientAiError(raw: unknown): string {
 
   if (
     lower.includes('failed to fetch') ||
+    lower.includes('fetch failed') ||
     lower.includes('networkerror') ||
     lower.includes('load failed') ||
-    lower.includes('err_network')
+    lower.includes('err_network') ||
+    lower.includes('err_internet_disconnected') ||
+    lower.includes('auth/network-request-failed') ||
+    lower.includes('socket hang up')
   ) {
     return 'Falha de conexão com o servidor de IA. Verifique sua internet e tente novamente; seus dados foram mantidos.';
+  }
+
+  if (
+    lower.includes('auth/user-token-expired') ||
+    lower.includes('auth/invalid-user-token') ||
+    lower.includes('auth/user-disabled')
+  ) {
+    return 'Sua sessão expirou. Atualize a página ou faça login novamente para continuar com a IA.';
   }
 
   if (
     lower.includes('aborterror') ||
     lower.includes('timeout') ||
     lower.includes('504') ||
-    lower.includes('gateway timeout')
+    lower.includes('gateway timeout') ||
+    lower.includes('function_invocation_timeout')
   ) {
     return 'Tempo limite excedido ao aguardar resposta do servidor de IA. Tente novamente em instantes.';
   }
@@ -131,7 +148,8 @@ export function sanitizeClientAiError(raw: unknown): string {
     lower.includes('bad gateway') ||
     lower.includes('unexpected token') ||
     lower.includes('unexpected end of json') ||
-    lower.includes('json.parse')
+    lower.includes('json.parse') ||
+    lower.includes('function_invocation_failed')
   ) {
     return 'Falha temporária de comunicação com o servidor de IA. Tente novamente em instantes.';
   }

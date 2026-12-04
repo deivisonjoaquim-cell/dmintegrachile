@@ -228,3 +228,49 @@ test('answerFaqFromLegalBase retries gemini-4 without thinkingConfig when receiv
     assert.equal(outcome.data.modeloUsado, 'gemini-4-hydrogen');
   }
 });
+
+test('answerFaqFromLegalBase applies Exponential Backoff retry on transient 500 before succeeding', async () => {
+  const sanitized = sanitizeFaqLegalInput(SAMPLE_BODY);
+  assert.equal(sanitized.ok, true);
+  if (!sanitized.ok) return;
+
+  const delays: number[] = [];
+  let calls = 0;
+  const outcome = await answerFaqFromLegalBase({
+    input: sanitized.input,
+    model: 'gemini-4-hydrogen',
+    fallbackModel: 'gemini-3.1-flash-lite',
+    maxAttemptsPerModel: 2,
+    baseDelayMs: 400,
+    rngFn: () => 0,
+    sleepFn: async (ms) => {
+      delays.push(ms);
+    },
+    generateFn: async () => {
+      calls += 1;
+      if (calls === 1) {
+        const err = new Error('500 Internal Server Error') as Error & { status?: number };
+        err.status = 500;
+        throw err;
+      }
+      return {
+        text: JSON.stringify({
+          resposta: 'Pedido inicial deve ser protocolado fora do Chile.',
+          cobertura: 'coberto',
+          citedSourceIds: ['leg_mercosul'],
+          citedVisaCodes: ['MERCOSUL'],
+          proximoPassoSugerido: 'diagnostico',
+        }),
+      } as GenerateContentResponse;
+    },
+  });
+
+  assert.equal(outcome.ok, true);
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [400]);
+  if (outcome.ok) {
+    assert.match(outcome.traceId, /^ai_/);
+    assert.equal(outcome.usedFallbackModel, false);
+  }
+});
+

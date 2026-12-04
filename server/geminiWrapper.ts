@@ -1,11 +1,20 @@
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from '@google/genai';
 import { AI_FALLBACK_LABEL } from './geminiFallbacks.ts';
+import {
+  computeExponentialBackoffMs,
+  createAiTraceId,
+  logAiLifecycleEvent,
+  recordAiCallOutcome,
+  redactSensitiveAiText,
+} from './aiTelemetryAndRetry.ts';
 
 export const DEFAULT_GEMINI_PRIMARY_MODEL = 'gemini-4-hydrogen';
 export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 
 export const MSG_AI_HIGH_DEMAND =
   'Rascunho estruturado pelas regras SERMIG/BCN enquanto a IA está com alta demanda. Você pode tentar novamente em instantes.';
+export const MSG_AI_FALLBACK_UNSTABLE =
+  'Rascunho estruturado pelas regras SERMIG/BCN em modo de fallback devido à instabilidade temporária na IA. Você pode tentar novamente em instantes.';
 export const MSG_AI_OTHER_ERROR =
   'Não foi possível gerar o rascunho agora. Seus dados foram mantidos.';
 export const MSG_AI_MISSING_KEY =
@@ -524,14 +533,13 @@ export function computeRetryDelayMs(
   retryAfterMs?: number,
   rng: () => number = Math.random,
 ): number {
-  const exp = baseDelayMs * Math.pow(2, Math.max(0, attemptIndex - 1));
-  const jitterMax = Math.min(350, Math.round(exp * 0.25));
-  const jitter = Math.round(rng() * jitterMax);
-  const computed = exp + jitter;
-  if (retryAfterMs && retryAfterMs > 0) {
-    return Math.min(30000, Math.max(computed, retryAfterMs));
-  }
-  return Math.min(30000, computed);
+  return computeExponentialBackoffMs({
+    attempt: attemptIndex,
+    baseDelayMs,
+    maxDelayMs: 30000,
+    retryAfterMs,
+    rng,
+  });
 }
 
 // =============================================================================
@@ -635,17 +643,20 @@ export interface ChamarGeminiParams<T extends Record<string, unknown>> {
   altFetchFn?: typeof fetch;
   sleepFn?: (ms: number) => Promise<void>;
   rngFn?: () => number;
+  recordTelemetry?: boolean;
 }
 
 export interface ChamarGeminiResult<T extends Record<string, unknown>> {
   ok: boolean;
   statusCode: number;
+  traceId: string;
   payload?: T & {
     fallback: boolean;
     origem: ModelTier;
     origemLabel: string;
     modeloUsado: string;
     tentativas: number;
+    traceId?: string;
     mensagemUsuario?: string;
   };
   errorMessage?: string;
@@ -667,9 +678,11 @@ async function runSingleAttemptWithTimeout(
   generateFn: (args: GeminiGenerateArgs) => Promise<GenerateContentResponse>,
   args: GeminiGenerateArgs,
   timeoutMs: number,
+  logCtx?: { traceId: string; route: string; model: string; silentConsole: boolean },
 ): Promise<GenerateContentResponse> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
   try {
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
@@ -684,8 +697,26 @@ async function runSingleAttemptWithTimeout(
         abortSignal: controller.signal,
       },
     });
-    callPromise.catch(() => {});
-    return await Promise.race([callPromise, timeoutPromise]);
+    callPromise.catch((lateErr) => {
+      if (settled && logCtx) {
+        logAiLifecycleEvent({
+          traceId: logCtx.traceId,
+          route: logCtx.route,
+          phase: 'late_promise_rejection',
+          level: 'warn',
+          model: logCtx.model,
+          reason: 'late_rejection_after_timeout',
+          detail: lateErr,
+          silentConsole: logCtx.silentConsole,
+        });
+      }
+    });
+    const res = await Promise.race([callPromise, timeoutPromise]);
+    settled = true;
+    return res;
+  } catch (err) {
+    settled = true;
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -694,10 +725,21 @@ async function runSingleAttemptWithTimeout(
 const LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS = 25_000;
 const liveModelCooldownUntil = new Map<string, number>();
 
+export function getLivePrimaryCooldownUntil(model: string): number {
+  return liveModelCooldownUntil.get(model) ?? 0;
+}
+
+export function clearLiveModelCooldownsForTests(): void {
+  liveModelCooldownUntil.clear();
+}
+
 export async function chamarGemini<T extends Record<string, unknown>>(
   params: ChamarGeminiParams<T>,
 ): Promise<ChamarGeminiResult<T>> {
   const isLiveExecution = !params.generateFn && !params.configOverride;
+  const shouldRecordTelemetry = params.recordTelemetry ?? isLiveExecution;
+  const silentConsole = !isLiveExecution;
+  const traceId = createAiTraceId();
   const baseRuntime = { ...getGeminiRuntimeConfig(), ...(params.configOverride || {}) };
   const runtime = getEffectiveRuntimeConfig(
     baseRuntime,
@@ -708,11 +750,35 @@ export async function chamarGemini<T extends Record<string, unknown>>(
   const sleep = params.sleepFn || defaultSleep;
   const rng = params.rngFn || Math.random;
 
-  if (isLiveExecution) {
-    console.info(
-      `[Gemini][${params.route}] start primary=${runtime.primaryModel} backup=${runtime.fallbackModel} timeoutMs=${runtime.timeoutMs} maxAttempts=${runtime.maxAttempts}`,
-    );
-  }
+  logAiLifecycleEvent({
+    traceId,
+    route: params.route,
+    phase: 'request_start',
+    level: 'info',
+    model: runtime.primaryModel,
+    detail: `backup=${runtime.fallbackModel} timeoutMs=${runtime.timeoutMs} maxAttempts=${runtime.maxAttempts} wallClockMs=${runtime.maxWallClockMs}`,
+    silentConsole,
+  });
+
+  const recordOutcome = (
+    outcome: 'primary_success' | 'backup_success' | 'alt_provider_success' | 'fallback_rules' | 'error',
+    model: string,
+    attempts: number,
+    statusCode?: number,
+    reason?: string,
+  ) => {
+    if (!shouldRecordTelemetry) return;
+    recordAiCallOutcome({
+      route: params.route,
+      traceId,
+      outcome,
+      model,
+      latencyMs: Date.now() - startedAtMs,
+      attempts,
+      statusCode,
+      reason,
+    });
+  };
 
   const alternativeProviders =
     params.alternativeProviders !== undefined
@@ -725,6 +791,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
     for (const provider of alternativeProviders) {
       const remainingMs = runtime.maxWallClockMs - (Date.now() - startedAtMs);
       if (remainingMs < 1200) break;
+      const altStart = Date.now();
       params.onProgress?.({
         attempt: 1,
         maxAttempts: 1,
@@ -742,9 +809,24 @@ export async function chamarGemini<T extends Record<string, unknown>>(
       });
       if (altRes.ok) {
         const modelLabel = `${provider.id}/${provider.model}`;
+        logAiLifecycleEvent({
+          traceId,
+          route: params.route,
+          phase: 'attempt_success',
+          level: 'info',
+          model: modelLabel,
+          tier,
+          attempt: 1,
+          maxAttempts: 1,
+          latencyMs: Date.now() - altStart,
+          reason: `ok_${provider.id}`,
+          silentConsole,
+        });
+        recordOutcome('alt_provider_success', modelLabel, 1, 200, `ok_${provider.id}`);
         return {
           ok: true,
           statusCode: 200,
+          traceId,
           payload: {
             ...altRes.data,
             fallback: false,
@@ -752,6 +834,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
             origemLabel: `Rascunho gerado por IA (${provider.label})`,
             modeloUsado: modelLabel,
             tentativas: 1,
+            traceId,
           },
           audit: {
             rota: params.route,
@@ -763,7 +846,17 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           },
         };
       }
-      console.warn(`[AI][${params.route}] Provedor alternativo ${provider.id} indisponível (${altRes.reason}).`);
+      logAiLifecycleEvent({
+        traceId,
+        route: params.route,
+        phase: 'attempt_error',
+        level: 'warn',
+        model: `${provider.id}/${provider.model}`,
+        tier,
+        latencyMs: Date.now() - altStart,
+        reason: altRes.reason,
+        silentConsole,
+      });
     }
     return null;
   };
@@ -779,9 +872,22 @@ export async function chamarGemini<T extends Record<string, unknown>>(
       }
 
       const fb = await params.buildFallback();
+      logAiLifecycleEvent({
+        traceId,
+        route: params.route,
+        phase: 'fallback_rules',
+        level: 'warn',
+        model: 'regras',
+        tier: 'regras',
+        latencyMs: Date.now() - startedAtMs,
+        reason: 'missing_api_key',
+        silentConsole,
+      });
+      recordOutcome('fallback_rules', 'regras', 0, 200, 'missing_api_key');
       return {
         ok: true,
         statusCode: 200,
+        traceId,
         payload: {
           ...fb,
           fallback: true,
@@ -789,6 +895,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           origemLabel: AI_FALLBACK_LABEL,
           modeloUsado: 'regras',
           tentativas: 0,
+          traceId,
           mensagemUsuario: MSG_AI_MISSING_KEY,
         },
         audit: {
@@ -843,6 +950,19 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           retryable: true,
           safeReason: 'wall_clock_budget_exhausted',
         };
+        logAiLifecycleEvent({
+          traceId,
+          route: params.route,
+          phase: 'attempt_error',
+          level: 'warn',
+          model: modelName,
+          tier,
+          attempt,
+          maxAttempts: maxTries,
+          latencyMs: Date.now() - startedAtMs,
+          reason: 'wall_clock_budget_exhausted',
+          silentConsole,
+        });
         break;
       }
       totalAttempts += 1;
@@ -856,6 +976,19 @@ export async function chamarGemini<T extends Record<string, unknown>>(
               ? `Consultando IA (tentativa 1 de ${maxTries})…`
               : `Tentativa ${attempt} de ${maxTries}…`
             : `Tentando modelo reserva (${attempt} de ${maxTries})…`,
+      });
+
+      const attemptStartedAt = Date.now();
+      logAiLifecycleEvent({
+        traceId,
+        route: params.route,
+        phase: 'attempt_start',
+        level: 'info',
+        model: modelName,
+        tier,
+        attempt,
+        maxAttempts: maxTries,
+        silentConsole,
       });
 
       try {
@@ -878,7 +1011,6 @@ export async function chamarGemini<T extends Record<string, unknown>>(
               ...(includeThinking ? { thinkingConfig: { thinkingLevel: geminiThinkingLevel } } : {}),
             };
 
-        const attemptStartedAt = Date.now();
         const attemptTimeoutMs = Math.max(
           20,
           Math.min(effectiveAttemptTimeoutCap, Math.max(20, remainingBudgetMs - 1000)),
@@ -891,6 +1023,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
             config: requestConfig,
           },
           runtime.timeoutMs <= 200 ? runtime.timeoutMs : attemptTimeoutMs,
+          { traceId, route: params.route, model: modelName, silentConsole },
         );
 
         const attachGrounding = (data: T): T => {
@@ -909,14 +1042,36 @@ export async function chamarGemini<T extends Record<string, unknown>>(
 
         const parsed = extractAndValidateJson<T>(resp, params.validateJson);
         if (parsed.ok) {
-          if (isLiveExecution) {
-            console.info(
-              `[Gemini][${params.route}] ok model=${modelName} tier=${tier} attempt=${attempt}/${maxTries} latencyMs=${Date.now() - attemptStartedAt}`,
-            );
-          }
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'attempt_success',
+            level: 'info',
+            model: modelName,
+            tier,
+            attempt,
+            maxAttempts: maxTries,
+            latencyMs: Date.now() - attemptStartedAt,
+            reason: 'ok',
+            silentConsole,
+          });
           return { matched: attachGrounding(parsed.data) };
         }
         if (parsed.blocked) {
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'attempt_error',
+            level: 'warn',
+            model: modelName,
+            tier,
+            attempt,
+            maxAttempts: maxTries,
+            latencyMs: Date.now() - attemptStartedAt,
+            statusCode: 400,
+            reason: 'response_blocked',
+            silentConsole,
+          });
           return {
             fatal: {
               statusCode: 400,
@@ -934,6 +1089,19 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         if (malformedRetriesLeft > 0 && (runtime.timeoutMs <= 200 || retryRemainingMs >= 1500)) {
           malformedRetriesLeft -= 1;
           totalAttempts += 1;
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'malformed_json_retry',
+            level: 'warn',
+            model: modelName,
+            tier,
+            attempt,
+            maxAttempts: maxTries,
+            latencyMs: Date.now() - attemptStartedAt,
+            reason: 'malformed_json',
+            silentConsole,
+          });
           params.onProgress?.({
             attempt,
             maxAttempts: maxTries,
@@ -952,9 +1120,23 @@ export async function chamarGemini<T extends Record<string, unknown>>(
               config: requestConfig,
             },
             retryTimeoutMs,
+            { traceId, route: params.route, model: modelName, silentConsole },
           );
           const second = extractAndValidateJson<T>(retryResp, params.validateJson);
           if (second.ok) {
+            logAiLifecycleEvent({
+              traceId,
+              route: params.route,
+              phase: 'attempt_success',
+              level: 'info',
+              model: modelName,
+              tier,
+              attempt,
+              maxAttempts: maxTries,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: 'ok_after_malformed_retry',
+              silentConsole,
+            });
             const retryChunks = retryResp.candidates?.[0]?.groundingMetadata?.groundingChunks;
             if (Array.isArray(retryChunks) && retryChunks.length > 0) {
               const fontesOnline = retryChunks
@@ -989,17 +1171,38 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           retryable: false,
           safeReason: 'malformed_json_after_retry',
         };
+        logAiLifecycleEvent({
+          traceId,
+          route: params.route,
+          phase: 'attempt_error',
+          level: 'warn',
+          model: modelName,
+          tier,
+          attempt,
+          maxAttempts: maxTries,
+          latencyMs: Date.now() - attemptStartedAt,
+          reason: 'malformed_json_after_retry',
+          silentConsole,
+        });
         return {};
       } catch (err) {
         const classified = classifyGeminiError(err);
         lastError = classified;
-        const rawErrSnippet = (err instanceof Error ? err.message : String(err || ''))
-          .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]')
-          .replace(/\s+/g, ' ')
-          .slice(0, 180);
-        console.error(
-          `[Gemini][${params.route}] model=${modelName} tier=${tier} attempt=${attempt}/${maxTries} reason=${classified.safeReason} detail=${rawErrSnippet}`,
-        );
+        logAiLifecycleEvent({
+          traceId,
+          route: params.route,
+          phase: 'attempt_error',
+          level: 'error',
+          model: modelName,
+          tier,
+          attempt,
+          maxAttempts: maxTries,
+          latencyMs: Date.now() - attemptStartedAt,
+          statusCode: classified.statusCode,
+          reason: classified.safeReason,
+          detail: redactSensitiveAiText(err, 180),
+          silentConsole,
+        });
 
         // If Gemini 4 rejects thinkingConfig with HTTP 400 in live mode, retry once immediately without thinkingConfig
         if (
@@ -1010,7 +1213,19 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         ) {
           omitThinkingConfig = true;
           retriedWithoutThinking = true;
-          console.warn(`[Gemini][${params.route}] Repetindo ${modelName} sem thinkingConfig após HTTP 400.`);
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'thinking_config_retry',
+            level: 'warn',
+            model: modelName,
+            tier,
+            attempt,
+            maxAttempts: maxTries,
+            statusCode: 400,
+            reason: 'retry_without_thinking_config',
+            silentConsole,
+          });
           attempt -= 1;
           continue;
         }
@@ -1019,16 +1234,32 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           return { fatal: classified };
         }
 
-        // Em execução real, ao receber 503/429 (alta demanda), timeout ou falha transitória no modelo principal,
-        // alterna imediatamente para o modelo reserva para responder rapidamente sem travar o proxy.
-        // Entra em cooldown global apenas em 503/429 (alta demanda real), nunca por timeout isolado de uma rota pesada.
-        if (isLiveExecution && tier === 'principal' && hasDistinctBackupModel && (classified.isHighDemand || classified.kind === 'timeout' || classified.kind === 'temporary')) {
+        // Em execução real, 503/429 (alta demanda) ou timeout no modelo principal faz failover imediato ao modelo reserva.
+        // Para erros transitórios breves (500/502/rede), executa retry com Exponential Backoff antes do failover.
+        if (
+          isLiveExecution &&
+          tier === 'principal' &&
+          hasDistinctBackupModel &&
+          (classified.isHighDemand || classified.kind === 'timeout')
+        ) {
           if (classified.isHighDemand) {
             liveModelCooldownUntil.set(modelName, Date.now() + LIVE_PRIMARY_HIGH_DEMAND_COOLDOWN_MS);
           }
-          console.warn(
-            `[Gemini][${params.route}] failover_to_backup from=${modelName} to=${runtime.fallbackModel} reason=${classified.safeReason} elapsedMs=${Date.now() - startedAtMs}`,
-          );
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'model_failover',
+            level: 'warn',
+            model: modelName,
+            tier,
+            attempt,
+            maxAttempts: maxTries,
+            latencyMs: Date.now() - startedAtMs,
+            statusCode: classified.statusCode,
+            reason: classified.safeReason,
+            detail: `failover_to=${runtime.fallbackModel}`,
+            silentConsole,
+          });
           break;
         }
 
@@ -1038,6 +1269,20 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           if (remainingAfter - delayMs < 2500 && runtime.maxWallClockMs < 100000) {
             break;
           }
+          logAiLifecycleEvent({
+            traceId,
+            route: params.route,
+            phase: 'retry_backoff',
+            level: 'warn',
+            model: modelName,
+            tier,
+            attempt: attempt + 1,
+            maxAttempts: maxTries,
+            delayMs,
+            statusCode: classified.statusCode,
+            reason: classified.safeReason,
+            silentConsole,
+          });
           params.onProgress?.({
             attempt: attempt + 1,
             maxAttempts: maxTries,
@@ -1051,7 +1296,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
     return {};
   };
 
-  // Phase 1: Primary model (skip temporarily during 60s live high-demand cooldown if backup is available)
+  // Phase 1: Primary model (skip temporarily during 25s live high-demand cooldown if backup is available)
   let effectivePrimaryModel = runtime.primaryModel;
   const primaryInLiveCooldown =
     isLiveExecution &&
@@ -1062,18 +1307,41 @@ export async function chamarGemini<T extends Record<string, unknown>>(
   if (!primaryInLiveCooldown) {
     primaryOutcome = await tryModelPhase(effectivePrimaryModel, 'principal', runtime.maxAttempts);
     if (primaryOutcome.fatal?.statusCode === 404 && effectivePrimaryModel !== DEFAULT_GEMINI_PRIMARY_MODEL) {
-      console.warn(
-        `[Gemini][${params.route}] Modelo configurado "${effectivePrimaryModel}" retornou 404; alternando para "${DEFAULT_GEMINI_PRIMARY_MODEL}".`,
-      );
+      logAiLifecycleEvent({
+        traceId,
+        route: params.route,
+        phase: 'model_failover',
+        level: 'warn',
+        model: effectivePrimaryModel,
+        tier: 'principal',
+        statusCode: 404,
+        reason: 'configured_model_not_found',
+        detail: `switching_to=${DEFAULT_GEMINI_PRIMARY_MODEL}`,
+        silentConsole,
+      });
       effectivePrimaryModel = DEFAULT_GEMINI_PRIMARY_MODEL;
       primaryOutcome = await tryModelPhase(effectivePrimaryModel, 'principal', runtime.maxAttempts);
     }
+  } else {
+    logAiLifecycleEvent({
+      traceId,
+      route: params.route,
+      phase: 'model_failover',
+      level: 'warn',
+      model: effectivePrimaryModel,
+      tier: 'principal',
+      reason: 'primary_in_cooldown',
+      detail: `routing_directly_to=${runtime.fallbackModel}`,
+      silentConsole,
+    });
   }
   if (primaryOutcome.matched) {
     liveModelCooldownUntil.delete(effectivePrimaryModel);
+    recordOutcome('primary_success', effectivePrimaryModel, totalAttempts, 200, 'ok');
     return {
       ok: true,
       statusCode: 200,
+      traceId,
       payload: {
         ...primaryOutcome.matched,
         fallback: false,
@@ -1081,6 +1349,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         origemLabel: 'Rascunho gerado por IA (modelo principal)',
         modeloUsado: effectivePrimaryModel,
         tentativas: totalAttempts,
+        traceId,
       },
       audit: {
         rota: params.route,
@@ -1092,8 +1361,17 @@ export async function chamarGemini<T extends Record<string, unknown>>(
       },
     };
   }
+
+  // Em execução real, um 403/404/400 exclusivo de modelo preview (ex.: gemini-4-*) deve ainda tentar o modelo reserva
+  const isPreviewModelPermissionIssue = Boolean(
+    isLiveExecution &&
+      hasDistinctBackupModel &&
+      /^gemini-4-/i.test(effectivePrimaryModel) &&
+      primaryOutcome.fatal?.statusCode === 403,
+  );
   const isPrimaryAuthOrBlockFatal = Boolean(
     primaryOutcome.fatal &&
+      !isPreviewModelPermissionIssue &&
       (primaryOutcome.fatal.kind === 'blocked' ||
         primaryOutcome.fatal.statusCode === 401 ||
         primaryOutcome.fatal.statusCode === 403 ||
@@ -1104,9 +1382,29 @@ export async function chamarGemini<T extends Record<string, unknown>>(
     primaryOutcome.fatal.statusCode !== 404 &&
     (!isLiveExecution || !hasDistinctBackupModel || isPrimaryAuthOrBlockFatal)
   ) {
+    logAiLifecycleEvent({
+      traceId,
+      route: params.route,
+      phase: 'request_failed',
+      level: 'error',
+      model: effectivePrimaryModel,
+      tier: 'principal',
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: primaryOutcome.fatal.statusCode || 400,
+      reason: primaryOutcome.fatal.safeReason,
+      silentConsole,
+    });
+    recordOutcome(
+      'error',
+      effectivePrimaryModel,
+      totalAttempts,
+      primaryOutcome.fatal.statusCode || 400,
+      primaryOutcome.fatal.safeReason,
+    );
     return {
       ok: false,
       statusCode: primaryOutcome.fatal.statusCode || 400,
+      traceId,
       errorMessage: formatFatalAiErrorMessage(primaryOutcome.fatal),
       audit: {
         rota: params.route,
@@ -1129,9 +1427,11 @@ export async function chamarGemini<T extends Record<string, unknown>>(
   ) {
     const backupOutcome = await tryModelPhase(runtime.fallbackModel, 'reserva', runtime.fallbackAttempts);
     if (backupOutcome.matched) {
+      recordOutcome('backup_success', runtime.fallbackModel, totalAttempts, 200, 'ok_reserva');
       return {
         ok: true,
         statusCode: 200,
+        traceId,
         payload: {
           ...backupOutcome.matched,
           fallback: false,
@@ -1139,6 +1439,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
           origemLabel: 'Rascunho gerado por IA (modelo reserva)',
           modeloUsado: runtime.fallbackModel,
           tentativas: totalAttempts,
+          traceId,
         },
         audit: {
           rota: params.route,
@@ -1156,9 +1457,29 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         backupOutcome.fatal.kind !== 'blocked' &&
         (backupOutcome.fatal.statusCode === 404 || backupOutcome.fatal.statusCode === 400);
       if (!canGracefullyDegradeLive) {
+        logAiLifecycleEvent({
+          traceId,
+          route: params.route,
+          phase: 'request_failed',
+          level: 'error',
+          model: runtime.fallbackModel,
+          tier: 'reserva',
+          latencyMs: Date.now() - startedAtMs,
+          statusCode: backupOutcome.fatal.statusCode || 400,
+          reason: backupOutcome.fatal.safeReason,
+          silentConsole,
+        });
+        recordOutcome(
+          'error',
+          runtime.fallbackModel,
+          totalAttempts,
+          backupOutcome.fatal.statusCode || 400,
+          backupOutcome.fatal.safeReason,
+        );
         return {
           ok: false,
           statusCode: backupOutcome.fatal.statusCode || 400,
+          traceId,
           errorMessage: formatFatalAiErrorMessage(backupOutcome.fatal),
           audit: {
             rota: params.route,
@@ -1178,9 +1499,29 @@ export async function chamarGemini<T extends Record<string, unknown>>(
       primaryOutcome.fatal.kind !== 'blocked' &&
       primaryOutcome.fatal.statusCode === 404;
     if (!canGracefullyDegradeLive) {
+      logAiLifecycleEvent({
+        traceId,
+        route: params.route,
+        phase: 'request_failed',
+        level: 'error',
+        model: effectivePrimaryModel,
+        tier: 'principal',
+        latencyMs: Date.now() - startedAtMs,
+        statusCode: primaryOutcome.fatal.statusCode || 400,
+        reason: primaryOutcome.fatal.safeReason,
+        silentConsole,
+      });
+      recordOutcome(
+        'error',
+        effectivePrimaryModel,
+        totalAttempts,
+        primaryOutcome.fatal.statusCode || 400,
+        primaryOutcome.fatal.safeReason,
+      );
       return {
         ok: false,
         statusCode: primaryOutcome.fatal.statusCode || 400,
+        traceId,
         errorMessage: formatFatalAiErrorMessage(primaryOutcome.fatal),
         audit: {
           rota: params.route,
@@ -1212,17 +1553,27 @@ export async function chamarGemini<T extends Record<string, unknown>>(
   const mensagemUsuario = isHighDemand
     ? MSG_AI_HIGH_DEMAND
     : isLiveExecution
-      ? MSG_AI_MISSING_KEY
+      ? MSG_AI_FALLBACK_UNSTABLE
       : MSG_AI_OTHER_ERROR;
-  if (isLiveExecution) {
-    console.warn(
-      `[Gemini][${params.route}] fallback_regras attempts=${totalAttempts} reason=${finalErr?.safeReason || 'fallback'} totalMs=${Date.now() - startedAtMs}`,
-    );
-  }
+  logAiLifecycleEvent({
+    traceId,
+    route: params.route,
+    phase: 'fallback_rules',
+    level: 'warn',
+    model: 'regras',
+    tier: 'regras',
+    attempt: totalAttempts,
+    latencyMs: Date.now() - startedAtMs,
+    statusCode: finalErr?.statusCode,
+    reason: finalErr?.safeReason || 'fallback',
+    silentConsole,
+  });
+  recordOutcome('fallback_rules', 'regras', totalAttempts, 200, finalErr?.safeReason || 'fallback');
 
   return {
     ok: true,
     statusCode: 200,
+    traceId,
     payload: {
       ...fallbackDraft,
       fallback: true,
@@ -1230,6 +1581,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
       origemLabel: AI_FALLBACK_LABEL,
       modeloUsado: 'regras',
       tentativas: totalAttempts,
+      traceId,
       mensagemUsuario,
     },
     audit: {

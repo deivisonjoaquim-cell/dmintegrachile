@@ -10,8 +10,10 @@ import {
   Send,
   Sparkles,
 } from 'lucide-react';
+import { AiServiceHealthMonitor } from '../AiServiceHealthMonitor';
 import { useApp } from '../../contexts/AppContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { reportAiClientOutcome } from '../../utils/aiHealthMonitor';
 import {
   computeAiCacheKey,
   getAiCachedResponse,
@@ -172,6 +174,9 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
         }
       }
 
+      const aiModeHeader = (resp.headers.get('x-ai-mode') || '').toLowerCase();
+      const traceIdHeader = resp.headers.get('x-ai-trace-id') || undefined;
+
       if (!resp.ok || !json || typeof json.resposta !== 'string' || !json.resposta.trim()) {
         const fallbackMsg =
           resp.status === 404
@@ -181,10 +186,28 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
             : isEs
               ? 'No fue posible consultar la Base Legal en este momento.'
               : 'Não foi possível consultar a Base Legal no momento.';
-        throw new Error(json?.error || fallbackMsg);
+        const errText = json?.error || fallbackMsg;
+        if (resp.status === 429 || resp.status >= 500 || resp.status === 404) {
+          reportAiClientOutcome({
+            route: '/api/ai/faq',
+            state: 'unavailable',
+            reason: errText,
+            statusCode: resp.status,
+            traceId: traceIdHeader,
+          });
+        }
+        throw new Error(errText);
       }
 
       const validResult = json as FaqLegalAiResponse;
+      reportAiClientOutcome({
+        route: '/api/ai/faq',
+        state: aiModeHeader === 'reserva' ? 'fallback' : 'operational',
+        reason: aiModeHeader === 'reserva' ? 'backup_model_active' : 'primary_ok',
+        model: validResult.modeloUsado,
+        statusCode: 200,
+        traceId: traceIdHeader,
+      });
       void setAiCachedResponse({
         key: cacheKey,
         endpoint: '/api/ai/faq',
@@ -194,17 +217,24 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
       setResult(validResult);
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === 'AbortError';
-      setErrorMsg(
-        isTimeout
-          ? isEs
-            ? 'La consulta tardó más de lo esperado. Intenta nuevamente en unos segundos.'
-            : 'A consulta demorou mais que o esperado. Tente novamente em alguns segundos.'
-          : err instanceof Error
-            ? err.message
-            : isEs
-              ? 'Error de conexión con el asistente legal.'
-              : 'Erro de conexão com o assistente da Base Legal.',
-      );
+      const displayMsg = isTimeout
+        ? isEs
+          ? 'La consulta tardó más de lo esperado. Intenta nuevamente en unos segundos.'
+          : 'A consulta demorou mais que o esperado. Tente novamente em alguns segundos.'
+        : err instanceof Error
+          ? err.message
+          : isEs
+            ? 'Error de conexión con el asistente legal.'
+            : 'Erro de conexão com o assistente da Base Legal.';
+      if (isTimeout || err instanceof TypeError) {
+        reportAiClientOutcome({
+          route: '/api/ai/faq',
+          state: 'unavailable',
+          reason: displayMsg,
+          statusCode: isTimeout ? 504 : 0,
+        });
+      }
+      setErrorMsg(displayMsg);
     } finally {
       setLoading(false);
     }
@@ -271,6 +301,8 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
           </button>
         )}
       </div>
+
+      <AiServiceHealthMonitor variant="inline" />
 
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
         <label htmlFor="faq-legal-ai-input" className="sr-only">

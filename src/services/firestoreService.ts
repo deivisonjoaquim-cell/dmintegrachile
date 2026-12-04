@@ -33,6 +33,7 @@ import {
   resolveOfficialBrandUrl,
 } from '../constants/brandAssets';
 import { sanitizeClientAiError } from '../utils/aiClient';
+import { reportAiClientOutcome } from '../utils/aiHealthMonitor';
 import {
   computeAiCacheKey,
   getAiCachedResponse,
@@ -2795,8 +2796,23 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
   const executeAttempt = async (
     forceRefreshToken: boolean,
     useStream: boolean,
-  ): Promise<{ ok: true; data: T } | { ok: false; status: number; message: string; retryable: boolean; streamFailed?: boolean }> => {
-    const token = user ? await user.getIdToken(forceRefreshToken) : null;
+  ): Promise<
+    | { ok: true; data: T; traceId?: string }
+    | { ok: false; status: number; message: string; retryable: boolean; streamFailed?: boolean; traceId?: string }
+  > => {
+    let token: string | null = null;
+    if (user) {
+      try {
+        token = await user.getIdToken(forceRefreshToken);
+      } catch (tokenErr) {
+        return {
+          ok: false,
+          status: 0,
+          message: sanitizeClientAiError(tokenErr),
+          retryable: true,
+        };
+      }
+    }
     const controller = new AbortController();
     let timedOut = false;
     const timeoutHandle = setTimeout(() => {
@@ -2984,6 +3000,7 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
         } else {
           data = {} as T & { error?: unknown };
         }
+        const headerTraceId = resp.headers.get('x-ai-trace-id') || undefined;
         if (!resp.ok || !data) {
           const isTransientHttp =
             resp.status === 408 ||
@@ -2993,16 +3010,21 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
             resp.status === 503 ||
             resp.status === 504 ||
             !data;
+          const bodyTraceId =
+            data && typeof data === 'object' && 'traceId' in data && typeof (data as { traceId?: unknown }).traceId === 'string'
+              ? (data as { traceId: string }).traceId
+              : headerTraceId;
           return {
             ok: false,
             status: resp.status || 502,
+            traceId: bodyTraceId,
             message: sanitizeClientAiError(
               data?.error || (resp.status === 404 ? 'Rota de API não encontrada no servidor.' : trimmedRaw || String(resp.status)),
             ),
             retryable: isTransientHttp,
           };
         }
-        return { ok: true, data };
+        return { ok: true, data, traceId: headerTraceId };
       } catch (err) {
         if (timedOut) {
           return {
@@ -3058,9 +3080,24 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
   }
 
   if (outcome.ok) {
-    const meta = outcome.data as unknown as { fallback?: boolean; origem?: string } | null;
-    const isDegradedFallback = Boolean(meta && (meta.fallback === true || meta.origem === 'regras'));
-    if (useCache && cacheKey && !isDegradedFallback) {
+    const meta = outcome.data as unknown as {
+      fallback?: boolean;
+      origem?: string;
+      modeloUsado?: string;
+      traceId?: string;
+    } | null;
+    const isRulesFallback = Boolean(meta && (meta.fallback === true || meta.origem === 'regras'));
+    const isBackupModel = Boolean(meta && meta.origem === 'reserva');
+    const resolvedTraceId = meta?.traceId || outcome.traceId;
+    reportAiClientOutcome({
+      route: endpoint,
+      state: isRulesFallback || isBackupModel ? 'fallback' : 'operational',
+      reason: isRulesFallback ? 'fallback_rules' : isBackupModel ? 'backup_model_active' : 'primary_ok',
+      model: meta?.modeloUsado,
+      statusCode: 200,
+      traceId: resolvedTraceId,
+    });
+    if (useCache && cacheKey && !isRulesFallback) {
       void setAiCachedResponse({
         key: cacheKey,
         endpoint,
@@ -3072,7 +3109,20 @@ export async function callAiEndpoint<T>(endpoint: string, body: unknown, options
     return outcome.data;
   }
 
-  console.warn(`[AI] Falha em ${endpoint} após re-tentativas (status=${outcome.status}): ${outcome.message}`);
+  // Signal unavailable health state on network/server/rate-limit outages (skip pure client validation/permission errors)
+  if (outcome.status === 0 || outcome.status === 429 || outcome.status >= 500) {
+    reportAiClientOutcome({
+      route: endpoint,
+      state: 'unavailable',
+      reason: outcome.message,
+      statusCode: outcome.status,
+      traceId: outcome.traceId,
+    });
+  }
+
+  console.warn(
+    `[AI] Falha em ${endpoint} após re-tentativas (status=${outcome.status}${outcome.traceId ? ` trace=${outcome.traceId}` : ''}): ${outcome.message}`,
+  );
   throw new Error(outcome.message);
 }
 

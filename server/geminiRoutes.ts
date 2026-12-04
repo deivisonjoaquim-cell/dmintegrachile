@@ -15,6 +15,7 @@ import {
   acquireUserAiLock,
   chamarGemini,
   getGeminiRuntimeConfig,
+  getLivePrimaryCooldownUntil,
   isValidGeminiApiKey,
   MSG_AI_CONCURRENT_REQUEST,
   MSG_AI_OTHER_ERROR,
@@ -25,6 +26,12 @@ import {
   type GeminiRuntimeConfig,
   type ModelTier,
 } from './geminiWrapper.ts';
+import {
+  buildAiPublicRuntimeStatus,
+  getRecentAiLifecycleLogs,
+  type AiLifecycleLogEntry,
+  type AiPublicRuntimeStatus,
+} from './aiTelemetryAndRetry.ts';
 
 export interface AiEngineHealthStatus {
   ok: true;
@@ -43,9 +50,11 @@ export interface AiEngineHealthStatus {
   fallbackModel: string;
   activeEngine: string;
   features: string[];
+  runtime?: AiPublicRuntimeStatus;
+  recentLogs?: AiLifecycleLogEntry[];
 }
 
-export function getAiEngineHealthStatus(): AiEngineHealthStatus {
+export function getAiPublicRuntimeStatus(): AiPublicRuntimeStatus {
   const cfg = getGeminiRuntimeConfig();
   const geminiConfigured = isValidGeminiApiKey(cfg.apiKey);
   const altProviders = resolveAlternativeAiProvidersFromEnv();
@@ -53,7 +62,7 @@ export function getAiEngineHealthStatus(): AiEngineHealthStatus {
   const openRouterProvider = altProviders.find((p) => p.id === 'openrouter');
   const cloudAiConfigured = geminiConfigured || altProviders.length > 0;
 
-  const activeProvider: AiEngineHealthStatus['activeProvider'] = geminiConfigured
+  const activeProvider: AiPublicRuntimeStatus['activeProvider'] = geminiConfigured
     ? 'gemini'
     : groqProvider
       ? 'groq'
@@ -61,6 +70,7 @@ export function getAiEngineHealthStatus(): AiEngineHealthStatus {
         ? 'openrouter'
         : 'local_rules';
 
+  const primaryModel = geminiConfigured ? cfg.primaryModel : altProviders[0]?.model || 'motor_local';
   const activeEngine = geminiConfigured
     ? `IA Gemini (${cfg.primaryModel})`
     : groqProvider
@@ -69,22 +79,40 @@ export function getAiEngineHealthStatus(): AiEngineHealthStatus {
         ? `IA em nuvem (${openRouterProvider.model})`
         : 'Assistente de Regras SERMIG/BCN';
 
-  return {
-    ok: true,
+  return buildAiPublicRuntimeStatus({
     geminiConfigured,
     cloudAiConfigured,
     activeProvider,
+    primaryModel,
+    fallbackModel: cfg.fallbackModel,
+    activeEngine,
+    primaryCooldownUntilMs: getLivePrimaryCooldownUntil(cfg.primaryModel),
+  });
+}
+
+export function getAiEngineHealthStatus(): AiEngineHealthStatus {
+  const runtime = getAiPublicRuntimeStatus();
+  const cfg = getGeminiRuntimeConfig();
+  const altProviders = resolveAlternativeAiProvidersFromEnv();
+  const groqProvider = altProviders.find((p) => p.id === 'groq');
+  const openRouterProvider = altProviders.find((p) => p.id === 'openrouter');
+
+  return {
+    ok: true,
+    geminiConfigured: runtime.geminiConfigured,
+    cloudAiConfigured: runtime.cloudAiConfigured,
+    activeProvider: runtime.activeProvider,
     providers: {
-      gemini: geminiConfigured,
+      gemini: runtime.geminiConfigured,
       groq: Boolean(groqProvider),
       openrouter: Boolean(openRouterProvider),
       localRules: true,
     },
     vercelHobbyOptimized: true,
-    mode: cloudAiConfigured ? 'gemini_plus_rules' : 'rules_live_hybrid',
-    primaryModel: geminiConfigured ? cfg.primaryModel : altProviders[0]?.model || 'motor_local',
+    mode: runtime.cloudAiConfigured ? 'gemini_plus_rules' : 'rules_live_hybrid',
+    primaryModel: runtime.primaryModel,
     fallbackModel: cfg.fallbackModel,
-    activeEngine,
+    activeEngine: runtime.activeEngine,
     features: [
       'diagnostico',
       'parecer',
@@ -96,6 +124,8 @@ export function getAiEngineHealthStatus(): AiEngineHealthStatus {
       'parceiros-sinergia',
       'faq',
     ],
+    runtime,
+    recentLogs: getRecentAiLifecycleLogs(30),
   };
 }
 
@@ -475,14 +505,27 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
         writeNdjson({
           type: 'error',
           statusCode: result.statusCode,
+          traceId: result.traceId,
           error: result.errorMessage || MSG_AI_OTHER_ERROR,
         });
       }
       res.end();
     } else if (result.ok && result.payload) {
+      if (!res.headersSent) {
+        res.setHeader('X-AI-Trace-Id', result.traceId);
+        res.setHeader('X-AI-Mode', result.payload.fallback ? 'fallback_rules' : result.payload.origem);
+      }
       res.status(result.statusCode).json(result.payload);
     } else {
-      res.status(result.statusCode || 400).json({ error: result.errorMessage || MSG_AI_OTHER_ERROR });
+      if (!res.headersSent) {
+        res.setHeader('X-AI-Trace-Id', result.traceId);
+        res.setHeader('X-AI-Mode', 'error');
+      }
+      res.status(result.statusCode || 400).json({
+        error: result.errorMessage || MSG_AI_OTHER_ERROR,
+        traceId: result.traceId,
+        code: result.audit.statusMotivo,
+      });
     }
 
     return result;
@@ -492,7 +535,7 @@ export async function runAiRouteExecution<T extends Record<string, unknown>>(
       writeNdjson({ type: 'error', statusCode: 500, error: MSG_AI_OTHER_ERROR });
       res.end();
     } else if (!res.headersSent) {
-      res.status(500).json({ error: MSG_AI_OTHER_ERROR });
+      res.status(500).json({ error: MSG_AI_OTHER_ERROR, code: 'internal_route_error' });
     }
     return null;
   } finally {

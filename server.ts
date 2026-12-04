@@ -18,6 +18,7 @@ import {
   buildPropostaSpec,
   enrichBodyWithRemoteAttachment,
   getAiEngineHealthStatus,
+  getAiPublicRuntimeStatus,
   runAiRouteExecution,
   type AiRouteDependencies,
 } from './server/geminiRoutes.ts';
@@ -110,24 +111,59 @@ interface DecodedToken {
   picture?: string;
 }
 
+class FirebaseCertFetchError extends Error {
+  readonly statusCode = 503;
+  constructor(message = 'Não foi possível obter os certificados públicos do Firebase Auth.') {
+    super(message);
+    this.name = 'FirebaseCertFetchError';
+  }
+}
+
 let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
 async function getFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
   if (!forceRefresh && cachedCerts && Date.now() < cachedCerts.expiresAt) {
     return cachedCerts.certs;
   }
-  const resp = await fetch(
-    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
-  );
-  if (!resp.ok) {
-    throw new Error('Não foi possível obter os certificados públicos do Firebase Auth.');
+  const certUrl = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const resp = await fetch(certUrl, { signal: controller.signal });
+      if (!resp.ok) {
+        lastErr = new Error(`HTTP ${resp.status}`);
+        if (resp.status >= 500 && attempt < 2) {
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+          continue;
+        }
+        throw new FirebaseCertFetchError();
+      }
+      const cacheControl = resp.headers.get('cache-control') || '';
+      const maxAgeMatch = /max-age=(\d+)/.exec(cacheControl);
+      const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
+      const certs = (await resp.json()) as Record<string, string>;
+      cachedCerts = { certs, expiresAt: Date.now() + maxAgeMs };
+      return certs;
+    } catch (err) {
+      if (err instanceof FirebaseCertFetchError) throw err;
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+        continue;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  const cacheControl = resp.headers.get('cache-control') || '';
-  const maxAgeMatch = /max-age=(\d+)/.exec(cacheControl);
-  const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
-  const certs = (await resp.json()) as Record<string, string>;
-  cachedCerts = { certs, expiresAt: Date.now() + maxAgeMs };
-  return certs;
+  // If we have stale cached certs during a transient Google x509 outage, prefer them over blocking authenticated staff
+  if (cachedCerts && Object.keys(cachedCerts.certs).length > 0) {
+    console.warn('[AUTH] Usando cache de certificados Firebase durante instabilidade temporária:', lastErr instanceof Error ? lastErr.message : lastErr);
+    return cachedCerts.certs;
+  }
+  console.error('[AUTH] Falha ao obter certificados públicos do Firebase Auth:', lastErr instanceof Error ? lastErr.message : lastErr);
+  throw new FirebaseCertFetchError();
 }
 
 async function verifyFirebaseIdToken(idToken: string): Promise<DecodedToken> {
@@ -260,9 +296,10 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     req.authUser = { ...decoded, role, status, rawToken: token };
     next();
   } catch (err) {
+    const isTransientCertFailure = err instanceof FirebaseCertFetchError;
     const message = err instanceof Error ? err.message : 'Sessão inválida ou expirada.';
     console.warn(`[AUTH] Falha na verificação de token em ${req.path}: ${message}`);
-    res.status(401).json({ error: message });
+    res.status(isTransientCertFailure ? 503 : 401).json({ error: message });
   }
 }
 
@@ -376,6 +413,13 @@ const publicFaqRateLimit = createBoundedRateLimiter({
   maxReqs: 20,
   keyFn: (req) => req.ip || 'anon_faq',
   errorMessage: 'Limite temporário de consultas ao FAQ Jurídico atingido. Aguarde alguns minutos e tente novamente.',
+});
+
+const publicAiStatusRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 1000,
+  maxReqs: 60,
+  keyFn: (req) => req.ip || 'anon_ai_status',
+  errorMessage: 'Limite temporário de verificações de status da IA atingido.',
 });
 
 const testimonialVideoRateLimit = createBoundedRateLimiter({
@@ -849,11 +893,17 @@ app.get('/api/exchange-rate/clp-brl', async (req, res) => {
   });
 });
 
+app.get('/api/ai/status', publicAiStatusRateLimit, (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.json(getAiPublicRuntimeStatus());
+});
+
 app.get(
   '/api/ai/health',
   requireAuth,
   requireRole(['admin', 'consultor', 'assistente']),
   (_req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json(getAiEngineHealthStatus());
   },
 );
@@ -1476,11 +1526,14 @@ app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, async (req: Reque
     partners: sanitized.partners,
   });
 
+  res.setHeader('X-AI-Trace-Id', outcome.traceId);
   if (!outcome.ok) {
-    res.status(outcome.statusCode).json({ error: outcome.error, code: outcome.code });
+    res.setHeader('X-AI-Mode', 'error');
+    res.status(outcome.statusCode).json({ error: outcome.error, code: outcome.code, traceId: outcome.traceId });
     return;
   }
 
+  res.setHeader('X-AI-Mode', outcome.usedFallbackModel ? 'reserva' : 'principal');
   res.status(200).json(outcome.data);
 });
 
@@ -1505,11 +1558,14 @@ app.post('/api/ai/faq', publicFaqRateLimit, async (req: Request, res: Response) 
     input: sanitized.input,
   });
 
+  res.setHeader('X-AI-Trace-Id', outcome.traceId);
   if (!outcome.ok) {
-    res.status(outcome.statusCode).json({ error: outcome.error, code: outcome.code });
+    res.setHeader('X-AI-Mode', 'error');
+    res.status(outcome.statusCode).json({ error: outcome.error, code: outcome.code, traceId: outcome.traceId });
     return;
   }
 
+  res.setHeader('X-AI-Mode', outcome.usedFallbackModel ? 'reserva' : 'principal');
   res.status(200).json(outcome.data);
 });
 

@@ -1,4 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { AiServiceHealthMonitor } from './components/AiServiceHealthMonitor';
 import { BrandRibbon } from './components/BrandLogo';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GlobalErrorToast } from './components/GlobalErrorToast';
@@ -257,6 +258,7 @@ export default function App() {
         <LanguageProvider>
           <AppProvider>
             <RouterView />
+            <AiServiceHealthMonitor variant="banner" />
             <OfflineIndicator />
             <GlobalErrorToast />
           </AppProvider>

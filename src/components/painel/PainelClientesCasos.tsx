@@ -23,6 +23,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { AiServiceHealthMonitor } from '../AiServiceHealthMonitor';
 import { LegalBaseModal } from '../LegalBaseModal';
 import { ConfirmActionModal, UiButton } from '../ui/DesignSystem';
 import { ClientDossierModal } from './ClientDossierModal';
@@ -2588,6 +2589,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-800 dark:text-slate-100"
                     />
                   </div>
+
+                  <AiServiceHealthMonitor variant="inline" />
 
                   {aiParecerLoading && aiParecerProgress && (
                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300" role="status" aria-live="polite">

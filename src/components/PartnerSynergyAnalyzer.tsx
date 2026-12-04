@@ -17,8 +17,10 @@ import {
   Sparkles,
   Wand2,
 } from 'lucide-react';
+import { AiServiceHealthMonitor } from './AiServiceHealthMonitor';
 import { OptimizedImage } from './OptimizedImage';
 import type { PartnerPublic } from '../types/domain';
+import { reportAiClientOutcome } from '../utils/aiHealthMonitor';
 import { buildWhatsAppUrl } from '../utils/formatters';
 import {
   sanitizePartnerImageUrl,
@@ -330,6 +332,9 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
         }
       }
 
+      const aiModeHeader = (resp.headers.get('x-ai-mode') || '').toLowerCase();
+      const traceIdHeader = resp.headers.get('x-ai-trace-id') || undefined;
+
       if (!resp.ok || !json || !Array.isArray(json.recomendacoes)) {
         const fallbackMsg =
           resp.status === 404
@@ -339,10 +344,28 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
             : isEs
               ? 'No fue posible ejecutar el análisis de sinergia en este momento.'
               : 'Não foi possível executar a análise de sinergia no momento.';
-        throw new Error(json?.error || fallbackMsg);
+        const errText = json?.error || fallbackMsg;
+        if (resp.status === 429 || resp.status >= 500 || resp.status === 404) {
+          reportAiClientOutcome({
+            route: '/api/ai/parceiros-sinergia',
+            state: 'unavailable',
+            reason: errText,
+            statusCode: resp.status,
+            traceId: traceIdHeader,
+          });
+        }
+        throw new Error(errText);
       }
 
       const validResult = json as PartnerSynergyResult;
+      reportAiClientOutcome({
+        route: '/api/ai/parceiros-sinergia',
+        state: aiModeHeader === 'reserva' ? 'fallback' : 'operational',
+        reason: aiModeHeader === 'reserva' ? 'backup_model_active' : 'primary_ok',
+        model: validResult.modeloUsado,
+        statusCode: 200,
+        traceId: traceIdHeader,
+      });
       void setAiCachedResponse({
         key: cacheKey,
         endpoint: '/api/ai/parceiros-sinergia',
@@ -354,17 +377,24 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
       onResultChange?.(validResult);
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === 'AbortError';
-      setErrorMsg(
-        isTimeout
-          ? isEs
-            ? 'La consulta de IA tardó más de lo esperado. Intenta analizar nuevamente en unos segundos.'
-            : 'A consulta com IA demorou mais do que o esperado. Tente analisar novamente em alguns segundos.'
-          : err instanceof Error
-            ? err.message
-            : isEs
-              ? 'Error de conexión al analizar la sinergia con IA.'
-              : 'Erro de conexão ao analisar a sinergia com IA.',
-      );
+      const displayMsg = isTimeout
+        ? isEs
+          ? 'La consulta de IA tardó más de lo esperado. Intenta analizar nuevamente en unos segundos.'
+          : 'A consulta com IA demorou mais do que o esperado. Tente analisar novamente em alguns segundos.'
+        : err instanceof Error
+          ? err.message
+          : isEs
+            ? 'Error de conexión al analizar la sinergia con IA.'
+            : 'Erro de conexão ao analisar a sinergia com IA.';
+      if (isTimeout || err instanceof TypeError) {
+        reportAiClientOutcome({
+          route: '/api/ai/parceiros-sinergia',
+          state: 'unavailable',
+          reason: displayMsg,
+          statusCode: isTimeout ? 504 : 0,
+        });
+      }
+      setErrorMsg(displayMsg);
     } finally {
       setLoading(false);
     }
@@ -458,6 +488,7 @@ export const PartnerSynergyAnalyzer: React.FC<PartnerSynergyAnalyzerProps> = ({
 
       {/* Form + Results Body */}
       <div className="p-6 sm:p-8 space-y-6">
+        <AiServiceHealthMonitor variant="inline" />
         <form onSubmit={handleAnalyze} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label htmlFor="syn-objetivo" className="block text-xs font-semibold text-[#0B1F33] dark:text-slate-200 mb-1.5">
