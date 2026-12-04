@@ -16,6 +16,11 @@ interface AiServiceHealthMonitorProps {
    * "inline": Compact contextual status bar embedded directly inside AI widgets.
    */
   variant?: 'banner' | 'inline';
+  /**
+   * "public": Client and partner-facing screens — hides internal keyless free-mode notices.
+   * "staff": Internal admin/consultant panel — displays full engine diagnostics.
+   */
+  audience?: 'public' | 'staff';
   className?: string;
 }
 
@@ -31,6 +36,7 @@ function formatCheckTime(iso: string | null, isEs: boolean): string | null {
 
 export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
   variant = 'banner',
+  audience = 'public',
   className = '',
 }) => {
   const { locale } = useLanguage();
@@ -146,6 +152,11 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
         </div>
       </aside>
     );
+  }
+
+  // Hide internal keyless local-engine status message (and avoid initial flash) on public client & partner views
+  if (audience === 'public' && (!health.initialized || isFreeLocalMode)) {
+    return null;
   }
 
   // Inline contextual variant — always clean, scannable, zero static pills

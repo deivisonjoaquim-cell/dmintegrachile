@@ -731,8 +731,8 @@ export function buildLocalFaqLegalAnswer(
       : 'Lembre-se de respeitar a janela de validade dos antecedentes criminais (em regra 60 dias da emissão) antes de apostilar e protocolar no SERMIG.';
   } else {
     alertaImportante = isEs
-      ? 'Respuesta generada por el Motor Local Gratuito sobre nuestra Base Legal interna verificada. La aprobación final depende siempre del análisis oficial del SERMIG.'
-      : 'Resposta gerada pelo Motor Local Gratuito sobre a nossa Base Legal interna verificada. A aprovação final depende sempre da análise oficial do SERMIG.';
+      ? 'Orientación generada sobre nuestra Base Legal interna verificada (SERMIG/BCN). La aprobación final depende siempre del análisis oficial del SERMIG.'
+      : 'Orientação gerada sobre a nossa Base Legal interna verificada (SERMIG/BCN). A aprovação final depende sempre da análise oficial do SERMIG.';
   }
 
   const cobertura: FaqCoverageLevel = bestScore >= 7 ? 'coberto' : 'parcial';

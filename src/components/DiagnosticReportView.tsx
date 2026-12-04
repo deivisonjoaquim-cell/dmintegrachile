@@ -2184,7 +2184,9 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 {aiDraft.modoGratuitoLocal ? (
                   <>
                     <span className="inline-block px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[11px] font-bold text-sky-900 dark:text-sky-200">
-                      Motor Local Gratuito · {aiDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}
+                      {mode === 'consultant'
+                        ? `Motor Local Gratuito · ${aiDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}`
+                        : aiDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}
                     </span>
                     {aiDraft.mensagemUsuario && (
                       <p className="text-xs text-slate-600 dark:text-slate-300">{aiDraft.mensagemUsuario}</p>

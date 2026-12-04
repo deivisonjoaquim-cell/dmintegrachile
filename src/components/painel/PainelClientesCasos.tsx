@@ -2591,7 +2591,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     />
                   </div>
 
-                  <AiServiceHealthMonitor variant="inline" />
+                  <AiServiceHealthMonitor variant="inline" audience="staff" />
 
                   {aiParecerLoading && aiParecerProgress && (
                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300" role="status" aria-live="polite">
