@@ -9,11 +9,11 @@ import type {
   EmailReminderSchedulePolicy,
   EmailReminderTimezone,
   VisaRequirement,
-} from '../types/domain';
+} from '../types/domain.ts';
 import {
   collectExpirationReminders,
   type ExpirationReminderItem,
-} from './documentExpiration';
+} from './documentExpiration.ts';
 
 export const ALERT_THRESHOLD_PRESETS: readonly number[] = [60, 45, 30, 15, 7, 3] as const;
 

@@ -1,6 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+
+type SharpFn = (typeof import('sharp'))['default'];
+let cachedSharp: SharpFn | null = null;
+
+async function getSharp(): Promise<SharpFn> {
+  if (!cachedSharp) {
+    const mod = await import('sharp');
+    cachedSharp = mod.default;
+  }
+  return cachedSharp;
+}
 
 export const RASTER_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 export const CONVERTIBLE_RASTER_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
@@ -118,6 +128,7 @@ export async function preprocessUploadedImageToWebp(params: {
   let mobileOutputPath: string | undefined;
 
   try {
+    const sharp = await getSharp();
     const probe = sharp(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS });
     const meta = await probe.metadata();
     const allowedFormats = new Set(['jpeg', 'png', 'webp']);
@@ -239,6 +250,8 @@ export async function preprocessAssetDirectoryToWebp(
     .filter((name) => /\.(jpe?g|png)$/i.test(name))
     .sort();
 
+  const sharp = rasterSources.length > 0 ? await getSharp() : null;
+
   for (const fileName of rasterSources) {
     const sourcePath = assertPathInsideBaseDir(path.join(targetDir, fileName), targetDir);
     const ext = path.extname(fileName);
@@ -249,7 +262,7 @@ export async function preprocessAssetDirectoryToWebp(
     const mobilePath = assertPathInsideBaseDir(path.join(targetDir, mobileFileName), targetDir);
 
     const srcStat = fs.statSync(sourcePath);
-    const meta = await sharp(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+    const meta = await sharp!(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
     const needsMobile = generateMobileVariant && (meta.width || 0) > mobileWidth;
 
     const desktopFresh =
@@ -277,7 +290,7 @@ export async function preprocessAssetDirectoryToWebp(
       continue;
     }
 
-    await sharp(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })
+    await sharp!(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
       .resize({
         width: maxWidth,
@@ -294,7 +307,7 @@ export async function preprocessAssetDirectoryToWebp(
 
     let mobileBytes: number | undefined;
     if (needsMobile) {
-      await sharp(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })
+      await sharp!(sourcePath, { limitInputPixels: MAX_INPUT_PIXELS })
         .rotate()
         .resize({
           width: mobileWidth,

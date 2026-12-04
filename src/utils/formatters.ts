@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import type { CurrencyCode } from '../types/domain';
+import type { CurrencyCode } from '../types/domain.ts';
 
 export function formatDateBR(input?: string | Date | null): string {
   if (!input) return '—';

@@ -5,8 +5,8 @@ import type {
   Deadline,
   Dependent,
   VisaRequirement,
-} from '../types/domain';
-import { formatDateBR, parseFlexibleDate, toIsoDate } from './formatters';
+} from '../types/domain.ts';
+import { formatDateBR, parseFlexibleDate, toIsoDate } from './formatters.ts';
 
 export const EXPIRATION_WARNING_DAYS = 30;
 
