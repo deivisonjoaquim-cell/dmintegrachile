@@ -336,15 +336,37 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
 
         {/* Sugestão da IA com comparativo lado a lado */}
         {custosDraft && (
-          <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 space-y-3 text-xs">
+          <div
+            className={`p-4 rounded-xl border space-y-3 text-xs ${
+              custosDraft.modoGratuitoLocal
+                ? 'border-sky-200 dark:border-sky-900/60 bg-sky-50/70 dark:bg-sky-950/30'
+                : 'border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
-                <p className="font-bold text-amber-950 dark:text-amber-200">
-                  {custosDraft.origemLabel || 'Estimativa referencial sugerida'}
+                <p
+                  className={`font-bold ${
+                    custosDraft.modoGratuitoLocal
+                      ? 'text-sky-950 dark:text-sky-200'
+                      : 'text-amber-950 dark:text-amber-200'
+                  }`}
+                >
+                  {custosDraft.modoGratuitoLocal
+                    ? `Motor Local Gratuito · ${custosDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}`
+                    : custosDraft.origemLabel || 'Estimativa referencial sugerida'}
                   {custosDraft.fromCache ? ' · Cache local' : ''}
                 </p>
                 {custosDraft.mensagemUsuario && (
-                  <p className="text-amber-900/90 dark:text-amber-300/90">{custosDraft.mensagemUsuario}</p>
+                  <p
+                    className={
+                      custosDraft.modoGratuitoLocal
+                        ? 'text-slate-700 dark:text-slate-300'
+                        : 'text-amber-900/90 dark:text-amber-300/90'
+                    }
+                  >
+                    {custosDraft.mensagemUsuario}
+                  </p>
                 )}
               </div>
               <button
@@ -358,7 +380,15 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
               </button>
             </div>
             {custosDraft.observacao && (
-              <p className="text-amber-950 dark:text-amber-200 leading-relaxed">{custosDraft.observacao}</p>
+              <p
+                className={`leading-relaxed ${
+                  custosDraft.modoGratuitoLocal
+                    ? 'text-slate-800 dark:text-slate-200'
+                    : 'text-amber-950 dark:text-amber-200'
+                }`}
+              >
+                {custosDraft.observacao}
+              </p>
             )}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1 font-mono tabular-nums">
               {[

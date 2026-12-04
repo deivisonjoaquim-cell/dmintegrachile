@@ -61,6 +61,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 export interface AiDiagnosticDraft {
   rascunho?: boolean;
   fallback?: boolean;
+  modoGratuitoLocal?: boolean;
   origem?: 'principal' | 'reserva' | 'regras';
   origemLabel?: string;
   mensagemUsuario?: string;
@@ -2180,7 +2181,16 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
           <div className="p-5 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
-                {aiDraft.fallback || aiDraft.origem === 'regras' ? (
+                {aiDraft.modoGratuitoLocal ? (
+                  <>
+                    <span className="inline-block px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[11px] font-bold text-sky-900 dark:text-sky-200">
+                      Motor Local Gratuito · {aiDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}
+                    </span>
+                    {aiDraft.mensagemUsuario && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">{aiDraft.mensagemUsuario}</p>
+                    )}
+                  </>
+                ) : aiDraft.fallback || aiDraft.origem === 'regras' ? (
                   <>
                     <span className="inline-block px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800/60 text-[11px] font-bold text-amber-950 dark:text-amber-300">
                       {aiDraft.origemLabel || 'Rascunho gerado por regras — IA indisponível no momento'}
@@ -2203,7 +2213,11 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                   className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1E2E47] disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  {aiLoading ? aiProgress || 'Tentando novamente...' : 'Tentar novamente com IA'}
+                  {aiLoading
+                    ? aiProgress || 'Atualizando...'
+                    : aiDraft.modoGratuitoLocal
+                      ? 'Atualizar síntese'
+                      : 'Tentar novamente com IA'}
                 </button>
               )}
             </div>

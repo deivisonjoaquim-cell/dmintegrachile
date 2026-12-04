@@ -1875,8 +1875,16 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <div className="p-3 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-amber-900 dark:text-amber-300">
-                        {normaAiDraft.origemLabel || 'Rascunho gerado pela IA'}
+                      <span
+                        className={`font-bold ${
+                          normaAiDraft.modoGratuitoLocal
+                            ? 'text-sky-900 dark:text-sky-200'
+                            : 'text-amber-900 dark:text-amber-300'
+                        }`}
+                      >
+                        {normaAiDraft.modoGratuitoLocal
+                          ? `Motor Local Gratuito · ${normaAiDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}`
+                          : normaAiDraft.origemLabel || 'Rascunho gerado pela IA'}
                       </span>
                       {normaAiDraft.situacaoAtual && (
                         <span

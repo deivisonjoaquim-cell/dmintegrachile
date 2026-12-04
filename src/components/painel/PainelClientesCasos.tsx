@@ -1416,6 +1416,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       );
       updateParecerDraft({
         fallback: resp.fallback,
+        modoGratuitoLocal: resp.modoGratuitoLocal,
         origem: resp.origem,
         origemLabel: resp.origemLabel,
         modeloUsado: resp.modeloUsado,
@@ -2626,7 +2627,16 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <form onSubmit={handleSaveParecerDraft} className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="space-y-1 min-w-0">
-                          {parecerDraft.fallback || parecerDraft.origem === 'regras' ? (
+                          {parecerDraft.modoGratuitoLocal ? (
+                            <>
+                              <p className="text-xs font-semibold text-sky-900 dark:text-sky-200">
+                                Motor Local Gratuito · {parecerDraft.origemLabel || 'Assistente de Regras SERMIG/BCN'}
+                              </p>
+                              {parecerDraft.mensagemUsuario && (
+                                <p className="text-xs text-slate-600 dark:text-slate-300">{parecerDraft.mensagemUsuario}</p>
+                              )}
+                            </>
+                          ) : parecerDraft.fallback || parecerDraft.origem === 'regras' ? (
                             <>
                               <p className="text-xs font-semibold text-amber-950 dark:text-amber-300">
                                 {parecerDraft.origemLabel || 'Rascunho estruturado pelas regras SERMIG/BCN'}

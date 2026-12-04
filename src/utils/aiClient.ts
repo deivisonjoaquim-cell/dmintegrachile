@@ -13,10 +13,12 @@ export interface AiResponseMeta {
   rascunho?: boolean;
   estimativa?: boolean;
   fallback?: boolean;
+  modoGratuitoLocal?: boolean;
   origem?: 'principal' | 'reserva' | 'regras';
   origemLabel?: string;
   modeloUsado?: string;
   tentativas?: number;
+  traceId?: string;
   mensagemUsuario?: string;
   fromCache?: boolean;
   cachedAt?: number;

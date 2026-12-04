@@ -845,11 +845,16 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
         rascunho: _r,
         estimativa: _e,
         fallback: _f,
+        modoGratuitoLocal: _mgl,
         origem: _o,
         origemLabel: _ol,
         modeloUsado: _m,
         tentativas: _t,
+        traceId: _tid,
         mensagemUsuario: _mu,
+        fromCache: _fc,
+        cachedAt: _ca,
+        cacheExpiresAt: _ce,
         ...pureCustos
       } = custosDraft;
       const nextCfg: EmpresaConfig = {

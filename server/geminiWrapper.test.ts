@@ -373,6 +373,7 @@ describe('chamarGemini() — Unified Retry, Backup Model, Timeout & Fallbacks', 
     assert.equal(res.ok, true);
     assert.equal(res.statusCode, 200);
     assert.equal(res.payload?.fallback, true);
+    assert.equal(res.payload?.modoGratuitoLocal, true);
     assert.equal(res.payload?.origem, 'regras');
     assert.equal(res.payload?.mensagemUsuario, MSG_AI_MISSING_KEY);
     assert.equal(res.audit.statusMotivo, 'missing_api_key');

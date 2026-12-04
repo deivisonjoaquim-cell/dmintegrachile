@@ -652,6 +652,7 @@ export interface ChamarGeminiResult<T extends Record<string, unknown>> {
   traceId: string;
   payload?: T & {
     fallback: boolean;
+    modoGratuitoLocal?: boolean;
     origem: ModelTier;
     origemLabel: string;
     modeloUsado: string;
@@ -891,6 +892,7 @@ export async function chamarGemini<T extends Record<string, unknown>>(
         payload: {
           ...fb,
           fallback: true,
+          modoGratuitoLocal: true,
           origem: 'regras',
           origemLabel: AI_FALLBACK_LABEL,
           modeloUsado: 'regras',
