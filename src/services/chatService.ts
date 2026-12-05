@@ -7,7 +7,7 @@ import {
   updateDoc,
   where,
   type Unsubscribe,
-} from '../lib/localDbClient';
+} from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { CommunicationLog, UserRole } from '../types/domain';
 import { ensureSignedInClientPortalSynced, makeId, saveDocumentAudited } from './firestoreService';

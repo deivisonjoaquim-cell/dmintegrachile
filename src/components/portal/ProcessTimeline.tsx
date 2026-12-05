@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, query, where } from '../../lib/localDbClient';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import {
   AlertTriangle,
   ArrowRight,

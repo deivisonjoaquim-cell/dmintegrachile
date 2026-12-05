@@ -126,14 +126,14 @@ export function translateAppError(
     };
   }
 
-  // 2. Limite temporário de requisições do servidor
-  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted') || lower.includes('too many requests')) {
+  // 2. Cota diária do Firestore excedida
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
     return {
       category: 'firebase-quota',
       level: 'warning',
-      title: 'Muitas solicitações simultâneas',
-      message: 'O servidor recebeu muitas requisições ao mesmo tempo.',
-      actionHint: 'Aguarde alguns segundos e tente novamente.',
+      title: 'Limite diário do banco de dados atingido',
+      message: 'A cota gratuita de leituras/escritas do Firestore foi atingida no momento.',
+      actionHint: 'Os dados já carregados continuam visíveis. Tente novamente após a renovação da cota.',
       path: effectivePath,
       operation: effectiveOp,
       rawError: effectiveRaw,

@@ -1,4 +1,4 @@
-import type { AppAuthUser } from '../lib/supabase';
+import type { User } from 'firebase/auth';
 import type { Client, CommunicationLog, Lead, UserProfile } from '../types/domain';
 
 export interface DevE2eDataset {
@@ -61,7 +61,7 @@ export function getDevE2eAuthProfile(): UserProfile | null {
   return e2eActive ? e2eProfile : null;
 }
 
-export function createDevE2eFirebaseUser(profile?: UserProfile | null): AppAuthUser {
+export function createDevE2eFirebaseUser(profile?: UserProfile | null): User {
   const activeProfile = profile || e2eProfile;
   const uid = activeProfile?.uid || 'dev-e2e-uid';
   const email = activeProfile?.email || 'dev@example.com';
@@ -70,13 +70,29 @@ export function createDevE2eFirebaseUser(profile?: UserProfile | null): AppAuthU
     uid,
     email,
     displayName: nome,
-    photoURL: null,
     emailVerified: true,
     isAnonymous: false,
+    providerData: [],
+    refreshToken: 'dev-e2e-token',
     tenantId: null,
-    providerData: [{ providerId: 'google', email }],
+    delete: async () => undefined,
     getIdToken: async () => 'dev-e2e-id-token',
-  };
+    getIdTokenResult: async () => ({
+      authTime: new Date().toISOString(),
+      claims: {},
+      expirationTime: new Date(Date.now() + 3600_000).toISOString(),
+      issuedAtTime: new Date().toISOString(),
+      signInProvider: 'google.com',
+      signInSecondFactor: null,
+      token: 'dev-e2e-id-token',
+    }),
+    reload: async () => undefined,
+    toJSON: () => ({ uid, email }),
+    metadata: {},
+    phoneNumber: null,
+    photoURL: null,
+    providerId: 'firebase',
+  } as User;
 }
 
 export function getDevE2eDataset(): DevE2eDataset {

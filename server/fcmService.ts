@@ -1,7 +1,7 @@
 import type { App } from 'firebase-admin/app';
+import type { Firestore } from 'firebase-admin/firestore';
 import type { Messaging } from 'firebase-admin/messaging';
 import { loadFirebaseServerConfig } from './firebaseServerConfig.ts';
-import { getLocalSqliteStore } from './localSqliteDb.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
 
@@ -113,11 +113,13 @@ export function buildProcessNotificationMessage(input: ProcessPushRequest): {
 }
 
 let cachedAdminApp: App | null = null;
+let cachedAdminDb: Firestore | null = null;
 let cachedAdminMessaging: Messaging | null = null;
 
-async function getAdminMessaging(): Promise<Messaging> {
-  const [{ getApp, getApps, initializeApp }, { getMessaging }] = await Promise.all([
+async function getAdminServices(): Promise<{ adminDb: Firestore; adminMessaging: Messaging }> {
+  const [{ getApp, getApps, initializeApp }, { getFirestore }, { getMessaging }] = await Promise.all([
     import('firebase-admin/app'),
+    import('firebase-admin/firestore'),
     import('firebase-admin/messaging'),
   ]);
   if (!cachedAdminApp) {
@@ -125,10 +127,14 @@ async function getAdminMessaging(): Promise<Messaging> {
       ? getApp()
       : initializeApp({ projectId: firebaseConfig.projectId });
   }
+  if (!cachedAdminDb) {
+    // Explicitamento vinculada ao firestoreDatabaseId nomeado do projeto
+    cachedAdminDb = getFirestore(cachedAdminApp, firebaseConfig.firestoreDatabaseId);
+  }
   if (!cachedAdminMessaging) {
     cachedAdminMessaging = getMessaging(cachedAdminApp);
   }
-  return cachedAdminMessaging;
+  return { adminDb: cachedAdminDb, adminMessaging: cachedAdminMessaging };
 }
 
 export async function dispatchProcessPushNotification(
@@ -146,29 +152,27 @@ export async function dispatchProcessPushNotification(
   }
 
   try {
-    const store = getLocalSqliteStore();
-    const tokenRows = store.listCollection('fcmTokens', {
-      where: [
-        { field: 'clientId', op: '==', value: input.clientId.trim() },
-        { field: 'ativo', op: '==', value: true },
-      ],
-    });
+    const { adminDb, adminMessaging } = await getAdminServices();
+    const tokenSnap = await adminDb
+      .collection('fcmTokens')
+      .where('clientId', '==', input.clientId.trim())
+      .where('ativo', '==', true)
+      .get();
 
-    if (tokenRows.length === 0) {
+    if (tokenSnap.empty) {
       if (input.notificationId) {
-        try {
-          store.setDoc(
-            `clientNotifications/${input.notificationId}`,
+        await adminDb
+          .collection('clientNotifications')
+          .doc(input.notificationId)
+          .set(
             {
               pushEnviado: false,
               pushEnviadosQtd: 0,
               updatedAt: new Date().toISOString(),
             },
             { merge: true },
-          );
-        } catch {
-          // ignore
-        }
+          )
+          .catch(() => undefined);
       }
       return {
         ok: true,
@@ -181,14 +185,14 @@ export async function dispatchProcessPushNotification(
       };
     }
 
-    const tokenDocs = tokenRows
-      .map((row) => {
-        const data = row.data as {
+    const tokenDocs = tokenSnap.docs
+      .map((docSnap) => {
+        const data = docSnap.data() as {
           token?: string;
           preferencias?: StoredPushPreferences;
         };
         return {
-          docId: row.id,
+          docId: docSnap.id,
           token: typeof data.token === 'string' ? data.token.trim() : '',
           preferencias: data.preferencias,
         };
@@ -211,7 +215,6 @@ export async function dispatchProcessPushNotification(
       };
     }
 
-    const adminMessaging = await getAdminMessaging();
     const msg = buildProcessNotificationMessage(input);
     const batchResp = await adminMessaging.sendEachForMulticast({
       tokens: tokenDocs.map((t) => t.token),
@@ -235,35 +238,35 @@ export async function dispatchProcessPushNotification(
     let deactivatedTokens = 0;
     const nowIso = new Date().toISOString();
 
-    for (let idx = 0; idx < batchResp.responses.length; idx++) {
-      const resp = batchResp.responses[idx];
-      if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
-        const targetDocId = tokenDocs[idx]?.docId;
-        if (targetDocId) {
-          deactivatedTokens += 1;
-          try {
-            store.setDoc(`fcmTokens/${targetDocId}`, { ativo: false, updatedAt: nowIso }, { merge: true });
-          } catch {
-            // ignore
+    await Promise.all(
+      batchResp.responses.map(async (resp, idx) => {
+        if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
+          const targetDocId = tokenDocs[idx]?.docId;
+          if (targetDocId) {
+            deactivatedTokens += 1;
+            await adminDb
+              .collection('fcmTokens')
+              .doc(targetDocId)
+              .set({ ativo: false, updatedAt: nowIso }, { merge: true })
+              .catch(() => undefined);
           }
         }
-      }
-    }
+      }),
+    );
 
     if (input.notificationId) {
-      try {
-        store.setDoc(
-          `clientNotifications/${input.notificationId}`,
+      await adminDb
+        .collection('clientNotifications')
+        .doc(input.notificationId)
+        .set(
           {
             pushEnviado: batchResp.successCount > 0,
             pushEnviadosQtd: batchResp.successCount,
             updatedAt: nowIso,
           },
           { merge: true },
-        );
-      } catch {
-        // ignore
-      }
+        )
+        .catch(() => undefined);
     }
 
     return {

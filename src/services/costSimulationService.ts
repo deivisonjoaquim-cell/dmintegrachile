@@ -8,7 +8,7 @@ import {
   setDoc,
   where,
   type Unsubscribe,
-} from '../lib/localDbClient';
+} from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   ChileCityId,

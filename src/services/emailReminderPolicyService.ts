@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc } from '../lib/localDbClient';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { EmailReminderSchedulePolicy, UserProfile } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';

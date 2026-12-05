@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getLocalSqliteStore } from './localSqliteDb.ts';
 import type { Response } from 'express';
 import { Type } from '@google/genai';
 import {
@@ -150,7 +149,7 @@ export async function recordAiAuditLog({ projectId, databaseId, user, audit }: A
     `[AI_AUDIT] rota=${audit.rota} modelo=${audit.modeloTipo}(${audit.modeloNome}) tentativas=${audit.tentativas} resultado=${audit.resultado} motivo=${audit.statusMotivo}`,
   );
 
-  if (!user?.uid) return;
+  if (!user?.rawToken || !projectId) return;
   try {
     const docId = `audit_ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const entityId = audit.rota.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+/, '') || 'api_ai';
@@ -162,17 +161,28 @@ export async function recordAiAuditLog({ projectId, databaseId, user, audit }: A
       tentativas: audit.tentativas,
       resultado: audit.resultado,
     });
-    getLocalSqliteStore().setDoc(`auditLogs/${docId}`, {
-      id: docId,
-      actorUid: user.uid,
-      actorEmail: user.email,
-      actorRole: user.role,
-      acao: 'chamada_ia',
-      entidade: 'ia',
-      entidadeId: entityId.slice(0, 128),
-      campo: audit.modeloTipo,
-      depois: depois.slice(0, 4000),
-      createdAt,
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/auditLogs?documentId=${encodeURIComponent(docId)}`;
+
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${user.rawToken}`,
+      },
+      body: JSON.stringify({
+        fields: {
+          id: { stringValue: docId },
+          actorUid: { stringValue: user.uid },
+          actorEmail: { stringValue: user.email },
+          actorRole: { stringValue: user.role },
+          acao: { stringValue: 'chamada_ia' },
+          entidade: { stringValue: 'ia' },
+          entidadeId: { stringValue: entityId.slice(0, 128) },
+          campo: { stringValue: audit.modeloTipo },
+          depois: { stringValue: depois.slice(0, 4000) },
+          createdAt: { stringValue: createdAt },
+        },
+      }),
     });
   } catch {
     // Non-blocking audit persistence

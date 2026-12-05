@@ -10,7 +10,7 @@ import {
   updateDoc,
   where,
   type Unsubscribe,
-} from '../lib/localDbClient';
+} from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { IdentityDocumentType, UserIdentityDocument, UserRole } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';

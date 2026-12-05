@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { collection, doc, getDoc, getDocFromServer, getDocs, setDoc } from '../lib/localDbClient';
+import { collection, doc, getDoc, getDocFromServer, getDocs, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { UserProfile, UserRole, UserStatus } from '../types/domain';
 import { recordUserRoleChangeLog } from '../utils/audit';

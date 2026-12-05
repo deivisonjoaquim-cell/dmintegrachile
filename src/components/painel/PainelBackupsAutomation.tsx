@@ -12,14 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-  Upload,
 } from 'lucide-react';
-import {
-  exportLocalDbJson,
-  fetchLocalDbStats,
-  importLocalDbJson,
-  type LocalDbStatsResponse,
-} from '../../lib/localDbClient';
 import {
   deleteClientBackupAdmin,
   exportClientBackupBundleAdmin,
@@ -92,72 +85,23 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
     result: BackupIntegrityResult;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClientBackupSnapshot | null>(null);
-  const [dbStats, setDbStats] = useState<LocalDbStatsResponse | null>(null);
-  const [transferBusy, setTransferBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [pol, list, stats] = await Promise.all([
+      const [pol, list] = await Promise.all([
         fetchBackupPolicyAdmin(),
         fetchClientBackupsAdmin(),
-        fetchLocalDbStats().catch(() => null),
       ]);
       setPolicy(pol);
       setBackups(list);
-      setDbStats(stats);
     } catch (err) {
       setErrorMsg(translateAppError(err).message);
     } finally {
       setLoading(false);
     }
   }, []);
-
-  const handleExportFullJson = async () => {
-    setTransferBusy(true);
-    setErrorMsg(null);
-    setFeedback(null);
-    try {
-      const bundle = await exportLocalDbJson();
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dm-integra-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      setFeedback('Backup completo do banco local (JSON) exportado com sucesso.');
-    } catch (err) {
-      setErrorMsg(translateAppError(err).message);
-    } finally {
-      setTransferBusy(false);
-    }
-  };
-
-  const handleImportFullJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setTransferBusy(true);
-    setErrorMsg(null);
-    setFeedback(null);
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Record<string, unknown>;
-      const res = await importLocalDbJson(parsed, true);
-      setFeedback(
-        `Importação concluída: ${res.importedDocuments} registros restaurados em ${res.importedCollections} coleções.`,
-      );
-      await loadAll();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Arquivo JSON inválido para importação.');
-    } finally {
-      setTransferBusy(false);
-    }
-  };
 
   useEffect(() => {
     void loadAll();
@@ -290,49 +234,23 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Database className="w-4 h-4 text-[var(--color-primary)] dark:text-[#E5C77B]" />
-            Banco de Dados Local (SQLite) &amp; Automação de Backups
+            Automação de Backup Periódico no Firestore
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-            Armazenamento embarcado sem limite diário de leituras ou escritas e sem custos externos. Snapshots assinados com SHA-256 e exportação/importação completa em JSON restritas a administradores.
+            Snapshots particionados e assinados com hash criptográfico SHA-256, restritos exclusivamente a administradores verificados com retenção automática e proteção contra adulteração.
           </p>
-          {dbStats && (
-            <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              Motor ativo: SQLite local (sem cota diária) · {dbStats.totalDocuments} registros em{' '}
-              {Object.keys(dbStats.collections).length} coleções ({formatBackupBytes(dbStats.dbSizeBytes)})
-            </p>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => void loadAll()}
-            disabled={loading || runningBackup || transferBusy}
+            disabled={loading || runningBackup}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
           </button>
-          <button
-            type="button"
-            onClick={() => void handleExportFullJson()}
-            disabled={transferBusy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Exportar JSON
-          </button>
-          <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] cursor-pointer">
-            <Upload className="w-3.5 h-3.5" />
-            Importar JSON
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void handleImportFullJson(e)}
-              disabled={transferBusy}
-              className="sr-only"
-            />
-          </label>
           <button
             type="button"
             data-testid="run-backup-now-btn"

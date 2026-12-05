@@ -6,7 +6,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 60,
-      "includeFiles": "{api/_serverBundle.mjs}"
+      "includeFiles": "{firebase-applet-config.json,api/_serverBundle.mjs}"
     }
   },
   "rewrites": [
@@ -40,6 +40,15 @@
     },
     {
       "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/firebase-messaging-sw.js",
       "headers": [
         {
           "key": "Cache-Control",
