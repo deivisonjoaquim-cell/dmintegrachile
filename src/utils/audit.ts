@@ -1,5 +1,14 @@
-import { auth } from '../firebase';
-import { sbSubscribeTable, sbUpsertDoc } from '../lib/supabaseDb';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db } from '../firebase';
 import type { AuditLog, RoleChangeAuditEvent, UserRole } from '../types/domain';
 import { classifyAdminAuditAction } from './auditClassification';
 
@@ -80,9 +89,13 @@ export interface RecordUserRoleChangeParams {
 }
 
 /**
- * Registra automaticamente uma alteração de permissão (`role`) nas tabelas imutáveis do Supabase:
- * - `admin_action_logs` (`adminActionLogs`)
- * - `audit_logs` (`auditLogs`)
+ * Registra automaticamente uma alteração de permissão (`role`) nas subcoleções imutáveis:
+ * - `adminAudit/painel/logs/{logId}` (monitoramento central do Painel)
+ * - `users/{targetUid}/logs/{logId}` (histórico individual do usuário)
+ * - `auditLogs/{logId}` (espelho legado para compatibilidade)
+ *
+ * Salva explicitamente o UID do administrador (`adminUid`), a data da alteração (`changedAt`)
+ * e a permissão antiga (`oldRole`) versus a nova (`newRole`).
  */
 export async function recordUserRoleChangeLog(
   params: RecordUserRoleChangeParams,
@@ -132,7 +145,8 @@ export async function recordUserRoleChangeLog(
   };
 
   const writes: Promise<unknown>[] = [
-    sbUpsertDoc('adminActionLogs', id, {
+    // 1. Central subcollection `adminAudit/painel/logs/{logId}`
+    setDoc(doc(db, 'adminAudit', ADMIN_AUDIT_SCOPE, 'logs', id), {
       id,
       actorUid: adminUid,
       actorEmail: adminEmail,
@@ -156,7 +170,23 @@ export async function recordUserRoleChangeLog(
       newRole,
       changedAt: nowIso,
     }),
-    sbUpsertDoc('auditLogs', id, {
+    // 2. Per-user immutable subcollection `users/{targetUid}/logs/{logId}`
+    setDoc(doc(db, 'users', targetUid, 'logs', id), {
+      id,
+      adminUid,
+      adminEmail,
+      adminNome,
+      targetUid,
+      targetEmail,
+      targetNome,
+      oldRole,
+      newRole,
+      changedAt: nowIso,
+      createdAt: nowIso,
+      reason,
+    }),
+    // 3. Legacy flat collection mirror `auditLogs/{logId}`
+    setDoc(doc(db, 'auditLogs', id), {
       id,
       actorUid: adminUid,
       actorEmail: adminEmail,
@@ -176,7 +206,7 @@ export async function recordUserRoleChangeLog(
     const failed = results.filter((r) => r.status === 'rejected');
     if (failed.length === results.length && failed[0]?.status === 'rejected') {
       console.warn(
-        'Falha ao gravar evento de alteração de role no Supabase:',
+        'Falha ao gravar evento de alteração de role na subcoleção logs:',
         failed[0].reason instanceof Error ? failed[0].reason.message : String(failed[0].reason),
       );
     }
@@ -191,7 +221,7 @@ export async function recordUserRoleChangeLog(
 }
 
 /**
- * Converte um registro de auditoria em `RoleChangeAuditEvent` quando se trata de alteração de role.
+ * Converte um documento de `adminAudit/painel/logs` em `RoleChangeAuditEvent` quando se trata de alteração de role.
  */
 export function parseRoleChangeFromAuditLog(log: AuditLog): RoleChangeAuditEvent | null {
   if (log.oldRole && log.newRole) {
@@ -235,20 +265,26 @@ export function parseRoleChangeFromAuditLog(log: AuditLog): RoleChangeAuditEvent
 }
 
 /**
- * Monitoramento em tempo real (Supabase Realtime) em `admin_action_logs`
+ * Monitoramento em tempo real (`onSnapshot`) na subcoleção `adminAudit/painel/logs`
  * focado em eventos de alteração de `role` de usuários.
  */
 export function subscribeRoleChangeEvents(
   onEvents: (events: RoleChangeAuditEvent[]) => void,
   onError?: (err: Error) => void,
   maxLogs = 100,
-): () => void {
-  return sbSubscribeTable<AuditLog>(
-    'adminActionLogs',
-    [],
-    (logs) => {
+): Unsubscribe {
+  const q = query(
+    collection(db, 'adminAudit', ADMIN_AUDIT_SCOPE, 'logs'),
+    orderBy('createdAt', 'desc'),
+    limit(maxLogs),
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
       const events: RoleChangeAuditEvent[] = [];
-      for (const logData of logs) {
+      for (const docSnap of snap.docs) {
+        const logData = { id: docSnap.id, ...(docSnap.data() as Omit<AuditLog, 'id'>) };
         const parsed = parseRoleChangeFromAuditLog(logData);
         if (parsed) {
           events.push(parsed);
@@ -257,11 +293,8 @@ export function subscribeRoleChangeEvents(
       onEvents(events);
     },
     (err) => {
-      if (onError) {
-        onError(err instanceof Error ? err : new Error(String(err)));
-      }
+      if (onError) onError(err);
     },
-    { orderBy: { column: 'created_at', ascending: false }, limit: maxLogs },
   );
 }
 
@@ -281,6 +314,7 @@ export async function registrarAuditoria(
   const cleanEntidadeId = (String(entidadeId || 'geral').trim() || 'geral').slice(0, 128);
   const cleanCampo = (String(campo || 'geral').trim() || 'geral').slice(0, 120);
 
+  // Automaticamente captura qualquer alteração no campo `role` de documentos em `users`
   if (cleanEntidade === 'users') {
     const transition = extractRoleTransition(antes, depois);
     if (transition) {
@@ -332,9 +366,10 @@ export async function registrarAuditoria(
 
   const writes: Promise<unknown>[] = [];
 
+  // 1. Canonical Firestore subcollection `adminAudit/painel/logs/{logId}` for staff/admin actions
   if (cleanRole === 'admin' || cleanRole === 'consultor' || cleanRole === 'assistente') {
     writes.push(
-      sbUpsertDoc('adminActionLogs', id, {
+      setDoc(doc(db, 'adminAudit', ADMIN_AUDIT_SCOPE, 'logs', id), {
         id,
         actorUid,
         actorEmail,
@@ -354,8 +389,9 @@ export async function registrarAuditoria(
     );
   }
 
+  // 2. Legacy flat collection `auditLogs/{logId}` mirror for backward compatibility
   writes.push(
-    sbUpsertDoc('auditLogs', id, {
+    setDoc(doc(db, 'auditLogs', id), {
       id,
       actorUid,
       actorEmail,
@@ -380,6 +416,7 @@ export async function registrarAuditoria(
       );
     }
   } catch (err) {
+    // Audit logging must never block or falsely alarm a completed save
     console.warn('Falha ao gravar registro de auditoria:', err instanceof Error ? err.message : String(err));
   }
 }

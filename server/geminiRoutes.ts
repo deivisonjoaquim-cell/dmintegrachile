@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getSupabaseServerConfig, insertServerRecordToSupabase } from './supabaseServer.ts';
 import type { Response } from 'express';
 import { Type } from '@google/genai';
 import {
@@ -144,13 +143,13 @@ export interface AuditWriterOptions {
   audit: ChamarGeminiResult<Record<string, unknown>>['audit'];
 }
 
-export async function recordAiAuditLog({ user, audit }: AuditWriterOptions): Promise<void> {
+export async function recordAiAuditLog({ projectId, databaseId, user, audit }: AuditWriterOptions): Promise<void> {
   // Technical log only — zero sensitive client content
   console.info(
     `[AI_AUDIT] rota=${audit.rota} modelo=${audit.modeloTipo}(${audit.modeloNome}) tentativas=${audit.tentativas} resultado=${audit.resultado} motivo=${audit.statusMotivo}`,
   );
 
-  if (!user?.rawToken) return;
+  if (!user?.rawToken || !projectId) return;
   try {
     const docId = `audit_ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const entityId = audit.rota.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+/, '') || 'api_ai';
@@ -162,23 +161,28 @@ export async function recordAiAuditLog({ user, audit }: AuditWriterOptions): Pro
       tentativas: audit.tentativas,
       resultado: audit.resultado,
     });
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/auditLogs?documentId=${encodeURIComponent(docId)}`;
 
-    await insertServerRecordToSupabase({
-      collection: 'auditLogs',
-      id: docId,
-      accessToken: user.rawToken,
-      data: {
-        id: docId,
-        actorUid: user.uid,
-        actorEmail: user.email,
-        actorRole: user.role,
-        acao: 'chamada_ia',
-        entidade: 'ia',
-        entidadeId: entityId.slice(0, 128),
-        campo: audit.modeloTipo,
-        depois: depois.slice(0, 4000),
-        createdAt,
+    await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${user.rawToken}`,
       },
+      body: JSON.stringify({
+        fields: {
+          id: { stringValue: docId },
+          actorUid: { stringValue: user.uid },
+          actorEmail: { stringValue: user.email },
+          actorRole: { stringValue: user.role },
+          acao: { stringValue: 'chamada_ia' },
+          entidade: { stringValue: 'ia' },
+          entidadeId: { stringValue: entityId.slice(0, 128) },
+          campo: { stringValue: audit.modeloTipo },
+          depois: { stringValue: depois.slice(0, 4000) },
+          createdAt: { stringValue: createdAt },
+        },
+      }),
     });
   } catch {
     // Non-blocking audit persistence
@@ -227,29 +231,10 @@ export function resolveAttachmentFromUploadUrl(
   return { fileBase64: buf.toString('base64'), mimeType };
 }
 
-function getAllowedRemoteAttachmentHosts(): Set<string> {
-  const hosts = new Set<string>(['storage.googleapis.com']);
-  const sbCfg = getSupabaseServerConfig();
-  if (sbCfg.url) {
-    try {
-      const parsed = new URL(sbCfg.url);
-      if (
-        parsed.protocol === 'https:' &&
-        parsed.hostname &&
-        parsed.hostname !== 'localhost' &&
-        !parsed.hostname.startsWith('127.') &&
-        !parsed.hostname.startsWith('10.') &&
-        !parsed.hostname.startsWith('192.168.') &&
-        parsed.hostname !== '169.254.169.254'
-      ) {
-        hosts.add(parsed.hostname.toLowerCase());
-      }
-    } catch {
-      // ignore invalid url
-    }
-  }
-  return hosts;
-}
+const ALLOWED_REMOTE_ATTACHMENT_HOSTS = new Set([
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
+]);
 
 const ALLOWED_REMOTE_ATTACHMENT_MIMES = new Set([
   'application/pdf',
@@ -259,8 +244,8 @@ const ALLOWED_REMOTE_ATTACHMENT_MIMES = new Set([
 ]);
 
 /**
- * Resolves allowlisted Supabase Storage HTTPS URLs into base64 inlineData
- * so multimodal document routes can inspect uploaded files securely.
+ * Resolves allowlisted Firebase Storage HTTPS URLs into base64 inlineData
+ * so Gemini multimodal routes can inspect documents uploaded to Cloud Storage.
  */
 export async function enrichBodyWithRemoteAttachment(
   body: Record<string, unknown>,
@@ -283,8 +268,7 @@ export async function enrichBodyWithRemoteAttachment(
     return body;
   }
 
-  const allowedHosts = getAllowedRemoteAttachmentHosts();
-  if (parsedUrl.protocol !== 'https:' || !allowedHosts.has(parsedUrl.hostname.toLowerCase())) {
+  if (parsedUrl.protocol !== 'https:' || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(parsedUrl.hostname)) {
     return body;
   }
 
@@ -301,7 +285,7 @@ export async function enrichBodyWithRemoteAttachment(
     if (resp.url) {
       try {
         const finalUrl = new URL(resp.url);
-        if (finalUrl.protocol !== 'https:' || !allowedHosts.has(finalUrl.hostname.toLowerCase())) {
+        if (finalUrl.protocol !== 'https:' || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(finalUrl.hostname)) {
           return body;
         }
       } catch {

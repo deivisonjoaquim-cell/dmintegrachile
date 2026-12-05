@@ -1,13 +1,16 @@
-import { auth, handleFirestoreError, OperationType } from '../firebase';
 import {
-  sbBatchUpsert,
-  sbDeleteDoc,
-  sbDeleteMany,
-  sbGetDoc,
-  sbListDocs,
-  sbPatchDoc,
-  sbUpsertDoc,
-} from '../lib/supabaseDb';
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   BackupAutomationPolicy,
   BackupCollectionKey,
@@ -49,11 +52,12 @@ function getE2ePolicy(): BackupAutomationPolicy {
   const ds = getDevE2eDataset();
   const list = (ds.backupPolicy as BackupAutomationPolicy[] | undefined) || [];
   if (list.length > 0) return list[0];
-  return {
+  const initial: BackupAutomationPolicy = {
     ...DEFAULT_BACKUP_POLICY,
     nextScheduledRunAt: computeNextBackupRunAt(DEFAULT_BACKUP_POLICY),
     updatedAt: new Date().toISOString(),
   };
+  return initial;
 }
 
 export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> {
@@ -61,8 +65,8 @@ export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> 
     return getE2ePolicy();
   }
   try {
-    const raw = await sbGetDoc<Partial<BackupAutomationPolicy>>('config', 'backupPolicy');
-    if (!raw) {
+    const snap = await getDoc(doc(db, 'config', 'backupPolicy'));
+    if (!snap.exists()) {
       const next = computeNextBackupRunAt(DEFAULT_BACKUP_POLICY);
       return {
         ...DEFAULT_BACKUP_POLICY,
@@ -70,6 +74,7 @@ export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> 
         updatedAt: new Date().toISOString(),
       };
     }
+    const raw = snap.data() as Partial<BackupAutomationPolicy>;
     return {
       enabled: raw.enabled ?? DEFAULT_BACKUP_POLICY.enabled,
       frequency: raw.frequency || DEFAULT_BACKUP_POLICY.frequency,
@@ -80,13 +85,11 @@ export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> 
       ...(raw.lastBackupId ? { lastBackupId: raw.lastBackupId } : {}),
       ...(raw.lastStatus ? { lastStatus: raw.lastStatus } : {}),
       ...(raw.lastError ? { lastError: raw.lastError } : {}),
-      nextScheduledRunAt:
-        raw.nextScheduledRunAt ||
-        computeNextBackupRunAt({
-          frequency: raw.frequency || DEFAULT_BACKUP_POLICY.frequency,
-          lastRunAt: raw.lastRunAt,
-          preferredHourBr: Number.isFinite(raw.preferredHourBr) ? Number(raw.preferredHourBr) : 3,
-        }),
+      nextScheduledRunAt: raw.nextScheduledRunAt || computeNextBackupRunAt({
+        frequency: raw.frequency || DEFAULT_BACKUP_POLICY.frequency,
+        lastRunAt: raw.lastRunAt,
+        preferredHourBr: Number.isFinite(raw.preferredHourBr) ? Number(raw.preferredHourBr) : 3,
+      }),
       ...(raw.updatedByUid ? { updatedByUid: raw.updatedByUid } : {}),
       ...(raw.updatedByEmail ? { updatedByEmail: raw.updatedByEmail } : {}),
       updatedAt: raw.updatedAt || new Date().toISOString(),
@@ -123,7 +126,7 @@ export async function saveBackupPolicyAdmin(
   }
 
   try {
-    await sbUpsertDoc('config', 'backupPolicy', safePolicy as unknown as Record<string, unknown>);
+    await setDoc(doc(db, 'config', 'backupPolicy'), safePolicy);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, BACKUP_POLICY_PATH);
   }
@@ -151,9 +154,12 @@ export async function fetchClientBackupsAdmin(): Promise<ClientBackupSnapshot[]>
   }
 
   try {
-    return await sbListDocs<ClientBackupSnapshot>(BACKUP_COLLECTION, [], {
-      orderBy: { column: 'created_at', ascending: false },
-    });
+    const q = query(collection(db, BACKUP_COLLECTION), orderBy('createdAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      ...(d.data() as ClientBackupSnapshot),
+      id: d.id,
+    }));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, BACKUP_COLLECTION);
   }
@@ -170,11 +176,12 @@ export async function fetchClientBackupChunksAdmin(backupId: string): Promise<Cl
 
   const chunksPath = `${BACKUP_COLLECTION}/${backupId}/chunks`;
   try {
-    return await sbListDocs<ClientBackupChunk>(
-      'clientBackupChunks',
-      [{ column: 'backup_id', value: backupId }],
-      { orderBy: { column: 'chunk_index', ascending: true } },
-    );
+    const q = query(collection(db, BACKUP_COLLECTION, backupId, 'chunks'), orderBy('chunkIndex', 'asc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      ...(d.data() as ClientBackupChunk),
+      id: d.id,
+    }));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, chunksPath);
   }
@@ -190,7 +197,11 @@ async function readCollectionForBackup(
   }
 
   try {
-    return await sbListDocs<Record<string, unknown>>(collectionName);
+    const snap = await getDocs(collection(db, collectionName));
+    return snap.docs.map((d) => ({
+      ...(d.data() as Record<string, unknown>),
+      id: d.id,
+    }));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, collectionName);
   }
@@ -211,15 +222,18 @@ export async function deleteClientBackupAdmin(
   }
 
   const chunks = await fetchClientBackupChunksAdmin(backupId);
+  const manifestRef = doc(db, BACKUP_COLLECTION, backupId);
 
   try {
-    if (chunks.length > 0) {
-      await sbDeleteMany(
-        'clientBackupChunks',
-        chunks.map((c) => c.id),
-      );
+    // Delete chunks in batches of 400 (Firestore batch limit is 500)
+    for (let i = 0; i < chunks.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const ch of chunks.slice(i, i + 400)) {
+        batch.delete(doc(db, BACKUP_COLLECTION, backupId, 'chunks', ch.id));
+      }
+      await batch.commit();
     }
-    await sbDeleteDoc(BACKUP_COLLECTION, backupId);
+    await deleteDoc(manifestRef);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `${BACKUP_COLLECTION}/${backupId}`);
   }
@@ -277,25 +291,35 @@ export async function runClientDataBackupNow(input: {
     }
   } else {
     try {
-      await sbUpsertDoc(
-        BACKUP_COLLECTION,
-        backupId,
-        sanitizeFirestoreData(artifact.manifest) as unknown as Record<string, unknown>,
-      );
+      // Atomic commit of manifest + first chunk batch (satisfies existsAfter Master Gate in rules)
+      const firstBatchChunks = artifact.chunks.slice(0, 350);
+      const firstBatch = writeBatch(db);
+      firstBatch.set(doc(db, BACKUP_COLLECTION, backupId), sanitizeFirestoreData(artifact.manifest));
+      for (const ch of firstBatchChunks) {
+        firstBatch.set(
+          doc(db, BACKUP_COLLECTION, backupId, 'chunks', ch.id),
+          sanitizeFirestoreData(ch),
+        );
+      }
+      await firstBatch.commit();
 
-      const chunkRecords = artifact.chunks.map((ch) => {
-        const uniqueChunkId = ch.id.startsWith(`${backupId}__`) ? ch.id : `${backupId}__${ch.id}`;
-        return {
-          id: uniqueChunkId,
-          data: sanitizeFirestoreData({ ...ch, id: uniqueChunkId }) as unknown as Record<string, unknown>,
-        };
-      });
-      await sbBatchUpsert('clientBackupChunks', chunkRecords);
+      // Remaining chunks (if any)
+      for (let i = 350; i < artifact.chunks.length; i += 350) {
+        const batch = writeBatch(db);
+        for (const ch of artifact.chunks.slice(i, i + 350)) {
+          batch.set(
+            doc(db, BACKUP_COLLECTION, backupId, 'chunks', ch.id),
+            sanitizeFirestoreData(ch),
+          );
+        }
+        await batch.commit();
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `${BACKUP_COLLECTION}/${backupId}`);
     }
   }
 
+  // Update policy with lastRunAt, lastBackupId, and nextScheduledRunAt
   const updatedPolicy = await saveBackupPolicyAdmin(
     {
       ...input.policy,
@@ -307,6 +331,7 @@ export async function runClientDataBackupNow(input: {
     input.actor,
   );
 
+  // Enforce retention policy on unpinned snapshots
   const allBackups = await fetchClientBackupsAdmin();
   const prunedIds = computeExpiredBackupIds(allBackups, updatedPolicy.retentionCount);
   for (const expiredId of prunedIds) {
@@ -348,7 +373,7 @@ export async function verifyClientBackupIntegrityAdmin(
     devE2eSaveDocument('clientBackups', snapshot.id, updatedSnapshot as unknown as Record<string, unknown>);
   } else {
     try {
-      await sbPatchDoc(BACKUP_COLLECTION, snapshot.id, {
+      await updateDoc(doc(db, BACKUP_COLLECTION, snapshot.id), {
         status: nextStatus,
         verifiedAt: nowIso,
         updatedAt: nowIso,
@@ -391,7 +416,7 @@ export async function togglePinClientBackupAdmin(
   }
 
   try {
-    await sbPatchDoc(BACKUP_COLLECTION, snapshot.id, {
+    await updateDoc(doc(db, BACKUP_COLLECTION, snapshot.id), {
       pinned,
       updatedAt: nowIso,
     });

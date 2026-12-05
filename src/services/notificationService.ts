@@ -1,5 +1,21 @@
-import { auth, handleFirestoreError, OperationType } from '../firebase';
-import { sbListDocs, sbPatchDoc, sbSubscribeTable, sbUpsertDoc } from '../lib/supabaseDb';
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import {
+  getToken,
+  isSupported,
+  onMessage,
+  type MessagePayload,
+} from 'firebase/messaging';
+import { auth, db, getFirebaseMessagingSafe, handleFirestoreError, OperationType } from '../firebase';
 import type {
   ClientNotification,
   ClientNotificationType,
@@ -12,6 +28,7 @@ import {
   DEFAULT_PUSH_PREFERENCES,
   normalizePushPreferences,
   resolveVapidConfig,
+  validateVapidPublicKey,
   type ResolvedVapidConfig,
 } from '../utils/pushNotifications';
 import { buildClientNotificationReadPatch } from '../utils/clientPortalPatches';
@@ -39,14 +56,6 @@ export interface UserPushState {
   hasActiveFcmToken: boolean;
   realtimeOptedIn: boolean;
   preferencias: PushNotificationPreferences;
-}
-
-export interface ForegroundNotificationPayload {
-  notification?: {
-    title?: string;
-    body?: string;
-  };
-  data?: Record<string, string>;
 }
 
 const shownBrowserNotificationIds = new Set<string>();
@@ -176,7 +185,7 @@ export async function showBrowserProcessNotification(params: {
 export async function sendTestBrowserNotification(empresaNome?: string): Promise<boolean> {
   return showBrowserProcessNotification({
     title: `${empresaNome || 'Portal do Cliente'} · Alertas ativos`,
-    body: 'As notificações em tempo real do seu processo de imigração estão funcionando neste navegador.',
+    body: 'As notificações de atualização do seu processo de imigração estão funcionando neste navegador.',
     url: '/portal?tab=processo',
   });
 }
@@ -209,6 +218,15 @@ export interface NotifyClientResult {
   pushResult: ProcessUpdatePushResponse;
 }
 
+function hashTokenShort(token: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < token.length; i += 1) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36).slice(0, 10);
+}
+
 function stripUndefinedFields<T extends Record<string, unknown>>(obj: T): T {
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(obj)) {
@@ -222,8 +240,9 @@ function stripUndefinedFields<T extends Record<string, unknown>>(obj: T): T {
 export function getEffectiveVapidConfig(
   empresa?: Pick<EmpresaConfig, 'fcmVapidPublicKey'> | null,
 ): ResolvedVapidConfig {
+  const envKey = (import.meta.env.VITE_FIREBASE_VAPID_KEY || '').trim();
   const adminKey = (empresa?.fcmVapidPublicKey || '').trim();
-  return resolveVapidConfig('', adminKey);
+  return resolveVapidConfig(envKey, adminKey);
 }
 
 export function getEffectiveVapidKey(
@@ -236,9 +255,11 @@ export async function getBrowserPushSupport(): Promise<BrowserPushSupport> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return { supported: false, fcmSupported: false, permission: 'unsupported' };
   }
+  const hasSw = 'serviceWorker' in navigator;
+  const fcmSupported = hasSw ? await isSupported().catch(() => false) : false;
   return {
     supported: true,
-    fcmSupported: false,
+    fcmSupported,
     permission: Notification.permission,
   };
 }
@@ -246,11 +267,13 @@ export async function getBrowserPushSupport(): Promise<BrowserPushSupport> {
 export async function hasActivePushTokenForUser(uid: string): Promise<boolean> {
   if (!uid) return false;
   try {
-    const items = await sbListDocs<FcmTokenRecord>('fcmTokens', [
-      { column: 'uid', value: uid },
-      { column: 'ativo', value: true },
-    ]);
-    return items.length > 0;
+    const q = query(
+      collection(db, 'fcmTokens'),
+      where('uid', '==', uid),
+      where('ativo', '==', true),
+    );
+    const snap = await getDocs(q);
+    return !snap.empty;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'fcmTokens');
   }
@@ -274,35 +297,47 @@ export async function fetchUserPushState(uid: string): Promise<UserPushState> {
     };
   }
 
-  let hasActiveRecord = false;
+  let hasActiveFcmToken = false;
   let resolvedPrefs = localPrefs;
 
   try {
-    const items = await sbListDocs<FcmTokenRecord>('fcmTokens', [
-      { column: 'uid', value: uid },
-      { column: 'ativo', value: true },
-    ]);
-    if (items.length > 0) {
-      hasActiveRecord = true;
-      const latestDoc = [...items].sort((a, b) =>
-        (b.updatedAt || '').localeCompare(a.updatedAt || ''),
-      )[0];
+    const q = query(
+      collection(db, 'fcmTokens'),
+      where('uid', '==', uid),
+      where('ativo', '==', true),
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      hasActiveFcmToken = true;
+      const latestDoc = snap.docs
+        .map((d) => d.data() as Partial<FcmTokenRecord>)
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
       if (latestDoc?.preferencias) {
         resolvedPrefs = saveLocalPushPreferences(uid, latestDoc.preferencias);
       }
     }
   } catch (err) {
     console.warn(
-      '[Portal] Falha ao consultar push_subscriptions:',
+      '[Portal] Falha ao consultar fcmTokens:',
       err instanceof Error ? err.message : String(err),
     );
   }
 
-  if (hasGranted && (realtimeOptedIn || hasActiveRecord)) {
+  if (hasGranted && hasActiveFcmToken) {
+    return {
+      active: true,
+      mode: 'fcm',
+      hasActiveFcmToken: true,
+      realtimeOptedIn,
+      preferencias: resolvedPrefs,
+    };
+  }
+
+  if (hasGranted && realtimeOptedIn) {
     return {
       active: true,
       mode: 'browser_realtime',
-      hasActiveFcmToken: hasActiveRecord,
+      hasActiveFcmToken: false,
       realtimeOptedIn: true,
       preferencias: resolvedPrefs,
     };
@@ -311,7 +346,7 @@ export async function fetchUserPushState(uid: string): Promise<UserPushState> {
   return {
     active: false,
     mode: 'inactive',
-    hasActiveFcmToken: hasActiveRecord,
+    hasActiveFcmToken,
     realtimeOptedIn,
     preferencias: resolvedPrefs,
   };
@@ -325,15 +360,17 @@ export async function updateUserPushPreferences(
   if (!uid) return normalized;
 
   try {
-    const items = await sbListDocs<FcmTokenRecord>('fcmTokens', [
-      { column: 'uid', value: uid },
-      { column: 'ativo', value: true },
-    ]);
-    if (items.length > 0) {
+    const q = query(
+      collection(db, 'fcmTokens'),
+      where('uid', '==', uid),
+      where('ativo', '==', true),
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
       const nowIso = new Date().toISOString();
       await Promise.all(
-        items.map((item) =>
-          sbPatchDoc('fcmTokens', item.id, {
+        snap.docs.map((d) =>
+          updateDoc(doc(db, 'fcmTokens', d.id), {
             preferencias: normalized,
             updatedAt: nowIso,
           }),
@@ -347,9 +384,94 @@ export async function updateUserPushPreferences(
   return normalized;
 }
 
+export async function registerClientPushToken(params: {
+  uid: string;
+  clientId: string;
+  vapidKey: string;
+  preferencias?: Partial<PushNotificationPreferences>;
+}): Promise<{ token: string; docId: string; preferencias: PushNotificationPreferences }> {
+  const { uid, clientId, vapidKey } = params;
+  const vapidCheck = validateVapidPublicKey(vapidKey);
+  if (!vapidCheck.valid) {
+    throw new Error(
+      vapidCheck.error ||
+        'Chave pública Web Push (VAPID) ainda não configurada. Solicite ao administrador configurar em Site & Configurações.',
+    );
+  }
+
+  const support = await getBrowserPushSupport();
+  if (!support.fcmSupported) {
+    throw new Error(
+      'Este navegador não suporta notificações push em segundo plano via Firebase Cloud Messaging.',
+    );
+  }
+
+  const permission =
+    Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission();
+
+  if (permission !== 'granted') {
+    throw new Error(
+      permission === 'denied'
+        ? 'As notificações estão bloqueadas nas permissões do navegador. Libere o acesso para este site na barra de endereço.'
+        : 'Permissão de notificações não concedida.',
+    );
+  }
+
+  const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+    scope: '/',
+  });
+  await navigator.serviceWorker.ready;
+
+  const messaging = await getFirebaseMessagingSafe();
+  if (!messaging) {
+    throw new Error('Firebase Cloud Messaging indisponível neste navegador.');
+  }
+
+  const fcmToken = await getToken(messaging, {
+    vapidKey: vapidCheck.normalized,
+    serviceWorkerRegistration: registration,
+  });
+
+  if (!fcmToken || fcmToken.trim().length < 10) {
+    throw new Error(
+      'Não foi possível obter o token do dispositivo no Firebase Cloud Messaging.',
+    );
+  }
+
+  const normalizedPrefs = saveLocalPushPreferences(
+    uid,
+    params.preferencias ?? getLocalPushPreferences(uid),
+  );
+  const docId = `fcm_${uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32)}_${hashTokenShort(fcmToken)}`;
+  const nowIso = new Date().toISOString();
+  const payload: FcmTokenRecord = {
+    id: docId,
+    uid,
+    clientId,
+    token: fcmToken,
+    plataforma: 'web',
+    userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 240),
+    ativo: true,
+    preferencias: normalizedPrefs,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  try {
+    await setDoc(doc(db, 'fcmTokens', docId), stripUndefinedFields({ ...payload }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `fcmTokens/${docId}`);
+  }
+
+  return { token: fcmToken, docId, preferencias: normalizedPrefs };
+}
+
 /**
- * Ativa notificações nativas no navegador integradas ao Supabase Realtime
- * e salva as preferências do usuário na tabela `push_subscriptions`.
+ * Ativa notificações push no navegador do cliente:
+ * 1) Quando a chave VAPID válida e o Firebase Cloud Messaging estão disponíveis, registra o token FCM completo (inclusive segundo plano).
+ * 2) Caso contrário, solicita permissão nativa do navegador e ativa alertas instantâneos em tempo real via Firestore.
  */
 export async function enableClientBrowserNotifications(params: {
   uid: string;
@@ -357,7 +479,7 @@ export async function enableClientBrowserNotifications(params: {
   vapidKey?: string;
   preferencias?: Partial<PushNotificationPreferences>;
 }): Promise<EnableClientPushResult> {
-  const { uid, clientId } = params;
+  const { uid, clientId, vapidKey = '' } = params;
   const support = await getBrowserPushSupport();
   if (!support.supported) {
     throw new Error('Este navegador não suporta a API de notificações do sistema.');
@@ -380,37 +502,43 @@ export async function enableClientBrowserNotifications(params: {
     uid,
     params.preferencias ?? getLocalPushPreferences(uid),
   );
+  const vapidCheck = validateVapidPublicKey(vapidKey);
 
-  const docId = `rt_${uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)}`;
-  const nowIso = new Date().toISOString();
-  const payload: FcmTokenRecord = {
-    id: docId,
-    uid,
-    clientId,
-    token: `supabase_realtime:${docId}`,
-    plataforma: 'web',
-    userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 240),
-    ativo: true,
-    preferencias: normalizedPrefs,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
-
-  try {
-    await sbUpsertDoc('fcmTokens', docId, stripUndefinedFields({ ...payload }));
-  } catch (err) {
-    console.warn(
-      '[Portal] Não foi possível persistir assinatura de alertas no Supabase (mantido localmente):',
-      err instanceof Error ? err.message : String(err),
-    );
+  if (vapidCheck.valid && support.fcmSupported) {
+    try {
+      const { token, docId } = await registerClientPushToken({
+        uid,
+        clientId,
+        vapidKey: vapidCheck.normalized,
+        preferencias: normalizedPrefs,
+      });
+      setBrowserRealtimePushOptedIn(uid, true);
+      return {
+        mode: 'fcm',
+        token,
+        docId,
+        preferencias: normalizedPrefs,
+      };
+    } catch (fcmErr) {
+      setBrowserRealtimePushOptedIn(uid, true);
+      return {
+        mode: 'browser_realtime',
+        preferencias: normalizedPrefs,
+        note:
+          fcmErr instanceof Error
+            ? `Alertas em tempo real ativados no navegador (FCM em segundo plano indisponível: ${fcmErr.message}).`
+            : 'Alertas em tempo real ativados no navegador.',
+      };
+    }
   }
 
   setBrowserRealtimePushOptedIn(uid, true);
   return {
     mode: 'browser_realtime',
-    docId,
     preferencias: normalizedPrefs,
-    note: 'Alertas instantâneos em tempo real ativados via Supabase Realtime.',
+    note: vapidKey.trim() && !vapidCheck.valid
+      ? `Alertas em tempo real ativados no navegador (chave VAPID pendente de ajuste pelo administrador).`
+      : 'Alertas instantâneos do navegador ativados! Você receberá avisos nativos sempre que seu processo for atualizado.',
   };
 }
 
@@ -418,50 +546,72 @@ export async function deactivateUserPushTokens(uid: string): Promise<number> {
   if (!uid) return 0;
   setBrowserRealtimePushOptedIn(uid, false);
   try {
-    const items = await sbListDocs<FcmTokenRecord>('fcmTokens', [
-      { column: 'uid', value: uid },
-      { column: 'ativo', value: true },
-    ]);
+    const q = query(
+      collection(db, 'fcmTokens'),
+      where('uid', '==', uid),
+      where('ativo', '==', true),
+    );
+    const snap = await getDocs(q);
     const nowIso = new Date().toISOString();
     await Promise.all(
-      items.map((item) =>
-        sbPatchDoc('fcmTokens', item.id, {
+      snap.docs.map((d) =>
+        updateDoc(doc(db, 'fcmTokens', d.id), {
           ativo: false,
           updatedAt: nowIso,
         }),
       ),
     );
-    return items.length;
+    return snap.size;
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, 'fcmTokens');
   }
 }
 
-/**
- * Mantido por compatibilidade com chamadores existentes — as notificações em primeiro plano
- * agora são entregues diretamente via `subscribeClientNotifications` (Supabase Realtime).
- */
 export function subscribeForegroundFcm(
-  _onPayload: (payload: ForegroundNotificationPayload) => void,
+  onPayload: (payload: MessagePayload) => void,
 ): () => void {
-  return () => {};
+  let active = true;
+  let unsubscribeFn: (() => void) | null = null;
+
+  void getBrowserPushSupport().then(async (support) => {
+    if (!active || !support.fcmSupported || Notification.permission !== 'granted') return;
+    try {
+      const messaging = await getFirebaseMessagingSafe();
+      if (!active || !messaging) return;
+      unsubscribeFn = onMessage(messaging, (payload) => {
+        if (active) onPayload(payload);
+      });
+    } catch {
+      // Ignore if messaging cannot initialize in this frame
+    }
+  });
+
+  return () => {
+    active = false;
+    if (unsubscribeFn) unsubscribeFn();
+  };
 }
 
 export function subscribeClientNotifications(
   clientId: string,
   onUpdate: (notifications: ClientNotification[]) => void,
   onError?: (err: unknown) => void,
-): () => void {
+): Unsubscribe {
   if (!clientId) {
     onUpdate([]);
     return () => {};
   }
-  return sbSubscribeTable<ClientNotification>(
-    'clientNotifications',
-    [{ column: 'client_id', value: clientId }],
-    (items) => {
-      const sorted = [...items].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      onUpdate(sorted);
+  const q = query(
+    collection(db, 'clientNotifications'),
+    where('clientId', '==', clientId),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientNotification, 'id'>) }))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onUpdate(list);
     },
     (err) => {
       console.warn(
@@ -477,23 +627,23 @@ function isPermissionDeniedError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
     msg.includes('permission-denied') ||
-    msg.includes('row-level security') ||
-    msg.includes('insufficient permissions') ||
-    msg.includes('42501')
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('insufficient permissions')
   );
 }
 
 export async function markClientNotificationRead(notificationId: string): Promise<void> {
   if (!notificationId) return;
   const patch = buildClientNotificationReadPatch();
+  const notifRef = doc(db, 'clientNotifications', notificationId);
   try {
-    await sbPatchDoc('clientNotifications', notificationId, patch);
+    await updateDoc(notifRef, patch);
   } catch (err) {
     if (isPermissionDeniedError(err) && auth.currentUser) {
       try {
         await auth.currentUser.getIdToken(true);
         await ensureSignedInClientPortalSynced();
-        await sbPatchDoc('clientNotifications', notificationId, patch);
+        await updateDoc(notifRef, patch);
         return;
       } catch (retryErr) {
         handleFirestoreError(retryErr, OperationType.UPDATE, `clientNotifications/${notificationId}`);
@@ -510,7 +660,7 @@ export async function markAllClientNotificationsRead(
   if (unread.length === 0) return;
   const patch = buildClientNotificationReadPatch();
   const performBatch = () =>
-    Promise.all(unread.map((n) => sbPatchDoc('clientNotifications', n.id, patch)));
+    Promise.all(unread.map((n) => updateDoc(doc(db, 'clientNotifications', n.id), patch)));
   try {
     await performBatch();
   } catch (err) {
@@ -546,8 +696,8 @@ export async function notifyClientProcessUpdate(
     statusSermig: input.statusSermig,
     linkDestino: targetUrl,
     lida: false,
-    pushEnviado: true,
-    pushEnviadosQtd: 1,
+    pushEnviado: false,
+    pushEnviadosQtd: 0,
     criadoPorUid: input.criadoPorUid,
     criadoPorNome: input.criadoPorNome,
     createdAt: nowIso,
@@ -555,17 +705,18 @@ export async function notifyClientProcessUpdate(
   });
 
   try {
-    await sbUpsertDoc('clientNotifications', notifId, notification as unknown as Record<string, unknown>);
+    await setDoc(doc(db, 'clientNotifications', notifId), notification);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `clientNotifications/${notifId}`);
   }
 
   let pushResult: ProcessUpdatePushResponse = {
-    ok: true,
-    sentCount: 1,
+    ok: false,
+    sentCount: 0,
     failedCount: 0,
-    totalTokens: 1,
+    totalTokens: 0,
     deactivatedTokens: 0,
+    warning: 'Sessão não autenticada para disparo push.',
   };
 
   try {
@@ -591,10 +742,27 @@ export async function notifyClientProcessUpdate(
       });
       if (resp.ok) {
         pushResult = (await resp.json()) as ProcessUpdatePushResponse;
+      } else {
+        const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+        pushResult = {
+          ok: false,
+          sentCount: 0,
+          failedCount: 0,
+          totalTokens: 0,
+          deactivatedTokens: 0,
+          warning: errBody.error || `HTTP ${resp.status}`,
+        };
       }
     }
-  } catch {
-    // Notification is already persisted and pushed via Supabase Realtime
+  } catch (err) {
+    pushResult = {
+      ok: false,
+      sentCount: 0,
+      failedCount: 0,
+      totalTokens: 0,
+      deactivatedTokens: 0,
+      warning: err instanceof Error ? err.message : 'Falha de rede no envio FCM.',
+    };
   }
 
   return { notification, pushResult };

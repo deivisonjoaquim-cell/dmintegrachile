@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useApp } from '../contexts/AppContext';
-import { handleFirestoreError, OperationType, testConnection } from '../firebase';
 import {
-  sbDeleteDoc,
-  sbGetDoc,
-  sbListDocs,
-  sbSubscribeTable,
-  sbUpsertDoc,
-  type SbFilter,
-} from '../lib/supabaseDb';
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  where,
+  type QueryConstraint,
+} from 'firebase/firestore';
+import { useApp } from '../contexts/AppContext';
+import { db, handleFirestoreError, OperationType, testConnection } from '../firebase';
 import { translateAppError } from '../services/errorService';
 import { makeId } from '../services/firestoreService';
 import {
@@ -40,29 +44,34 @@ export {
 } from '../utils/firestorePayloads';
 
 export interface UseFirestoreOptions {
-  /** Ativa listeners em tempo real (Supabase Realtime) quando o usuário estiver autenticado. Padrão: true */
+  /** Ativa listeners em tempo real (onSnapshot) quando o usuário estiver autenticado. Padrão: true */
   realtime?: boolean;
 }
 
 export interface UseFirestoreResult {
+  // Estado de conexão
   connected: boolean | null;
   checkConnection: () => Promise<boolean>;
 
+  // Dados reativos de Clientes e Diagnósticos
   clients: Client[];
   activeClients: Client[];
   archivedClients: Client[];
   diagnostics: Lead[];
 
+  // Estados de carregamento e erro
   loading: boolean;
   loadingClients: boolean;
   loadingDiagnostics: boolean;
   error: string | null;
   clearError: () => void;
 
+  // Consultas auxiliares
   refresh: () => Promise<void>;
   getClientById: (clientId: string) => Client | undefined;
   getDiagnosticById: (leadId: string) => Lead | undefined;
 
+  // CRUD de Clientes
   createClient: (
     input: Omit<Client, 'id' | 'createdAt'> & { id?: string; createdAt?: string },
   ) => Promise<Client>;
@@ -74,6 +83,7 @@ export interface UseFirestoreResult {
   archiveClient: (client: Client) => Promise<void>;
   deleteClient: (client: Client) => Promise<void>;
 
+  // CRUD de Diagnósticos (Leads, Sessões e Pareceres)
   saveDiagnostic: (
     input: Omit<Lead, 'id' | 'createdAt' | 'statusFunil'> & {
       id?: string;
@@ -118,8 +128,10 @@ function captureSnapshotError(err: unknown, op: OperationType, path: string, set
 }
 
 /**
- * Hook reativo conectado ao Supabase PostgreSQL + Supabase Realtime.
- * Mantém a assinatura pública `useFirestore` para compatibilidade total com os módulos do painel.
+ * Hook `useFirestore` conectado à instância configurada via `firebase-applet-config.json`.
+ * Gerencia em tempo real (com `onSnapshot` protegido por autenticação/RBAC) e com sanitização
+ * alinhada ao `firebase-blueprint.json` os dados de **clientes** (`clients`) e **diagnósticos**
+ * (`leads`, `diagnosticSessions`, `viabilityAssessments`).
  */
 export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreResult {
   const { realtime = true } = options;
@@ -154,6 +166,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
     void checkConnection();
   }, [checkConnection]);
 
+  // Listeners reativos apenas quando Auth terminou e o usuário está autorizado
   useEffect(() => {
     if (import.meta.env.DEV && isDevE2eActive()) {
       const syncFromDevStore = () => {
@@ -176,17 +189,17 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
     setLoadingClients(true);
     setLoadingDiagnostics(true);
 
-    const clientFilters: SbFilter[] = isActiveStaff
+    const clientConstraints: QueryConstraint[] = isActiveStaff
       ? []
-      : [{ column: 'user_id', value: userProfile.uid }];
-    const leadFilters: SbFilter[] = isActiveStaff
+      : [where('userId', '==', userProfile.uid)];
+    const leadConstraints: QueryConstraint[] = isActiveStaff
       ? []
-      : [{ column: 'email', value: userProfile.email.toLowerCase() }];
+      : [where('email', '==', userProfile.email.toLowerCase())];
 
-    const unsubClients = sbSubscribeTable<Client>(
-      'clients',
-      clientFilters,
-      (list) => {
+    const unsubClients = onSnapshot(
+      query(collection(db, 'clients'), ...clientConstraints),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Client, 'id'>) }));
         setClients(sortByNewest(list));
         setLoadingClients(false);
       },
@@ -196,10 +209,10 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       },
     );
 
-    const unsubLeads = sbSubscribeTable<Lead>(
-      'leads',
-      leadFilters,
-      (list) => {
+    const unsubLeads = onSnapshot(
+      query(collection(db, 'leads'), ...leadConstraints),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Lead, 'id'>) }));
         setDiagnostics(sortByNewest(list));
         setLoadingDiagnostics(false);
       },
@@ -228,24 +241,20 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
     setLoadingClients(true);
     setLoadingDiagnostics(true);
     try {
-      const clientFilters: SbFilter[] = isActiveStaff
-        ? []
-        : [{ column: 'user_id', value: userProfile.uid }];
-      const leadFilters: SbFilter[] = isActiveStaff
-        ? []
-        : [{ column: 'email', value: userProfile.email.toLowerCase() }];
+      const clientQ = isActiveStaff
+        ? collection(db, 'clients')
+        : query(collection(db, 'clients'), where('userId', '==', userProfile.uid));
+      const leadQ = isActiveStaff
+        ? collection(db, 'leads')
+        : query(collection(db, 'leads'), where('email', '==', userProfile.email.toLowerCase()));
 
-      const [cList, lList] = await Promise.all([
-        sbListDocs<Client>('clients', clientFilters).catch((err) =>
-          handleFirestoreError(err, OperationType.LIST, 'clients'),
-        ),
-        sbListDocs<Lead>('leads', leadFilters).catch((err) =>
-          handleFirestoreError(err, OperationType.LIST, 'leads'),
-        ),
+      const [cSnap, lSnap] = await Promise.all([
+        getDocs(clientQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'clients')),
+        getDocs(leadQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'leads')),
       ]);
 
-      setClients(sortByNewest(cList));
-      setDiagnostics(sortByNewest(lList));
+      setClients(sortByNewest(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Client, 'id'>) }))));
+      setDiagnostics(sortByNewest(lSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Lead, 'id'>) }))));
       setError(null);
     } catch (err) {
       setError(translateAppError(err, { source: 'useFirestore.refresh' }).message);
@@ -261,7 +270,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       const pathStr = `clients/${id}`;
       try {
         const sanitized = sanitizeClientPayload({ ...input, id }, { isNew: true });
-        await sbUpsertDoc('clients', id, sanitized as unknown as Record<string, unknown>);
+        await setDoc(doc(db, 'clients', id), sanitized);
         if (role) {
           await registrarAuditoria('Criar', 'clients', id, 'cliente', null, sanitized, role);
         }
@@ -280,7 +289,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
         const base = previous || clients.find((c) => c.id === clientId);
         const mergedInput = { ...(base || {}), ...patch, id: clientId } as Partial<Client> & { id: string };
         const sanitized = sanitizeClientPayload(mergedInput, { isNew: false });
-        await sbUpsertDoc('clients', clientId, sanitized as unknown as Record<string, unknown>, { merge: true });
+        await setDoc(doc(db, 'clients', clientId), sanitized, { merge: true });
         if (role) {
           await registrarAuditoria('Atualizar', 'clients', clientId, 'cliente', base ?? null, sanitized, role);
         }
@@ -320,7 +329,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       }
       const pathStr = `clients/${client.id}`;
       try {
-        await sbDeleteDoc('clients', client.id);
+        await deleteDoc(doc(db, 'clients', client.id));
         await registrarAuditoria(
           'Excluir',
           'clients',
@@ -374,11 +383,12 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
 
         const writeDoc: Record<string, unknown> = { ...sanitized };
         if (!isNew && !isActiveStaff) {
+          // Protege invariantes das regras públicas do Firestore em atualizações parciais
           delete writeDoc.notas;
           delete writeDoc.createdAt;
         }
 
-        await sbUpsertDoc('leads', id, writeDoc, { merge: !isNew });
+        await setDoc(doc(db, 'leads', id), writeDoc, { merge: !isNew });
         if (isActiveStaff && role) {
           await registrarAuditoria(
             isNew ? 'Criar' : 'Atualizar',
@@ -409,7 +419,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
           devE2eSaveDocument('leads', leadId, sanitized as unknown as Record<string, unknown>, false);
           return sanitized;
         }
-        await sbUpsertDoc('leads', leadId, sanitized as unknown as Record<string, unknown>, { merge: true });
+        await setDoc(doc(db, 'leads', leadId), sanitized, { merge: true });
         if (role) {
           await registrarAuditoria('Atualizar', 'leads', leadId, 'diagnostico_lead', base ?? null, sanitized, role);
         }
@@ -432,7 +442,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       }
       const pathStr = `leads/${leadId}`;
       try {
-        await sbDeleteDoc('leads', leadId);
+        await deleteDoc(doc(db, 'leads', leadId));
         await registrarAuditoria(
           'Excluir',
           'leads',
@@ -458,7 +468,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       const pathStr = `diagnosticSessions/${token}`;
       try {
         const writePayload = sanitizeDiagnosticSessionPayload(token, payload, isNew);
-        await sbUpsertDoc('diagnosticSessions', token, writePayload, { merge: !isNew });
+        await setDoc(doc(db, 'diagnosticSessions', token), writePayload, { merge: !isNew });
         return writePayload as unknown as DiagnosticSession;
       } catch (err) {
         handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, pathStr);
@@ -470,8 +480,9 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
   const getDiagnosticSession = useCallback(async (token: string): Promise<DiagnosticSession | null> => {
     if (!token || token.length < 20) return null;
     try {
-      const data = await sbGetDoc<DiagnosticSession>('diagnosticSessions', token);
-      if (!data) return null;
+      const snap = await getDoc(doc(db, 'diagnosticSessions', token));
+      if (!snap.exists()) return null;
+      const data = snap.data() as DiagnosticSession;
       if (data.expiraEmMs && data.expiraEmMs <= Date.now()) {
         return null;
       }
@@ -496,7 +507,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
           id,
           createdAt: assessment.createdAt || now,
         });
-        await sbUpsertDoc('viabilityAssessments', id, clean as unknown as Record<string, unknown>, { merge: !isNew });
+        await setDoc(doc(db, 'viabilityAssessments', id), clean, { merge: !isNew });
         if (role) {
           await registrarAuditoria(
             isNew ? 'Criar' : 'Atualizar',

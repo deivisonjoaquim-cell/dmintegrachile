@@ -1,5 +1,17 @@
-import { handleFirestoreError, OperationType } from '../firebase';
-import { sbDeleteDoc, sbListDocs, sbSubscribeTable, sbUpsertDoc } from '../lib/supabaseDb';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { IdentityDocumentType, UserIdentityDocument, UserRole } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';
 import { sanitizeFirestoreData } from '../utils/firestoreUtils';
@@ -38,9 +50,14 @@ export interface UpdateUserIdentityDocumentMetadataInput {
 }
 
 function getIdentityCollectionPath(uid: string): string {
-  return `userIdentityDocuments/${uid}`;
+  return `users/${uid}/identityDocuments`;
 }
 
+/**
+ * Fetches all scanned identification documents stored directly in a user's
+ * Firestore profile subcollection (`/users/{uid}/identityDocuments`).
+ * Includes explicit `where('ownerUid', '==', uid)` to satisfy Secure List Queries.
+ */
 export async function listUserIdentityDocuments(uid: string): Promise<UserIdentityDocument[]> {
   if (!uid) return [];
   if (import.meta.env.DEV && isDevE2eActive()) {
@@ -51,20 +68,26 @@ export async function listUserIdentityDocuments(uid: string): Promise<UserIdenti
   }
   const colPath = getIdentityCollectionPath(uid);
   try {
-    const items = await sbListDocs<UserIdentityDocument>('userIdentityDocuments', [
-      { column: 'owner_uid', value: uid },
-    ]);
+    const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({
+      ...(d.data() as UserIdentityDocument),
+      id: d.id,
+    }));
     return sortIdentityDocsNewestFirst(items);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
 }
 
+/**
+ * Subscribes in real time to a user's stored identification documents in Firestore.
+ */
 export function subscribeUserIdentityDocuments(
   uid: string,
   onData: (docs: UserIdentityDocument[]) => void,
   onError?: (err: unknown) => void,
-): () => void {
+): Unsubscribe {
   if (!uid) {
     onData([]);
     return () => undefined;
@@ -80,10 +103,14 @@ export function subscribeUserIdentityDocuments(
     return subscribeDevE2eChanges(emit);
   }
   const colPath = getIdentityCollectionPath(uid);
-  return sbSubscribeTable<UserIdentityDocument>(
-    'userIdentityDocuments',
-    [{ column: 'owner_uid', value: uid }],
-    (items) => {
+  const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({
+        ...(d.data() as UserIdentityDocument),
+        id: d.id,
+      }));
       onData(sortIdentityDocsNewestFirst(items));
     },
     (error) => {
@@ -98,6 +125,10 @@ export function subscribeUserIdentityDocuments(
   );
 }
 
+/**
+ * Validates and saves a scanned identification document directly into
+ * `/users/{uid}/identityDocuments/{docId}` on Firestore.
+ */
 export async function saveUserIdentityDocument(
   uid: string,
   input: SaveUserIdentityDocumentInput,
@@ -145,7 +176,7 @@ export async function saveUserIdentityDocument(
     width: typeof input.width === 'number' ? Math.round(input.width) : undefined,
     height: typeof input.height === 'number' ? Math.round(input.height) : undefined,
     imageDataUrl: input.imageDataUrl,
-    storageBackend: 'supabase_profile' as const,
+    storageBackend: 'firestore_profile' as const,
     captureMethod: input.captureMethod,
     enhancedScan: Boolean(input.enhancedScan),
     createdAt: nowIso,
@@ -154,7 +185,7 @@ export async function saveUserIdentityDocument(
 
   const docPath = `${getIdentityCollectionPath(uid)}/${docId}`;
   try {
-    await sbUpsertDoc('userIdentityDocuments', docId, payload as unknown as Record<string, unknown>);
+    await setDoc(doc(db, 'users', uid, 'identityDocuments', docId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, docPath);
   }
@@ -177,6 +208,10 @@ export async function saveUserIdentityDocument(
   return payload;
 }
 
+/**
+ * Updates only editable metadata fields on an existing profile identity document
+ * (preserving immutable `ownerUid`, `id`, `imageDataUrl`, and `createdAt`).
+ */
 export async function updateUserIdentityDocumentMetadata(
   uid: string,
   existingDoc: UserIdentityDocument,
@@ -206,31 +241,19 @@ export async function updateUserIdentityDocumentMetadata(
     throw new Error(validation.error || 'Metadados inválidos.');
   }
 
-  const nextDoc: UserIdentityDocument = sanitizeFirestoreData({
-    id: existingDoc.id,
-    ownerUid: existingDoc.ownerUid,
+  const updateBody = {
     docType: patch.docType,
     title,
-    documentNumber: patch.documentNumber?.trim() || undefined,
-    issuingCountry: patch.issuingCountry?.trim() || undefined,
-    expirationDate: patch.expirationDate?.trim() || undefined,
-    notes: patch.notes?.trim() || undefined,
-    fileName: existingDoc.fileName,
-    mimeType: existingDoc.mimeType,
-    sizeBytes: existingDoc.sizeBytes,
-    width: existingDoc.width,
-    height: existingDoc.height,
-    imageDataUrl: existingDoc.imageDataUrl,
-    storageBackend: existingDoc.storageBackend || 'supabase_profile',
-    captureMethod: existingDoc.captureMethod,
-    enhancedScan: existingDoc.enhancedScan,
-    createdAt: existingDoc.createdAt,
+    documentNumber: patch.documentNumber?.trim() || deleteField(),
+    issuingCountry: patch.issuingCountry?.trim() || deleteField(),
+    expirationDate: patch.expirationDate?.trim() || deleteField(),
+    notes: patch.notes?.trim() || deleteField(),
     updatedAt: nowIso,
-  });
+  };
 
   const docPath = `${getIdentityCollectionPath(uid)}/${existingDoc.id}`;
   try {
-    await sbUpsertDoc('userIdentityDocuments', existingDoc.id, nextDoc as unknown as Record<string, unknown>);
+    await updateDoc(doc(db, 'users', uid, 'identityDocuments', existingDoc.id), updateBody);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, docPath);
   }
@@ -246,6 +269,9 @@ export async function updateUserIdentityDocumentMetadata(
   );
 }
 
+/**
+ * Deletes a scanned identification document from the user's Firestore profile.
+ */
 export async function deleteUserIdentityDocument(
   uid: string,
   docId: string,
@@ -253,7 +279,7 @@ export async function deleteUserIdentityDocument(
 ): Promise<void> {
   const docPath = `${getIdentityCollectionPath(uid)}/${docId}`;
   try {
-    await sbDeleteDoc('userIdentityDocuments', docId);
+    await deleteDoc(doc(db, 'users', uid, 'identityDocuments', docId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }
