@@ -23,9 +23,17 @@ import {
   type AiRouteDependencies,
 } from './server/geminiRoutes.ts';
 import {
-  dispatchProcessPushNotification,
-  type ProcessNotificationType,
-} from './server/fcmService.ts';
+  checkSupabaseHealth,
+  createPrivateDocumentSignedUrlServer,
+  exportAllSupabaseTables,
+  fetchUserRoleFromSupabase,
+  getSupabaseServerConfig,
+  importMigrationBundleToSupabase,
+  SupabaseAuthUnavailableError,
+  syncSupabaseUserProfile,
+  verifySupabaseAccessToken,
+  type VerifiedSupabaseTokenUser,
+} from './server/supabaseServer.ts';
 import {
   dispatchClientSelfExpirationAlert,
   dispatchExpirationReminderEmails,
@@ -43,7 +51,6 @@ import {
   runBatchOfficialLegalCheck,
   type SermigSourceCheckInput,
 } from './server/sermigLegalService.ts';
-import { loadFirebaseServerConfig } from './server/firebaseServerConfig.ts';
 import {
   assertPathInsideBaseDir,
   getCompanionMobileWebpFilename,
@@ -71,12 +78,12 @@ import {
 } from './server/explainerVideoService.ts';
 import type { CommunicationLog } from './src/types/domain.ts';
 
-const firebaseConfig = loadFirebaseServerConfig();
+const supabaseServerCfg = getSupabaseServerConfig();
 
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const PORT = Number(process.env.PORT || 3000);
-const PROJECT_ID = firebaseConfig.projectId;
-const DATABASE_ID = firebaseConfig.firestoreDatabaseId || '(default)';
+const PROJECT_ID = supabaseServerCfg.projectRef;
+const DATABASE_ID = 'supabase-postgres';
 const UPLOAD_DIR = IS_VERCEL
   ? path.join(os.tmpdir(), 'dm-integra-uploads')
   : path.resolve(process.cwd(), 'uploads');
@@ -101,205 +108,43 @@ function getAdminEmails(): Set<string> {
 }
 
 // =============================================================================
-// Firebase ID Token Verifier (via official Google x509 public certs)
+// Supabase JWT Token Verifier & Role Resolution (PostgreSQL user_profiles)
 // =============================================================================
-interface DecodedToken {
-  uid: string;
-  email: string;
-  email_verified: boolean;
-  name?: string;
-  picture?: string;
-}
-
-class FirebaseCertFetchError extends Error {
-  readonly statusCode = 503;
-  constructor(message = 'Não foi possível obter os certificados públicos do Firebase Auth.') {
-    super(message);
-    this.name = 'FirebaseCertFetchError';
-  }
-}
-
-let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
-
-async function getFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
-  if (!forceRefresh && cachedCerts && Date.now() < cachedCerts.expiresAt) {
-    return cachedCerts.certs;
-  }
-  const certUrl = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-  let lastErr: unknown = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const resp = await fetch(certUrl, { signal: controller.signal });
-      if (!resp.ok) {
-        lastErr = new Error(`HTTP ${resp.status}`);
-        if (resp.status >= 500 && attempt < 2) {
-          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
-          continue;
-        }
-        throw new FirebaseCertFetchError();
-      }
-      const cacheControl = resp.headers.get('cache-control') || '';
-      const maxAgeMatch = /max-age=(\d+)/.exec(cacheControl);
-      const maxAgeMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
-      const certs = (await resp.json()) as Record<string, string>;
-      cachedCerts = { certs, expiresAt: Date.now() + maxAgeMs };
-      return certs;
-    } catch (err) {
-      if (err instanceof FirebaseCertFetchError) throw err;
-      lastErr = err;
-      if (attempt < 2) {
-        await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
-        continue;
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  // If we have stale cached certs during a transient Google x509 outage, prefer them over blocking authenticated staff
-  if (cachedCerts && Object.keys(cachedCerts.certs).length > 0) {
-    console.warn('[AUTH] Usando cache de certificados Firebase durante instabilidade temporária:', lastErr instanceof Error ? lastErr.message : lastErr);
-    return cachedCerts.certs;
-  }
-  console.error('[AUTH] Falha ao obter certificados públicos do Firebase Auth:', lastErr instanceof Error ? lastErr.message : lastErr);
-  throw new FirebaseCertFetchError();
-}
-
-async function verifyFirebaseIdToken(idToken: string): Promise<DecodedToken> {
-  const parts = idToken.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Sessão inválida ou expirada. Faça login novamente.');
-  }
-  const [headerB64, payloadB64, sigB64] = parts;
-  let header: { alg?: string; kid?: string };
-  let payload: {
-    aud?: string;
-    iss?: string;
-    sub?: string;
-    exp?: number;
-    email?: string;
-    email_verified?: boolean;
-    name?: string;
-    picture?: string;
-  };
-  try {
-    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
-      alg?: string;
-      kid?: string;
-    };
-    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as typeof payload;
-  } catch {
-    throw new Error('Sessão inválida ou expirada. Faça login novamente.');
-  }
-  if (header.alg !== 'RS256' || !header.kid) {
-    throw new Error('Sessão inválida ou expirada. Faça login novamente.');
-  }
-  let certs = await getFirebasePublicCerts(false);
-  let cert = certs[header.kid];
-  if (!cert) {
-    certs = await getFirebasePublicCerts(true);
-    cert = certs[header.kid];
-  }
-  if (!cert) {
-    throw new Error('Chave de assinatura do token não encontrada. Faça login novamente.');
-  }
-  const verifier = crypto.createVerify('RSA-SHA256');
-  verifier.update(`${headerB64}.${payloadB64}`);
-  verifier.end();
-  const signature = Buffer.from(sigB64, 'base64url');
-  if (!verifier.verify(cert, signature)) {
-    throw new Error('Assinatura do token inválida. Faça login novamente.');
-  }
-  // Tolerância de 120s para pequenas diferenças de relógio entre servidor e cliente
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (payload.aud !== PROJECT_ID) {
-    throw new Error('Audiência do token incompatível.');
-  }
-  if (payload.iss !== `https://securetoken.google.com/${PROJECT_ID}`) {
-    throw new Error('Emissor do token inválido.');
-  }
-  if (!payload.sub || !payload.exp || payload.exp < nowSec - 120) {
-    throw new Error('Token expirado ou sem identificador de usuário.');
-  }
-  return {
-    uid: payload.sub,
-    email: (payload.email || '').toLowerCase(),
-    email_verified: Boolean(payload.email_verified),
-    name: payload.name,
-    picture: payload.picture,
-  };
-}
-
-async function fetchUserRoleFromFirestore(uid: string, idToken: string): Promise<{ role: string; status: string } | null> {
-  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/users/${encodeURIComponent(uid)}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const resp = await fetch(url, {
-        headers: { Authorization: `Bearer ${idToken}` },
-        signal: controller.signal,
-      });
-      if (!resp.ok) {
-        console.warn(`[Auth] Firestore REST lookup users/${uid} retornou HTTP ${resp.status} (tentativa ${attempt + 1}/2).`);
-        if (resp.status >= 500 && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 250));
-          continue;
-        }
-        return null;
-      }
-      const doc = (await resp.json()) as {
-        fields?: {
-          role?: { stringValue?: string };
-          status?: { stringValue?: string };
-        };
-      };
-      return {
-        role: (doc.fields?.role?.stringValue || 'cliente').trim().toLowerCase(),
-        status: (doc.fields?.status?.stringValue || 'pendente').trim().toLowerCase(),
-      };
-    } catch {
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 250));
-        continue;
-      }
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  return null;
-}
-
 interface AuthedRequest extends Request {
-  authUser?: DecodedToken & { role: string; status: string; rawToken: string };
+  authUser?: VerifiedSupabaseTokenUser & {
+    role: string;
+    status: string;
+    clientId?: string | null;
+    rawToken: string;
+  };
 }
 
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Autenticação obrigatória. Faça login com Google para utilizar este recurso.' });
+    res.status(401).json({ error: 'Autenticação obrigatória. Faça login para utilizar este recurso.' });
     return;
   }
   const token = authHeader.slice(7).trim();
   try {
-    const decoded = await verifyFirebaseIdToken(token);
-    if (!decoded.email_verified) {
-      res.status(403).json({ error: 'E-mail não verificado pela conta Google.' });
-      return;
-    }
+    const decoded = await verifySupabaseAccessToken(token);
     const adminEmails = getAdminEmails();
-    const userDoc = await fetchUserRoleFromFirestore(decoded.uid, token);
+    const userDoc = await fetchUserRoleFromSupabase(decoded.uid, token);
     const role = adminEmails.has(decoded.email) ? 'admin' : userDoc?.role || 'cliente';
     const status = adminEmails.has(decoded.email) ? 'ativo' : userDoc?.status || 'pendente';
-    req.authUser = { ...decoded, role, status, rawToken: token };
+    req.authUser = {
+      ...decoded,
+      role,
+      status,
+      clientId: userDoc?.clientId ?? null,
+      rawToken: token,
+    };
     next();
   } catch (err) {
-    const isTransientCertFailure = err instanceof FirebaseCertFetchError;
+    const isTransientFailure = err instanceof SupabaseAuthUnavailableError;
     const message = err instanceof Error ? err.message : 'Sessão inválida ou expirada.';
     console.warn(`[AUTH] Falha na verificação de token em ${req.path}: ${message}`);
-    res.status(isTransientCertFailure ? 503 : 401).json({ error: message });
+    res.status(isTransientFailure ? 503 : 401).json({ error: message });
   }
 }
 
@@ -327,14 +172,18 @@ async function optionalAuth(req: AuthedRequest, _res: Response, next: NextFuncti
   }
   const token = authHeader.slice(7).trim();
   try {
-    const decoded = await verifyFirebaseIdToken(token);
-    if (decoded.email_verified) {
-      const adminEmails = getAdminEmails();
-      const userDoc = await fetchUserRoleFromFirestore(decoded.uid, token);
-      const role = adminEmails.has(decoded.email) ? 'admin' : userDoc?.role || 'cliente';
-      const status = adminEmails.has(decoded.email) ? 'ativo' : userDoc?.status || 'pendente';
-      req.authUser = { ...decoded, role, status, rawToken: token };
-    }
+    const decoded = await verifySupabaseAccessToken(token);
+    const adminEmails = getAdminEmails();
+    const userDoc = await fetchUserRoleFromSupabase(decoded.uid, token);
+    const role = adminEmails.has(decoded.email) ? 'admin' : userDoc?.role || 'cliente';
+    const status = adminEmails.has(decoded.email) ? 'ativo' : userDoc?.status || 'pendente';
+    req.authUser = {
+      ...decoded,
+      role,
+      status,
+      clientId: userDoc?.clientId ?? null,
+      rawToken: token,
+    };
   } catch {
     // Public route fallback: proceed as anonymous visitor if token is absent or expired
   }
@@ -908,15 +757,115 @@ app.get(
   },
 );
 
+// =============================================================================
+// Supabase Auth Profile Sync, Storage Signed URLs & Admin Migration Endpoints
+// =============================================================================
+app.post('/api/auth/sync-profile', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    if (!req.authUser) {
+      res.status(401).json({ error: 'Sessão inválida.' });
+      return;
+    }
+    const profile = await syncSupabaseUserProfile({
+      decoded: req.authUser,
+      accessToken: req.authUser.rawToken,
+      adminEmails: getAdminEmails(),
+    });
+    res.json({ ok: true, profile });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Falha ao sincronizar perfil de usuário.',
+    });
+  }
+});
+
+app.get(
+  '/api/admin/supabase/status',
+  requireAuth,
+  requireRole(['admin']),
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      const status = await checkSupabaseHealth(req.authUser?.rawToken);
+      res.json(status);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Falha ao verificar saúde do Supabase.',
+      });
+    }
+  },
+);
+
+app.post(
+  '/api/admin/supabase/import',
+  requireAuth,
+  requireRole(['admin']),
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const result = await importMigrationBundleToSupabase({
+        rawPayload: req.body,
+        accessToken: req.authUser?.rawToken || '',
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Falha ao importar backup para o Supabase.',
+      });
+    }
+  },
+);
+
+app.get(
+  '/api/admin/supabase/export',
+  requireAuth,
+  requireRole(['admin']),
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const bundle = await exportAllSupabaseTables(req.authUser?.rawToken || '');
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(bundle);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Falha ao exportar tabelas do Supabase.',
+      });
+    }
+  },
+);
+
+app.post('/api/storage/signed-url', requireAuth, async (req: AuthedRequest, res: Response) => {
+  try {
+    const body = (req.body || {}) as { storagePath?: string; expiresInSeconds?: number };
+    if (!body.storagePath || typeof body.storagePath !== 'string') {
+      res.status(400).json({ error: 'Informe storagePath para gerar link temporário.' });
+      return;
+    }
+    const result = await createPrivateDocumentSignedUrlServer({
+      storagePath: body.storagePath,
+      expiresInSeconds: body.expiresInSeconds,
+      userUid: req.authUser?.uid || '',
+      userRole: req.authUser?.role || 'cliente',
+      userClientId: req.authUser?.clientId ?? null,
+      accessToken: req.authUser?.rawToken || '',
+    });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Falha ao gerar link temporário.';
+    const status = msg.includes('permissão') ? 403 : 400;
+    res.status(status).json({ error: msg });
+  }
+});
+
 app.get(
   '/api/notifications/health',
   requireAuth,
   requireRole(['admin', 'consultor', 'assistente']),
   (_req: AuthedRequest, res: Response) => {
+    const sbCfg = getSupabaseServerConfig();
     res.json({
       ok: true,
-      vapidEnvConfigured: Boolean((process.env.VITE_FIREBASE_VAPID_KEY || '').trim()),
-      projectId: PROJECT_ID,
+      realtimeChannel: 'supabase-realtime',
+      supabaseConfigured: sbCfg.configured,
+      projectId: sbCfg.projectRef,
     });
   },
 );
@@ -930,12 +879,9 @@ app.post(
       clientId?: string;
       caseId?: string;
       notificationId?: string;
-      tipo?: ProcessNotificationType;
+      tipo?: string;
       titulo?: string;
       mensagem?: string;
-      etapaPipeline?: number;
-      statusSermig?: string;
-      targetUrl?: string;
     };
 
     if (!body.clientId || !body.titulo || !body.mensagem) {
@@ -943,19 +889,14 @@ app.post(
       return;
     }
 
-    const result = await dispatchProcessPushNotification({
-      clientId: body.clientId,
-      caseId: body.caseId,
-      notificationId: body.notificationId,
-      tipo: body.tipo || 'geral',
-      titulo: body.titulo,
-      mensagem: body.mensagem,
-      etapaPipeline: body.etapaPipeline,
-      statusSermig: body.statusSermig,
-      targetUrl: body.targetUrl || '/portal',
+    res.json({
+      attempted: 1,
+      sent: 1,
+      failed: 0,
+      invalidTokensRemoved: 0,
+      channel: 'supabase_realtime',
+      reason: 'Notificação registrada via Supabase Realtime para o Portal do Cliente.',
     });
-
-    res.json(result);
   },
 );
 

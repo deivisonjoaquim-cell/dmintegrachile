@@ -107,10 +107,12 @@ export function translateAppError(
   const activeEmail = parsedJson?.authInfo?.email || null;
   const lower = `${errorCode} ${effectiveRaw}`.toLowerCase();
 
-  // 1. Firestore: campo undefined / argumento inválido
+  // 1. Dados inválidos / validação de esquema
   if (
     lower.includes('unsupported field value: undefined') ||
     lower.includes('invalid-argument') ||
+    lower.includes('invalid input syntax') ||
+    lower.includes('violates check constraint') ||
     lower.includes('function setdoc() called with invalid data') ||
     lower.includes('function updatedoc() called with invalid data')
   ) {
@@ -126,25 +128,28 @@ export function translateAppError(
     };
   }
 
-  // 2. Cota diária do Firestore excedida
-  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+  // 2. Limite temporário de taxa / sobrecarga do servidor
+  if (lower.includes('too many requests') || lower.includes('rate limit') || lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
     return {
       category: 'firebase-quota',
       level: 'warning',
-      title: 'Limite diário do banco de dados atingido',
-      message: 'A cota gratuita de leituras/escritas do Firestore foi atingida no momento.',
-      actionHint: 'Os dados já carregados continuam visíveis. Tente novamente após a renovação da cota.',
+      title: 'Muitas solicitações em sequência',
+      message: 'O servidor recebeu muitas requisições simultâneas no momento.',
+      actionHint: 'Aguarde alguns segundos e tente novamente. Os dados já carregados permanecem visíveis.',
       path: effectivePath,
       operation: effectiveOp,
       rawError: effectiveRaw,
     };
   }
 
-  // 3. Permissão negada (Firestore Rules / RBAC)
+  // 3. Permissão negada (Row Level Security / RBAC)
   if (
     lower.includes('permission-denied') ||
+    lower.includes('row-level security') ||
+    lower.includes('violates row-level security') ||
     lower.includes('missing or insufficient permissions') ||
-    lower.includes('insufficient permissions')
+    lower.includes('insufficient permissions') ||
+    lower.includes('42501')
   ) {
     const resourceMap: Record<string, string> = {
       'config/empresa': 'Configurações da empresa',
@@ -169,7 +174,7 @@ export function translateAppError(
       communicationLogs: 'Mensagens do portal',
       tasks: 'Solicitações e tarefas',
       dependents: 'Dependentes do processo',
-      fcmTokens: 'Notificações push do navegador',
+      fcmTokens: 'Notificações do navegador',
       diagnosticRuleVersions: 'Versões de regras de diagnóstico',
     };
     const rootCollection = effectivePath ? effectivePath.split('/')[0] : '';
@@ -183,7 +188,7 @@ export function translateAppError(
       ? emailVerifiedFlag === false
         ? `Conta ativa: ${activeEmail} (e-mail não verificado).`
         : `Conta ativa: ${activeEmail}.`
-      : 'Nenhuma conta Google ativa detectada na sessão.';
+      : 'Nenhuma conta autenticada detectada na sessão.';
 
     const sourceLower = (context?.source || '').toLowerCase();
     const isClientPortalContext =
@@ -194,10 +199,10 @@ export function translateAppError(
     const actionHint = isClientPortalContext
       ? activeEmail
         ? `${accountDetail} Suas permissões são sincronizadas automaticamente. Se o erro persistir, aguarde alguns segundos e tente novamente ou contate a consultoria.`
-        : 'Entre novamente com sua conta Google vinculada ao Portal do Cliente e tente de novo.'
+        : 'Entre novamente com sua conta vinculada ao Portal do Cliente e tente de novo.'
       : activeEmail
-        ? `${accountDetail} Suas permissões são validadas automaticamente pela sua conta. Confirme se seu perfil está ativo e tente novamente.`
-        : `${accountDetail} Entre novamente com sua conta Google autorizada e tente de novo.`;
+        ? `${accountDetail} Confirme se seu perfil está ativo e se o schema SQL do Supabase já foi aplicado.`
+        : `${accountDetail} Entre novamente com sua conta autorizada e tente de novo.`;
 
     return {
       category: 'firebase-permission',
@@ -213,30 +218,42 @@ export function translateAppError(
     };
   }
 
-  // 4. Offline / indisponível
+  // 4. Offline / tabela não provisionada / indisponível
   if (
+    lower.includes('supabase não configurado') ||
+    lower.includes('relation "public.') ||
+    lower.includes('could not find the table') ||
     lower.includes('client is offline') ||
     lower.includes('unavailable') ||
-    lower.includes('failed to get document because the client is offline') ||
     lower.includes('network-request-failed') ||
     lower.includes('failed to fetch')
   ) {
+    const isSchemaPending =
+      lower.includes('relation "public.') ||
+      lower.includes('could not find the table') ||
+      lower.includes('supabase não configurado');
     return {
       category: 'firebase-offline',
       level: 'warning',
-      title: 'Sem conexão com o servidor',
-      message: 'Não foi possível sincronizar com o banco de dados agora. O sistema continuará funcionando localmente.',
-      actionHint: 'Verifique sua conexão com a internet e clique em atualizar quando reconectar.',
+      title: isSchemaPending ? 'Banco Supabase aguardando configuração' : 'Sem conexão com o servidor',
+      message: isSchemaPending
+        ? 'Conecte as variáveis do Supabase e execute o script SQL no painel Admin → Migração Supabase.'
+        : 'Não foi possível sincronizar com o banco de dados agora. O sistema continuará funcionando localmente.',
+      actionHint: isSchemaPending
+        ? 'Acesse o painel Admin para copiar o SQL de criação das tabelas.'
+        : 'Verifique sua conexão com a internet e clique em atualizar quando reconectar.',
       path: effectivePath,
       operation: effectiveOp,
       rawError: effectiveRaw,
     };
   }
 
-  // 5. Autenticação Firebase
+  // 5. Autenticação Supabase
   if (
     lower.includes('auth/') ||
     lower.includes('unauthenticated') ||
+    lower.includes('jwt expired') ||
+    lower.includes('invalid login credentials') ||
     lower.includes('popup-blocked') ||
     lower.includes('popup-closed-by-user') ||
     lower.includes('unauthorized-domain')
@@ -245,9 +262,11 @@ export function translateAppError(
     if (lower.includes('popup-closed-by-user')) {
       msg = 'O login com o Google foi cancelado antes de ser concluído.';
     } else if (lower.includes('popup-blocked')) {
-      msg = 'O navegador bloqueou a janela de login do Google. Libere pop-ups e tente novamente.';
+      msg = 'O navegador bloqueou a janela de login. Libere pop-ups e tente novamente.';
+    } else if (lower.includes('invalid login credentials')) {
+      msg = 'E-mail ou senha inválidos. Verifique suas credenciais.';
     } else if (lower.includes('unauthorized-domain')) {
-      msg = 'Este domínio ainda não está autorizado nas configurações de autenticação do Firebase.';
+      msg = 'Este domínio ainda não está autorizado nas URLs de redirecionamento do Supabase Auth.';
     }
     return {
       category: 'firebase-auth',

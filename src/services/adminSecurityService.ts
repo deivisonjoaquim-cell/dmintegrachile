@@ -1,6 +1,6 @@
-import type { User } from 'firebase/auth';
-import { collection, doc, getDoc, getDocFromServer, getDocs, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, handleFirestoreError, OperationType } from '../firebase';
+import type { AppAuthUser } from '../lib/supabase';
+import { sbGetDoc, sbListDocs, sbUpsertDoc } from '../lib/supabaseDb';
 import type { UserProfile, UserRole, UserStatus } from '../types/domain';
 import { recordUserRoleChangeLog } from '../utils/audit';
 import { normalizeCollectionWritePayload, sanitizeFirestoreData } from '../utils/firestoreUtils';
@@ -30,9 +30,6 @@ interface CachedVerification {
 
 let cachedVerification: CachedVerification | null = null;
 
-/**
- * Normaliza e verifica se o e-mail pertence ao administrador principal bootstrapado.
- */
 export function normalizeEmail(email?: string | null): string {
   return (email || '').trim().toLowerCase();
 }
@@ -54,31 +51,26 @@ function normalizeStatusValue(raw: unknown, role: UserRole | null): UserStatus |
   if (val === 'ativo' || val === 'pendente' || val === 'inativo') {
     return val;
   }
-  // Alinhado com firestore.rules: documentos legados de equipe sem campo `status` são tratados como ativos
   if (!val && (role === 'admin' || role === 'consultor' || role === 'assistente')) {
     return 'ativo';
   }
   return null;
 }
 
-/**
- * Constrói o documento normalizado e compatível com `isValidUser` em `firestore.rules`
- * para garantir que o administrador principal possua `role: 'admin'` e `status: 'ativo'`.
- */
 export function buildEnsuredPrimaryAdminProfile(
-  fbUser: Pick<User, 'uid' | 'email' | 'displayName' | 'photoURL'>,
+  authUser: Pick<AppAuthUser, 'uid' | 'email' | 'displayName' | 'photoURL'>,
   existingData?: Partial<UserProfile> | null,
   nowIso = new Date().toISOString(),
 ): { profile: UserProfile; needsWrite: boolean } {
-  const email = normalizeEmail(fbUser.email || existingData?.email);
-  const nome = (existingData?.nome || fbUser.displayName || email.split('@')[0] || 'Administrador')
+  const email = normalizeEmail(authUser.email || existingData?.email);
+  const nome = (existingData?.nome || authUser.displayName || email.split('@')[0] || 'Administrador')
     .trim()
     .slice(0, 200);
-  const fotoUrl = (existingData?.fotoUrl ?? fbUser.photoURL ?? '').slice(0, 1000);
+  const fotoUrl = (existingData?.fotoUrl ?? authUser.photoURL ?? '').slice(0, 1000);
 
   const needsWrite =
     !existingData ||
-    existingData.uid !== fbUser.uid ||
+    existingData.uid !== authUser.uid ||
     normalizeEmail(existingData.email) !== email ||
     existingData.role !== 'admin' ||
     existingData.status !== 'ativo' ||
@@ -86,7 +78,7 @@ export function buildEnsuredPrimaryAdminProfile(
 
   const rawProfile: UserProfile = {
     ...(existingData || {}),
-    uid: fbUser.uid,
+    uid: authUser.uid,
     nome: nome || 'Administrador',
     email,
     fotoUrl,
@@ -98,16 +90,13 @@ export function buildEnsuredPrimaryAdminProfile(
 
   const profile = normalizeCollectionWritePayload(
     'users',
-    fbUser.uid,
+    authUser.uid,
     rawProfile as unknown as Record<string, unknown>,
   ) as unknown as UserProfile;
 
   return { profile, needsWrite };
 }
 
-/**
- * Avalia se um documento `users/{uid}` lido do Firestore representa um administrador validado.
- */
 export function evaluateValidatedAdminRecord(params: {
   uid: string | null;
   email?: string | null;
@@ -129,7 +118,7 @@ export function evaluateValidatedAdminRecord(params: {
       status: null,
       isPrimaryAdmin: false,
       repairedUserDoc: false,
-      reason: 'Nenhuma sessão autenticada encontrada. Faça login novamente com sua conta Google.',
+      reason: 'Nenhuma sessão autenticada encontrada. Faça login novamente para continuar.',
     };
   }
 
@@ -143,7 +132,7 @@ export function evaluateValidatedAdminRecord(params: {
       status,
       isPrimaryAdmin: isPrimary,
       repairedUserDoc: false,
-      reason: 'O e-mail da conta autenticada não está verificado pelo provedor de autenticação.',
+      reason: 'O e-mail da conta autenticada ainda não foi confirmado no Supabase Auth.',
     };
   }
 
@@ -175,8 +164,8 @@ export function evaluateValidatedAdminRecord(params: {
     isPrimaryAdmin: isPrimary,
     repairedUserDoc: false,
     reason: isPrimary
-      ? 'O perfil de administrador principal no Firestore precisa ser sincronizado como ativo.'
-      : `A conta autenticada (${normalizedEmail || 'sem e-mail'}) não possui papel de administrador ativo no Firestore (papel: ${role || 'não definido'}, status: ${status || 'não definido'}).`,
+      ? 'O perfil de administrador principal no Supabase precisa ser sincronizado como ativo.'
+      : `A conta autenticada (${normalizedEmail || 'sem e-mail'}) não possui papel de administrador ativo no Supabase (papel: ${role || 'não definido'}, status: ${status || 'não definido'}).`,
   };
 }
 
@@ -184,16 +173,30 @@ export function clearAdminVerificationCache(): void {
   cachedVerification = null;
 }
 
-/**
- * Verifica no Firestore (`users/{uid}`) se o usuário autenticado possui role `admin` e status `ativo`.
- * Para `deivisonjoaquim@gmail.com` (com e-mail verificado), garante automaticamente a existência e
- * integridade do documento `users/{uid}` com `role: 'admin'` e `status: 'ativo'`.
- */
+async function trySyncProfileViaServer(authUser: AppAuthUser): Promise<UserProfile | null> {
+  try {
+    const token = await authUser.getIdToken();
+    if (!token) return null;
+    const resp = await fetch('/api/auth/sync-profile', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!resp.ok) return null;
+    const body = (await resp.json().catch(() => null)) as { profile?: UserProfile } | null;
+    return body?.profile || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyAndEnsureAdminAccess(
-  fbUser: User | null = auth.currentUser,
+  authUser: AppAuthUser | null = auth.currentUser,
   options?: { force?: boolean },
 ): Promise<AdminSecurityVerificationResult> {
-  if (!fbUser) {
+  if (!authUser) {
     clearAdminVerificationCache();
     return evaluateValidatedAdminRecord({
       uid: null,
@@ -206,19 +209,19 @@ export async function verifyAndEnsureAdminAccess(
   if (
     !options?.force &&
     cachedVerification &&
-    cachedVerification.uid === fbUser.uid &&
+    cachedVerification.uid === authUser.uid &&
     cachedVerification.result.authorized &&
     Date.now() - cachedVerification.checkedAt < ADMIN_VERIFY_CACHE_TTL_MS
   ) {
     return cachedVerification.result;
   }
 
-  const normalizedEmail = normalizeEmail(fbUser.email);
+  const normalizedEmail = normalizeEmail(authUser.email);
   const isPrimary = isPrimaryAdminEmail(normalizedEmail);
 
-  if (!fbUser.emailVerified) {
+  if (!authUser.emailVerified) {
     const unverified = evaluateValidatedAdminRecord({
-      uid: fbUser.uid,
+      uid: authUser.uid,
       email: normalizedEmail,
       emailVerified: false,
       userDoc: null,
@@ -227,14 +230,12 @@ export async function verifyAndEnsureAdminAccess(
     return unverified;
   }
 
-  const userRef = doc(db, 'users', fbUser.uid);
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await getDoc(userRef);
-    existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
+    existingData = await sbGetDoc<UserProfile>('users', authUser.uid);
   } catch (err) {
     if (!isPrimary) {
-      handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+      handleFirestoreError(err, OperationType.GET, `users/${authUser.uid}`);
     }
   }
 
@@ -243,27 +244,31 @@ export async function verifyAndEnsureAdminAccess(
 
   if (isPrimary) {
     const previousRole = normalizeRoleValue(existingData?.role) ?? 'nenhuma';
-    const { profile, needsWrite } = buildEnsuredPrimaryAdminProfile(fbUser, existingData);
+    const { profile, needsWrite } = buildEnsuredPrimaryAdminProfile(authUser, existingData);
     if (needsWrite) {
-      try {
-        await setDoc(userRef, sanitizeFirestoreData(profile));
+      const serverSynced = await trySyncProfileViaServer(authUser);
+      if (serverSynced && serverSynced.role === 'admin') {
         repairedUserDoc = true;
-        effectiveDoc = profile;
-        if (previousRole !== 'admin') {
-          await recordUserRoleChangeLog({
-            targetUid: fbUser.uid,
-            targetEmail: profile.email,
-            targetNome: profile.nome,
-            oldRole: previousRole,
-            newRole: 'admin',
-            actorRole: 'admin',
-            reason: 'Inicialização automática de administrador principal (deivisonjoaquim@gmail.com)',
-          });
+        effectiveDoc = serverSynced;
+      } else {
+        try {
+          await sbUpsertDoc('users', authUser.uid, sanitizeFirestoreData(profile) as unknown as Record<string, unknown>);
+          repairedUserDoc = true;
+          effectiveDoc = profile;
+        } catch {
+          effectiveDoc = profile;
         }
-      } catch {
-        // Mesmo que o reparo do documento `users/{uid}` falhe temporariamente,
-        // `firestore.rules` valida `isBootstrappedAdmin()` diretamente para o admin principal verificado.
-        effectiveDoc = profile;
+      }
+      if (previousRole !== 'admin') {
+        await recordUserRoleChangeLog({
+          targetUid: authUser.uid,
+          targetEmail: profile.email,
+          targetNome: profile.nome,
+          oldRole: previousRole,
+          newRole: 'admin',
+          actorRole: 'admin',
+          reason: 'Inicialização automática de administrador principal (deivisonjoaquim@gmail.com)',
+        }).catch(() => undefined);
       }
     } else {
       effectiveDoc = profile;
@@ -272,20 +277,25 @@ export async function verifyAndEnsureAdminAccess(
     const normRole = normalizeRoleValue(existingData.role);
     const normStatus = normalizeStatusValue(existingData.status, normRole);
     if (normRole === 'admin' && normStatus === 'ativo' && (existingData.status !== 'ativo' || existingData.role !== 'admin')) {
-      const normalizedProfile = normalizeCollectionWritePayload('users', fbUser.uid, {
+      const normalizedProfile = normalizeCollectionWritePayload('users', authUser.uid, {
         ...existingData,
-        uid: fbUser.uid,
+        uid: authUser.uid,
         email: normalizedEmail || existingData.email || '',
-        nome: existingData.nome || fbUser.displayName || normalizedEmail.split('@')[0] || 'Administrador',
+        nome: existingData.nome || authUser.displayName || normalizedEmail.split('@')[0] || 'Administrador',
         role: 'admin',
         status: 'ativo',
         updatedAt: new Date().toISOString(),
       }) as unknown as UserProfile;
       try {
-        await setDoc(userRef, sanitizeFirestoreData(normalizedProfile), { merge: true });
+        await sbUpsertDoc(
+          'users',
+          authUser.uid,
+          sanitizeFirestoreData(normalizedProfile) as unknown as Record<string, unknown>,
+          { merge: true },
+        );
         repairedUserDoc = true;
       } catch {
-        // Non-fatal: Firestore rules already accept missing/empty status for staff roles
+        // Non-fatal
       }
       effectiveDoc = normalizedProfile;
     }
@@ -293,9 +303,9 @@ export async function verifyAndEnsureAdminAccess(
 
   const result: AdminSecurityVerificationResult = {
     ...evaluateValidatedAdminRecord({
-      uid: fbUser.uid,
+      uid: authUser.uid,
       email: normalizedEmail,
-      emailVerified: fbUser.emailVerified,
+      emailVerified: authUser.emailVerified,
       userDoc: effectiveDoc,
     }),
     repairedUserDoc,
@@ -303,7 +313,7 @@ export async function verifyAndEnsureAdminAccess(
 
   if (result.authorized) {
     cachedVerification = {
-      uid: fbUser.uid,
+      uid: authUser.uid,
       checkedAt: Date.now(),
       result,
     };
@@ -314,16 +324,12 @@ export async function verifyAndEnsureAdminAccess(
   return result;
 }
 
-/**
- * Verifica no Firestore (`users/{uid}`) se a conta autenticada possui um dos papéis permitidos
- * (`admin`, `consultor`, `assistente`, `cliente`) e status ativo (ou admin principal bootstrapado).
- */
 export async function verifyStaffRoleAccess(
   allowedRoles: UserRole[] = ['admin', 'consultor', 'assistente'],
-  fbUser: User | null = auth.currentUser,
+  authUser: AppAuthUser | null = auth.currentUser,
   options?: { force?: boolean },
 ): Promise<AdminSecurityVerificationResult> {
-  if (!fbUser) {
+  if (!authUser) {
     return evaluateValidatedAdminRecord({
       uid: null,
       email: null,
@@ -332,33 +338,32 @@ export async function verifyStaffRoleAccess(
     });
   }
 
-  const normalizedEmail = normalizeEmail(fbUser.email);
+  const normalizedEmail = normalizeEmail(authUser.email);
   const isPrimary = isPrimaryAdminEmail(normalizedEmail);
 
   if (isPrimary && allowedRoles.includes('admin')) {
-    return verifyAndEnsureAdminAccess(fbUser, options);
+    return verifyAndEnsureAdminAccess(authUser, options);
   }
 
-  if (!fbUser.emailVerified) {
+  if (!authUser.emailVerified) {
     return {
       authorized: false,
-      uid: fbUser.uid,
+      uid: authUser.uid,
       email: normalizedEmail,
       emailVerified: false,
       role: null,
       status: null,
       isPrimaryAdmin: isPrimary,
       repairedUserDoc: false,
-      reason: 'O e-mail da conta autenticada não está verificado.',
+      reason: 'O e-mail da conta autenticada não está confirmado.',
     };
   }
 
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await getDoc(doc(db, 'users', fbUser.uid));
-    existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
+    existingData = await sbGetDoc<UserProfile>('users', authUser.uid);
   } catch (err) {
-    handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+    handleFirestoreError(err, OperationType.GET, `users/${authUser.uid}`);
   }
 
   const role = normalizeRoleValue(existingData?.role);
@@ -367,7 +372,7 @@ export async function verifyStaffRoleAccess(
 
   return {
     authorized,
-    uid: fbUser.uid,
+    uid: authUser.uid,
     email: normalizedEmail,
     emailVerified: true,
     role,
@@ -377,16 +382,10 @@ export async function verifyStaffRoleAccess(
     profile: existingData as UserProfile | undefined,
     reason: authorized
       ? undefined
-      : `Permissão insuficiente no Firestore (papel atual: ${role || 'não definido'}, status: ${status || 'não definido'}).`,
+      : `Permissão insuficiente no Supabase (papel atual: ${role || 'não definido'}, status: ${status || 'não definido'}).`,
   };
 }
 
-/**
- * Executa uma operação de escrita administrativa no Firestore (ex.: `config/empresa`, `config/bancario`)
- * após validar no Firestore que o usuário é um administrador ativo.
- * Caso ocorra erro de permissão por token desatualizado ou documento recém-sincronizado,
- * renova o ID Token + revalida `users/{uid}` e tenta a gravação novamente uma vez.
- */
 export async function executeValidatedAdminWrite<T>(
   targetPath: string,
   operation: OperationType,
@@ -412,8 +411,9 @@ export async function executeValidatedAdminWrite<T>(
     const rawMsg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
     const isPermError =
       rawMsg.includes('permission-denied') ||
-      rawMsg.includes('missing or insufficient permissions') ||
-      rawMsg.includes('insufficient permissions');
+      rawMsg.includes('row-level security') ||
+      rawMsg.includes('insufficient permissions') ||
+      rawMsg.includes('42501');
 
     if (isPermError) {
       try {
@@ -447,18 +447,11 @@ export interface PrimaryAdminBootstrapResult {
   message: string;
 }
 
-/**
- * Função administrativa segura de inicialização/garantia de acesso total:
- * localiza o(s) documento(s) do usuário `deivisonjoaquim@gmail.com` na coleção `users`
- * (incluindo `users/{uid}` da sessão ativa quando aplicável), define explicitamente
- * `role: 'admin'` e `status: 'ativo'`, registra qualquer alteração de role na subcoleção
- * imutável `logs` e revalida o acesso contra as Firebase Security Rules.
- */
 export async function promotePrimaryAdminRoleInFirestore(
-  fbUser: User | null = auth.currentUser,
+  authUser: AppAuthUser | null = auth.currentUser,
 ): Promise<PrimaryAdminBootstrapResult> {
   const checkedAt = new Date().toISOString();
-  if (!fbUser) {
+  if (!authUser) {
     return {
       success: false,
       email: PRIMARY_ADMIN_EMAIL,
@@ -471,24 +464,20 @@ export async function promotePrimaryAdminRoleInFirestore(
       verifiedAccess: false,
       rulesValidated: false,
       checkedAt,
-      message: 'Nenhuma sessão autenticada. Faça login com sua conta Google de administrador.',
+      message: 'Nenhuma sessão autenticada. Faça login com sua conta de administrador.',
     };
   }
 
-  try {
-    await fbUser.getIdToken(true);
-  } catch {
-    // Non-fatal: proceed with active token
-  }
-
+  await authUser.getIdToken(true).catch(() => undefined);
   clearAdminVerificationCache();
-  const callerIsPrimary = isPrimaryAdminEmail(fbUser.email);
-  const callerAccess = await verifyAndEnsureAdminAccess(fbUser, { force: true });
+  const callerIsPrimary = isPrimaryAdminEmail(authUser.email);
+  const callerAccess = await verifyAndEnsureAdminAccess(authUser, { force: true });
+
   if (!callerIsPrimary && !callerAccess.authorized) {
     return {
       success: false,
       email: PRIMARY_ADMIN_EMAIL,
-      uid: fbUser.uid,
+      uid: authUser.uid,
       role: callerAccess.role,
       status: callerAccess.status,
       matchedUids: [],
@@ -506,19 +495,18 @@ export async function promotePrimaryAdminRoleInFirestore(
 
   if (callerIsPrimary) {
     try {
-      const ownSnap = await getDoc(doc(db, 'users', fbUser.uid));
-      matchedDocs.set(fbUser.uid, ownSnap.exists() ? (ownSnap.data() as Partial<UserProfile>) : null);
+      const ownDoc = await sbGetDoc<UserProfile>('users', authUser.uid);
+      matchedDocs.set(authUser.uid, ownDoc);
     } catch {
-      matchedDocs.set(fbUser.uid, null);
+      matchedDocs.set(authUser.uid, null);
     }
   }
 
   try {
-    const allUsersSnap = await getDocs(collection(db, 'users'));
-    for (const d of allUsersSnap.docs) {
-      const data = d.data() as Partial<UserProfile>;
-      if (isPrimaryAdminEmail(data.email)) {
-        matchedDocs.set(d.id, data);
+    const allUsers = await sbListDocs<UserProfile>('users');
+    for (const u of allUsers) {
+      if (isPrimaryAdminEmail(u.email)) {
+        matchedDocs.set(u.uid || (u as unknown as { id: string }).id, u);
       }
     }
   } catch (err) {
@@ -531,7 +519,7 @@ export async function promotePrimaryAdminRoleInFirestore(
     return {
       success: false,
       email: PRIMARY_ADMIN_EMAIL,
-      uid: fbUser.uid,
+      uid: authUser.uid,
       role: callerAccess.role,
       status: callerAccess.status,
       matchedUids: [],
@@ -540,7 +528,7 @@ export async function promotePrimaryAdminRoleInFirestore(
       verifiedAccess: callerAccess.authorized,
       rulesValidated: false,
       checkedAt,
-      message: `Nenhum documento encontrado em users para ${PRIMARY_ADMIN_EMAIL}. Faça login ao menos uma vez com ${PRIMARY_ADMIN_EMAIL} e execute novamente.`,
+      message: `Nenhum registro encontrado em user_profiles para ${PRIMARY_ADMIN_EMAIL}. Faça login ao menos uma vez com ${PRIMARY_ADMIN_EMAIL} e tente novamente.`,
     };
   }
 
@@ -555,8 +543,8 @@ export async function promotePrimaryAdminRoleInFirestore(
       {
         uid: docUid,
         email: PRIMARY_ADMIN_EMAIL,
-        displayName: existing?.nome || (callerIsPrimary && fbUser.uid === docUid ? fbUser.displayName : 'Administrador Principal'),
-        photoURL: existing?.fotoUrl || (callerIsPrimary && fbUser.uid === docUid ? fbUser.photoURL : ''),
+        displayName: existing?.nome || (callerIsPrimary && authUser.uid === docUid ? authUser.displayName : 'Administrador Principal'),
+        photoURL: existing?.fotoUrl || (callerIsPrimary && authUser.uid === docUid ? authUser.photoURL : ''),
       },
       existing,
       nowIso,
@@ -571,7 +559,7 @@ export async function promotePrimaryAdminRoleInFirestore(
       updatedAt: nowIso,
     });
 
-    await setDoc(doc(db, 'users', docUid), payload, { merge: true });
+    await sbUpsertDoc('users', docUid, payload as unknown as Record<string, unknown>, { merge: true });
     updatedDocs += 1;
 
     if (oldRole !== 'admin') {
@@ -583,32 +571,29 @@ export async function promotePrimaryAdminRoleInFirestore(
         newRole: 'admin',
         actorRole: 'admin',
         reason: 'Função administrativa: definição explícita de role=admin para o administrador principal',
-      });
+      }).catch(() => undefined);
       roleChangesLogged += 1;
     }
   }
 
-  // Revalidação direta no servidor Firestore para confirmar persistência de role="admin" e acesso total pelas Security Rules
   let rulesValidated = false;
   let confirmedRole: UserRole | null = 'admin';
   let confirmedStatus: UserStatus | null = 'ativo';
-  const primaryUid = matchedUids[0] || fbUser.uid;
+  const primaryUid = matchedUids[0] || authUser.uid;
   try {
-    const serverUserSnap = await getDocFromServer(doc(db, 'users', primaryUid));
-    if (serverUserSnap.exists()) {
-      const serverData = serverUserSnap.data() as Partial<UserProfile>;
-      confirmedRole = normalizeRoleValue(serverData.role);
-      confirmedStatus = normalizeStatusValue(serverData.status, confirmedRole);
+    const freshUser = await sbGetDoc<UserProfile>('users', primaryUid);
+    if (freshUser) {
+      confirmedRole = normalizeRoleValue(freshUser.role);
+      confirmedStatus = normalizeStatusValue(freshUser.status, confirmedRole);
     }
-    // Testa leitura de rota exclusiva de administrador (config/bancario) sob as Security Rules
-    await getDocFromServer(doc(db, 'config', 'bancario'));
+    await sbGetDoc('config', 'bancario');
     rulesValidated = confirmedRole === 'admin' && confirmedStatus === 'ativo';
   } catch {
     rulesValidated = false;
   }
 
   clearAdminVerificationCache();
-  const finalCheck = await verifyAndEnsureAdminAccess(fbUser, { force: true });
+  const finalCheck = await verifyAndEnsureAdminAccess(authUser, { force: true });
 
   return {
     success: true,
@@ -624,8 +609,7 @@ export async function promotePrimaryAdminRoleInFirestore(
     checkedAt: new Date().toISOString(),
     message:
       updatedDocs === 1
-        ? `Documento users/${primaryUid} atualizado com role="admin" e status="ativo" para ${PRIMARY_ADMIN_EMAIL}. Security Rules validadas com acesso total.`
-        : `${updatedDocs} documentos de ${PRIMARY_ADMIN_EMAIL} atualizados com role="admin" e status="ativo". Security Rules validadas com acesso total.`,
+        ? `Perfil user_profiles/${primaryUid} atualizado com role="admin" e status="ativo" para ${PRIMARY_ADMIN_EMAIL}. Políticas RLS do Supabase validadas.`
+        : `${updatedDocs} perfis de ${PRIMARY_ADMIN_EMAIL} atualizados com role="admin" e status="ativo". Políticas RLS do Supabase validadas.`,
   };
 }
-

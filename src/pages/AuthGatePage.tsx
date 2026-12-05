@@ -5,12 +5,15 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  KeyRound,
   Lock,
   LogIn,
+  Mail,
   MessageCircle,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -43,12 +46,21 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     visaCategories,
     visaRequirements,
     legalSources,
+    isSupabaseReady,
     loginWithGoogle,
+    loginWithEmail,
+    signUpWithEmail,
+    resetPasswordWithEmail,
     logout,
     refreshClientPortalAccess,
   } = useApp();
   const { isDark } = useTheme();
   const [signingIn, setSigningIn] = useState(false);
+  const [authTab, setAuthTab] = useState<'login' | 'signup' | 'reset'>('login');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [nameInput, setNameInput] = useState('');
+  const [localAuthNotice, setLocalAuthNotice] = useState<string | null>(null);
   const [manualChecking, setManualChecking] = useState(false);
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -74,14 +86,61 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
   const handleLogin = async () => {
     setSigningIn(true);
     setCheckMsg(null);
+    setLocalAuthNotice(null);
     try {
       const profile = await loginWithGoogle();
       if (profile) {
         if ((profile.role === 'admin' || profile.role === 'consultor' || profile.role === 'assistente') && profile.status === 'ativo') {
           onNavigate('/painel');
         }
-        // Para clientes, loginWithGoogle já sincronizou o estado do portal e o useEffect acima
-        // redireciona automaticamente para /portal assim que portalStage === 'contratado'.
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalAuthNotice(null);
+    setCheckMsg(null);
+    const cleanEmail = emailInput.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setLocalAuthNotice('Informe um endereço de e-mail válido.');
+      return;
+    }
+
+    setSigningIn(true);
+    try {
+      if (authTab === 'reset') {
+        const ok = await resetPasswordWithEmail(cleanEmail);
+        if (ok) {
+          setLocalAuthNotice('Enviamos um link de redefinição de senha para o seu e-mail. Verifique também a caixa de spam.');
+          setAuthTab('login');
+        }
+        return;
+      }
+
+      if (passwordInput.length < 6) {
+        setLocalAuthNotice('A senha deve ter pelo menos 6 caracteres.');
+        return;
+      }
+
+      if (authTab === 'signup') {
+        const res = await signUpWithEmail(cleanEmail, passwordInput, nameInput.trim() || undefined);
+        if (res.requiresEmailConfirmation) {
+          setLocalAuthNotice('Conta criada! Confirme o link enviado ao seu e-mail para liberar o acesso.');
+          setAuthTab('login');
+          return;
+        }
+        if (res.profile && (res.profile.role === 'admin' || res.profile.role === 'consultor' || res.profile.role === 'assistente') && res.profile.status === 'ativo') {
+          onNavigate('/painel');
+        }
+        return;
+      }
+
+      const profile = await loginWithEmail(cleanEmail, passwordInput);
+      if (profile && (profile.role === 'admin' || profile.role === 'consultor' || profile.role === 'assistente') && profile.status === 'ativo') {
+        onNavigate('/painel');
       }
     } finally {
       setSigningIn(false);
@@ -360,9 +419,9 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                 </div>
               </div>
 
-              {/* Coluna Direita: Autenticação Google */}
+              {/* Coluna Direita: Autenticação Supabase (Google + E-mail/Senha) */}
               <div className="lg:col-span-7 p-8 sm:p-12 flex flex-col justify-center">
-                <div className="max-w-md mx-auto w-full space-y-6">
+                <div className="max-w-md mx-auto w-full space-y-5">
                   <div className="space-y-2">
                     <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
                       {mode === 'equipe' ? 'Acesso Restrito' : 'Autenticação do Titular'}
@@ -372,10 +431,26 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                     </h2>
                     <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
                       {mode === 'equipe'
-                        ? 'Utilize o e-mail Google previamente habilitado pela administração para abrir o workspace interno.'
-                        : 'Entre com a mesma conta Google utilizada no seu diagnóstico gratuito ou informada na contratação da consultoria.'}
+                        ? 'Entre com o e-mail corporativo previamente habilitado pela administração (Google ou e-mail e senha).'
+                        : 'Entre com o mesmo e-mail utilizado no seu diagnóstico gratuito ou informado na contratação da consultoria.'}
                     </p>
                   </div>
+
+                  {!isSupabaseReady && (
+                    <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-900 dark:text-amber-100 leading-relaxed">
+                      {mode === 'equipe' ? (
+                        <>
+                          Banco de dados Supabase ainda não configurado neste ambiente. Defina{' '}
+                          <code className="font-mono font-semibold">VITE_SUPABASE_URL</code> e{' '}
+                          <code className="font-mono font-semibold">VITE_SUPABASE_ANON_KEY</code> para habilitar login e sincronização.
+                        </>
+                      ) : (
+                        <>
+                          O acesso ao Portal do Cliente está em configuração inicial neste ambiente. Tente novamente em instantes ou fale diretamente com nossa equipe.
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {authError && (
                     <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-xs text-[#B91C1C] dark:text-red-300">
@@ -383,22 +458,166 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                     </div>
                   )}
 
-                  <div className="space-y-3">
+                  {localAuthNotice && (
+                    <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200">
+                      {localAuthNotice}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={signingIn || !isSupabaseReady}
+                    onClick={handleLogin}
+                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:hover:bg-slate-200 disabled:opacity-50 transition-colors"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    {signingIn ? 'Conectando...' : 'Continuar com Google'}
+                  </button>
+
+                  <div className="relative flex items-center py-1">
+                    <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E293B]" />
+                    <span className="shrink-0 px-3 text-[11px] font-medium text-[#6B7280] dark:text-slate-400">
+                      ou com e-mail e senha
+                    </span>
+                    <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E293B]" />
+                  </div>
+
+                  <div className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B]" role="tablist" aria-label="Modo de acesso por e-mail">
                     <button
                       type="button"
-                      disabled={signingIn}
-                      onClick={handleLogin}
-                      className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3.5 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:hover:bg-slate-200 disabled:opacity-50 transition-colors"
+                      role="tab"
+                      aria-selected={authTab === 'login'}
+                      onClick={() => {
+                        setAuthTab('login');
+                        setLocalAuthNotice(null);
+                      }}
+                      className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
+                        authTab === 'login'
+                          ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                          : 'border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                      }`}
                     >
-                      <LogIn className="w-4 h-4" />
-                      {signingIn ? 'Conectando ao Google...' : 'Continuar com Google'}
+                      Entrar
                     </button>
-
-                    <p className="text-xs text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                      Sessão protegida via Firebase Authentication — sem senhas adicionais.
-                    </p>
+                    {mode === 'cliente' && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={authTab === 'signup'}
+                        onClick={() => {
+                          setAuthTab('signup');
+                          setLocalAuthNotice(null);
+                        }}
+                        className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
+                          authTab === 'signup'
+                            ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                            : 'border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                        }`}
+                      >
+                        Criar conta
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={authTab === 'reset'}
+                      onClick={() => {
+                        setAuthTab('reset');
+                        setLocalAuthNotice(null);
+                      }}
+                      className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
+                        authTab === 'reset'
+                          ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
+                          : 'border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                      }`}
+                    >
+                      Recuperar senha
+                    </button>
                   </div>
+
+                  <form onSubmit={handleEmailAuthSubmit} className="space-y-3">
+                    {authTab === 'signup' && (
+                      <div>
+                        <label htmlFor="auth-nome" className="block text-xs font-semibold text-[#374151] dark:text-slate-300 mb-1">
+                          Nome completo
+                        </label>
+                        <input
+                          id="auth-nome"
+                          type="text"
+                          value={nameInput}
+                          onChange={(e) => setNameInput(e.target.value)}
+                          placeholder="Seu nome"
+                          autoComplete="name"
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#2C3F5E] bg-white dark:bg-[#0B1628] text-sm text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label htmlFor="auth-email" className="block text-xs font-semibold text-[#374151] dark:text-slate-300 mb-1">
+                        E-mail
+                      </label>
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder={mode === 'equipe' ? 'nome@empresa.com' : 'seu.email@exemplo.com'}
+                        autoComplete="email"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#2C3F5E] bg-white dark:bg-[#0B1628] text-sm text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                      />
+                    </div>
+
+                    {authTab !== 'reset' && (
+                      <div>
+                        <label htmlFor="auth-password" className="block text-xs font-semibold text-[#374151] dark:text-slate-300 mb-1">
+                          Senha
+                        </label>
+                        <input
+                          id="auth-password"
+                          type="password"
+                          required
+                          minLength={6}
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          placeholder="Mínimo 6 caracteres"
+                          autoComplete={authTab === 'signup' ? 'new-password' : 'current-password'}
+                          className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#2C3F5E] bg-white dark:bg-[#0B1628] text-sm text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={signingIn || !isSupabaseReady}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-[#0B1628] dark:border-slate-500 text-sm font-semibold text-[#0B1628] dark:text-white hover:bg-slate-50 dark:hover:bg-[#16233B] disabled:opacity-50 transition-colors"
+                    >
+                      {authTab === 'signup' ? (
+                        <>
+                          <UserPlus className="w-4 h-4" />
+                          {signingIn ? 'Criando conta...' : 'Criar conta com E-mail'}
+                        </>
+                      ) : authTab === 'reset' ? (
+                        <>
+                          <KeyRound className="w-4 h-4" />
+                          {signingIn ? 'Enviando link...' : 'Enviar link de recuperação'}
+                        </>
+                      ) : (
+                        <>
+                          <Mail className="w-4 h-4" />
+                          {signingIn ? 'Entrando...' : 'Entrar com E-mail e Senha'}
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  <p className="text-xs text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                    {mode === 'equipe'
+                      ? 'Sessão protegida via Supabase Auth (Google OAuth ou E-mail e Senha).'
+                      : 'Sessão protegida com autenticação segura (Google ou E-mail e Senha).'}
+                  </p>
 
                   <div className="pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3 text-xs">
                     {mode === 'cliente' ? (
@@ -511,7 +730,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   onClick={logout}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
-                  Trocar conta Google
+                  Trocar conta
                 </button>
               </div>
             </div>
@@ -570,7 +789,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   onClick={logout}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
-                  Trocar conta Google
+                  Trocar conta
                 </button>
               </div>
             </div>
@@ -620,7 +839,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   onClick={logout}
                   className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
-                  Trocar conta Google
+                  Trocar conta
                 </button>
               </div>
 
@@ -637,7 +856,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                 <div>
                   <p className="font-semibold">Cadastro ainda não localizado</p>
                   <p className="text-xs mt-1 leading-relaxed">
-                    Olá, {userProfile.nome} ({userProfile.email}). Ainda não encontramos um diagnóstico ou contrato vinculado a este e-mail Google. Faça seu diagnóstico gratuito ou confirme com o consultor o e-mail informado na contratação.
+                    Olá, {userProfile.nome} ({userProfile.email}). Ainda não encontramos um diagnóstico ou contrato vinculado a este e-mail. Faça seu diagnóstico gratuito ou confirme com o consultor o e-mail informado na contratação.
                   </p>
                 </div>
               </div>
@@ -674,7 +893,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   onClick={logout}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
-                  Trocar conta Google
+                  Trocar conta
                 </button>
               </div>
             </div>

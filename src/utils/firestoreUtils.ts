@@ -1,17 +1,14 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  setDoc,
-  updateDoc,
-  type QueryConstraint,
-} from 'firebase/firestore';
 import { resolveOfficialBrandUrl } from '../constants/brandAssets';
 import { DEFAULT_EMPRESA_CONFIG } from '../data/seeds';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { handleDatabaseError, OperationType } from '../firebase';
+import {
+  sbDeleteDoc,
+  sbGetDoc,
+  sbListDocs,
+  sbPatchDoc,
+  sbUpsertDoc,
+  type SbFilter,
+} from '../lib/supabaseDb';
 import { reportAppError } from '../services/errorService';
 import type {
   BancarioConfig,
@@ -40,8 +37,7 @@ const ALLOWED_DISPLAY_FONTS = new Set<DisplayFontChoice>([
 
 /**
  * Remove recursivamente qualquer propriedade `undefined`, `NaN`, `Infinity`, função ou símbolo
- * de objetos e arrays antes do envio ao Firestore, prevenindo o erro
- * "Unsupported field value: undefined".
+ * de objetos e arrays antes do envio ao PostgreSQL/JSONB.
  */
 export function sanitizeFirestoreData<T>(value: T): T {
   if (value === null || value === undefined) {
@@ -104,10 +100,6 @@ function sanitizeColorHex(value: unknown, fallback: string): string {
   return fallback;
 }
 
-/**
- * Valida e higieniza o documento `config/empresa` rigorosamente contra `firebase-blueprint.json`
- * e `firestore.rules`, garantindo ausência total de campos `undefined` ou fora dos limites.
- */
 export function validateEmpresaConfigPayload(input: Partial<EmpresaConfig>): EmpresaConfig {
   const merged: Partial<EmpresaConfig> = {
     ...DEFAULT_EMPRESA_CONFIG,
@@ -214,7 +206,6 @@ export function validateEmpresaConfigPayload(input: Partial<EmpresaConfig>): Emp
 
   const cleaned = sanitizeFirestoreData(payload);
 
-  // Proteção contra o limite de 1 MiB por documento do Firestore (caso siteHistorico cresça com snapshots antigos)
   if (Array.isArray(cleaned.siteHistorico) && cleaned.siteHistorico.length > 0) {
     try {
       let serializedLen = JSON.stringify(cleaned).length;
@@ -233,9 +224,6 @@ export function validateEmpresaConfigPayload(input: Partial<EmpresaConfig>): Emp
   return cleaned;
 }
 
-/**
- * Valida e higieniza o documento `config/bancario` contra `firebase-blueprint.json` e `firestore.rules`.
- */
 export function validateBancarioConfigPayload(input: Partial<BancarioConfig>): BancarioConfig {
   return sanitizeFirestoreData<BancarioConfig>({
     dados_bancarios_br: clampString(input.dados_bancarios_br, 2000, ''),
@@ -245,10 +233,6 @@ export function validateBancarioConfigPayload(input: Partial<BancarioConfig>): B
   });
 }
 
-/**
- * Normaliza campos por coleção para garantir compatibilidade estrita com `firestore.rules`
- * antes de escritas auditadas no painel (evitando `permission-denied` por limites/enums legados).
- */
 export function normalizeCollectionWritePayload(
   collectionName: string,
   docId: string,
@@ -399,10 +383,6 @@ export function normalizeCollectionWritePayload(
   return sanitizeFirestoreData(base);
 }
 
-/**
- * Aplica validação específica por coleção (com foco especial na coleção `config`)
- * e sanitização profunda de `undefined` antes de qualquer gravação no Firestore.
- */
 export function prepareFirestoreWritePayload<T extends Record<string, unknown>>(
   collectionName: string,
   docId: string,
@@ -411,9 +391,6 @@ export function prepareFirestoreWritePayload<T extends Record<string, unknown>>(
   return normalizeCollectionWritePayload(collectionName, docId, data);
 }
 
-/**
- * Leitura segura de documento único no Firestore com tratamento centralizado de erro.
- */
 export async function firestoreGetDoc<T>(
   collectionName: string,
   docId: string,
@@ -421,27 +398,22 @@ export async function firestoreGetDoc<T>(
 ): Promise<T | null> {
   const pathStr = `${collectionName}/${docId}`;
   try {
-    const snap = await getDoc(doc(db, collectionName, docId));
-    if (!snap.exists()) return options?.fallback ?? null;
-    return { id: snap.id, ...(snap.data() as Record<string, unknown>) } as T;
+    const docData = await sbGetDoc<T>(collectionName, docId);
+    return docData ?? options?.fallback ?? null;
   } catch (err) {
     if (options?.fallback !== undefined) {
       reportAppError(err, {
-        source: 'firestoreGetDoc',
+        source: 'supabaseGetDoc',
         operation: OperationType.GET,
         path: pathStr,
         silent: options.silentError,
       });
       return options.fallback;
     }
-    handleFirestoreError(err, OperationType.GET, pathStr);
+    handleDatabaseError(err, OperationType.GET, pathStr);
   }
 }
 
-/**
- * Escrita segura (`setDoc`) no Firestore com validação automática de esquema
- * (incluindo `config/empresa` e `config/bancario`) e remoção profunda de `undefined`.
- */
 export async function firestoreSetDoc<T extends Record<string, unknown>>(
   collectionName: string,
   docId: string,
@@ -451,16 +423,12 @@ export async function firestoreSetDoc<T extends Record<string, unknown>>(
   const pathStr = `${collectionName}/${docId}`;
   const cleanPayload = prepareFirestoreWritePayload(collectionName, docId, data);
   try {
-    await setDoc(doc(db, collectionName, docId), cleanPayload, { merge: Boolean(options?.merge) });
-    return cleanPayload;
+    return await sbUpsertDoc(collectionName, docId, cleanPayload, { merge: Boolean(options?.merge) });
   } catch (err) {
-    handleFirestoreError(err, options?.merge ? OperationType.WRITE : OperationType.CREATE, pathStr);
+    handleDatabaseError(err, options?.merge ? OperationType.WRITE : OperationType.CREATE, pathStr);
   }
 }
 
-/**
- * Atualização parcial segura (`updateDoc`) com remoção profunda de `undefined`.
- */
 export async function firestoreUpdateDoc<T extends Record<string, unknown>>(
   collectionName: string,
   docId: string,
@@ -472,47 +440,38 @@ export async function firestoreUpdateDoc<T extends Record<string, unknown>>(
     return cleanPatch;
   }
   try {
-    await updateDoc(doc(db, collectionName, docId), cleanPatch);
-    return cleanPatch;
+    return await sbPatchDoc(collectionName, docId, cleanPatch);
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, pathStr);
+    handleDatabaseError(err, OperationType.UPDATE, pathStr);
   }
 }
 
-/**
- * Exclusão segura (`deleteDoc`) com log e tratamento estruturado de erro.
- */
 export async function firestoreDeleteDoc(collectionName: string, docId: string): Promise<void> {
   const pathStr = `${collectionName}/${docId}`;
   try {
-    await deleteDoc(doc(db, collectionName, docId));
+    await sbDeleteDoc(collectionName, docId);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, pathStr);
+    handleDatabaseError(err, OperationType.DELETE, pathStr);
   }
 }
 
-/**
- * Listagem segura de coleção/query com fallback opcional para manter a UI responsiva.
- */
 export async function firestoreQueryDocs<T>(
   collectionName: string,
-  constraints: QueryConstraint[] = [],
+  filters: SbFilter[] = [],
   options?: { fallback?: T[]; silentError?: boolean },
 ): Promise<T[]> {
   try {
-    const q = constraints.length > 0 ? query(collection(db, collectionName), ...constraints) : collection(db, collectionName);
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+    return await sbListDocs<T>(collectionName, filters);
   } catch (err) {
     if (options?.fallback !== undefined) {
       reportAppError(err, {
-        source: 'firestoreQueryDocs',
+        source: 'supabaseQueryDocs',
         operation: OperationType.LIST,
         path: collectionName,
         silent: options.silentError,
       });
       return options.fallback;
     }
-    handleFirestoreError(err, OperationType.LIST, collectionName);
+    handleDatabaseError(err, OperationType.LIST, collectionName);
   }
 }

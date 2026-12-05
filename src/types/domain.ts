@@ -773,7 +773,11 @@ export type DocumentStep =
   | '5 Pronto para Apostila/Tradução'
   | '6 Aprovado para Protocolo';
 
-export type DocumentStorageBackend = 'firebase_storage' | 'server_upload' | 'inline_data_url';
+export type DocumentStorageBackend =
+  | 'supabase_storage'
+  | 'firebase_storage'
+  | 'server_upload'
+  | 'inline_data_url';
 
 export type DocumentReviewPriority = 'alta' | 'media' | 'normal';
 
@@ -1162,7 +1166,7 @@ export interface UserIdentityDocument {
   width?: number;
   height?: number;
   imageDataUrl: string;
-  storageBackend: 'firestore_profile';
+  storageBackend: 'supabase_profile' | 'firestore_profile';
   captureMethod: 'camera' | 'upload';
   enhancedScan?: boolean;
   createdAt: string;

@@ -1,19 +1,20 @@
+import { auth, handleFirestoreError, OperationType } from '../firebase';
+import { isSupabaseConfigured } from '../lib/supabase';
 import {
-  collection,
-  deleteDoc,
-  deleteField,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  orderBy,
-  query,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+  sbDeleteDoc,
+  sbGetDoc,
+  sbListDocs,
+  sbPatchDoc,
+  sbSubscribeTable,
+  sbUpsertDoc,
+  type SbFilter,
+} from '../lib/supabaseDb';
+import {
+  removeSupabaseStorageFile,
+  SUPABASE_PRIVATE_BUCKET,
+  SUPABASE_PUBLIC_BUCKET,
+  uploadPublicMediaToSupabaseStorage,
+} from './storageService';
 import {
   clearAdminVerificationCache,
   executeValidatedAdminWrite,
@@ -306,10 +307,11 @@ function normalizeSiteContentAssets(rows: SiteContent[]): SiteContent[] {
 }
 
 export async function fetchEmpresaConfig(): Promise<EmpresaConfig> {
+  if (!isSupabaseConfigured()) return DEFAULT_EMPRESA_CONFIG;
   try {
-    const snap = await getDoc(doc(db, 'config', 'empresa'));
-    if (snap.exists()) {
-      return normalizeEmpresaConfig(snap.data() as Partial<EmpresaConfig>);
+    const data = await sbGetDoc<Partial<EmpresaConfig>>('config', 'empresa');
+    if (data) {
+      return normalizeEmpresaConfig(data);
     }
     return DEFAULT_EMPRESA_CONFIG;
   } catch {
@@ -318,13 +320,11 @@ export async function fetchEmpresaConfig(): Promise<EmpresaConfig> {
 }
 
 export async function fetchSiteContentPublic(): Promise<SiteContent[]> {
+  if (!isSupabaseConfigured()) return SEED_SITE_CONTENT;
   try {
-    const q = query(collection(db, 'siteContent'), where('ativo', '==', true));
-    const snap = await getDocs(q);
-    if (snap.empty) return SEED_SITE_CONTENT;
-    const rows = normalizeSiteContentAssets(
-      snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
-    );
+    const rowsRaw = await sbListDocs<SiteContent>('siteContent', [{ column: 'ativo', value: true }]);
+    if (rowsRaw.length === 0) return SEED_SITE_CONTENT;
+    const rows = normalizeSiteContentAssets(rowsRaw);
     return rows.sort((a, b) => a.ordem - b.ordem);
   } catch {
     return SEED_SITE_CONTENT;
@@ -335,12 +335,11 @@ export async function fetchAllSiteContentStaff(): Promise<SiteContent[]> {
   if (import.meta.env.DEV && isDevE2eActive()) {
     return SEED_SITE_CONTENT;
   }
+  if (!isSupabaseConfigured()) return SEED_SITE_CONTENT;
   try {
-    const snap = await getDocs(collection(db, 'siteContent'));
-    if (snap.empty) return SEED_SITE_CONTENT;
-    const rows = normalizeSiteContentAssets(
-      snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
-    );
+    const rowsRaw = await sbListDocs<SiteContent>('siteContent');
+    if (rowsRaw.length === 0) return SEED_SITE_CONTENT;
+    const rows = normalizeSiteContentAssets(rowsRaw);
     return rows.sort((a, b) => a.ordem - b.ordem);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'siteContent');
@@ -348,21 +347,22 @@ export async function fetchAllSiteContentStaff(): Promise<SiteContent[]> {
 }
 
 export async function fetchPartnersPublic(): Promise<PartnerPublic[]> {
-  try {
-    const q = query(
-      collection(db, 'partnersPublic'),
-      where('recomendadoAosClientes', '==', true),
-      where('statusHomologacao', '==', 'Ativo/Indicado'),
-    );
-    const snap = await getDocs(q);
-    const firestorePartners = snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<PartnerPublic, 'id'>),
-    }));
-    // Confia integralmente no estado da nuvem (inclusive se vazio):
-    // nunca ressuscita parceiros excluídos ou desativados no painel administrativo.
+  if (!isSupabaseConfigured()) {
+    const cached = loadRuleEngineSnapshotSync();
     return resolvePublicPartnersFromCloud({
-      firestorePartners,
+      firestorePartners: [],
+      cloudSucceeded: false,
+      cachedPartners: cached.source === 'nuvem' || cached.source === 'cache_local' ? cached.partnersPublic : null,
+      fallbackSeeds: SEED_PARTNERS.filter((p) => p.full.recomendadoAosClientes).map((p) => p.pub),
+    });
+  }
+  try {
+    const cloudPartners = await sbListDocs<PartnerPublic>('partnersPublic', [
+      { column: 'recomendado_aos_clientes', value: true },
+      { column: 'status_homologacao', value: 'Ativo/Indicado' },
+    ]);
+    return resolvePublicPartnersFromCloud({
+      firestorePartners: cloudPartners,
       cloudSucceeded: true,
     });
   } catch {
@@ -376,29 +376,23 @@ export async function fetchPartnersPublic(): Promise<PartnerPublic[]> {
   }
 }
 
-/**
- * Escuta em tempo real a coleção `partnersPublic` para refletir imediatamente
- * exclusões, suspensões ou ocultações de parceiros em todas as vitrines públicas e dashboards.
- */
 export function subscribePartnersPublicLive(
   onData: (partners: PartnerPublic[]) => void,
   onError?: (err: unknown) => void,
 ): () => void {
-  const q = query(
-    collection(db, 'partnersPublic'),
-    where('recomendadoAosClientes', '==', true),
-    where('statusHomologacao', '==', 'Ativo/Indicado'),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const firestorePartners = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<PartnerPublic, 'id'> & { deleted?: boolean; deletedAt?: string | null }),
-      }));
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
+  return sbSubscribeTable<PartnerPublic & { deleted?: boolean; deletedAt?: string | null }>(
+    'partnersPublic',
+    [
+      { column: 'recomendado_aos_clientes', value: true },
+      { column: 'status_homologacao', value: 'Ativo/Indicado' },
+    ],
+    (cloudPartners) => {
       onData(
         resolvePublicPartnersFromCloud({
-          firestorePartners,
+          firestorePartners: cloudPartners,
           cloudSucceeded: true,
         }),
       );
@@ -409,10 +403,6 @@ export function subscribePartnersPublicLive(
   );
 }
 
-/**
- * Escuta em tempo real a coleção interna `partners` para dashboards administrativos ativos,
- * filtrando automaticamente qualquer registro marcado como excluído (`deleted` / `deletedAt`).
- */
 export function subscribeActivePartnersStaffLive(
   onData: (partners: Partner[]) => void,
   onError?: (err: unknown) => void,
@@ -425,13 +415,10 @@ export function subscribeActivePartnersStaffLive(
     emit();
     return subscribeDevE2eChanges(emit);
   }
-  return onSnapshot(
-    collection(db, 'partners'),
-    (snap) => {
-      const raw = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<Partner, 'id'>),
-      }));
+  return sbSubscribeTable<Partner>(
+    'partners',
+    [],
+    (raw) => {
       onData(filterActivePartners(raw));
     },
     (err) => {
@@ -440,11 +427,6 @@ export function subscribeActivePartnersStaffLive(
   );
 }
 
-/**
- * Escuta em tempo real a coleção `partnerProposals` no Firestore para o fluxo de aprovação
- * de novos parceiros ('Pendente', 'Em Análise', 'Aprovado', 'Arquivado'), normalizando
- * automaticamente eventuais status legados ('Nova', 'Aprovada', 'Recusada').
- */
 export function subscribePartnerProposalsStaffLive(
   onData: (proposals: PartnerProposal[]) => void,
   onError?: (err: unknown) => void,
@@ -463,15 +445,11 @@ export function subscribePartnerProposalsStaffLive(
     return subscribeDevE2eChanges(emit);
   }
 
-  return onSnapshot(
-    collection(db, 'partnerProposals'),
-    (snap) => {
-      const normalized = snap.docs.map((d) =>
-        normalizePartnerProposalRecord({
-          id: d.id,
-          ...(d.data() as Omit<PartnerProposal, 'id' | 'status'> & { status?: string }),
-        }),
-      );
+  return sbSubscribeTable<Omit<PartnerProposal, 'status'> & { status?: string }>(
+    'partnerProposals',
+    [],
+    (rows) => {
+      const normalized = rows.map((item) => normalizePartnerProposalRecord(item));
       onData(sortProposals(normalized));
     },
     (err) => {
@@ -485,11 +463,6 @@ export function subscribePartnerProposalsStaffLive(
   );
 }
 
-/**
- * Escuta em tempo real a coleção `caseDocuments` filtrada por `clientId` no Firestore,
- * permitindo que o sistema de Alertas Críticos no topo do Portal do Cliente detecte
- * automaticamente documentos vencidos ou prestes a expirar assim que houver alteração.
- */
 export function subscribeClientCaseDocumentsLive(
   clientId: string,
   onData: (docs: CaseDocument[]) => void,
@@ -514,13 +487,10 @@ export function subscribeClientCaseDocumentsLive(
     return subscribeDevE2eChanges(emit);
   }
 
-  const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map(
-        (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
-      );
+  return sbSubscribeTable<CaseDocument>(
+    'caseDocuments',
+    [{ column: 'client_id', value: clientId }],
+    (items) => {
       onData(sortDocs(items));
     },
     (err) => {
@@ -539,23 +509,23 @@ export async function fetchVisaCatalogPublic(): Promise<{
   requirements: VisaRequirement[];
   legalSources: LegalSource[];
 }> {
+  if (!isSupabaseConfigured()) {
+    return {
+      categories: SEED_VISA_CATEGORIES,
+      requirements: SEED_VISA_REQUIREMENTS,
+      legalSources: SEED_LEGAL_SOURCES,
+    };
+  }
   try {
-    const [catSnap, reqSnap, legSnap] = await Promise.all([
-      getDocs(query(collection(db, 'visaCategories'), where('ativo', '==', true))),
-      getDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1))),
-      getDocs(query(collection(db, 'legalSources'), where('statusVigencia', 'in', ['Vigente', 'Alterada', 'Revogada', 'A verificar']))),
+    const [catList, reqList, legList] = await Promise.all([
+      sbListDocs<VisaCategory>('visaCategories', [{ column: 'ativo', value: true }]),
+      sbListDocs<VisaRequirement>('visaRequirements'),
+      sbListDocs<LegalSource>('legalSources'),
     ]);
-    const categories = catSnap.empty
-      ? SEED_VISA_CATEGORIES
-      : catSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaCategory, 'id'>) }));
-    const requirements = reqSnap.empty
-      ? SEED_VISA_REQUIREMENTS
-      : reqSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaRequirement, 'id'>) }));
-    const legalSources = legSnap.empty
-      ? SEED_LEGAL_SOURCES
-      : legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
+    const categories = catList.length === 0 ? SEED_VISA_CATEGORIES : catList;
+    const requirements = reqList.length === 0 ? SEED_VISA_REQUIREMENTS : reqList.filter((r) => (r.peso ?? 1) >= 1);
+    const legalSources = legList.length === 0 ? SEED_LEGAL_SOURCES : legList;
 
-    // Auto-reparar código 15 (Reciprocidade Internacional/Mercosul) sempre como Verificado
     const mercosulSeed = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
     const repairedCategories = categories.map((c) => (c.codigo === '15' ? { ...c, ...mercosulSeed, id: c.id } : c));
     return { categories: repairedCategories, requirements, legalSources };
@@ -569,11 +539,12 @@ export async function fetchVisaCatalogPublic(): Promise<{
 }
 
 export async function fetchActiveDiagnosticRules(): Promise<DiagnosticRuleVersion> {
+  if (!isSupabaseConfigured()) return DEFAULT_DIAGNOSTIC_RULE_VERSION;
   try {
-    const q = query(collection(db, 'diagnosticRuleVersions'), where('ativa', '==', true));
-    const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_DIAGNOSTIC_RULE_VERSION;
-    const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
+    const rows = await sbListDocs<DiagnosticRuleVersion>('diagnosticRuleVersions', [
+      { column: 'ativa', value: true },
+    ]);
+    if (rows.length === 0) return DEFAULT_DIAGNOSTIC_RULE_VERSION;
     rows.sort((a, b) => (b.dataPublicacao || '').localeCompare(a.dataPublicacao || ''));
     return rows[0] || DEFAULT_DIAGNOSTIC_RULE_VERSION;
   } catch {
@@ -582,10 +553,10 @@ export async function fetchActiveDiagnosticRules(): Promise<DiagnosticRuleVersio
 }
 
 export async function fetchAllDiagnosticRuleVersions(): Promise<DiagnosticRuleVersion[]> {
+  if (!isSupabaseConfigured()) return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
   try {
-    const snap = await getDocs(collection(db, 'diagnosticRuleVersions'));
-    if (snap.empty) return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
-    const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
+    const rows = await sbListDocs<DiagnosticRuleVersion>('diagnosticRuleVersions');
+    if (rows.length === 0) return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
     return rows.sort((a, b) => (b.createdAt || b.dataPublicacao || '').localeCompare(a.createdAt || a.dataPublicacao || ''));
   } catch {
     return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
@@ -610,10 +581,15 @@ export async function publishDiagnosticRuleVersion(
       existingVersions
         .filter((v) => v.ativa && v.id !== nextVersion.id)
         .map((v) =>
-          setDoc(doc(db, 'diagnosticRuleVersions', v.id), sanitizeFirestoreData({ ...v, ativa: false }), { merge: true }),
+          sbUpsertDoc(
+            'diagnosticRuleVersions',
+            v.id,
+            sanitizeFirestoreData({ ...v, ativa: false }) as unknown as Record<string, unknown>,
+            { merge: true },
+          ),
         ),
     );
-    await setDoc(doc(db, 'diagnosticRuleVersions', nextVersion.id), payload);
+    await sbUpsertDoc('diagnosticRuleVersions', nextVersion.id, payload as unknown as Record<string, unknown>);
   });
   await registrarAuditoria(
     'Publicar Versão Regras',
@@ -630,24 +606,23 @@ export async function publishDiagnosticRuleVersion(
 // Idempotent Admin Seed & Auto-repair Cód. 15
 // =============================================================================
 export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
-  if (!isEffectiveAdmin(role)) return;
+  if (!isEffectiveAdmin(role) || !isSupabaseConfigured()) return;
   try {
-    const cfgRef = doc(db, 'config', 'empresa');
-    const cfgSnap = await getDoc(cfgRef);
-    const configAlreadyExisted = cfgSnap.exists();
-    const existingPartnersSeededAt = configAlreadyExisted
-      ? (cfgSnap.data() as Partial<EmpresaConfig>).partnersSeededAt
-      : undefined;
-    if (!configAlreadyExisted) {
-      await setDoc(
-        cfgRef,
+    const existingCfg = await sbGetDoc<Partial<EmpresaConfig>>('config', 'empresa');
+    const configAlreadyExisted = Boolean(existingCfg);
+    const existingPartnersSeededAt = existingCfg?.partnersSeededAt;
+
+    if (!existingCfg) {
+      await sbUpsertDoc(
+        'config',
+        'empresa',
         validateEmpresaConfigPayload({
           ...DEFAULT_EMPRESA_CONFIG,
           partnersSeededAt: new Date().toISOString(),
-        }),
+        }) as unknown as Record<string, unknown>,
       );
     } else {
-      const data = cfgSnap.data() as Partial<EmpresaConfig>;
+      const data = existingCfg;
       const cfgPatch: Record<string, unknown> = {};
       if (!data.partnersSeededAt) {
         cfgPatch.partnersSeededAt = new Date().toISOString();
@@ -690,18 +665,19 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
           ...data,
           ...cfgPatch,
         } as Partial<EmpresaConfig>);
-        await setDoc(cfgRef, mergedValidated);
+        await sbUpsertDoc('config', 'empresa', mergedValidated as unknown as Record<string, unknown>);
       }
     }
 
-    const siteSnap = await getDocs(collection(db, 'siteContent'));
-    if (siteSnap.empty) {
+    const siteRows = await sbListDocs<SiteContent>('siteContent');
+    if (siteRows.length === 0) {
       await Promise.all(
-        SEED_SITE_CONTENT.map((s) => setDoc(doc(db, 'siteContent', s.id), { ...s, updatedAt: new Date().toISOString() })),
+        SEED_SITE_CONTENT.map((s) =>
+          sbUpsertDoc('siteContent', s.id, { ...s, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>),
+        ),
       );
     } else {
-      const docsToUpgrade = siteSnap.docs.filter((d) => {
-        const data = d.data() as Partial<SiteContent>;
+      const docsToUpgrade = siteRows.filter((data) => {
         const hasLegacyImg = Boolean(data.imagemUrl && LEGACY_IMAGE_REPLACEMENTS[data.imagemUrl]);
         const meta = (data.metadados || {}) as Record<string, unknown>;
         const formacaoAtual = String(meta.formacao || '').trim();
@@ -714,8 +690,7 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
       });
       if (docsToUpgrade.length > 0) {
         await Promise.all(
-          docsToUpgrade.map((d) => {
-            const data = d.data() as Partial<SiteContent>;
+          docsToUpgrade.map((data) => {
             const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
             const replacementImg = data.imagemUrl ? LEGACY_IMAGE_REPLACEMENTS[data.imagemUrl] : undefined;
             if (replacementImg) {
@@ -738,64 +713,89 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
             if (metaChanged) {
               patch.metadados = meta;
             }
-            return updateDoc(doc(db, 'siteContent', d.id), patch);
+            return sbPatchDoc('siteContent', data.id, patch);
           }),
         );
       }
     }
 
-    // Sempre auto-reparar Cód. 15
     const mercosul = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
-    await setDoc(doc(db, 'visaCategories', mercosul.id), { ...mercosul, updatedAt: new Date().toISOString() }, { merge: true });
+    await sbUpsertDoc(
+      'visaCategories',
+      mercosul.id,
+      { ...mercosul, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>,
+      { merge: true },
+    );
 
-    const visaSnap = await getDocs(collection(db, 'visaCategories'));
-    if (visaSnap.size < 3) {
+    const visaRows = await sbListDocs<VisaCategory>('visaCategories');
+    if (visaRows.length < 3) {
       await Promise.all(
         SEED_VISA_CATEGORIES.map((v) =>
-          setDoc(doc(db, 'visaCategories', v.id), { ...v, updatedAt: new Date().toISOString() }, { merge: true }),
+          sbUpsertDoc(
+            'visaCategories',
+            v.id,
+            { ...v, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>,
+            { merge: true },
+          ),
         ),
       );
     }
 
-    const reqSnap = await getDocs(collection(db, 'visaRequirements'));
-    if (reqSnap.empty) {
-      await Promise.all(SEED_VISA_REQUIREMENTS.map((r) => setDoc(doc(db, 'visaRequirements', r.id), r)));
+    const reqRows = await sbListDocs<VisaRequirement>('visaRequirements');
+    if (reqRows.length === 0) {
+      await Promise.all(
+        SEED_VISA_REQUIREMENTS.map((r) =>
+          sbUpsertDoc('visaRequirements', r.id, r as unknown as Record<string, unknown>),
+        ),
+      );
     }
 
-    const legSnap = await getDocs(collection(db, 'legalSources'));
-    if (legSnap.empty) {
+    const legRows = await sbListDocs<LegalSource>('legalSources');
+    if (legRows.length === 0) {
       await Promise.all(
-        SEED_LEGAL_SOURCES.map((l) => setDoc(doc(db, 'legalSources', l.id), { ...l, updatedAt: new Date().toISOString() })),
+        SEED_LEGAL_SOURCES.map((l) =>
+          sbUpsertDoc('legalSources', l.id, { ...l, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>),
+        ),
       );
     } else {
-      const existingLegIds = new Set(legSnap.docs.map((d) => d.id));
+      const existingLegIds = new Set(legRows.map((d) => d.id));
       const missingSeeds = SEED_LEGAL_SOURCES.filter((s) => !existingLegIds.has(s.id));
       if (missingSeeds.length > 0) {
         await Promise.all(
-          missingSeeds.map((l) => setDoc(doc(db, 'legalSources', l.id), { ...l, updatedAt: new Date().toISOString() })),
+          missingSeeds.map((l) =>
+            sbUpsertDoc('legalSources', l.id, { ...l, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>),
+          ),
         );
       }
     }
 
-    const msgSnap = await getDocs(collection(db, 'messageTemplates'));
-    if (msgSnap.empty) {
-      await Promise.all(SEED_MESSAGE_TEMPLATES.map((m) => setDoc(doc(db, 'messageTemplates', m.id), m)));
+    const msgRows = await sbListDocs<MessageTemplate>('messageTemplates');
+    if (msgRows.length === 0) {
+      await Promise.all(
+        SEED_MESSAGE_TEMPLATES.map((m) =>
+          sbUpsertDoc('messageTemplates', m.id, m as unknown as Record<string, unknown>),
+        ),
+      );
     }
 
-    const docTplSnap = await getDocs(collection(db, 'documentTemplates'));
-    if (docTplSnap.empty) {
-      await Promise.all(SEED_DOCUMENT_TEMPLATES.map((dt) => setDoc(doc(db, 'documentTemplates', dt.id), dt)));
+    const docTplRows = await sbListDocs<DocumentTemplate>('documentTemplates');
+    if (docTplRows.length === 0) {
+      await Promise.all(
+        SEED_DOCUMENT_TEMPLATES.map((dt) =>
+          sbUpsertDoc('documentTemplates', dt.id, dt as unknown as Record<string, unknown>),
+        ),
+      );
     } else {
-      const tplsToUpgrade = docTplSnap.docs
+      const tplsToUpgrade = docTplRows
         .map((d) => ({
           id: d.id,
-          upgraded: getUpgradedDocumentTemplate({ id: d.id, ...(d.data() as Partial<DocumentTemplate>) }),
+          upgraded: getUpgradedDocumentTemplate(d),
         }))
         .filter((item): item is { id: string; upgraded: DocumentTemplate } => Boolean(item.upgraded));
       if (tplsToUpgrade.length > 0) {
         await Promise.all(
           tplsToUpgrade.map((item) =>
-            updateDoc(doc(db, 'documentTemplates', item.id), {
+            sbPatchDoc('documentTemplates', item.id, {
               titulo: item.upgraded.titulo,
               conteudoHtml: item.upgraded.conteudoHtml,
               requerAssinaturaDiretor: item.upgraded.requerAssinaturaDiretor ?? true,
@@ -806,53 +806,49 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
       }
     }
 
-    const [partSnap, partPubSnap] = await Promise.all([
-      getDocs(collection(db, 'partners')),
-      getDocs(collection(db, 'partnersPublic')),
+    const [partRows, partPubRows] = await Promise.all([
+      sbListDocs<Partner>('partners'),
+      sbListDocs<PartnerPublic>('partnersPublic'),
     ]);
     if (
       shouldSeedInitialPartners({
         configAlreadyExisted,
         partnersSeededAt: existingPartnersSeededAt,
-        existingPartnersCount: partSnap.size,
-        existingPartnersPublicCount: partPubSnap.size,
+        existingPartnersCount: partRows.length,
+        existingPartnersPublicCount: partPubRows.length,
       })
     ) {
       const nowIso = new Date().toISOString();
       await Promise.all(
         SEED_PARTNERS.flatMap((p) => [
-          setDoc(doc(db, 'partners', p.full.id), { ...p.full, createdAt: nowIso }),
-          setDoc(doc(db, 'partnersPublic', p.pub.id), { ...p.pub, updatedAt: nowIso }),
+          sbUpsertDoc('partners', p.full.id, { ...p.full, createdAt: nowIso } as unknown as Record<string, unknown>),
+          sbUpsertDoc('partnersPublic', p.pub.id, { ...p.pub, updatedAt: nowIso } as unknown as Record<string, unknown>),
         ]),
       );
-    } else if (!partPubSnap.empty) {
-      const authoritativePartners = partSnap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Partial<Partner>),
-      }));
+    } else if (partPubRows.length > 0) {
       const orphanOrHiddenIds = findOrphanOrHiddenPublicPartnerIds(
-        authoritativePartners,
-        partPubSnap.docs.map((d) => d.id),
+        partRows,
+        partPubRows.map((d) => d.id),
       );
       if (orphanOrHiddenIds.length > 0) {
         await Promise.allSettled(
           orphanOrHiddenIds.map(async (pubId) => {
-            await deleteDoc(doc(db, 'partnersPublic', pubId));
+            await sbDeleteDoc('partnersPublic', pubId);
             removePartnerFromOfflineSnapshot(pubId);
           }),
         );
       }
     }
 
-    const rulesSnap = await getDocs(collection(db, 'diagnosticRuleVersions'));
-    if (rulesSnap.empty) {
-      await setDoc(doc(db, 'diagnosticRuleVersions', DEFAULT_DIAGNOSTIC_RULE_VERSION.id), {
+    const rulesRows = await sbListDocs<DiagnosticRuleVersion>('diagnosticRuleVersions');
+    if (rulesRows.length === 0) {
+      await sbUpsertDoc('diagnosticRuleVersions', DEFAULT_DIAGNOSTIC_RULE_VERSION.id, {
         ...DEFAULT_DIAGNOSTIC_RULE_VERSION,
         createdAt: new Date().toISOString(),
-      });
+      } as unknown as Record<string, unknown>);
     }
   } catch (err) {
-    console.warn('Aviso ao executar seed idempotente:', err);
+    console.warn('Aviso ao executar seed idempotente no Supabase:', err);
   }
 }
 
@@ -877,7 +873,7 @@ export async function submitPartnerProposalPublic(
     return id;
   }
   try {
-    await setDoc(doc(db, 'partnerProposals', id), record);
+    await sbUpsertDoc('partnerProposals', id, record as Record<string, unknown>);
     return id;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `partnerProposals/${id}`);
@@ -915,16 +911,15 @@ export async function saveDiagnosticSession(
   if (!isNew && !payload.createdAt) {
     delete writePayload.createdAt;
   }
-  await setDoc(doc(db, 'diagnosticSessions', token), writePayload, { merge: !isNew });
+  await sbUpsertDoc('diagnosticSessions', token, writePayload, { merge: !isNew });
   return session;
 }
 
 export async function fetchDiagnosticSessionByToken(token: string): Promise<DiagnosticSession | null> {
   if (!token || token.length < 20) return null;
   try {
-    const snap = await getDoc(doc(db, 'diagnosticSessions', token));
-    if (!snap.exists()) return null;
-    const data = snap.data() as DiagnosticSession;
+    const data = await sbGetDoc<DiagnosticSession>('diagnosticSessions', token);
+    if (!data) return null;
     if (data.expiraEmMs && data.expiraEmMs <= Date.now()) {
       return null;
     }
@@ -951,12 +946,11 @@ export async function submitDiagnosticLeadPublic(
   });
   try {
     if (existingId) {
-      // Nunca sobrescreve notas nem createdAt original ao atualizar publicamente (exigido pelas regras Firestore)
       delete docPayload.notas;
       delete docPayload.createdAt;
-      await setDoc(doc(db, 'leads', id), docPayload, { merge: true });
+      await sbUpsertDoc('leads', id, docPayload, { merge: true });
     } else {
-      await setDoc(doc(db, 'leads', id), docPayload);
+      await sbUpsertDoc('leads', id, docPayload);
     }
     return { leadId: id, createdAt };
   } catch (err) {
@@ -1344,8 +1338,9 @@ function isFirestorePermissionError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
     raw.includes('permission-denied') ||
-    raw.includes('missing or insufficient permissions') ||
-    raw.includes('insufficient permissions')
+    raw.includes('row-level security') ||
+    raw.includes('insufficient permissions') ||
+    raw.includes('42501')
   );
 }
 
@@ -1365,25 +1360,18 @@ export async function saveDocumentAudited<T extends Record<string, unknown>>(
     updatedAt: new Date().toISOString(),
   });
 
+  if (collectionName === 'cases') {
+    delete normalized.valorContrato;
+  }
+
   if (import.meta.env.DEV && isDevE2eActive()) {
     devE2eSaveDocument(collectionName, id, normalized, isNew);
     return;
   }
 
-  // For `cases`, legacy documents may contain `valorContrato`, which `firestore.rules` forbids.
-  // Explicitly pass `deleteField()` on merge updates so Firestore purges any legacy key.
-  const writePayload: Record<string, unknown> =
-    collectionName === 'cases' && !isNew
-      ? { ...normalized, valorContrato: deleteField() }
-      : normalized;
-
   const performWrite = async () => {
     const useMerge = !isNew && collectionName !== 'config';
-    if (useMerge) {
-      await setDoc(doc(db, collectionName, id), writePayload, { merge: true });
-    } else {
-      await setDoc(doc(db, collectionName, id), normalized);
-    }
+    await sbUpsertDoc(collectionName, id, normalized, { merge: useMerge });
     await registrarAuditoria(
       isNew ? 'Criar' : 'Atualizar',
       collectionName,
@@ -1418,14 +1406,6 @@ export async function saveDocumentAudited<T extends Record<string, unknown>>(
   }
 }
 
-/**
- * Atualização parcial estrita (`updateDoc`) para operações iniciadas pelo cliente no Portal do Cliente.
- *
- * Envia APENAS as chaves do `patch` (nunca faz spread do documento inteiro nem injeta `id`),
- * garantindo aderência total às cláusulas `affectedKeys().hasOnly(...)` em `firestore.rules`.
- * Em caso de permissão desatualizada, revalida automaticamente token + vínculo `users/{uid}.clientId`
- * e repete a gravação sem exigir nenhum clique manual em "Sincronizar permissões".
- */
 export async function updateClientPortalDocAudited(
   collectionName: string,
   id: string,
@@ -1443,7 +1423,7 @@ export async function updateClientPortalDocAudited(
   }
 
   const performPatch = async () => {
-    await updateDoc(doc(db, collectionName, id), cleanPatch);
+    await sbPatchDoc(collectionName, id, cleanPatch);
     await registrarAuditoria(
       'Atualizar',
       collectionName,
@@ -1485,7 +1465,7 @@ export async function deleteDocumentAudited(
   }
   const pathStr = `${collectionName}/${id}`;
   const performDelete = async () => {
-    await deleteDoc(doc(db, collectionName, id));
+    await sbDeleteDoc(collectionName, id);
     await registrarAuditoria('Excluir', collectionName, id, 'registro', antes ?? id, null, actorRole);
   };
   try {
@@ -1553,44 +1533,43 @@ export async function setClientPortalAccessAudited(params: {
   const nextModality: PaidConsultancyModality =
     modalidadeConsultoria || client.modalidadeConsultoria || 'completa';
 
-  // 1. Procura conta Google (users/{uid}) correspondente ao cliente
+  // 1. Procura conta (user_profiles) correspondente ao cliente
   let matchedUserUid = client.userId || '';
   let matchedUserData: UserProfile | null = null;
 
   try {
     if (matchedUserUid) {
-      const uSnap = await getDoc(doc(db, 'users', matchedUserUid));
-      if (uSnap.exists()) {
-        matchedUserData = uSnap.data() as UserProfile;
+      const existingUser = await sbGetDoc<UserProfile>('users', matchedUserUid);
+      if (existingUser) {
+        matchedUserData = existingUser;
       } else {
         matchedUserUid = '';
       }
     }
 
     if (!matchedUserUid && normalizedEmail) {
-      const uq = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail)));
-      if (!uq.empty) {
-        const candidate = uq.docs.find((d) => (d.data() as UserProfile).role === 'cliente') || uq.docs[0];
-        matchedUserUid = candidate.id;
-        matchedUserData = candidate.data() as UserProfile;
+      const matchedUsers = await sbListDocs<UserProfile & { id?: string }>('users', [
+        { column: 'email', value: normalizedEmail },
+      ]);
+      if (matchedUsers.length > 0) {
+        const candidate = matchedUsers.find((u) => u.role === 'cliente') || matchedUsers[0];
+        matchedUserUid = candidate.uid || candidate.id || '';
+        matchedUserData = candidate;
       } else {
-        // Fallback case-insensitive em caso de e-mail salvo com maiúsculas no legado
-        const allUsersSnap = await getDocs(collection(db, 'users'));
-        const foundDoc = allUsersSnap.docs.find((d) => {
-          const data = d.data() as UserProfile;
-          return data.role === 'cliente' && (data.email || '').trim().toLowerCase() === normalizedEmail;
-        });
-        if (foundDoc) {
-          matchedUserUid = foundDoc.id;
-          matchedUserData = foundDoc.data() as UserProfile;
+        const allUsers = await sbListDocs<UserProfile & { id?: string }>('users');
+        const foundUser = allUsers.find(
+          (u) => u.role === 'cliente' && (u.email || '').trim().toLowerCase() === normalizedEmail,
+        );
+        if (foundUser) {
+          matchedUserUid = foundUser.uid || foundUser.id || '';
+          matchedUserData = foundUser;
         }
       }
     }
   } catch {
-    // Non-blocking: se usuário ainda não criou conta Google, será sincronizado no 1º login
+    // Non-blocking: se usuário ainda não criou conta, será sincronizado no 1º login
   }
 
-  // 2. Atualiza clients/{clientId} com e-mail normalizado, modalidade e userId vinculado
   const updatedClient: Client = {
     ...client,
     ...extraClientFields,
@@ -1616,11 +1595,10 @@ export async function setClientPortalAccessAudited(params: {
     },
   );
 
-  // 3. Sincroniza users/{uid} se o cliente já fez login alguma vez (somente role === 'cliente')
   let userLinked = false;
   if (matchedUserUid && matchedUserData && matchedUserData.role === 'cliente') {
     try {
-      await updateDoc(doc(db, 'users', matchedUserUid), {
+      await sbPatchDoc('users', matchedUserUid, {
         clientId: client.id,
         status: portalLiberado ? 'ativo' : 'pendente',
         updatedAt: now,
@@ -1635,14 +1613,12 @@ export async function setClientPortalAccessAudited(params: {
     }
   }
 
-  // 4. Sincroniza os casos vinculados ao cliente
   let syncedCases = 0;
   try {
-    const casesSnap = await getDocs(query(collection(db, 'cases'), where('clientId', '==', client.id)));
-    for (const cDoc of casesSnap.docs) {
-      const cData = cDoc.data() as Case;
+    const clientCases = await sbListDocs<Case>('cases', [{ column: 'client_id', value: client.id }]);
+    for (const cData of clientCases) {
       if (cData.portalLiberado !== portalLiberado || cData.modalidadeConsultoria !== nextModality) {
-        await updateDoc(doc(db, 'cases', cDoc.id), {
+        await sbPatchDoc('cases', cData.id, {
           portalLiberado,
           modalidadeConsultoria: nextModality,
           updatedAt: now,
@@ -1676,9 +1652,9 @@ export async function archiveClientAudited(client: Client, role: UserRole): Prom
   );
   if (client.userId) {
     try {
-      const uSnap = await getDoc(doc(db, 'users', client.userId));
-      if (uSnap.exists() && (uSnap.data() as UserProfile).role === 'cliente') {
-        await updateDoc(doc(db, 'users', client.userId), { status: 'pendente', updatedAt: now });
+      const existingUser = await sbGetDoc<UserProfile>('users', client.userId);
+      if (existingUser && existingUser.role === 'cliente') {
+        await sbPatchDoc('users', client.userId, { status: 'pendente', updatedAt: now });
       }
     } catch {
       // ignore
@@ -1757,7 +1733,7 @@ export async function mergeClientsAudited(params: {
   let movedCount = 0;
   const moveCol = async <T extends { id: string; clientId?: string }>(col: string, items: T[]) => {
     for (const item of items.filter((i) => i.clientId === duplicateClient.id)) {
-      await setDoc(doc(db, col, item.id), { clientId: primaryClient.id, updatedAt: now }, { merge: true });
+      await sbPatchDoc(col, item.id, { clientId: primaryClient.id, updatedAt: now });
       movedCount += 1;
     }
   };
@@ -1777,7 +1753,7 @@ export async function mergeClientsAudited(params: {
     ...caseFinancials
       .filter((cf) => cf.clientId === duplicateClient.id)
       .map(async (cf) => {
-        await setDoc(doc(db, 'caseFinancials', cf.caseId), { clientId: primaryClient.id, updatedAt: now }, { merge: true });
+        await sbPatchDoc('caseFinancials', cf.caseId, { clientId: primaryClient.id, updatedAt: now });
         movedCount += 1;
       }),
   ]);
@@ -1854,7 +1830,7 @@ export async function deleteClientCascadeAudited(params: {
 
   const delCol = async <T extends { id: string; clientId?: string; caseId?: string }>(col: string, list: T[]) => {
     for (const item of list.filter((i) => i.clientId === client.id || (i.caseId && caseIds.has(i.caseId)))) {
-      await deleteDoc(doc(db, col, item.id));
+      await sbDeleteDoc(col, item.id);
       deleted += 1;
     }
   };
@@ -1873,16 +1849,16 @@ export async function deleteClientCascadeAudited(params: {
     ...caseFinancials
       .filter((cf) => cf.clientId === client.id || caseIds.has(cf.caseId))
       .map(async (cf) => {
-        await deleteDoc(doc(db, 'caseFinancials', cf.caseId));
+        await sbDeleteDoc('caseFinancials', cf.caseId);
         deleted += 1;
       }),
     ...Array.from(caseIds).map(async (cid) => {
-      await deleteDoc(doc(db, 'cases', cid));
+      await sbDeleteDoc('cases', cid);
       deleted += 1;
     }),
   ]);
 
-  await deleteDoc(doc(db, 'clients', client.id));
+  await sbDeleteDoc('clients', client.id);
   await registrarAuditoria(
     lgpdJustification ? 'Exclusão LGPD Cliente' : 'Exclusão em Cascata Cliente',
     'clients',
@@ -1932,7 +1908,7 @@ export async function deleteCaseCascadeAudited(params: {
 
   const delColByCase = async <T extends { id: string; caseId?: string }>(col: string, list: T[]) => {
     for (const item of list.filter((i) => i.caseId === caseItem.id)) {
-      await deleteDoc(doc(db, col, item.id));
+      await sbDeleteDoc(col, item.id);
       deleted += 1;
     }
   };
@@ -1950,12 +1926,12 @@ export async function deleteCaseCascadeAudited(params: {
     ...caseFinancials
       .filter((cf) => cf.caseId === caseItem.id)
       .map(async (cf) => {
-        await deleteDoc(doc(db, 'caseFinancials', cf.caseId));
+        await sbDeleteDoc('caseFinancials', cf.caseId);
         deleted += 1;
       }),
   ]);
 
-  await deleteDoc(doc(db, 'cases', caseItem.id));
+  await sbDeleteDoc('cases', caseItem.id);
   await registrarAuditoria(
     'Excluir Caso',
     'cases',
@@ -1978,8 +1954,7 @@ export async function deleteCaseCascadeAudited(params: {
 // =============================================================================
 export async function fetchUsersList(): Promise<UserProfile[]> {
   try {
-    const snap = await getDocs(collection(db, 'users'));
-    return snap.docs.map((d) => d.data() as UserProfile);
+    return await sbListDocs<UserProfile>('users');
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'users');
   }
@@ -1987,11 +1962,11 @@ export async function fetchUsersList(): Promise<UserProfile[]> {
 
 export async function fetchBancarioConfigAdmin(): Promise<BancarioConfig> {
   try {
-    const snap = await getDoc(doc(db, 'config', 'bancario'));
-    if (!snap.exists()) {
+    const data = await sbGetDoc<BancarioConfig>('config', 'bancario');
+    if (!data) {
       return { dados_bancarios_br: '', dados_bancarios_cl: '', dados_wise: '' };
     }
-    return snap.data() as BancarioConfig;
+    return data;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, 'config/bancario');
   }
@@ -2000,7 +1975,7 @@ export async function fetchBancarioConfigAdmin(): Promise<BancarioConfig> {
 export async function saveBancarioConfigAdmin(data: BancarioConfig, antes: BancarioConfig): Promise<void> {
   const validated = validateBancarioConfigPayload(data);
   await executeValidatedAdminWrite('config/bancario', OperationType.WRITE, async () => {
-    await setDoc(doc(db, 'config', 'bancario'), validated);
+    await sbUpsertDoc('config', 'bancario', validated as unknown as Record<string, unknown>);
   });
   await registrarAuditoria('Atualizar', 'config', 'bancario', 'dados_bancarios', antes, validated, 'admin');
 }
@@ -2008,7 +1983,7 @@ export async function saveBancarioConfigAdmin(data: BancarioConfig, antes: Banca
 export async function saveEmpresaConfigAdmin(data: EmpresaConfig, antes: EmpresaConfig): Promise<void> {
   const validated = validateEmpresaConfigPayload(data);
   await executeValidatedAdminWrite('config/empresa', OperationType.WRITE, async () => {
-    await setDoc(doc(db, 'config', 'empresa'), validated);
+    await sbUpsertDoc('config', 'empresa', validated as unknown as Record<string, unknown>);
   });
   await registrarAuditoria('Atualizar', 'config', 'empresa', 'configuracao_geral', antes, validated, 'admin');
 }
@@ -2046,7 +2021,6 @@ export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, rol
   if (import.meta.env.DEV && isDevE2eActive()) {
     return;
   }
-  const pubRef = doc(db, 'partnersPublic', partnerToSave.id);
   if (isPartnerPubliclyVisible(partnerToSave)) {
     const pubPayload: PartnerPublic = sanitizeFirestoreData({
       id: partnerToSave.id,
@@ -2066,10 +2040,10 @@ export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, rol
       statusHomologacao: 'Ativo/Indicado',
       updatedAt: nowIso,
     });
-    await setDoc(pubRef, pubPayload);
+    await sbUpsertDoc('partnersPublic', partnerToSave.id, pubPayload as unknown as Record<string, unknown>);
   } else {
     const performUnpublish = async () => {
-      await deleteDoc(pubRef);
+      await sbDeleteDoc('partnersPublic', partnerToSave.id);
     };
     try {
       await performUnpublish();
@@ -2153,10 +2127,13 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
     };
   }
 
-  const safeList = async <T,>(col: string, qOverride?: ReturnType<typeof query>): Promise<T[]> => {
+  const safeList = async <T,>(
+    col: string,
+    filters: SbFilter[] = [],
+    options?: { orderBy?: { column: string; ascending?: boolean } },
+  ): Promise<T[]> => {
     try {
-      const snap = await getDocs(qOverride || collection(db, col));
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      return await sbListDocs<T>(col, filters, options);
     } catch (err) {
       reportAppError(err, {
         source: 'workspace-load',
@@ -2204,11 +2181,8 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
     safeList<DocumentTemplate>('documentTemplates'),
     canSeeFinance
       ? safeList<GeneratedDocument>('generatedDocuments')
-      : safeList<GeneratedDocument>(
-          'generatedDocuments',
-          query(collection(db, 'generatedDocuments'), where('financeiro', '==', false)),
-        ),
-    safeList<AuditLog>('auditLogs', query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'))),
+      : safeList<GeneratedDocument>('generatedDocuments', [{ column: 'financeiro', value: false }]),
+    safeList<AuditLog>('auditLogs', [], { orderBy: { column: 'created_at', ascending: false } }),
     canSeeFinance ? fetchAdminActionLogs() : Promise.resolve([]),
     canSeeFinance ? safeList<CaseFinancialSummary>('caseFinancials') : Promise.resolve([]),
     canSeeFinance ? safeList<Budget>('budgets') : Promise.resolve([]),
@@ -2270,17 +2244,17 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
 
 export async function fetchAdminActionLogs(): Promise<AuditLog[]> {
   try {
-    const q = query(collection(db, 'adminAudit', 'painel', 'logs'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<AuditLog, 'id'>),
+    const items = await sbListDocs<AuditLog>('adminActionLogs', [], {
+      orderBy: { column: 'created_at', ascending: false },
+    });
+    return items.map((item) => ({
+      ...item,
       sourceSubcollection: 'adminAudit/painel/logs' as const,
     }));
   } catch (err) {
     reportAppError(err, {
       source: 'admin-audit-logs',
-      path: 'adminAudit/painel/logs',
+      path: 'adminActionLogs',
       operation: OperationType.LIST,
     });
     return [];
@@ -2324,22 +2298,17 @@ export async function fetchClientPortalData(clientId: string): Promise<{
       leads: ((ds.leads || []) as Lead[]),
     };
   }
-  const byClient = <T,>(col: string, extraWhere?: ReturnType<typeof where>) => {
-    const constraints = [where('clientId', '==', clientId)];
-    if (extraWhere) constraints.push(extraWhere);
-    return getDocs(query(collection(db, col), ...constraints))
-      .then((snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T))
-      .catch((err) => {
-        console.warn(`[Portal] Falha ao consultar ${col} para clientId=${clientId}:`, err instanceof Error ? err.message : String(err));
-        return [] as T[];
-      });
+  const byClient = <T,>(col: string, extraFilters: SbFilter[] = []) => {
+    return sbListDocs<T>(col, [{ column: 'client_id', value: clientId }, ...extraFilters]).catch((err) => {
+      console.warn(`[Portal] Falha ao consultar ${col} para clientId=${clientId}:`, err instanceof Error ? err.message : String(err));
+      return [] as T[];
+    });
   };
 
-  const clientSnap = await getDoc(doc(db, 'clients', clientId)).catch((err) => {
+  const client = await sbGetDoc<Client>('clients', clientId).catch((err) => {
     console.warn(`[Portal] Falha ao ler clients/${clientId}:`, err instanceof Error ? err.message : String(err));
     return null;
   });
-  const client = clientSnap?.exists() ? ({ id: clientSnap.id, ...(clientSnap.data() as Omit<Client, 'id'>) }) : null;
 
   const userEmail = (auth.currentUser?.email || client?.email || '').trim().toLowerCase();
   const fetchClientLeads = fetchSignedInUserDiagnosticLeads(userEmail);
@@ -2361,10 +2330,12 @@ export async function fetchClientPortalData(clientId: string): Promise<{
     byClient<CaseDocument>('caseDocuments'),
     byClient<Deadline>('deadlines'),
     byClient<Appointment>('appointments'),
-    byClient<ViabilityAssessment>('viabilityAssessments', where('liberadoAoCliente', '==', true)),
-    byClient<Budget>('budgets', where('status', 'in', ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])),
+    byClient<ViabilityAssessment>('viabilityAssessments', [{ column: 'liberado_ao_cliente', value: true }]),
+    byClient<Budget>('budgets', [
+      { column: 'status', op: 'in', value: ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'] },
+    ]),
     byClient<FinancialRecord>('financialRecords'),
-    byClient<GeneratedDocument>('generatedDocuments', where('liberadoAoCliente', '==', true)),
+    byClient<GeneratedDocument>('generatedDocuments', [{ column: 'liberado_ao_cliente', value: true }]),
     fetchClientLeads,
   ]);
 
@@ -2412,26 +2383,14 @@ export async function fetchSignedInUserDiagnosticLeads(email?: string | null): P
   const lowerEmail = rawEmail.toLowerCase();
   if (!lowerEmail) return [];
 
-  const results = new Map<string, Lead>();
-  const queries = [query(collection(db, 'leads'), where('email', '==', lowerEmail))];
-  if (rawEmail && rawEmail !== lowerEmail) {
-    queries.push(query(collection(db, 'leads'), where('email', '==', rawEmail)));
+  try {
+    const items = await sbListDocs<Lead>('leads', [{ column: 'email', value: lowerEmail }]);
+    return items.sort((a, b) =>
+      (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''),
+    );
+  } catch {
+    return [];
   }
-
-  for (const q of queries) {
-    try {
-      const snap = await getDocs(q);
-      for (const d of snap.docs) {
-        results.set(d.id, { id: d.id, ...(d.data() as Record<string, unknown>) } as Lead);
-      }
-    } catch {
-      // ignore individual query errors
-    }
-  }
-
-  return Array.from(results.values()).sort((a, b) =>
-    (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''),
-  );
 }
 
 export async function fetchSignedInClientRecord(
@@ -2457,51 +2416,46 @@ export async function fetchSignedInClientRecord(
   const authLowerEmail = authEmail.toLowerCase();
   const found: Client[] = [];
 
-  const addClient = (id: string, data: Omit<Client, 'id'>) => {
-    if (!found.some((c) => c.id === id)) {
-      found.push({ id, ...data });
+  const addClient = (client: Client) => {
+    if (client?.id && !found.some((c) => c.id === client.id)) {
+      found.push(client);
     }
   };
 
   if (knownClientId) {
     try {
-      const directSnap = await getDoc(doc(db, 'clients', knownClientId));
-      if (directSnap.exists()) {
-        addClient(directSnap.id, directSnap.data() as Omit<Client, 'id'>);
-      }
+      const direct = await sbGetDoc<Client>('clients', knownClientId);
+      if (direct) addClient(direct);
     } catch (err) {
       console.warn(`[Portal] Falha ao ler clients/${knownClientId}:`, err instanceof Error ? err.message : String(err));
     }
   }
 
-  const tryQuery = async (label: string, q: ReturnType<typeof query>) => {
-    try {
-      const snap = await getDocs(q);
-      for (const d of snap.docs) {
-        addClient(d.id, d.data() as Omit<Client, 'id'>);
-      }
-    } catch (err) {
-      console.warn(`[Portal] Falha na consulta clients (${label}):`, err instanceof Error ? err.message : String(err));
-    }
-  };
-
   if (uid) {
-    await tryQuery('userId', query(collection(db, 'clients'), where('userId', '==', uid)));
+    try {
+      const byUid = await sbListDocs<Client>('clients', [{ column: 'user_id', value: uid }]);
+      for (const c of byUid) addClient(c);
+    } catch (err) {
+      console.warn('[Portal] Falha na consulta clients (user_id):', err instanceof Error ? err.message : String(err));
+    }
   }
 
-  // Prioriza o e-mail exato do token Firebase (satisfaz estaticamente existing().email == request.auth.token.email nas Rules)
   const emailCandidates = Array.from(
-    new Set([authEmail, authLowerEmail, lowerEmail, rawEmail].filter(Boolean)),
+    new Set([authLowerEmail, lowerEmail].filter(Boolean)),
   );
   for (const candidate of emailCandidates) {
-    await tryQuery(`email=${candidate}`, query(collection(db, 'clients'), where('email', '==', candidate)));
+    try {
+      const byEmail = await sbListDocs<Client>('clients', [{ column: 'email', value: candidate }]);
+      for (const c of byEmail) addClient(c);
+    } catch (err) {
+      console.warn(`[Portal] Falha na consulta clients (email=${candidate}):`, err instanceof Error ? err.message : String(err));
+    }
     if (found.some((c) => c.portalLiberado === true && !c.arquivado)) {
       break;
     }
   }
 
   if (found.length === 0) return null;
-  // Prioriza cliente ativo com portal liberado e não arquivado
   const activeUnlocked = found.find((c) => c.portalLiberado === true && !c.arquivado);
   if (activeUnlocked) return activeUnlocked;
   const nonArchived = found.find((c) => !c.arquivado);
@@ -2631,7 +2585,29 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
     throw new Error('O arquivo excede o limite máximo de 10 MB.');
   }
 
-  // 1. Tenta o endpoint /api/upload quando disponível (converte imagens automaticamente para WebP + 640w via sharp)
+  const isRasterImage =
+    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+
+  // 1. Prioriza Supabase Storage (bucket público public-media) quando configurado
+  if (isSupabaseConfigured()) {
+    try {
+      const prepared = isRasterImage ? await convertRasterImageFileToWebp(file, 1600, 0.85) : file;
+      const uploaded = await uploadPublicMediaToSupabaseStorage(prepared, 'media');
+      if (uploaded?.publicUrl) {
+        return {
+          url: uploaded.publicUrl,
+          filename: prepared.name,
+          mimeType: uploaded.mimeType,
+          size: uploaded.sizeBytes,
+          convertedToWebp: prepared.type === 'image/webp',
+        };
+      }
+    } catch {
+      // Caso o bucket ainda não tenha sido criado, segue para /api/upload ou fallback seguro
+    }
+  }
+
+  // 2. Tenta o endpoint /api/upload quando disponível (converte imagens automaticamente para WebP + 640w via sharp)
   try {
     const token = await user.getIdToken();
     const formData = new FormData();
@@ -2668,18 +2644,17 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
       }
     }
   } catch {
-    // Em hospedagem estática (Vercel Free), /api/upload não usa disco local — segue para fallback seguro
+    // Em hospedagem estática, /api/upload não usa disco local — segue para fallback seguro
   }
 
-  // 2. Fallback compatível com Vercel Free (sem disco local): conversão automática para WebP + DataURL segura para Firestore
-  const isRasterImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+  // 3. Fallback local: conversão automática para WebP + DataURL segura
   if (isRasterImage) {
     const webpName = file.name.replace(/\.(jpe?g|png)$/i, '.webp');
     const dataUrl = await compressImageToDataUrl(file);
     if (dataUrl.length > 650_000) {
       const smaller = await compressImageToDataUrl(file, 960, 0.64);
       if (smaller.length > 680_000) {
-        throw new Error('A imagem ficou grande demais para armazenamento direto na hospedagem gratuita. Reduza a resolução ou envie em formato menor.');
+        throw new Error('A imagem ficou grande demais para envio direto. Configure o bucket public-media no Supabase Storage ou reduza a resolução.');
       }
       return {
         url: smaller,
@@ -2700,7 +2675,7 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
 
   if (file.size > 480 * 1024) {
     throw new Error(
-      'No plano gratuito (Vercel/Firebase), PDFs enviados diretamente precisam ter até 480 KB. Comprima o PDF (ex.: iLovePDF) ou envie foto/imagem nítida do documento.',
+      'Sem o Supabase Storage configurado, PDFs enviados diretamente precisam ter até 480 KB. Configure o Supabase Storage ou comprima o arquivo.',
     );
   }
   const dataUrl = await readFileAsDataUrl(file);
@@ -2709,8 +2684,9 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
 
 export async function fetchMediaAssetsStaff(): Promise<MediaAsset[]> {
   try {
-    const snap = await getDocs(collection(db, 'mediaAssets'));
-    const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaAsset, 'id'>) }));
+    const list = await sbListDocs<MediaAsset>('mediaAssets', [], {
+      orderBy: { column: 'created_at', ascending: false },
+    });
     return list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch {
     return [];
@@ -2725,7 +2701,7 @@ export async function saveMediaAssetAdmin(asset: MediaAsset, role: UserRole): Pr
     stripUndefined(asset as unknown as Record<string, unknown>),
   );
   await executeValidatedAdminWrite(`mediaAssets/${asset.id}`, OperationType.CREATE, async () => {
-    await setDoc(doc(db, 'mediaAssets', asset.id), payload);
+    await sbUpsertDoc('mediaAssets', asset.id, payload);
   });
   await registrarAuditoria('Criar', 'mediaAssets', asset.id, 'midia_importada', null, { nome: asset.nome, categoria: asset.categoria, tamanhoBytes: asset.tamanhoBytes }, 'admin');
 }
@@ -2733,8 +2709,14 @@ export async function saveMediaAssetAdmin(asset: MediaAsset, role: UserRole): Pr
 export async function deleteMediaAssetAdmin(asset: MediaAsset, role: UserRole): Promise<void> {
   if (!isEffectiveAdmin(role)) throw new Error('Apenas administradores podem excluir mídias.');
   await executeValidatedAdminWrite(`mediaAssets/${asset.id}`, OperationType.DELETE, async () => {
-    await deleteDoc(doc(db, 'mediaAssets', asset.id));
-    if (asset.url.startsWith('/uploads/')) {
+    await sbDeleteDoc('mediaAssets', asset.id);
+    const publicMarker = `/storage/v1/object/public/${SUPABASE_PUBLIC_BUCKET}/`;
+    if (asset.url.includes(publicMarker)) {
+      const storagePath = decodeURIComponent(asset.url.split(publicMarker)[1]?.split('?')[0] || '');
+      if (storagePath) {
+        await removeSupabaseStorageFile(storagePath, SUPABASE_PUBLIC_BUCKET);
+      }
+    } else if (asset.url.startsWith('/uploads/')) {
       const user = auth.currentUser;
       if (user) {
         const token = await user.getIdToken();
@@ -3135,22 +3117,16 @@ export async function linkGoogleUserToClientOrLead(
   }
 
   try {
-    const userRef = doc(db, 'users', user.uid);
-    const [persistedUserSnap, matchedClient] = await Promise.all([
-      getDoc(userRef).catch(() => null),
+    const [persistedUserData, matchedClient] = await Promise.all([
+      sbGetDoc<Partial<UserProfile>>('users', user.uid).catch(() => null),
       options?.knownClient
         ? Promise.resolve(options.knownClient)
         : fetchSignedInClientRecord(user.uid, user.email, user.clientId),
     ]);
 
     if (!matchedClient) {
-      // Sem cadastro de cliente: permanece pendente (pode visualizar apenas diagnóstico gratuito básico)
       return user;
     }
-
-    const persistedUserData = persistedUserSnap?.exists()
-      ? (persistedUserSnap.data() as Partial<UserProfile>)
-      : null;
 
     const now = new Date().toISOString();
     const syncEval = needsUserClientLinkSync({
@@ -3163,15 +3139,13 @@ export async function linkGoogleUserToClientOrLead(
       authUid: user.uid,
     });
 
-    // 1. Vincula userId no documento do cliente se ainda estiver vazio
     if (syncEval.needsClientUserIdUpdate) {
-      await updateDoc(doc(db, 'clients', matchedClient.id), {
+      await sbPatchDoc('clients', matchedClient.id, {
         userId: user.uid,
         updatedAt: now,
       }).catch(() => undefined);
     }
 
-    // 2. Sincroniza clientId e status em users/{uid} com payload completo e válido para isValidUser()
     const normalizedEmail = (auth.currentUser?.email || persistedUserData?.email || user.email || '').trim().toLowerCase();
     const safeNome = (
       (typeof persistedUserData?.nome === 'string' && persistedUserData.nome.trim()) ||
@@ -3201,12 +3175,12 @@ export async function linkGoogleUserToClientOrLead(
     if (options?.force || syncEval.needsUserDocUpdate || !persistedUserData) {
       const writeUserLink = async () => {
         if (!persistedUserData) {
-          await setDoc(userRef, {
+          await sbUpsertDoc('users', user.uid, {
             ...userSyncPatch,
             createdAt: now,
           });
         } else {
-          await updateDoc(userRef, userSyncPatch);
+          await sbPatchDoc('users', user.uid, userSyncPatch);
         }
       };
 
@@ -3233,7 +3207,6 @@ export async function linkGoogleUserToClientOrLead(
       updatedAt: now,
     };
   } catch (err) {
-    // Log técnico silencioso para nunca disparar toast em loop de "Acesso restrito" durante sincronização de fundo
     console.warn(
       `[Portal] Não foi possível sincronizar vínculo users/${user.uid}:`,
       err instanceof Error ? err.message : String(err),
@@ -3243,16 +3216,14 @@ export async function linkGoogleUserToClientOrLead(
 }
 
 /**
- * Garante automaticamente que a conta cliente autenticada possua `users/{uid}.clientId` e `status: 'ativo'`
- * sincronizados no Firestore antes de repetir uma operação no Portal do Cliente.
+ * Garante automaticamente que a conta cliente autenticada possua `user_profiles.client_id` e `status: 'ativo'`
+ * sincronizados no Supabase antes de repetir uma operação no Portal do Cliente.
  */
 export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | null> {
   const fbUser = auth.currentUser;
   if (!fbUser) return null;
   try {
-    const userRef = doc(db, 'users', fbUser.uid);
-    const snap = await getDoc(userRef).catch(() => null);
-    const existing = snap?.exists() ? (snap.data() as Partial<UserProfile>) : null;
+    const existing = await sbGetDoc<Partial<UserProfile>>('users', fbUser.uid).catch(() => null);
     const rawRole = typeof existing?.role === 'string' ? existing.role.trim().toLowerCase() : 'cliente';
     if (rawRole !== 'cliente') return null;
     const baseProfile: UserProfile = {
@@ -3282,13 +3253,10 @@ export async function syncOfficialLegalCatalog(
     throw new Error('Somente administradores ou consultores podem sincronizar a Base Legal oficial.');
   }
 
-  const [legSnap, visaSnap] = await Promise.all([
-    getDocs(collection(db, 'legalSources')),
-    getDocs(collection(db, 'visaCategories')),
+  const [currentSources, currentVisas] = await Promise.all([
+    sbListDocs<LegalSource>('legalSources'),
+    sbListDocs<VisaCategory>('visaCategories'),
   ]);
-
-  const currentSources = legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
-  const currentVisas = visaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaCategory, 'id'>) }));
 
   const { sourcesToUpsert, visasToUpsert } = buildOfficialLegalCatalogDiff(
     currentSources,
@@ -3302,24 +3270,23 @@ export async function syncOfficialLegalCatalog(
 
   await Promise.all([
     ...sourcesToUpsert.map((src) =>
-      setDoc(doc(db, 'legalSources', src.id), stripUndefined({ ...src, updatedAt: nowIso }), { merge: true }),
+      sbUpsertDoc('legalSources', src.id, stripUndefined({ ...src, updatedAt: nowIso }), { merge: true }),
     ),
     ...visasToUpsert.map((visa) =>
-      setDoc(doc(db, 'visaCategories', visa.id), stripUndefined({ ...visa, updatedAt: nowIso }), { merge: true }),
+      sbUpsertDoc('visaCategories', visa.id, stripUndefined({ ...visa, updatedAt: nowIso }), { merge: true }),
     ),
   ]);
 
   if (role === 'admin' && (sourcesToUpsert.length > 0 || visasToUpsert.length > 0)) {
     try {
-      const cfgRef = doc(db, 'config', 'empresa');
-      const cfgSnap = await getDoc(cfgRef);
-      const currentCfg = cfgSnap.exists() ? (cfgSnap.data() as Partial<EmpresaConfig>) : DEFAULT_EMPRESA_CONFIG;
-      await setDoc(
-        cfgRef,
+      const currentCfg = (await sbGetDoc<Partial<EmpresaConfig>>('config', 'empresa')) || DEFAULT_EMPRESA_CONFIG;
+      await sbUpsertDoc(
+        'config',
+        'empresa',
         validateEmpresaConfigPayload({
           ...currentCfg,
           ultimaRevisaoNormativa: todayIso,
-        }),
+        }) as unknown as Record<string, unknown>,
       );
     } catch {
       // non-blocking metadata timestamp update
@@ -3354,7 +3321,7 @@ export async function cleanupServerUploadUrl(fileUrl?: string | null): Promise<v
       headers: { Authorization: `Bearer ${idToken}` },
     });
   } catch {
-    // Non-blocking on static Vercel Free hosting
+    // Non-blocking on static hosting
   }
 }
 
@@ -3362,6 +3329,9 @@ export async function deleteCaseDocumentAudited(
   docItem: CaseDocument,
   role: UserRole,
 ): Promise<void> {
+  if (docItem.storagePath) {
+    await removeSupabaseStorageFile(docItem.storagePath, SUPABASE_PRIVATE_BUCKET);
+  }
   if (docItem.arquivoUrl) {
     await cleanupServerUploadUrl(docItem.arquivoUrl);
   }
@@ -3459,16 +3429,15 @@ async function fetchLinkedProposalsForPartner(
     }
   }
   try {
-    const snap = await getDocs(
-      query(collection(db, 'partnerProposals'), where('partnerIdVinculado', '==', partnerId)),
-    );
-    for (const d of snap.docs) {
-      const data = d.data() as Partial<PartnerProposal>;
-      merged.set(d.id, {
-        id: d.id,
-        partnerIdVinculado: data.partnerIdVinculado,
-        observacoesInternas: data.observacoesInternas,
-      });
+    const allProposals = await sbListDocs<PartnerProposal>('partnerProposals');
+    for (const data of allProposals) {
+      if (data?.id && data.partnerIdVinculado === partnerId) {
+        merged.set(data.id, {
+          id: data.id,
+          partnerIdVinculado: data.partnerIdVinculado,
+          observacoesInternas: data.observacoesInternas,
+        });
+      }
     }
   } catch {
     // fallback para a lista já carregada no painel caso a consulta falhe
@@ -3484,11 +3453,11 @@ async function cascadeUnlinkProposalsForPartner(
   const linked = await fetchLinkedProposalsForPartner(partner.id, knownProposals);
   const updates = buildLinkedProposalUnlinkPatches(linked, partner, nowIso);
   if (updates.length === 0) return 0;
-  const batch = writeBatch(db);
-  for (const item of updates) {
-    batch.update(doc(db, 'partnerProposals', item.proposalId), item.patch);
-  }
-  await batch.commit();
+  await Promise.all(
+    updates.map((item) =>
+      sbPatchDoc('partnerProposals', item.proposalId, item.patch as unknown as Record<string, unknown>),
+    ),
+  );
   return updates.length;
 }
 
@@ -3506,18 +3475,18 @@ export async function deletePartnerAndPublicAudited(
   const linkedProposals = await fetchLinkedProposalsForPartner(partner.id, proposals);
   const cascadeUpdates = buildLinkedProposalUnlinkPatches(linkedProposals, partner, nowIso);
 
-  const commitAtomicCascadeDelete = async () => {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, 'partners', partner.id));
-    batch.delete(doc(db, 'partnersPublic', partner.id));
-    for (const item of cascadeUpdates) {
-      batch.update(doc(db, 'partnerProposals', item.proposalId), item.patch);
-    }
-    await batch.commit();
+  const commitCascadeDelete = async () => {
+    await Promise.all([
+      sbDeleteDoc('partners', partner.id),
+      sbDeleteDoc('partnersPublic', partner.id).catch(() => undefined),
+      ...cascadeUpdates.map((item) =>
+        sbPatchDoc('partnerProposals', item.proposalId, item.patch as unknown as Record<string, unknown>),
+      ),
+    ]);
   };
 
   try {
-    await commitAtomicCascadeDelete();
+    await commitCascadeDelete();
   } catch (err) {
     const currentUser = auth.currentUser;
     if (isFirestorePermissionError(err) && currentUser) {
@@ -3527,7 +3496,7 @@ export async function deletePartnerAndPublicAudited(
         await verifyAndEnsureAdminAccess(currentUser, { force: true });
       }
       try {
-        await commitAtomicCascadeDelete();
+        await commitCascadeDelete();
       } catch (retryErr) {
         handleFirestoreError(retryErr, OperationType.DELETE, `partners/${partner.id}`);
       }
@@ -3629,15 +3598,15 @@ export async function syncRuleEngineDecisionLogToFirestore(
 
 export async function fetchPublicClientTestimonials(): Promise<ClientTestimonial[]> {
   try {
-    const q = query(
-      collection(db, 'clientTestimonials'),
-      where('aprovado', '==', true),
-      where('autorizado', '==', true),
+    const items = await sbListDocs<ClientTestimonial>(
+      'clientTestimonials',
+      [
+        { column: 'aprovado', value: true },
+        { column: 'autorizado', value: true },
+      ],
+      { orderBy: { column: 'created_at', ascending: false } },
     );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientTestimonial, 'id'>) }))
-      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    return items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'clientTestimonials');
     return [];
@@ -3676,7 +3645,7 @@ export async function submitClientTestimonialPublic(
   });
 
   try {
-    await setDoc(doc(db, 'clientTestimonials', id), payload);
+    await sbUpsertDoc('clientTestimonials', id, payload as unknown as Record<string, unknown>);
     return payload;
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `clientTestimonials/${id}`);

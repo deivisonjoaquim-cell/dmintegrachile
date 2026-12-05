@@ -1,15 +1,5 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  onSnapshot,
-  query,
-  setDoc,
-  where,
-  type Unsubscribe,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { handleFirestoreError, OperationType } from '../firebase';
+import { sbDeleteDoc, sbListDocs, sbSubscribeTable, sbUpsertDoc } from '../lib/supabaseDb';
 import type {
   ChileCityId,
   ClientCostSimulation,
@@ -66,7 +56,7 @@ export interface SaveCostSimulationInput {
 }
 
 function getCostSimulationsPath(uid: string): string {
-  return `users/${uid}/costSimulations`;
+  return `clientCostSimulations/${uid}`;
 }
 
 export async function listUserCostSimulations(uid: string): Promise<ClientCostSimulation[]> {
@@ -77,12 +67,9 @@ export async function listUserCostSimulations(uid: string): Promise<ClientCostSi
   }
   const colPath = getCostSimulationsPath(uid);
   try {
-    const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
-    const snap = await getDocs(q);
-    const items = snap.docs.map((d) => ({
-      ...(d.data() as ClientCostSimulation),
-      id: d.id,
-    }));
+    const items = await sbListDocs<ClientCostSimulation>('clientCostSimulations', [
+      { column: 'owner_uid', value: uid },
+    ]);
     return sortCostSimulationsNewestFirst(items);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
@@ -93,7 +80,7 @@ export function subscribeUserCostSimulations(
   uid: string,
   onData: (items: ClientCostSimulation[]) => void,
   onError?: (err: unknown) => void,
-): Unsubscribe {
+): () => void {
   if (!uid) {
     onData([]);
     return () => undefined;
@@ -107,14 +94,10 @@ export function subscribeUserCostSimulations(
     return subscribeDevE2eChanges(emit);
   }
   const colPath = getCostSimulationsPath(uid);
-  const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map((d) => ({
-        ...(d.data() as ClientCostSimulation),
-        id: d.id,
-      }));
+  return sbSubscribeTable<ClientCostSimulation>(
+    'clientCostSimulations',
+    [{ column: 'owner_uid', value: uid }],
+    (items) => {
       onData(sortCostSimulationsNewestFirst(items));
     },
     (error) => {
@@ -183,7 +166,7 @@ export async function saveUserCostSimulation(
 
   const docPath = `${getCostSimulationsPath(uid)}/${simulationId}`;
   try {
-    await setDoc(doc(db, 'users', uid, 'costSimulations', simulationId), payload);
+    await sbUpsertDoc('clientCostSimulations', simulationId, payload as unknown as Record<string, unknown>);
   } catch (error) {
     handleFirestoreError(error, input.id ? OperationType.UPDATE : OperationType.CREATE, docPath);
   }
@@ -214,7 +197,7 @@ export async function deleteUserCostSimulation(
 
   const docPath = `${getCostSimulationsPath(uid)}/${simulationId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'costSimulations', simulationId));
+    await sbDeleteDoc('clientCostSimulations', simulationId);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }

@@ -1,5 +1,5 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, handleFirestoreError, OperationType } from '../firebase';
+import { sbGetDoc, sbUpsertDoc } from '../lib/supabaseDb';
 import type { EmailReminderSchedulePolicy, UserProfile } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';
 import {
@@ -22,12 +22,11 @@ function getE2eEmailReminderPolicy(): EmailReminderSchedulePolicy {
   if (list.length > 0) {
     return normalizeEmailReminderPolicy(list[0]);
   }
-  const initial = normalizeEmailReminderPolicy({
+  return normalizeEmailReminderPolicy({
     ...DEFAULT_EMAIL_REMINDER_POLICY,
     nextScheduledRunAt: computeNextReminderRunIso(DEFAULT_EMAIL_REMINDER_POLICY),
     updatedAt: new Date().toISOString(),
   });
-  return initial;
 }
 
 export async function fetchEmailReminderPolicyAdmin(): Promise<EmailReminderSchedulePolicy> {
@@ -35,8 +34,8 @@ export async function fetchEmailReminderPolicyAdmin(): Promise<EmailReminderSche
     return getE2eEmailReminderPolicy();
   }
   try {
-    const snap = await getDoc(doc(db, 'config', 'emailReminders'));
-    if (!snap.exists()) {
+    const raw = await sbGetDoc<Partial<EmailReminderSchedulePolicy>>('config', 'emailReminders');
+    if (!raw) {
       const normalized = normalizeEmailReminderPolicy(DEFAULT_EMAIL_REMINDER_POLICY);
       return {
         ...normalized,
@@ -44,7 +43,6 @@ export async function fetchEmailReminderPolicyAdmin(): Promise<EmailReminderSche
         updatedAt: new Date().toISOString(),
       };
     }
-    const raw = snap.data() as Partial<EmailReminderSchedulePolicy>;
     const normalized = normalizeEmailReminderPolicy(raw);
     return {
       ...normalized,
@@ -83,7 +81,7 @@ export async function saveEmailReminderPolicyAdmin(
   }
 
   try {
-    await setDoc(doc(db, 'config', 'emailReminders'), safePolicy);
+    await sbUpsertDoc('config', 'emailReminders', safePolicy as unknown as Record<string, unknown>);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, EMAIL_REMINDER_POLICY_PATH);
   }

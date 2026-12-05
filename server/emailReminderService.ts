@@ -8,6 +8,7 @@ import {
   renderEmailTemplatePreview,
 } from '../src/utils/emailReminderSchedule.ts';
 import { formatDateBR } from '../src/utils/dateUtils.ts';
+import { insertServerRecordToSupabase } from './supabaseServer.ts';
 
 export interface SmtpRuntimeConfig {
   host: string;
@@ -627,38 +628,22 @@ async function persistCommunicationLogViaRest(params: {
   projectId: string;
   databaseId: string;
 }): Promise<boolean> {
-  const { log, rawToken, projectId, databaseId } = params;
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/communicationLogs?documentId=${encodeURIComponent(log.id)}`;
-  const fields: Record<string, unknown> = {
-    id: { stringValue: log.id },
-    canal: { stringValue: 'E-mail' },
-    assunto: { stringValue: log.assunto.slice(0, 250) },
-    mensagem: { stringValue: log.mensagem.slice(0, 5000) },
-    lidaPelaEquipe: { booleanValue: true },
-    lidaPeloCliente: { booleanValue: false },
-    createdAt: { stringValue: log.createdAt },
-  };
-  if (log.clientId) fields.clientId = { stringValue: log.clientId };
-  if (log.caseId) fields.caseId = { stringValue: log.caseId };
-  if (log.autorNome) fields.autorNome = { stringValue: log.autorNome.slice(0, 200) };
-  if (log.origem) fields.origem = { stringValue: log.origem };
-  if (log.remetenteUid) fields.remetenteUid = { stringValue: log.remetenteUid };
-  if (log.documentId) fields.documentId = { stringValue: log.documentId };
-  if (log.documentNome) fields.documentNome = { stringValue: log.documentNome.slice(0, 250) };
-
-  try {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${rawToken}`,
-      },
-      body: JSON.stringify({ fields }),
-    });
-    return resp.ok;
-  } catch {
-    return false;
-  }
+  const { log, rawToken } = params;
+  return insertServerRecordToSupabase({
+    collection: 'communicationLogs',
+    id: log.id,
+    accessToken: rawToken,
+    data: {
+      ...log,
+      canal: 'E-mail',
+      assunto: log.assunto.slice(0, 250),
+      mensagem: log.mensagem.slice(0, 5000),
+      lidaPelaEquipe: true,
+      lidaPeloCliente: false,
+      ...(log.autorNome ? { autorNome: log.autorNome.slice(0, 200) } : {}),
+      ...(log.documentNome ? { documentNome: log.documentNome.slice(0, 250) } : {}),
+    },
+  });
 }
 
 export async function dispatchExpirationReminderEmails(

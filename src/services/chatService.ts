@@ -1,14 +1,5 @@
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  setDoc,
-  updateDoc,
-  where,
-  type Unsubscribe,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, handleFirestoreError, OperationType } from '../firebase';
+import { sbPatchDoc, sbSubscribeTable, sbUpsertDoc } from '../lib/supabaseDb';
 import type { CommunicationLog, UserRole } from '../types/domain';
 import { ensureSignedInClientPortalSynced, makeId, saveDocumentAudited } from './firestoreService';
 import { notifyClientProcessUpdate } from './notificationService';
@@ -32,14 +23,15 @@ function isPermissionDeniedError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
     code.includes('permission-denied') ||
+    code === '42501' ||
     msg.includes('permission-denied') ||
-    msg.includes('missing or insufficient permissions') ||
+    msg.includes('row-level security') ||
     msg.includes('insufficient permissions')
   );
 }
 
 /**
- * Revalida o token JWT do Firebase Auth e sincroniza o vínculo `users/{uid}.clientId`
+ * Revalida o token JWT do Supabase Auth e sincroniza o vínculo `user_profiles.client_id`
  * antes de repetir leituras ou envios no Chat Portal.
  */
 export async function resyncPortalChatSession(): Promise<boolean> {
@@ -58,7 +50,7 @@ export function subscribeClientDocumentChat(
   clientId: string,
   onUpdate: (messages: CommunicationLog[]) => void,
   onError?: (err: unknown) => void,
-): Unsubscribe {
+): () => void {
   if (!clientId) {
     onUpdate([]);
     return () => {};
@@ -77,30 +69,26 @@ export function subscribeClientDocumentChat(
   let disposed = false;
   let retriedAfterSync = false;
   let fellBackToUid = false;
-  let activeUnsub: Unsubscribe | null = null;
+  let activeUnsub: (() => void) | null = null;
 
   const attachListener = (mode: 'clientId' | 'remetenteUid') => {
     if (disposed) return;
     const uid = auth.currentUser?.uid || '';
-    const q =
+    const filters =
       mode === 'remetenteUid' && uid
-        ? query(
-            collection(db, 'communicationLogs'),
-            where('remetenteUid', '==', uid),
-            where('canal', '==', 'Chat Portal'),
-          )
-        : query(
-            collection(db, 'communicationLogs'),
-            where('clientId', '==', clientId),
-            where('canal', '==', 'Chat Portal'),
-          );
-    activeUnsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<CommunicationLog, 'id'>),
-        }));
+        ? [
+            { column: 'remetente_uid', value: uid },
+            { column: 'canal', value: 'Chat Portal' },
+          ]
+        : [
+            { column: 'client_id', value: clientId },
+            { column: 'canal', value: 'Chat Portal' },
+          ];
+
+    activeUnsub = sbSubscribeTable<CommunicationLog>(
+      'communicationLogs',
+      filters,
+      (list) => {
         onUpdate(sortChatMessagesChronologically(list));
       },
       (err) => {
@@ -143,7 +131,7 @@ export function subscribeClientDocumentChat(
 export function subscribeStaffDocumentChat(
   onUpdate: (messages: CommunicationLog[]) => void,
   onError?: (err: unknown) => void,
-): Unsubscribe {
+): () => void {
   if (import.meta.env.DEV && isDevE2eActive()) {
     const emit = () => {
       const list = getDevE2eDataset().communicationLogs.filter((l) => l.canal === 'Chat Portal');
@@ -152,17 +140,10 @@ export function subscribeStaffDocumentChat(
     emit();
     return subscribeDevE2eChanges(emit);
   }
-  const q = query(
-    collection(db, 'communicationLogs'),
-    where('canal', '==', 'Chat Portal'),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<CommunicationLog, 'id'>),
-      }));
+  return sbSubscribeTable<CommunicationLog>(
+    'communicationLogs',
+    [{ column: 'canal', value: 'Chat Portal' }],
+    (list) => {
       onUpdate(sortChatMessagesChronologically(list));
     },
     (err) => {
@@ -188,10 +169,8 @@ export async function sendClientDocumentQuestion(params: {
   const id = makeId('chat');
   const currentUser = auth.currentUser;
   if (!currentUser && !(import.meta.env.DEV && isDevE2eActive())) {
-    throw new Error('Sua sessão Google expirou. Atualize a página ou entre novamente para enviar mensagens.');
+    throw new Error('Sua sessão expirou. Atualize a página ou entre novamente para enviar mensagens.');
   }
-  // Sempre prioriza o UID autenticado real do Firebase Auth para garantir conformidade estrita
-  // com `incoming().remetenteUid == request.auth.uid` em firestore.rules.
   const effectiveUid = (currentUser?.uid || params.remetenteUid || '').trim();
   const effectiveClientId = (params.clientId || effectiveUid).trim();
   const payload = buildClientDocumentChatPayload({
@@ -213,12 +192,12 @@ export async function sendClientDocumentQuestion(params: {
   );
 
   try {
-    await setDoc(doc(db, 'communicationLogs', id), cleanPayload);
+    await sbUpsertDoc('communicationLogs', id, cleanPayload);
   } catch (err) {
     if (isPermissionDeniedError(err) && currentUser) {
       try {
         await resyncPortalChatSession();
-        await setDoc(doc(db, 'communicationLogs', id), cleanPayload);
+        await sbUpsertDoc('communicationLogs', id, cleanPayload);
         return payload;
       } catch (retryErr) {
         handleFirestoreError(retryErr, OperationType.CREATE, `communicationLogs/${id}`);
@@ -238,7 +217,7 @@ export async function markClientChatRepliesRead(messages: CommunicationLog[]): P
   const performBatch = () =>
     Promise.all(
       unread.map((m) =>
-        updateDoc(doc(db, 'communicationLogs', m.id), {
+        sbPatchDoc('communicationLogs', m.id, {
           lidaPeloCliente: true,
           updatedAt: nowIso,
         }),
@@ -269,7 +248,7 @@ export async function markStaffChatQuestionsRead(messages: CommunicationLog[]): 
   try {
     await Promise.all(
       unread.map((m) =>
-        updateDoc(doc(db, 'communicationLogs', m.id), {
+        sbPatchDoc('communicationLogs', m.id, {
           lidaPelaEquipe: true,
           updatedAt: nowIso,
         }),

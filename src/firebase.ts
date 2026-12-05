@@ -1,53 +1,41 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import { getMessaging, isSupported as isMessagingSupported, type Messaging } from 'firebase/messaging';
-import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../firebase-applet-config.json';
+import {
+  getCurrentAuthUser,
+  supabaseConfigSummary,
+  testSupabaseConnection,
+  type AppAuthUser,
+} from './lib/supabase';
 import { reportAppError } from './services/errorService';
 
-export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const firebaseProjectId = firebaseConfig.projectId;
-export const firebaseDatabaseId = firebaseConfig.firestoreDatabaseId;
-export const firebaseConfigSummary = {
-  projectId: firebaseConfig.projectId,
-  authDomain: firebaseConfig.authDomain,
-  firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
-  storageBucket: firebaseConfig.storageBucket,
-  messagingSenderId: firebaseConfig.messagingSenderId,
-  appId: firebaseConfig.appId,
-} as const;
-
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const storage = getStorage(app);
-auth.languageCode = 'pt-BR';
-
-let cachedMessaging: Messaging | null = null;
+export {
+  getCurrentAuthUser,
+  isSupabaseConfigured,
+  supabase,
+  supabaseConfigSummary,
+  type AppAuthUser,
+} from './lib/supabase';
 
 /**
- * Lazily resolves Firebase Cloud Messaging only in browsers that support Web Push & Service Workers.
+ * Resumo de configuração mantido sob nome compatível para componentes legados.
+ * Aponta integralmente para o projeto Supabase configurado.
  */
-export async function getFirebaseMessagingSafe(): Promise<Messaging | null> {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null;
-  const supported = await isMessagingSupported().catch(() => false);
-  if (!supported) return null;
-  if (!cachedMessaging) {
-    cachedMessaging = getMessaging(app);
-  }
-  return cachedMessaging;
-}
+export const firebaseConfigSummary = {
+  projectId: supabaseConfigSummary.projectRef,
+  authDomain: supabaseConfigSummary.url,
+  firestoreDatabaseId: 'supabase-postgresql',
+  storageBucket: supabaseConfigSummary.privateBucket,
+  messagingSenderId: '',
+  appId: supabaseConfigSummary.projectRef,
+} as const;
 
-if (typeof window !== 'undefined') {
-  void setPersistence(auth, browserLocalPersistence).catch(() => {
-    // Fallback automático caso o navegador bloqueie localStorage em modo restrito
-  });
-}
-
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.addScope('email');
-googleProvider.addScope('profile');
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+/**
+ * Facade síncrona de autenticação baseada exclusivamente em Supabase Auth.
+ */
+export const auth = {
+  get currentUser(): AppAuthUser | null {
+    return getCurrentAuthUser();
+  },
+  languageCode: 'pt-BR',
+};
 
 export enum OperationType {
   CREATE = 'create',
@@ -58,7 +46,7 @@ export enum OperationType {
   WRITE = 'write',
 }
 
-export interface FirestoreErrorInfo {
+export interface DatabaseErrorInfo {
   error: string;
   operationType: OperationType;
   path: string | null;
@@ -75,21 +63,24 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function handleFirestoreError(
+export type FirestoreErrorInfo = DatabaseErrorInfo;
+
+export function handleDatabaseError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
 ): never {
-  const errInfo: FirestoreErrorInfo = {
+  const activeUser = getCurrentAuthUser();
+  const errInfo: DatabaseErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: activeUser?.uid ?? null,
+      email: activeUser?.email ?? null,
+      emailVerified: activeUser?.emailVerified ?? null,
+      isAnonymous: activeUser?.isAnonymous ?? null,
+      tenantId: activeUser?.tenantId ?? null,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        activeUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -98,31 +89,24 @@ export function handleFirestoreError(
     path,
   };
   const serialized = JSON.stringify(errInfo);
-  console.error('Firestore Error: ', serialized);
+  console.error('[Supabase DB Error]: ', serialized);
   const enrichedError = new Error(serialized);
   reportAppError(enrichedError, {
-    source: 'firestore',
+    source: 'supabase',
     operation: operationType,
     path,
   });
   throw enrichedError;
 }
 
-export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'config', 'empresa'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Erro de conexão com o Firestore. Verifique a configuração do Firebase.');
-      reportAppError(error, {
-        source: 'firestore-connection',
-        operation: OperationType.GET,
-        path: 'config/empresa',
-      });
-    }
-    return false;
-  }
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+): never {
+  return handleDatabaseError(error, operationType, path);
 }
 
-void testConnection();
+export async function testConnection(): Promise<boolean> {
+  return testSupabaseConnection();
+}

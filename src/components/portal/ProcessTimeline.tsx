@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,7 +12,7 @@ import {
   Radio,
   ShieldAlert,
 } from 'lucide-react';
-import { db } from '../../firebase';
+import { sbSubscribeDoc, sbSubscribeTable } from '../../lib/supabaseDb';
 import type {
   Case,
   CaseDocument,
@@ -144,16 +143,17 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
     setLiveDeadlines(initialDeadlines);
   }, [initialDeadlines]);
 
-  // Sincronização em tempo real com Firestore (caso, documentos e prazos)
+  // Sincronização em tempo real com Supabase Realtime (caso, documentos e prazos)
   useEffect(() => {
     const unsubs: (() => void)[] = [];
 
     if (activeCase?.id) {
-      const caseUnsub = onSnapshot(
-        doc(db, 'cases', activeCase.id),
-        (snap) => {
-          if (snap.exists()) {
-            setLiveCase({ id: snap.id, ...(snap.data() as Omit<Case, 'id'>) } as Case);
+      const caseUnsub = sbSubscribeDoc<Case>(
+        'cases',
+        activeCase.id,
+        (updatedCase) => {
+          if (updatedCase) {
+            setLiveCase(updatedCase);
             setIsLiveSynced(true);
           }
         },
@@ -165,12 +165,10 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
     }
 
     if (clientId) {
-      const docsUnsub = onSnapshot(
-        query(collection(db, 'caseDocuments'), where('clientId', '==', clientId)),
-        (snap) => {
-          const allClientDocs = snap.docs.map(
-            (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
-          );
+      const docsUnsub = sbSubscribeTable<CaseDocument>(
+        'caseDocuments',
+        [{ column: 'client_id', value: clientId }],
+        (allClientDocs) => {
           const filtered = activeCase?.id
             ? allClientDocs.filter((d) => d.caseId === activeCase.id)
             : allClientDocs;
@@ -183,12 +181,10 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
       );
       unsubs.push(docsUnsub);
 
-      const dlUnsub = onSnapshot(
-        query(collection(db, 'deadlines'), where('clientId', '==', clientId)),
-        (snap) => {
-          const allDl = snap.docs.map(
-            (d) => ({ id: d.id, ...(d.data() as Omit<Deadline, 'id'>) }) as Deadline,
-          );
+      const dlUnsub = sbSubscribeTable<Deadline>(
+        'deadlines',
+        [{ column: 'client_id', value: clientId }],
+        (allDl) => {
           const filtered = activeCase?.id
             ? allDl.filter((d) => !d.caseId || d.caseId === activeCase.id)
             : allDl;
