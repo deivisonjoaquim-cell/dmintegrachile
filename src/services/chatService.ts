@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -9,6 +10,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
 import type { CommunicationLog, UserRole } from '../types/domain';
 import { ensureSignedInClientPortalSynced, makeId, saveDocumentAudited } from './firestoreService';
 import { notifyClientProcessUpdate } from './notificationService';
@@ -80,7 +82,7 @@ export function subscribeClientDocumentChat(
   let activeUnsub: Unsubscribe | null = null;
 
   const attachListener = (mode: 'clientId' | 'remetenteUid') => {
-    if (disposed) return;
+    if (disposed || isQuotaCooldownActive()) return;
     const uid = auth.currentUser?.uid || '';
     const q =
       mode === 'remetenteUid' && uid
@@ -88,11 +90,13 @@ export function subscribeClientDocumentChat(
             collection(db, 'communicationLogs'),
             where('remetenteUid', '==', uid),
             where('canal', '==', 'Chat Portal'),
+            limit(80),
           )
         : query(
             collection(db, 'communicationLogs'),
             where('clientId', '==', clientId),
             where('canal', '==', 'Chat Portal'),
+            limit(80),
           );
     activeUnsub = onSnapshot(
       q,
@@ -104,6 +108,11 @@ export function subscribeClientDocumentChat(
         onUpdate(sortChatMessagesChronologically(list));
       },
       (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
         if (!disposed && !retriedAfterSync && isPermissionDeniedError(err) && auth.currentUser) {
           retriedAfterSync = true;
           activeUnsub?.();
@@ -152,9 +161,13 @@ export function subscribeStaffDocumentChat(
     emit();
     return subscribeDevE2eChanges(emit);
   }
+  if (isQuotaCooldownActive()) {
+    return () => undefined;
+  }
   const q = query(
     collection(db, 'communicationLogs'),
     where('canal', '==', 'Chat Portal'),
+    limit(80),
   );
   return onSnapshot(
     q,
@@ -166,6 +179,11 @@ export function subscribeStaffDocumentChat(
       onUpdate(sortChatMessagesChronologically(list));
     },
     (err) => {
+      if (isQuotaExceededError(err)) {
+        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+        onError?.(err);
+        return;
+      }
       try {
         handleFirestoreError(err, OperationType.LIST, 'communicationLogs');
       } catch (handledErr) {

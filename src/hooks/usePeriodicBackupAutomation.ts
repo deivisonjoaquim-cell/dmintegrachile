@@ -5,14 +5,17 @@ import {
 } from '../services/clientBackupService';
 import type { UserProfile } from '../types/domain';
 import { isBackupDue } from '../utils/clientBackupEngine';
+import { isQuotaCooldownActive } from '../utils/firestoreQuotaGuard';
 
-const CHECK_INTERVAL_MS = 60_000;
+// Check every 30 minutes (instead of every 60s) to protect Firestore daily read quota
+const CHECK_INTERVAL_MS = 30 * 60_000;
+const INITIAL_DELAY_MS = 15_000;
 
 /**
  * Automated periodic Firestore backup watcher active during authenticated Admin sessions.
- * Checks `config/backupPolicy` on mount and every 60 seconds; whenever a scheduled backup
- * is due (`enabled === true && isBackupDue(policy, now)`), executes an atomic SHA-256
- * snapshot and updates `nextScheduledRunAt` with a concurrency lock to prevent duplicates.
+ * Checks cached `config/backupPolicy` periodically while the tab is visible and quota is healthy;
+ * whenever a scheduled backup is due (`enabled === true && isBackupDue(policy, now)`), executes
+ * an atomic SHA-256 snapshot and updates `nextScheduledRunAt` with a concurrency lock.
  */
 export function usePeriodicBackupAutomation(
   userProfile: UserProfile | null,
@@ -31,11 +34,15 @@ export function usePeriodicBackupAutomation(
 
     const evaluateAndRun = async () => {
       if (cancelled || runningRef.current) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (isQuotaCooldownActive()) return;
+
       runningRef.current = true;
       try {
         const policy = await fetchBackupPolicyAdmin();
         if (cancelled) return;
-        if (isBackupDue(policy, new Date())) {
+        if (policy.enabled && isBackupDue(policy, new Date())) {
           const outcome = await runClientDataBackupNow({
             triggerType: 'scheduled_auto',
             actor: userProfile,
@@ -53,10 +60,10 @@ export function usePeriodicBackupAutomation(
       }
     };
 
-    // Initial check shortly after admin workspace loads so UI stays snappy
+    // Initial check after admin workspace settles so UI stays snappy
     const initialTimer = window.setTimeout(() => {
       void evaluateAndRun();
-    }, 4_000);
+    }, INITIAL_DELAY_MS);
 
     const intervalId = window.setInterval(() => {
       void evaluateAndRun();

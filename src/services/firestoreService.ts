@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -14,6 +15,22 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  clearQuotaCooldown,
+  hasCompletedSeedVersion,
+  isCacheFresh,
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  loadStaffWorkspaceCache,
+  markCompletedSeedVersion,
+  markQuotaExceeded,
+  PUBLIC_CATALOG_CACHE_TTL_MS,
+  safeGetDoc,
+  safeGetDocs,
+  saveStaffWorkspaceCache,
+  SEED_SCHEMA_VERSION,
+  STAFF_WORKSPACE_CACHE_TTL_MS,
+} from '../utils/firestoreQuotaGuard';
 import {
   clearAdminVerificationCache,
   executeValidatedAdminWrite,
@@ -307,7 +324,7 @@ function normalizeSiteContentAssets(rows: SiteContent[]): SiteContent[] {
 
 export async function fetchEmpresaConfig(): Promise<EmpresaConfig> {
   try {
-    const snap = await getDoc(doc(db, 'config', 'empresa'));
+    const snap = await safeGetDoc(doc(db, 'config', 'empresa'));
     if (snap.exists()) {
       return normalizeEmpresaConfig(snap.data() as Partial<EmpresaConfig>);
     }
@@ -319,8 +336,8 @@ export async function fetchEmpresaConfig(): Promise<EmpresaConfig> {
 
 export async function fetchSiteContentPublic(): Promise<SiteContent[]> {
   try {
-    const q = query(collection(db, 'siteContent'), where('ativo', '==', true));
-    const snap = await getDocs(q);
+    const q = query(collection(db, 'siteContent'), where('ativo', '==', true), limit(60));
+    const snap = await safeGetDocs(q);
     if (snap.empty) return SEED_SITE_CONTENT;
     const rows = normalizeSiteContentAssets(
       snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
@@ -336,13 +353,18 @@ export async function fetchAllSiteContentStaff(): Promise<SiteContent[]> {
     return SEED_SITE_CONTENT;
   }
   try {
-    const snap = await getDocs(collection(db, 'siteContent'));
+    const snap = await safeGetDocs(query(collection(db, 'siteContent'), limit(80)));
     if (snap.empty) return SEED_SITE_CONTENT;
     const rows = normalizeSiteContentAssets(
       snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
     );
     return rows.sort((a, b) => a.ordem - b.ordem);
   } catch (err) {
+    if (isQuotaExceededError(err)) {
+      const cached = loadRuleEngineSnapshotSync();
+      if (cached.siteContent.length > 0) return cached.siteContent;
+      return SEED_SITE_CONTENT;
+    }
     handleFirestoreError(err, OperationType.LIST, 'siteContent');
   }
 }
@@ -353,8 +375,9 @@ export async function fetchPartnersPublic(): Promise<PartnerPublic[]> {
       collection(db, 'partnersPublic'),
       where('recomendadoAosClientes', '==', true),
       where('statusHomologacao', '==', 'Ativo/Indicado'),
+      limit(120),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     const firestorePartners = snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<PartnerPublic, 'id'>),
@@ -514,7 +537,11 @@ export function subscribeClientCaseDocumentsLive(
     return subscribeDevE2eChanges(emit);
   }
 
-  const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId));
+  if (isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId), limit(150));
   return onSnapshot(
     q,
     (snap) => {
@@ -524,6 +551,11 @@ export function subscribeClientCaseDocumentsLive(
       onData(sortDocs(items));
     },
     (err) => {
+      if (isQuotaExceededError(err)) {
+        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+        onError?.(err);
+        return;
+      }
       reportAppError(err, {
         source: 'live-client-case-documents',
         path: 'caseDocuments',
@@ -541,9 +573,15 @@ export async function fetchVisaCatalogPublic(): Promise<{
 }> {
   try {
     const [catSnap, reqSnap, legSnap] = await Promise.all([
-      getDocs(query(collection(db, 'visaCategories'), where('ativo', '==', true))),
-      getDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1))),
-      getDocs(query(collection(db, 'legalSources'), where('statusVigencia', 'in', ['Vigente', 'Alterada', 'Revogada', 'A verificar']))),
+      safeGetDocs(query(collection(db, 'visaCategories'), where('ativo', '==', true), limit(100))),
+      safeGetDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1), limit(200))),
+      safeGetDocs(
+        query(
+          collection(db, 'legalSources'),
+          where('statusVigencia', 'in', ['Vigente', 'Alterada', 'Revogada', 'A verificar']),
+          limit(150),
+        ),
+      ),
     ]);
     const categories = catSnap.empty
       ? SEED_VISA_CATEGORIES
@@ -570,8 +608,8 @@ export async function fetchVisaCatalogPublic(): Promise<{
 
 export async function fetchActiveDiagnosticRules(): Promise<DiagnosticRuleVersion> {
   try {
-    const q = query(collection(db, 'diagnosticRuleVersions'), where('ativa', '==', true));
-    const snap = await getDocs(q);
+    const q = query(collection(db, 'diagnosticRuleVersions'), where('ativa', '==', true), limit(10));
+    const snap = await safeGetDocs(q);
     if (snap.empty) return DEFAULT_DIAGNOSTIC_RULE_VERSION;
     const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
     rows.sort((a, b) => (b.dataPublicacao || '').localeCompare(a.dataPublicacao || ''));
@@ -583,7 +621,7 @@ export async function fetchActiveDiagnosticRules(): Promise<DiagnosticRuleVersio
 
 export async function fetchAllDiagnosticRuleVersions(): Promise<DiagnosticRuleVersion[]> {
   try {
-    const snap = await getDocs(collection(db, 'diagnosticRuleVersions'));
+    const snap = await safeGetDocs(query(collection(db, 'diagnosticRuleVersions'), limit(30)));
     if (snap.empty) return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
     const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
     return rows.sort((a, b) => (b.createdAt || b.dataPublicacao || '').localeCompare(a.createdAt || a.dataPublicacao || ''));
@@ -627,17 +665,91 @@ export async function publishDiagnosticRuleVersion(
 }
 
 // =============================================================================
-// Idempotent Admin Seed & Auto-repair Cód. 15
+// Idempotent Admin Seed & Auto-repair Cód. 15 (Sentinel-Gated — Zero Repeat Scans)
 // =============================================================================
-export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
-  if (!isEffectiveAdmin(role)) return;
+export async function runIdempotentSeedsIfAdmin(
+  role: UserRole,
+  options?: { force?: boolean },
+): Promise<boolean> {
+  if (!isEffectiveAdmin(role)) return false;
+  if (isQuotaCooldownActive()) return false;
+  if (!options?.force && hasCompletedSeedVersion(SEED_SCHEMA_VERSION)) {
+    return false;
+  }
+
+  let wroteAny = false;
   try {
     const cfgRef = doc(db, 'config', 'empresa');
-    const cfgSnap = await getDoc(cfgRef);
+    const cfgSnap = await safeGetDoc(cfgRef);
     const configAlreadyExisted = cfgSnap.exists();
-    const existingPartnersSeededAt = configAlreadyExisted
-      ? (cfgSnap.data() as Partial<EmpresaConfig>).partnersSeededAt
-      : undefined;
+    const existingData = configAlreadyExisted ? (cfgSnap.data() as Partial<EmpresaConfig>) : null;
+    const existingPartnersSeededAt = existingData?.partnersSeededAt;
+
+    // Fast path: if config/empresa already exists, has partnersSeededAt, and needs no legacy repairs,
+    // verify Cód. 15 with 1 doc read and avoid scanning 9 collections on every fresh browser.
+    const cfgPatch: Record<string, unknown> = {};
+    if (configAlreadyExisted && existingData) {
+      if (!existingData.partnersSeededAt) {
+        cfgPatch.partnersSeededAt = new Date().toISOString();
+      }
+      if (existingData.razao_social_cnpj_rut === LEGACY_RAZAO_SOCIAL) {
+        cfgPatch.razao_social_cnpj_rut = DEFAULT_EMPRESA_CONFIG.razao_social_cnpj_rut;
+      }
+      if (existingData.responsavel_tecnico === LEGACY_RESPONSAVEL_TECNICO) {
+        cfgPatch.responsavel_tecnico = DEFAULT_EMPRESA_CONFIG.responsavel_tecnico;
+      }
+      if (existingData.endereco_cidade === LEGACY_ENDERECO_CIDADE) {
+        cfgPatch.endereco_cidade = CURRENT_ENDERECO_CIDADE;
+      }
+      if (
+        typeof existingData.textoContratoPadrao === 'string' &&
+        existingData.textoContratoPadrao.includes('inscrita sob CNPJ/RUT {{empresa_doc}}')
+      ) {
+        cfgPatch.textoContratoPadrao = DEFAULT_CONTRATO_TEMPLATE;
+      }
+      if (
+        typeof existingData.termoLgpd === 'string' &&
+        existingData.termoLgpd.includes(LEGACY_TERMO_LGPD_LINE)
+      ) {
+        cfgPatch.termoLgpd = existingData.termoLgpd.replace(LEGACY_TERMO_LGPD_LINE, CURRENT_TERMO_LGPD_LINE);
+      }
+      if (isLegacyOrBrokenBrandUrl(existingData.logoUrl)) {
+        cfgPatch.logoUrl = BRAND_ASSETS.logoLightPng;
+        cfgPatch.layoutConfig = {
+          ...(DEFAULT_EMPRESA_CONFIG.layoutConfig || {}),
+          ...(existingData.layoutConfig || {}),
+          logoAlturaPx: Math.max(44, Number(existingData.layoutConfig?.logoAlturaPx || 46)),
+          mostrarNomeComLogo: false,
+        };
+      }
+      if (isLegacyOrBrokenBrandUrl(existingData.logoDarkUrl)) {
+        cfgPatch.logoDarkUrl = BRAND_ASSETS.logoDarkPng;
+      }
+      if (isLegacyOrBrokenBrandUrl(existingData.faviconUrl)) {
+        cfgPatch.faviconUrl = BRAND_ASSETS.emblemLightSvg;
+      }
+      if (
+        Array.isArray(existingData.siteDraft) &&
+        existingData.siteDraft.some((s) => s?.imagemUrl && Boolean(LEGACY_IMAGE_REPLACEMENTS[s.imagemUrl]))
+      ) {
+        cfgPatch.siteDraft = normalizeSiteContentAssets(existingData.siteDraft);
+      }
+    }
+
+    const mercosul = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
+    if (
+      !options?.force &&
+      configAlreadyExisted &&
+      Boolean(existingPartnersSeededAt) &&
+      Object.keys(cfgPatch).length === 0
+    ) {
+      const mercosulSnap = await safeGetDoc(doc(db, 'visaCategories', mercosul.id)).catch(() => null);
+      if (mercosulSnap?.exists()) {
+        markCompletedSeedVersion(SEED_SCHEMA_VERSION);
+        return false;
+      }
+    }
+
     if (!configAlreadyExisted) {
       await setDoc(
         cfgRef,
@@ -646,59 +758,22 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
           partnersSeededAt: new Date().toISOString(),
         }),
       );
-    } else {
-      const data = cfgSnap.data() as Partial<EmpresaConfig>;
-      const cfgPatch: Record<string, unknown> = {};
-      if (!data.partnersSeededAt) {
-        cfgPatch.partnersSeededAt = new Date().toISOString();
-      }
-      if (data.razao_social_cnpj_rut === LEGACY_RAZAO_SOCIAL) {
-        cfgPatch.razao_social_cnpj_rut = DEFAULT_EMPRESA_CONFIG.razao_social_cnpj_rut;
-      }
-      if (data.responsavel_tecnico === LEGACY_RESPONSAVEL_TECNICO) {
-        cfgPatch.responsavel_tecnico = DEFAULT_EMPRESA_CONFIG.responsavel_tecnico;
-      }
-      if (data.endereco_cidade === LEGACY_ENDERECO_CIDADE) {
-        cfgPatch.endereco_cidade = CURRENT_ENDERECO_CIDADE;
-      }
-      if (typeof data.textoContratoPadrao === 'string' && data.textoContratoPadrao.includes('inscrita sob CNPJ/RUT {{empresa_doc}}')) {
-        cfgPatch.textoContratoPadrao = DEFAULT_CONTRATO_TEMPLATE;
-      }
-      if (typeof data.termoLgpd === 'string' && data.termoLgpd.includes(LEGACY_TERMO_LGPD_LINE)) {
-        cfgPatch.termoLgpd = data.termoLgpd.replace(LEGACY_TERMO_LGPD_LINE, CURRENT_TERMO_LGPD_LINE);
-      }
-      if (isLegacyOrBrokenBrandUrl(data.logoUrl)) {
-        cfgPatch.logoUrl = BRAND_ASSETS.logoLightPng;
-        cfgPatch.layoutConfig = {
-          ...(DEFAULT_EMPRESA_CONFIG.layoutConfig || {}),
-          ...(data.layoutConfig || {}),
-          logoAlturaPx: Math.max(44, Number(data.layoutConfig?.logoAlturaPx || 46)),
-          mostrarNomeComLogo: false,
-        };
-      }
-      if (isLegacyOrBrokenBrandUrl(data.logoDarkUrl)) {
-        cfgPatch.logoDarkUrl = BRAND_ASSETS.logoDarkPng;
-      }
-      if (isLegacyOrBrokenBrandUrl(data.faviconUrl)) {
-        cfgPatch.faviconUrl = BRAND_ASSETS.emblemLightSvg;
-      }
-      if (Array.isArray(data.siteDraft) && data.siteDraft.some((s) => s?.imagemUrl && Boolean(LEGACY_IMAGE_REPLACEMENTS[s.imagemUrl]))) {
-        cfgPatch.siteDraft = normalizeSiteContentAssets(data.siteDraft);
-      }
-      if (Object.keys(cfgPatch).length > 0) {
-        const mergedValidated = validateEmpresaConfigPayload({
-          ...data,
-          ...cfgPatch,
-        } as Partial<EmpresaConfig>);
-        await setDoc(cfgRef, mergedValidated);
-      }
+      wroteAny = true;
+    } else if (existingData && Object.keys(cfgPatch).length > 0) {
+      const mergedValidated = validateEmpresaConfigPayload({
+        ...existingData,
+        ...cfgPatch,
+      } as Partial<EmpresaConfig>);
+      await setDoc(cfgRef, mergedValidated);
+      wroteAny = true;
     }
 
-    const siteSnap = await getDocs(collection(db, 'siteContent'));
+    const siteSnap = await safeGetDocs(query(collection(db, 'siteContent'), limit(80)));
     if (siteSnap.empty) {
       await Promise.all(
         SEED_SITE_CONTENT.map((s) => setDoc(doc(db, 'siteContent', s.id), { ...s, updatedAt: new Date().toISOString() })),
       );
+      wroteAny = true;
     } else {
       const docsToUpgrade = siteSnap.docs.filter((d) => {
         const data = d.data() as Partial<SiteContent>;
@@ -741,32 +816,46 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
             return updateDoc(doc(db, 'siteContent', d.id), patch);
           }),
         );
+        wroteAny = true;
       }
     }
 
-    // Sempre auto-reparar Cód. 15
-    const mercosul = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
-    await setDoc(doc(db, 'visaCategories', mercosul.id), { ...mercosul, updatedAt: new Date().toISOString() }, { merge: true });
+    // Auto-reparar Cód. 15 somente se ausente ou desatualizado (evita escrita incondicional em todo login)
+    const mercosulRef = doc(db, 'visaCategories', mercosul.id);
+    const mercosulCheck = await safeGetDoc(mercosulRef);
+    const existingMercosul = mercosulCheck.exists() ? (mercosulCheck.data() as Partial<VisaCategory>) : null;
+    if (
+      !existingMercosul ||
+      existingMercosul.codigo !== mercosul.codigo ||
+      existingMercosul.nomePortugues !== mercosul.nomePortugues ||
+      existingMercosul.ativo !== true
+    ) {
+      await setDoc(mercosulRef, { ...mercosul, updatedAt: new Date().toISOString() }, { merge: true });
+      wroteAny = true;
+    }
 
-    const visaSnap = await getDocs(collection(db, 'visaCategories'));
+    const visaSnap = await safeGetDocs(query(collection(db, 'visaCategories'), limit(20)));
     if (visaSnap.size < 3) {
       await Promise.all(
         SEED_VISA_CATEGORIES.map((v) =>
           setDoc(doc(db, 'visaCategories', v.id), { ...v, updatedAt: new Date().toISOString() }, { merge: true }),
         ),
       );
+      wroteAny = true;
     }
 
-    const reqSnap = await getDocs(collection(db, 'visaRequirements'));
+    const reqSnap = await safeGetDocs(query(collection(db, 'visaRequirements'), limit(5)));
     if (reqSnap.empty) {
       await Promise.all(SEED_VISA_REQUIREMENTS.map((r) => setDoc(doc(db, 'visaRequirements', r.id), r)));
+      wroteAny = true;
     }
 
-    const legSnap = await getDocs(collection(db, 'legalSources'));
+    const legSnap = await safeGetDocs(query(collection(db, 'legalSources'), limit(150)));
     if (legSnap.empty) {
       await Promise.all(
         SEED_LEGAL_SOURCES.map((l) => setDoc(doc(db, 'legalSources', l.id), { ...l, updatedAt: new Date().toISOString() })),
       );
+      wroteAny = true;
     } else {
       const existingLegIds = new Set(legSnap.docs.map((d) => d.id));
       const missingSeeds = SEED_LEGAL_SOURCES.filter((s) => !existingLegIds.has(s.id));
@@ -774,17 +863,20 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
         await Promise.all(
           missingSeeds.map((l) => setDoc(doc(db, 'legalSources', l.id), { ...l, updatedAt: new Date().toISOString() })),
         );
+        wroteAny = true;
       }
     }
 
-    const msgSnap = await getDocs(collection(db, 'messageTemplates'));
+    const msgSnap = await safeGetDocs(query(collection(db, 'messageTemplates'), limit(5)));
     if (msgSnap.empty) {
       await Promise.all(SEED_MESSAGE_TEMPLATES.map((m) => setDoc(doc(db, 'messageTemplates', m.id), m)));
+      wroteAny = true;
     }
 
-    const docTplSnap = await getDocs(collection(db, 'documentTemplates'));
+    const docTplSnap = await safeGetDocs(query(collection(db, 'documentTemplates'), limit(80)));
     if (docTplSnap.empty) {
       await Promise.all(SEED_DOCUMENT_TEMPLATES.map((dt) => setDoc(doc(db, 'documentTemplates', dt.id), dt)));
+      wroteAny = true;
     } else {
       const tplsToUpgrade = docTplSnap.docs
         .map((d) => ({
@@ -803,12 +895,13 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
             }),
           ),
         );
+        wroteAny = true;
       }
     }
 
     const [partSnap, partPubSnap] = await Promise.all([
-      getDocs(collection(db, 'partners')),
-      getDocs(collection(db, 'partnersPublic')),
+      safeGetDocs(query(collection(db, 'partners'), limit(150))),
+      safeGetDocs(query(collection(db, 'partnersPublic'), limit(150))),
     ]);
     if (
       shouldSeedInitialPartners({
@@ -825,6 +918,7 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
           setDoc(doc(db, 'partnersPublic', p.pub.id), { ...p.pub, updatedAt: nowIso }),
         ]),
       );
+      wroteAny = true;
     } else if (!partPubSnap.empty) {
       const authoritativePartners = partSnap.docs.map((d) => ({
         id: d.id,
@@ -841,18 +935,27 @@ export async function runIdempotentSeedsIfAdmin(role: UserRole): Promise<void> {
             removePartnerFromOfflineSnapshot(pubId);
           }),
         );
+        wroteAny = true;
       }
     }
 
-    const rulesSnap = await getDocs(collection(db, 'diagnosticRuleVersions'));
+    const rulesSnap = await safeGetDocs(query(collection(db, 'diagnosticRuleVersions'), limit(5)));
     if (rulesSnap.empty) {
       await setDoc(doc(db, 'diagnosticRuleVersions', DEFAULT_DIAGNOSTIC_RULE_VERSION.id), {
         ...DEFAULT_DIAGNOSTIC_RULE_VERSION,
         createdAt: new Date().toISOString(),
       });
+      wroteAny = true;
     }
+
+    markCompletedSeedVersion(SEED_SCHEMA_VERSION);
+    return wroteAny;
   } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markQuotaExceeded(err instanceof Error ? err.message : String(err));
+    }
     console.warn('Aviso ao executar seed idempotente:', err);
+    return wroteAny;
   }
 }
 
@@ -2098,7 +2201,7 @@ export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, rol
   }
 }
 
-export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
+export type StaffWorkspaceData = {
   leads: Lead[];
   clients: Client[];
   dependents: Dependent[];
@@ -2119,7 +2222,23 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
   generatedDocuments: GeneratedDocument[];
   auditLogs: AuditLog[];
   staffUsers: UserProfile[];
-}> {
+};
+
+const staffWorkspaceMemoryCache = new Map<string, { fetchedAtMs: number; data: StaffWorkspaceData }>();
+const staffWorkspaceInFlight = new Map<string, Promise<StaffWorkspaceData>>();
+
+export function invalidateStaffWorkspaceCache(role?: UserRole): void {
+  if (role) {
+    staffWorkspaceMemoryCache.delete(role);
+  } else {
+    staffWorkspaceMemoryCache.clear();
+  }
+}
+
+export async function fetchStaffWorkspaceData(
+  role: UserRole,
+  options?: { force?: boolean },
+): Promise<StaffWorkspaceData> {
   const canSeeFinance = role === 'admin' || role === 'consultor';
 
   if (import.meta.env.DEV && isDevE2eActive()) {
@@ -2153,131 +2272,213 @@ export async function fetchStaffWorkspaceData(role: UserRole): Promise<{
     };
   }
 
-  const safeList = async <T,>(col: string, qOverride?: ReturnType<typeof query>): Promise<T[]> => {
-    try {
-      const snap = await getDocs(qOverride || collection(db, col));
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
-    } catch (err) {
-      reportAppError(err, {
+  const nowMs = Date.now();
+  const memCached = staffWorkspaceMemoryCache.get(role);
+  if (!options?.force && memCached && nowMs - memCached.fetchedAtMs < STAFF_WORKSPACE_CACHE_TTL_MS) {
+    return memCached.data;
+  }
+
+  // During quota cooldown (unless user explicitly forces retry), serve local snapshot immediately with 0 Firestore reads
+  if (!options?.force && isQuotaCooldownActive()) {
+    if (memCached) return memCached.data;
+    const diskCached = loadStaffWorkspaceCache<StaffWorkspaceData>(role);
+    if (diskCached?.data) {
+      staffWorkspaceMemoryCache.set(role, { fetchedAtMs: nowMs, data: diskCached.data });
+      return diskCached.data;
+    }
+  }
+
+  if (options?.force && isQuotaCooldownActive()) {
+    clearQuotaCooldown();
+  }
+
+  const existingInFlight = staffWorkspaceInFlight.get(role);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const runFetch = async (): Promise<StaffWorkspaceData> => {
+    const previousFallback = memCached?.data || loadStaffWorkspaceCache<StaffWorkspaceData>(role)?.data || null;
+    let quotaHitDuringLoad = false;
+
+    const safeList = async <T,>(
+      col: string,
+      maxDocs: number,
+      qOverride?: ReturnType<typeof query>,
+      fallbackItems?: T[],
+    ): Promise<T[]> => {
+      try {
+        const snap = await safeGetDocs(qOverride || query(collection(db, col), limit(maxDocs)));
+        return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          quotaHitDuringLoad = true;
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          return fallbackItems ?? [];
+        }
+        reportAppError(err, {
+          source: 'workspace-load',
+          path: col,
+          operation: OperationType.LIST,
+        });
+        return fallbackItems ?? [];
+      }
+    };
+
+    const [
+      leads,
+      clients,
+      dependents,
+      cases,
+      caseDocuments,
+      tasks,
+      deadlines,
+      appointments,
+      communicationLogs,
+      viabilityAssessments,
+      messageTemplates,
+      documentTemplates,
+      generatedDocuments,
+      legacyAuditLogs,
+      adminActionLogs,
+      caseFinancials,
+      budgets,
+      financialRecords,
+      partners,
+      partnerProposals,
+      rawUsers,
+    ] = await Promise.all([
+      safeList<Lead>('leads', 250, undefined, previousFallback?.leads),
+      safeList<Client>('clients', 250, undefined, previousFallback?.clients),
+      safeList<Dependent>('dependents', 300, undefined, previousFallback?.dependents),
+      safeList<Case>('cases', 250, undefined, previousFallback?.cases),
+      safeList<CaseDocument>('caseDocuments', 400, undefined, previousFallback?.caseDocuments),
+      safeList<Task>('tasks', 200, undefined, previousFallback?.tasks),
+      safeList<Deadline>('deadlines', 200, undefined, previousFallback?.deadlines),
+      safeList<Appointment>('appointments', 150, undefined, previousFallback?.appointments),
+      safeList<CommunicationLog>('communicationLogs', 150, undefined, previousFallback?.communicationLogs),
+      safeList<ViabilityAssessment>('viabilityAssessments', 150, undefined, previousFallback?.viabilityAssessments),
+      safeList<MessageTemplate>('messageTemplates', 100, undefined, previousFallback?.messageTemplates),
+      safeList<DocumentTemplate>('documentTemplates', 100, undefined, previousFallback?.documentTemplates),
+      canSeeFinance
+        ? safeList<GeneratedDocument>('generatedDocuments', 200, undefined, previousFallback?.generatedDocuments)
+        : safeList<GeneratedDocument>(
+            'generatedDocuments',
+            200,
+            query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(200)),
+            previousFallback?.generatedDocuments,
+          ),
+      safeList<AuditLog>(
+        'auditLogs',
+        80,
+        query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(80)),
+        [],
+      ),
+      canSeeFinance ? fetchAdminActionLogs() : Promise.resolve([]),
+      canSeeFinance
+        ? safeList<CaseFinancialSummary>('caseFinancials', 250, undefined, previousFallback?.caseFinancials)
+        : Promise.resolve([]),
+      canSeeFinance ? safeList<Budget>('budgets', 150, undefined, previousFallback?.budgets) : Promise.resolve([]),
+      canSeeFinance
+        ? safeList<FinancialRecord>('financialRecords', 250, undefined, previousFallback?.financialRecords)
+        : Promise.resolve([]),
+      canSeeFinance ? safeList<Partner>('partners', 150, undefined, previousFallback?.partners) : Promise.resolve([]),
+      canSeeFinance
+        ? safeList<PartnerProposal>('partnerProposals', 150, undefined, previousFallback?.partnerProposals)
+        : Promise.resolve([]),
+      canSeeFinance
+        ? safeList<UserProfile & { id?: string }>('users', 100, undefined, previousFallback?.staffUsers)
+        : Promise.resolve([]),
+    ]);
+
+    const mergedAuditMap = new Map<string, AuditLog>();
+    for (const log of adminActionLogs) {
+      mergedAuditMap.set(log.id, { ...log, sourceSubcollection: 'adminAudit/painel/logs' });
+    }
+    for (const legacy of legacyAuditLogs) {
+      if (!mergedAuditMap.has(legacy.id)) {
+        mergedAuditMap.set(legacy.id, { ...legacy, sourceSubcollection: 'auditLogs' });
+      }
+    }
+    const auditLogs =
+      mergedAuditMap.size > 0
+        ? Array.from(mergedAuditMap.values()).sort((a, b) =>
+            (b.createdAt || '').localeCompare(a.createdAt || ''),
+          )
+        : (previousFallback?.auditLogs ?? []);
+
+    const staffUsers: UserProfile[] = rawUsers
+      .map((u) => ({
+        ...u,
+        uid: u.uid || u.id || '',
+      }))
+      .filter(
+        (u) =>
+          Boolean(u.uid) &&
+          (u.role === 'admin' || u.role === 'consultor' || u.role === 'assistente') &&
+          u.status !== 'inativo',
+      )
+      .sort((a, b) => (a.nome || a.email || '').localeCompare(b.nome || b.email || '', 'pt-BR'));
+
+    const result: StaffWorkspaceData = {
+      leads,
+      clients,
+      dependents,
+      cases,
+      caseFinancials,
+      caseDocuments,
+      tasks,
+      deadlines,
+      appointments,
+      communicationLogs,
+      viabilityAssessments,
+      budgets,
+      financialRecords,
+      partners: filterActivePartners(partners),
+      partnerProposals: partnerProposals.map((item) => normalizePartnerProposalRecord(item)),
+      messageTemplates: messageTemplates.length > 0 ? messageTemplates : SEED_MESSAGE_TEMPLATES,
+      documentTemplates:
+        documentTemplates.length > 0 ? normalizeDocumentTemplates(documentTemplates) : SEED_DOCUMENT_TEMPLATES,
+      generatedDocuments,
+      auditLogs,
+      staffUsers,
+    };
+
+    if (quotaHitDuringLoad) {
+      reportAppError(new Error('resource-exhausted: cota diária do Firestore atingida'), {
         source: 'workspace-load',
-        path: col,
+        path: 'workspace',
         operation: OperationType.LIST,
       });
-      return [];
+    } else {
+      saveStaffWorkspaceCache(role, result);
     }
+
+    staffWorkspaceMemoryCache.set(role, { fetchedAtMs: Date.now(), data: result });
+    return result;
   };
 
-  const [
-    leads,
-    clients,
-    dependents,
-    cases,
-    caseDocuments,
-    tasks,
-    deadlines,
-    appointments,
-    communicationLogs,
-    viabilityAssessments,
-    messageTemplates,
-    documentTemplates,
-    generatedDocuments,
-    legacyAuditLogs,
-    adminActionLogs,
-    caseFinancials,
-    budgets,
-    financialRecords,
-    partners,
-    partnerProposals,
-    rawUsers,
-  ] = await Promise.all([
-    safeList<Lead>('leads'),
-    safeList<Client>('clients'),
-    safeList<Dependent>('dependents'),
-    safeList<Case>('cases'),
-    safeList<CaseDocument>('caseDocuments'),
-    safeList<Task>('tasks'),
-    safeList<Deadline>('deadlines'),
-    safeList<Appointment>('appointments'),
-    safeList<CommunicationLog>('communicationLogs'),
-    safeList<ViabilityAssessment>('viabilityAssessments'),
-    safeList<MessageTemplate>('messageTemplates'),
-    safeList<DocumentTemplate>('documentTemplates'),
-    canSeeFinance
-      ? safeList<GeneratedDocument>('generatedDocuments')
-      : safeList<GeneratedDocument>(
-          'generatedDocuments',
-          query(collection(db, 'generatedDocuments'), where('financeiro', '==', false)),
-        ),
-    safeList<AuditLog>('auditLogs', query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'))),
-    canSeeFinance ? fetchAdminActionLogs() : Promise.resolve([]),
-    canSeeFinance ? safeList<CaseFinancialSummary>('caseFinancials') : Promise.resolve([]),
-    canSeeFinance ? safeList<Budget>('budgets') : Promise.resolve([]),
-    canSeeFinance ? safeList<FinancialRecord>('financialRecords') : Promise.resolve([]),
-    canSeeFinance ? safeList<Partner>('partners') : Promise.resolve([]),
-    canSeeFinance ? safeList<PartnerProposal>('partnerProposals') : Promise.resolve([]),
-    canSeeFinance ? safeList<UserProfile & { id?: string }>('users') : Promise.resolve([]),
-  ]);
-
-  const mergedAuditMap = new Map<string, AuditLog>();
-  for (const log of adminActionLogs) {
-    mergedAuditMap.set(log.id, { ...log, sourceSubcollection: 'adminAudit/painel/logs' });
-  }
-  for (const legacy of legacyAuditLogs) {
-    if (!mergedAuditMap.has(legacy.id)) {
-      mergedAuditMap.set(legacy.id, { ...legacy, sourceSubcollection: 'auditLogs' });
-    }
-  }
-  const auditLogs = Array.from(mergedAuditMap.values()).sort((a, b) =>
-    (b.createdAt || '').localeCompare(a.createdAt || ''),
-  );
-
-  const staffUsers: UserProfile[] = rawUsers
-    .map((u) => ({
-      ...u,
-      uid: u.uid || u.id || '',
-    }))
-    .filter(
-      (u) =>
-        Boolean(u.uid) &&
-        (u.role === 'admin' || u.role === 'consultor' || u.role === 'assistente') &&
-        u.status !== 'inativo',
-    )
-    .sort((a, b) => (a.nome || a.email || '').localeCompare(b.nome || b.email || '', 'pt-BR'));
-
-  return {
-    leads,
-    clients,
-    dependents,
-    cases,
-    caseFinancials,
-    caseDocuments,
-    tasks,
-    deadlines,
-    appointments,
-    communicationLogs,
-    viabilityAssessments,
-    budgets,
-    financialRecords,
-    partners: filterActivePartners(partners),
-    partnerProposals: partnerProposals.map((item) => normalizePartnerProposalRecord(item)),
-    messageTemplates: messageTemplates.length > 0 ? messageTemplates : SEED_MESSAGE_TEMPLATES,
-    documentTemplates: documentTemplates.length > 0 ? normalizeDocumentTemplates(documentTemplates) : SEED_DOCUMENT_TEMPLATES,
-    generatedDocuments,
-    auditLogs,
-    staffUsers,
-  };
+  const promise = runFetch().finally(() => {
+    staffWorkspaceInFlight.delete(role);
+  });
+  staffWorkspaceInFlight.set(role, promise);
+  return promise;
 }
 
 export async function fetchAdminActionLogs(): Promise<AuditLog[]> {
   try {
-    const q = query(collection(db, 'adminAudit', 'painel', 'logs'), orderBy('createdAt', 'desc'));
-    const snap = await getDocs(q);
+    const q = query(collection(db, 'adminAudit', 'painel', 'logs'), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await safeGetDocs(q);
     return snap.docs.map((d) => ({
       id: d.id,
       ...(d.data() as Omit<AuditLog, 'id'>),
       sourceSubcollection: 'adminAudit/painel/logs' as const,
     }));
   } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markQuotaExceeded(err instanceof Error ? err.message : String(err));
+      return [];
+    }
     reportAppError(err, {
       source: 'admin-audit-logs',
       path: 'adminAudit/painel/logs',
@@ -3548,7 +3749,7 @@ export async function deletePartnerAndPublicAudited(
   );
 }
 
-export async function fetchRuleEngineBundleWithSync(): Promise<{
+export async function fetchRuleEngineBundleWithSync(options?: { force?: boolean }): Promise<{
   empresa: EmpresaConfig;
   siteContent: SiteContent[];
   partnersPublic: PartnerPublic[];
@@ -3560,6 +3761,19 @@ export async function fetchRuleEngineBundleWithSync(): Promise<{
   savedAt?: string;
   fromCloud: boolean;
 }> {
+  const cached = loadRuleEngineSnapshotSync();
+  const hasReusableCloudCache =
+    (cached.source === 'nuvem' || cached.source === 'cache_local') &&
+    isCacheFresh(cached.savedAt, PUBLIC_CATALOG_CACHE_TTL_MS);
+
+  // Serve directly from fresh 6h local snapshot or whenever Firestore quota cooldown is active (0 Firestore reads!)
+  if (!options?.force && (isQuotaCooldownActive() || hasReusableCloudCache)) {
+    return {
+      ...cached,
+      fromCloud: cached.source === 'nuvem',
+    };
+  }
+
   try {
     const [empresa, siteContent, partnersPublic, catalog, activeDiagnosticRules] =
       await Promise.all([
@@ -3628,17 +3842,23 @@ export async function syncRuleEngineDecisionLogToFirestore(
 }
 
 export async function fetchPublicClientTestimonials(): Promise<ClientTestimonial[]> {
+  if (isQuotaCooldownActive()) return [];
   try {
     const q = query(
       collection(db, 'clientTestimonials'),
       where('aprovado', '==', true),
       where('autorizado', '==', true),
+      limit(60),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientTestimonial, 'id'>) }))
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch (err) {
+    if (isQuotaExceededError(err)) {
+      markQuotaExceeded(err instanceof Error ? err.message : String(err));
+      return [];
+    }
     handleFirestoreError(err, OperationType.LIST, 'clientTestimonials');
     return [];
   }

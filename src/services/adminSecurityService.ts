@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
-import { collection, doc, getDoc, getDocFromServer, getDocs, setDoc } from 'firebase/firestore';
+import { collection, doc, limit, query, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { safeGetDoc, safeGetDocs } from '../utils/firestoreQuotaGuard';
 import type { UserProfile, UserRole, UserStatus } from '../types/domain';
 import { recordUserRoleChangeLog } from '../utils/audit';
 import { normalizeCollectionWritePayload, sanitizeFirestoreData } from '../utils/firestoreUtils';
@@ -230,7 +231,7 @@ export async function verifyAndEnsureAdminAccess(
   const userRef = doc(db, 'users', fbUser.uid);
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await getDoc(userRef);
+    const snap = await safeGetDoc(userRef);
     existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
   } catch (err) {
     if (!isPrimary) {
@@ -355,7 +356,7 @@ export async function verifyStaffRoleAccess(
 
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await getDoc(doc(db, 'users', fbUser.uid));
+    const snap = await safeGetDoc(doc(db, 'users', fbUser.uid));
     existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
@@ -506,7 +507,7 @@ export async function promotePrimaryAdminRoleInFirestore(
 
   if (callerIsPrimary) {
     try {
-      const ownSnap = await getDoc(doc(db, 'users', fbUser.uid));
+      const ownSnap = await safeGetDoc(doc(db, 'users', fbUser.uid));
       matchedDocs.set(fbUser.uid, ownSnap.exists() ? (ownSnap.data() as Partial<UserProfile>) : null);
     } catch {
       matchedDocs.set(fbUser.uid, null);
@@ -514,7 +515,7 @@ export async function promotePrimaryAdminRoleInFirestore(
   }
 
   try {
-    const allUsersSnap = await getDocs(collection(db, 'users'));
+    const allUsersSnap = await safeGetDocs(query(collection(db, 'users'), limit(200)));
     for (const d of allUsersSnap.docs) {
       const data = d.data() as Partial<UserProfile>;
       if (isPrimaryAdminEmail(data.email)) {
@@ -594,14 +595,14 @@ export async function promotePrimaryAdminRoleInFirestore(
   let confirmedStatus: UserStatus | null = 'ativo';
   const primaryUid = matchedUids[0] || fbUser.uid;
   try {
-    const serverUserSnap = await getDocFromServer(doc(db, 'users', primaryUid));
+    const serverUserSnap = await safeGetDoc(doc(db, 'users', primaryUid));
     if (serverUserSnap.exists()) {
       const serverData = serverUserSnap.data() as Partial<UserProfile>;
       confirmedRole = normalizeRoleValue(serverData.role);
       confirmedStatus = normalizeStatusValue(serverData.status, confirmedRole);
     }
     // Testa leitura de rota exclusiva de administrador (config/bancario) sob as Security Rules
-    await getDocFromServer(doc(db, 'config', 'bancario'));
+    await safeGetDoc(doc(db, 'config', 'bancario'));
     rulesValidated = confirmedRole === 'admin' && confirmedStatus === 'ativo';
   } catch {
     rulesValidated = false;

@@ -3,12 +3,14 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   ChileCityId,
@@ -106,8 +108,11 @@ export function subscribeUserCostSimulations(
     emit();
     return subscribeDevE2eChanges(emit);
   }
+  if (isQuotaCooldownActive()) {
+    return () => undefined;
+  }
   const colPath = getCostSimulationsPath(uid);
-  const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
+  const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid), limit(30));
   return onSnapshot(
     q,
     (snap) => {
@@ -118,6 +123,11 @@ export function subscribeUserCostSimulations(
       onData(sortCostSimulationsNewestFirst(items));
     },
     (error) => {
+      if (isQuotaExceededError(error)) {
+        markQuotaExceeded(error instanceof Error ? error.message : String(error));
+        if (onError) onError(error);
+        return;
+      }
       console.warn(
         `[Portal] Falha na assinatura de ${colPath}:`,
         error instanceof Error ? error.message : String(error),

@@ -37,6 +37,12 @@ import {
   isDevE2eActive,
 } from '../utils/devE2eBridge';
 import { sanitizeFirestoreData } from '../utils/firestoreUtils';
+import {
+  clearBackupPolicyCache,
+  loadBackupPolicyCache,
+  safeGetDoc,
+  saveBackupPolicyCache,
+} from '../utils/firestoreQuotaGuard';
 
 const BACKUP_POLICY_PATH = 'config/backupPolicy';
 const BACKUP_COLLECTION = 'clientBackups';
@@ -60,23 +66,30 @@ function getE2ePolicy(): BackupAutomationPolicy {
   return initial;
 }
 
-export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> {
+export async function fetchBackupPolicyAdmin(options?: { force?: boolean }): Promise<BackupAutomationPolicy> {
   if (import.meta.env.DEV && isDevE2eActive()) {
     return getE2ePolicy();
   }
+  if (!options?.force) {
+    const cached = loadBackupPolicyCache<BackupAutomationPolicy>();
+    if (cached) return cached;
+  }
   try {
-    const snap = await getDoc(doc(db, 'config', 'backupPolicy'));
+    const snap = await safeGetDoc(doc(db, 'config', 'backupPolicy'));
     if (!snap.exists()) {
       const next = computeNextBackupRunAt(DEFAULT_BACKUP_POLICY);
-      return {
+      const fallbackPolicy: BackupAutomationPolicy = {
         ...DEFAULT_BACKUP_POLICY,
+        enabled: false,
         nextScheduledRunAt: next,
         updatedAt: new Date().toISOString(),
       };
+      saveBackupPolicyCache(fallbackPolicy);
+      return fallbackPolicy;
     }
     const raw = snap.data() as Partial<BackupAutomationPolicy>;
-    return {
-      enabled: raw.enabled ?? DEFAULT_BACKUP_POLICY.enabled,
+    const resolved: BackupAutomationPolicy = {
+      enabled: raw.enabled ?? false,
       frequency: raw.frequency || DEFAULT_BACKUP_POLICY.frequency,
       preferredHourBr: Number.isFinite(raw.preferredHourBr) ? Number(raw.preferredHourBr) : 3,
       retentionCount: Number.isFinite(raw.retentionCount) ? Number(raw.retentionCount) : 14,
@@ -94,7 +107,11 @@ export async function fetchBackupPolicyAdmin(): Promise<BackupAutomationPolicy> 
       ...(raw.updatedByEmail ? { updatedByEmail: raw.updatedByEmail } : {}),
       updatedAt: raw.updatedAt || new Date().toISOString(),
     };
+    saveBackupPolicyCache(resolved);
+    return resolved;
   } catch (err) {
+    const staleFallback = loadBackupPolicyCache<BackupAutomationPolicy>(24 * 60 * 60 * 1000);
+    if (staleFallback) return staleFallback;
     handleFirestoreError(err, OperationType.GET, BACKUP_POLICY_PATH);
   }
 }
@@ -127,6 +144,8 @@ export async function saveBackupPolicyAdmin(
 
   try {
     await setDoc(doc(db, 'config', 'backupPolicy'), safePolicy);
+    clearBackupPolicyCache();
+    saveBackupPolicyCache(safePolicy);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, BACKUP_POLICY_PATH);
   }

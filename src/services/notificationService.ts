@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -9,6 +10,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
 import {
   getToken,
   isSupported,
@@ -597,13 +599,14 @@ export function subscribeClientNotifications(
   onUpdate: (notifications: ClientNotification[]) => void,
   onError?: (err: unknown) => void,
 ): Unsubscribe {
-  if (!clientId) {
+  if (!clientId || isQuotaCooldownActive()) {
     onUpdate([]);
     return () => {};
   }
   const q = query(
     collection(db, 'clientNotifications'),
     where('clientId', '==', clientId),
+    limit(50),
   );
   return onSnapshot(
     q,
@@ -614,6 +617,11 @@ export function subscribeClientNotifications(
       onUpdate(list);
     },
     (err) => {
+      if (isQuotaExceededError(err)) {
+        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+        onError?.(err);
+        return;
+      }
       console.warn(
         '[Portal] Falha na assinatura de clientNotifications:',
         err instanceof Error ? err.message : String(err),

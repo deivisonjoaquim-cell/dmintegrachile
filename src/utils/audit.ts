@@ -11,6 +11,7 @@ import {
 import { auth, db } from '../firebase';
 import type { AuditLog, RoleChangeAuditEvent, UserRole } from '../types/domain';
 import { classifyAdminAuditAction } from './auditClassification';
+import { isQuotaCooldownActive } from './firestoreQuotaGuard';
 
 export const ADMIN_AUDIT_SCOPE = 'painel';
 
@@ -308,7 +309,7 @@ export async function registrarAuditoria(
   actorRole?: UserRole,
 ): Promise<void> {
   const currentUser = auth.currentUser;
-  if (!currentUser) return;
+  if (!currentUser || isQuotaCooldownActive()) return;
 
   const cleanEntidade = (String(entidade || 'sistema').trim() || 'sistema').slice(0, 100);
   const cleanEntidadeId = (String(entidadeId || 'geral').trim() || 'geral').slice(0, 128);
@@ -367,6 +368,7 @@ export async function registrarAuditoria(
   const writes: Promise<unknown>[] = [];
 
   // 1. Canonical Firestore subcollection `adminAudit/painel/logs/{logId}` for staff/admin actions
+  // Avoid writing duplicate mirror documents to `auditLogs` for staff to halve Firestore write quota usage
   if (cleanRole === 'admin' || cleanRole === 'consultor' || cleanRole === 'assistente') {
     writes.push(
       setDoc(doc(db, 'adminAudit', ADMIN_AUDIT_SCOPE, 'logs', id), {
@@ -387,24 +389,24 @@ export async function registrarAuditoria(
         createdAt: nowIso,
       }),
     );
+  } else {
+    // 2. Flat collection `auditLogs/{logId}` for non-staff actions (client/visitor)
+    writes.push(
+      setDoc(doc(db, 'auditLogs', id), {
+        id,
+        actorUid,
+        actorEmail,
+        actorRole: cleanRole,
+        acao: cleanAcao,
+        entidade: cleanEntidade,
+        entidadeId: cleanEntidadeId,
+        campo: cleanCampo,
+        antes: cleanAntes,
+        depois: cleanDepois,
+        createdAt: nowIso,
+      }),
+    );
   }
-
-  // 2. Legacy flat collection `auditLogs/{logId}` mirror for backward compatibility
-  writes.push(
-    setDoc(doc(db, 'auditLogs', id), {
-      id,
-      actorUid,
-      actorEmail,
-      actorRole: cleanRole,
-      acao: cleanAcao,
-      entidade: cleanEntidade,
-      entidadeId: cleanEntidadeId,
-      campo: cleanCampo,
-      antes: cleanAntes,
-      depois: cleanDepois,
-      createdAt: nowIso,
-    }),
-  );
 
   try {
     const results = await Promise.allSettled(writes);

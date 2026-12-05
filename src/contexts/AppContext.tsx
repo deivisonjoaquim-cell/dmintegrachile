@@ -23,10 +23,15 @@ import {
   fetchSignedInUserDiagnosticLeads,
   linkGoogleUserToClientOrLead,
   runIdempotentSeedsIfAdmin,
-  subscribePartnersPublicLive,
   syncPendingOfflineDiagnosticToFirestore,
   syncRuleEngineDecisionLogToFirestore,
 } from '../services/firestoreService';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+  safeGetDoc,
+} from '../utils/firestoreQuotaGuard';
 import {
   buildClientLinkAttemptKey,
   hasAuthPermissionDelta,
@@ -116,7 +121,7 @@ interface AppContextValue {
   loginWithGoogle: () => Promise<UserProfile | null>;
   logout: () => Promise<void>;
   clearAuthError: () => void;
-  refreshPublicData: () => Promise<void>;
+  refreshPublicData: (options?: { force?: boolean }) => Promise<void>;
   refreshUserProfile: () => Promise<void>;
   refreshClientPortalAccess: () => Promise<PortalAccessResolution | null>;
   forceSyncOfflineData: () => Promise<OfflineSyncResultSummary>;
@@ -343,28 +348,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [empresa, isDark]);
 
-  const refreshPublicDataWithStatus = useCallback(async (): Promise<boolean> => {
-    const bundle = await fetchRuleEngineBundleWithSync();
-    setEmpresa(bundle.empresa);
-    setSiteContent(bundle.siteContent);
-    setPartnersPublic(bundle.partnersPublic);
-    setVisaCategories(bundle.visaCategories);
-    setVisaRequirements(bundle.visaRequirements);
-    setLegalSources(bundle.legalSources);
-    setActiveDiagnosticRules(bundle.activeDiagnosticRules);
-    setCatalogSource(bundle.source);
-    if (bundle.savedAt) {
-      setLastRulesSyncAt(bundle.savedAt);
-    }
-    return bundle.fromCloud;
-  }, []);
+  const refreshPublicDataWithStatus = useCallback(
+    async (options?: { force?: boolean }): Promise<boolean> => {
+      const bundle = await fetchRuleEngineBundleWithSync({ force: options?.force });
+      setEmpresa(bundle.empresa);
+      setSiteContent(bundle.siteContent);
+      setPartnersPublic(bundle.partnersPublic);
+      setVisaCategories(bundle.visaCategories);
+      setVisaRequirements(bundle.visaRequirements);
+      setLegalSources(bundle.legalSources);
+      setActiveDiagnosticRules(bundle.activeDiagnosticRules);
+      setCatalogSource(bundle.source);
+      if (bundle.savedAt) {
+        setLastRulesSyncAt(bundle.savedAt);
+      }
+      return bundle.fromCloud;
+    },
+    [],
+  );
 
-  const refreshPublicData = useCallback(async (): Promise<void> => {
-    await refreshPublicDataWithStatus();
-  }, [refreshPublicDataWithStatus]);
+  // Explicit callers (admin CMS/catalog/partner save handlers) default to force=true so edits publish immediately
+  const refreshPublicData = useCallback(
+    async (options?: { force?: boolean }): Promise<void> => {
+      await refreshPublicDataWithStatus({ force: options?.force ?? true });
+    },
+    [refreshPublicDataWithStatus],
+  );
 
   useEffect(() => {
-    void refreshPublicData();
+    // Initial mount uses 6-hour local snapshot cache (0 Firestore reads on warm page loads)
+    void refreshPublicDataWithStatus({ force: false });
     void Promise.all([hydrateRuleEngineLogsFromIdb(), hydratePendingDiagnosticsFromIdb()]).then(() => {
       setPendingOfflineCounts(countPendingOfflineItems());
     });
@@ -374,23 +387,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAiRuntimeReason(notice.reason || null);
       setPendingOfflineCounts(countPendingOfflineItems());
     });
-    const unsubPartnersPublic =
-      import.meta.env.DEV && isDevE2eActive()
-        ? () => undefined
-        : subscribePartnersPublicLive(
-            (livePartners) => {
-              setPartnersPublic(livePartners);
-              updatePartnersInOfflineSnapshot(livePartners);
-            },
-            () => {
-              // Fallback silencioso caso o cliente esteja offline
-            },
-          );
     return () => {
       unsubOffline();
-      unsubPartnersPublic();
     };
-  }, [refreshPublicData]);
+  }, [refreshPublicDataWithStatus]);
 
   const forceSyncOfflineData = useCallback(async (): Promise<OfflineSyncResultSummary> => {
     setSyncingOffline(true);
@@ -414,7 +414,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }
 
-      const syncedCatalog = await refreshPublicDataWithStatus();
+      const syncedCatalog = await refreshPublicDataWithStatus({ force: true });
 
       let syncedLeads = 0;
       const pendingDiags = listPendingOfflineDiagnostics();
@@ -476,7 +476,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window === 'undefined') return;
     const handleOnline = () => {
       setIsOnline(true);
-      void forceSyncOfflineData();
+      // Only trigger cloud sync automatically when there are queued offline items waiting to upload
+      if (countPendingOfflineItems().total > 0 && !isQuotaCooldownActive()) {
+        void forceSyncOfflineData();
+      }
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -506,8 +509,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearAdminVerificationCache();
       const adminCheck = await verifyAndEnsureAdminAccess(fbUser, { force: true });
       if (adminCheck.authorized && adminCheck.profile) {
-        await runIdempotentSeedsIfAdmin('admin');
-        await refreshPublicData();
+        const seededChanges = await runIdempotentSeedsIfAdmin('admin');
+        if (seededChanges) {
+          await refreshPublicDataWithStatus({ force: true });
+        }
         return adminCheck.profile;
       }
     }
@@ -530,7 +535,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const userRef = doc(db, 'users', fbUser.uid);
-    const snap = await getDoc(userRef);
+    const snap = await safeGetDoc(userRef);
     const now = new Date().toISOString();
 
     const resolved = resolveUserProfileFromFirestoreData({
@@ -551,15 +556,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (profile.role === 'admin' && profile.status === 'ativo') {
-      await runIdempotentSeedsIfAdmin('admin');
-      await refreshPublicData();
+      const seededChanges = await runIdempotentSeedsIfAdmin('admin');
+      if (seededChanges) {
+        await refreshPublicDataWithStatus({ force: true });
+      }
     } else if (profile.role === 'cliente') {
       // Força sincronização completa de users/{uid}.clientId, status='ativo' e clients/{id}.userId
       // durante o próprio login antes de liberar o Portal do Cliente.
       profile = await linkGoogleUserToClientOrLead(profile, { force: true });
     }
     return profile;
-  }, [refreshPublicData]);
+  }, [refreshPublicDataWithStatus]);
 
   const syncUserDocument = useCallback(
     (fbUser: User): Promise<UserProfile> => {
@@ -727,6 +734,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!activeAuthUid) return;
     if (import.meta.env.DEV && isDevE2eActive()) return;
+    if (isQuotaCooldownActive()) return;
 
     const unsubUser = onSnapshot(
       doc(db, 'users', activeAuthUid),
@@ -776,6 +784,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       },
       (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          return;
+        }
         console.warn(
           `[Auth] Listener de permissões users/${activeAuthUid}:`,
           err instanceof Error ? err.message : String(err),

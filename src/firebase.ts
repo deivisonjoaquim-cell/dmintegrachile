@@ -1,10 +1,23 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import { getMessaging, isSupported as isMessagingSupported, type Messaging } from 'firebase/messaging';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import { reportAppError } from './services/errorService';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+} from './utils/firestoreQuotaGuard';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const firebaseProjectId = firebaseConfig.projectId;
@@ -18,7 +31,26 @@ export const firebaseConfigSummary = {
   appId: firebaseConfig.appId,
 } as const;
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function initPersistentFirestore(): Firestore {
+  if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+        },
+        firebaseConfig.firestoreDatabaseId,
+      );
+    } catch {
+      // Fallback safely if already initialized (e.g. HMR) or IndexedDB restricted
+    }
+  }
+  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+export const db = initPersistentFirestore();
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 auth.languageCode = 'pt-BR';
@@ -80,6 +112,9 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null,
 ): never {
+  if (isQuotaExceededError(error)) {
+    markQuotaExceeded(error instanceof Error ? error.message : String(error));
+  }
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -108,21 +143,39 @@ export function handleFirestoreError(
   throw enrichedError;
 }
 
-export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'config', 'empresa'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Erro de conexão com o Firestore. Verifique a configuração do Firebase.');
-      reportAppError(error, {
-        source: 'firestore-connection',
-        operation: OperationType.GET,
-        path: 'config/empresa',
-      });
-    }
+let bootConnectionCheckPromise: Promise<boolean> | null = null;
+
+export async function testConnection(options?: { force?: boolean }): Promise<boolean> {
+  if (isQuotaCooldownActive()) {
     return false;
   }
+  if (!options?.force && bootConnectionCheckPromise) {
+    return bootConnectionCheckPromise;
+  }
+  const run = (async () => {
+    try {
+      await getDocFromServer(doc(db, 'config', 'empresa'));
+      return true;
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        markQuotaExceeded(error instanceof Error ? error.message : String(error));
+        return false;
+      }
+      if (error instanceof Error && error.message.includes('the client is offline')) {
+        console.error('Erro de conexão com o Firestore. Verifique a configuração do Firebase.');
+        reportAppError(error, {
+          source: 'firestore-connection',
+          operation: OperationType.GET,
+          path: 'config/empresa',
+        });
+      }
+      return false;
+    }
+  })();
+  bootConnectionCheckPromise = run;
+  return run;
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}

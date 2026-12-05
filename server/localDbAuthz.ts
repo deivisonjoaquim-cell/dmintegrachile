@@ -1,0 +1,621 @@
+import type { LocalDocRecord, LocalSqliteStore } from './localSqliteDb.ts';
+import { normalizeCollectionPath, normalizeDocPath } from './localSqliteDb.ts';
+
+export type DbActorRole = 'admin' | 'consultor' | 'assistente' | 'cliente' | 'anon';
+
+export interface DbActorContext {
+  authenticated: boolean;
+  uid: string;
+  email: string;
+  role: DbActorRole;
+  status: 'ativo' | 'pendente' | 'inativo' | 'anon';
+  clientId: string | null;
+  isPrimaryAdmin: boolean;
+}
+
+export interface AuthzDecision {
+  allowed: boolean;
+  reason?: string;
+}
+
+const PUBLIC_READ_COLLECTIONS = new Set([
+  'siteContent',
+  'partnersPublic',
+  'legalSources',
+  'visaCategories',
+  'visaRequirements',
+  'diagnosticRuleVersions',
+  'mediaAssets',
+]);
+
+const STAFF_ONLY_COLLECTIONS = new Set([
+  'partners',
+  'partnerProposals',
+  'ruleEngineDecisionLogs',
+  'messageTemplates',
+  'documentTemplates',
+  'auditLogs',
+]);
+
+const FINANCIAL_STAFF_COLLECTIONS = new Set([
+  'caseFinancials',
+  'budgets',
+]);
+
+const CLIENT_OWNED_COLLECTIONS = new Set([
+  'dependents',
+  'cases',
+  'caseDocuments',
+  'deadlines',
+  'tasks',
+  'appointments',
+  'clientNotifications',
+]);
+
+export function isActiveStaff(actor: DbActorContext): boolean {
+  return (
+    actor.authenticated &&
+    actor.status === 'ativo' &&
+    (actor.role === 'admin' || actor.role === 'consultor' || actor.role === 'assistente')
+  );
+}
+
+export function isActiveAdmin(actor: DbActorContext): boolean {
+  return (
+    actor.authenticated &&
+    (actor.isPrimaryAdmin || (actor.status === 'ativo' && actor.role === 'admin'))
+  );
+}
+
+export function isActiveAdminOrConsultor(actor: DbActorContext): boolean {
+  return (
+    isActiveAdmin(actor) ||
+    (actor.authenticated && actor.status === 'ativo' && actor.role === 'consultor')
+  );
+}
+
+export function resolveDbActor(
+  store: LocalSqliteStore,
+  tokenUser: { uid: string; email: string } | null,
+  adminEmails: Set<string>,
+): DbActorContext {
+  if (!tokenUser) {
+    return {
+      authenticated: false,
+      uid: '',
+      email: '',
+      role: 'anon',
+      status: 'anon',
+      clientId: null,
+      isPrimaryAdmin: false,
+    };
+  }
+
+  const email = (tokenUser.email || '').trim().toLowerCase();
+  const isPrimaryAdmin = Boolean(email && adminEmails.has(email));
+  const userDoc = store.getDoc(`users/${tokenUser.uid}`);
+  const rawRole = typeof userDoc?.data?.role === 'string' ? userDoc.data.role.trim().toLowerCase() : '';
+  const rawStatus = typeof userDoc?.data?.status === 'string' ? userDoc.data.status.trim().toLowerCase() : '';
+  const clientId =
+    typeof userDoc?.data?.clientId === 'string' && userDoc.data.clientId.trim()
+      ? userDoc.data.clientId.trim()
+      : null;
+
+  if (isPrimaryAdmin) {
+    return {
+      authenticated: true,
+      uid: tokenUser.uid,
+      email,
+      role: 'admin',
+      status: 'ativo',
+      clientId,
+      isPrimaryAdmin: true,
+    };
+  }
+
+  const validRole: DbActorRole =
+    rawRole === 'admin' || rawRole === 'consultor' || rawRole === 'assistente' || rawRole === 'cliente'
+      ? rawRole
+      : 'cliente';
+  const validStatus: 'ativo' | 'pendente' | 'inativo' =
+    rawStatus === 'ativo' || rawStatus === 'pendente' || rawStatus === 'inativo'
+      ? rawStatus
+      : 'ativo';
+
+  return {
+    authenticated: true,
+    uid: tokenUser.uid,
+    email,
+    role: validRole,
+    status: validStatus,
+    clientId,
+    isPrimaryAdmin: false,
+  };
+}
+
+export function actorOwnsClientId(
+  store: LocalSqliteStore,
+  actor: DbActorContext,
+  targetClientId: unknown,
+): boolean {
+  if (!actor.authenticated || typeof targetClientId !== 'string' || !targetClientId.trim()) {
+    return false;
+  }
+  const cid = targetClientId.trim();
+  if (actor.clientId && actor.clientId === cid) return true;
+  const clientDoc = store.getDoc(`clients/${cid}`);
+  if (!clientDoc) return false;
+  const cUid = typeof clientDoc.data.userId === 'string' ? clientDoc.data.userId : '';
+  const cEmail = typeof clientDoc.data.email === 'string' ? clientDoc.data.email.trim().toLowerCase() : '';
+  return (cUid !== '' && cUid === actor.uid) || (actor.email !== '' && cEmail === actor.email);
+}
+
+function splitPath(p: string): string[] {
+  return p.split('/').filter(Boolean);
+}
+
+export function canReadDocument(
+  store: LocalSqliteStore,
+  actor: DbActorContext,
+  docPath: string,
+  docData: Record<string, unknown> | null,
+): AuthzDecision {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+
+  // Admin can read everything
+  if (isActiveAdmin(actor)) return { allowed: true };
+
+  // Public collections
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) {
+    if (root === 'siteContent' && docData && docData.ativo === false && !isActiveStaff(actor)) {
+      return { allowed: false, reason: 'Conteúdo inativo.' };
+    }
+    return { allowed: true };
+  }
+
+  // config/*
+  if (collectionPath === 'config') {
+    if (docId === 'empresa') return { allowed: true };
+    if (docId === 'bancario') return { allowed: false, reason: 'Somente administradores podem ler dados bancários.' };
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Permissão restrita à equipe.' };
+  }
+
+  // diagnosticSessions (public token-based resume)
+  if (collectionPath === 'diagnosticSessions') {
+    return { allowed: true };
+  }
+
+  // clientTestimonials (approved & authorized are public; staff reads all)
+  if (collectionPath === 'clientTestimonials') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: true };
+    return docData.aprovado === true && docData.autorizado === true
+      ? { allowed: true }
+      : { allowed: false, reason: 'Depoimento aguardando moderação.' };
+  }
+
+  // users/{uid}
+  if (collectionPath === 'users') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: 'Permissão insuficiente para ler este perfil.' };
+  }
+
+  // users/{uid}/identityDocuments or users/{uid}/costSimulations
+  if (segs.length === 3 && segs[0] === 'users') {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: 'Acesso negado a registros privados de outro usuário.' };
+  }
+
+  // adminAudit/painel/logs
+  if (collectionPath === 'adminAudit/painel/logs') {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Logs administrativos restritos à equipe.' };
+  }
+
+  // clientBackups & chunks (admin only — already returned true above for admin)
+  if (root === 'clientBackups') {
+    return { allowed: false, reason: 'Backups restritos a administradores.' };
+  }
+
+  // Financial collections (admin & consultor only, except financialRecords own client read)
+  if (segs.length === 1 && FINANCIAL_STAFF_COLLECTIONS.has(root)) {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (root === 'budgets' && docData && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Dados financeiros restritos a administradores e consultores.' };
+  }
+
+  if (collectionPath === 'financialRecords') {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: 'Lançamento financeiro restrito.' };
+  }
+
+  if (collectionPath === 'generatedDocuments') {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (isActiveStaff(actor)) {
+      return !docData || docData.financeiro !== true
+        ? { allowed: true }
+        : { allowed: false, reason: 'Documento financeiro restrito.' };
+    }
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Documento não liberado.' };
+  }
+
+  if (collectionPath === 'viabilityAssessments') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Parecer não liberado.' };
+  }
+
+  // Staff-only collections
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Recurso restrito à equipe.' };
+  }
+
+  // leads
+  if (collectionPath === 'leads') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: 'Permissão insuficiente.' };
+    const leadEmail = typeof docData.email === 'string' ? docData.email.trim().toLowerCase() : '';
+    if (actor.authenticated && actor.email && leadEmail === actor.email) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para ler este lead.' };
+  }
+
+  // clients
+  if (collectionPath === 'clients') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docId)) return { allowed: true };
+    if (docData) {
+      const cUid = typeof docData.userId === 'string' ? docData.userId : '';
+      const cEmail = typeof docData.email === 'string' ? docData.email.trim().toLowerCase() : '';
+      if (actor.authenticated && ((cUid && cUid === actor.uid) || (actor.email && cEmail === actor.email))) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para ler este cliente.' };
+  }
+
+  // communicationLogs
+  if (collectionPath === 'communicationLogs') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: 'Permissão insuficiente.' };
+    if (actor.authenticated && docData.remetenteUid === actor.uid) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: 'Mensagem restrita.' };
+  }
+
+  // fcmTokens
+  if (collectionPath === 'fcmTokens') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actor.authenticated && docData.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: 'Token restrito.' };
+  }
+
+  // Client-owned collections (cases, caseDocuments, dependents, deadlines, tasks, appointments, clientNotifications)
+  if (segs.length === 1 && CLIENT_OWNED_COLLECTIONS.has(root)) {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: 'Registro restrito ao titular.' };
+  }
+
+  // Default deny for unknown collections unless staff
+  return isActiveStaff(actor)
+    ? { allowed: true }
+    : { allowed: false, reason: 'Acesso negado para esta coleção.' };
+}
+
+export function filterReadableDocs(
+  store: LocalSqliteStore,
+  actor: DbActorContext,
+  rawCollectionPath: string,
+  docs: LocalDocRecord[],
+): LocalDocRecord[] {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  if (isActiveAdmin(actor)) return docs;
+
+  // Fast-path for public collections
+  const segs = splitPath(collectionPath);
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(segs[0]) && segs[0] !== 'siteContent') {
+    return docs;
+  }
+
+  return docs.filter((item) => canReadDocument(store, actor, item.path, item.data).allowed);
+}
+
+export function canQueryCollection(
+  actor: DbActorContext,
+  rawCollectionPath: string,
+): AuthzDecision {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+
+  if (isActiveAdmin(actor)) return { allowed: true };
+
+  if (
+    (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) ||
+    collectionPath === 'clientTestimonials' ||
+    collectionPath === 'diagnosticSessions'
+  ) {
+    return { allowed: true };
+  }
+
+  if (root === 'clientBackups') {
+    return { allowed: false, reason: 'Backups restritos a administradores.' };
+  }
+
+  if (collectionPath === 'config') {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Configurações restritas à equipe.' };
+  }
+
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Coleção restrita à equipe.' };
+  }
+
+  if (collectionPath === 'adminAudit/painel/logs') {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Auditoria restrita à equipe.' };
+  }
+
+  if (collectionPath === 'caseFinancials') {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Financeiro restrito a administradores e consultores.' };
+  }
+
+  if (segs.length === 3 && segs[0] === 'users') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    return actor.authenticated && actor.uid === segs[1]
+      ? { allowed: true }
+      : { allowed: false, reason: 'Acesso negado.' };
+  }
+
+  if (!actor.authenticated) {
+    return { allowed: false, reason: 'Autenticação necessária para listar esta coleção.' };
+  }
+
+  return { allowed: true };
+}
+
+export function canWriteDocument(
+  store: LocalSqliteStore,
+  actor: DbActorContext,
+  op: 'set' | 'update' | 'delete',
+  docPath: string,
+  payload: Record<string, unknown> | undefined,
+): AuthzDecision {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  const existing = store.getDoc(docPath);
+
+  if (isActiveAdmin(actor)) return { allowed: true };
+
+  // config/* -> admin only
+  if (collectionPath === 'config') {
+    return { allowed: false, reason: 'Somente administradores podem alterar configurações.' };
+  }
+
+  // clientBackups -> admin only
+  if (root === 'clientBackups') {
+    return { allowed: false, reason: 'Somente administradores podem gerenciar backups.' };
+  }
+
+  // users/{uid}
+  if (collectionPath === 'users') {
+    if (op === 'delete') {
+      return { allowed: false, reason: 'Somente administradores podem remover usuários.' };
+    }
+    if (!actor.authenticated || docId !== actor.uid) {
+      return { allowed: false, reason: 'Você só pode atualizar seu próprio perfil.' };
+    }
+    // Block self role/status escalation
+    const attemptedRole = typeof payload?.role === 'string' ? payload.role.trim().toLowerCase() : null;
+    if (!existing) {
+      if (attemptedRole && attemptedRole !== 'cliente') {
+        return { allowed: false, reason: 'Não é permitido atribuir perfil privilegiado.' };
+      }
+      return { allowed: true };
+    }
+    const existingRole = typeof existing.data.role === 'string' ? existing.data.role : 'cliente';
+    if (attemptedRole && attemptedRole !== existingRole) {
+      return { allowed: false, reason: 'Somente administradores podem alterar perfis de acesso.' };
+    }
+    return { allowed: true };
+  }
+
+  // users/{uid}/identityDocuments & users/{uid}/costSimulations
+  if (segs.length === 3 && segs[0] === 'users') {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: 'Você só pode gerenciar seus próprios registros privados.' };
+  }
+
+  // Public creations: leads, partnerProposals, ruleEngineDecisionLogs, diagnosticSessions, clientTestimonials
+  if (collectionPath === 'diagnosticSessions') {
+    return op === 'delete' && !isActiveStaff(actor)
+      ? { allowed: false, reason: 'Permissão insuficiente.' }
+      : { allowed: true };
+  }
+
+  if (collectionPath === 'leads') {
+    if (op === 'delete') return { allowed: false, reason: 'Somente administradores podem excluir leads.' };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!existing && op === 'set') return { allowed: true };
+    // Allow lead owner or active session update of non-internal fields
+    if (existing && actor.authenticated) {
+      const leadEmail = typeof existing.data.email === 'string' ? existing.data.email.trim().toLowerCase() : '';
+      if (leadEmail && leadEmail === actor.email) return { allowed: true };
+    }
+    if (existing && payload?.sessionToken && payload.sessionToken === existing.data.sessionToken) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para alterar este diagnóstico.' };
+  }
+
+  if (collectionPath === 'partnerProposals') {
+    if (!existing && op === 'set') return { allowed: true };
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Gestão de propostas restrita à equipe.' };
+  }
+
+  if (collectionPath === 'ruleEngineDecisionLogs') {
+    if (!existing && op === 'set') return { allowed: true };
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Logs de decisão são somente leitura.' };
+  }
+
+  if (collectionPath === 'clientTestimonials') {
+    if (!existing && op === 'set' && payload?.aprovado !== true) return { allowed: true };
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Moderação de depoimentos restrita à equipe.' };
+  }
+
+  // Financial collections (admin & consultor only)
+  if (
+    collectionPath === 'caseFinancials' ||
+    collectionPath === 'budgets' ||
+    collectionPath === 'financialRecords'
+  ) {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Operação financeira restrita a administradores e consultores.' };
+  }
+
+  // clients
+  if (collectionPath === 'clients') {
+    if (op === 'delete') return { allowed: false, reason: 'Somente administradores podem excluir clientes.' };
+    if (isActiveStaff(actor)) return { allowed: true };
+    // Allow client to link their own userId when email matches
+    if (existing && op === 'update' && actor.authenticated) {
+      const cEmail = typeof existing.data.email === 'string' ? existing.data.email.trim().toLowerCase() : '';
+      if (actor.email && cEmail === actor.email && payload && Object.keys(payload).every((k) => k === 'userId' || k === 'updatedAt')) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: 'Alteração de clientes restrita à equipe.' };
+  }
+
+  // partners & partnersPublic
+  if (collectionPath === 'partners' || collectionPath === 'partnersPublic') {
+    if (op === 'delete' && !isActiveAdmin(actor)) {
+      return isActiveStaff(actor)
+        ? { allowed: true }
+        : { allowed: false, reason: 'Gestão de parceiros restrita à equipe.' };
+    }
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Gestão de parceiros restrita à equipe.' };
+  }
+
+  // caseDocuments (staff full; client can update own document upload)
+  if (collectionPath === 'caseDocuments') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op !== 'delete' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para alterar este documento.' };
+  }
+
+  // generatedDocuments (staff full; client can sign released own doc)
+  if (collectionPath === 'generatedDocuments') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (
+      op !== 'delete' &&
+      existing &&
+      existing.data.liberadoAoCliente === true &&
+      actorOwnsClientId(store, actor, existing.data.clientId)
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para assinar este documento.' };
+  }
+
+  // tasks (staff full; client can create own task/request)
+  if (collectionPath === 'tasks') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === 'set' && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para alterar tarefas.' };
+  }
+
+  // communicationLogs (staff full; client can send chat messages and mark own messages read)
+  if (collectionPath === 'communicationLogs') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: 'Autenticação necessária.' };
+    if (op === 'set' && !existing) {
+      if (payload?.remetenteUid === actor.uid && payload?.canal === 'Chat Portal') {
+        return { allowed: true };
+      }
+    }
+    if (op === 'update' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para alterar esta comunicação.' };
+  }
+
+  // clientNotifications (staff full; client can mark own notifications read)
+  if (collectionPath === 'clientNotifications') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === 'update' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Permissão insuficiente para alterar notificações.' };
+  }
+
+  // fcmTokens (own user or staff)
+  if (collectionPath === 'fcmTokens') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: 'Autenticação necessária.' };
+    if (!existing && payload?.uid === actor.uid) return { allowed: true };
+    if (existing && existing.data.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: 'Permissão insuficiente para este token.' };
+  }
+
+  // auditLogs (any authenticated user can insert)
+  if (collectionPath === 'auditLogs') {
+    if (op === 'set' && !existing && actor.authenticated) return { allowed: true };
+    return isActiveAdmin(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Logs de auditoria são imutáveis.' };
+  }
+
+  // adminAudit/painel/logs (staff insert only)
+  if (collectionPath === 'adminAudit/painel/logs') {
+    if (op === 'set' && !existing && isActiveStaff(actor)) return { allowed: true };
+    return { allowed: false, reason: 'Logs administrativos são imutáveis.' };
+  }
+
+  // All remaining collections -> active staff only
+  return isActiveStaff(actor)
+    ? { allowed: true }
+    : { allowed: false, reason: 'Ação restrita à equipe autorizada.' };
+}

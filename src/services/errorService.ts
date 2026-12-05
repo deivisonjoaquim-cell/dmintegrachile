@@ -1,3 +1,5 @@
+import { markQuotaExceeded } from '../utils/firestoreQuotaGuard';
+
 export type AppErrorLevel = 'error' | 'warning' | 'info';
 
 export type AppErrorCategory =
@@ -41,6 +43,7 @@ type ErrorListener = (entries: AppErrorLogEntry[]) => void;
 const MAX_ACTIVE_TOASTS = 4;
 const MAX_LOG_HISTORY = 100;
 const DEDUPE_WINDOW_MS = 4000;
+const QUOTA_DEDUPE_WINDOW_MS = 60_000;
 
 let activeNotifications: AppErrorLogEntry[] = [];
 const logHistory: AppErrorLogEntry[] = [];
@@ -127,13 +130,13 @@ export function translateAppError(
   }
 
   // 2. Cota diária do Firestore excedida
-  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted') || lower.includes('resource_exhausted')) {
     return {
       category: 'firebase-quota',
       level: 'warning',
-      title: 'Limite diário do banco de dados atingido',
-      message: 'A cota gratuita de leituras/escritas do Firestore foi atingida no momento.',
-      actionHint: 'Os dados já carregados continuam visíveis. Tente novamente após a renovação da cota.',
+      title: 'Limite diário de sincronização atingido',
+      message: 'A cota diária gratuita do Firestore foi atingida temporariamente. Os dados já carregados permanecem acessíveis em cache.',
+      actionHint: 'Novas gravações na nuvem serão retomadas automaticamente após a renovação diária da cota.',
       path: effectivePath,
       operation: effectiveOp,
       rawError: effectiveRaw,
@@ -370,10 +373,15 @@ export function reportAppError(
     }
   }
 
+  if (entry.category === 'firebase-quota') {
+    markQuotaExceeded(entry.rawError, nowMs);
+  }
+
   if (!options?.silent) {
     const fingerprint = `${entry.category}|${entry.title}|${entry.message}`;
     const lastSeen = recentFingerprints.get(fingerprint);
-    if (!lastSeen || nowMs - lastSeen > DEDUPE_WINDOW_MS) {
+    const dedupeWindow = entry.category === 'firebase-quota' ? QUOTA_DEDUPE_WINDOW_MS : DEDUPE_WINDOW_MS;
+    if (!lastSeen || nowMs - lastSeen > dedupeWindow) {
       recentFingerprints.set(fingerprint, nowMs);
       activeNotifications = [entry, ...activeNotifications].slice(0, MAX_ACTIVE_TOASTS);
       notifyListeners();

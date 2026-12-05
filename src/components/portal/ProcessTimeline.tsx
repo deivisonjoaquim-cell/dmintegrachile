@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { isQuotaCooldownActive } from '../../utils/firestoreQuotaGuard';
 import {
   AlertTriangle,
   ArrowRight,
@@ -146,6 +147,7 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
 
   // Sincronização em tempo real com Firestore (caso, documentos e prazos)
   useEffect(() => {
+    if (isQuotaCooldownActive()) return;
     const unsubs: (() => void)[] = [];
 
     if (activeCase?.id) {
@@ -166,7 +168,7 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
 
     if (clientId) {
       const docsUnsub = onSnapshot(
-        query(collection(db, 'caseDocuments'), where('clientId', '==', clientId)),
+        query(collection(db, 'caseDocuments'), where('clientId', '==', clientId), limit(100)),
         (snap) => {
           const allClientDocs = snap.docs.map(
             (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
@@ -184,7 +186,7 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
       unsubs.push(docsUnsub);
 
       const dlUnsub = onSnapshot(
-        query(collection(db, 'deadlines'), where('clientId', '==', clientId)),
+        query(collection(db, 'deadlines'), where('clientId', '==', clientId), limit(100)),
         (snap) => {
           const allDl = snap.docs.map(
             (d) => ({ id: d.id, ...(d.data() as Omit<Deadline, 'id'>) }) as Deadline,

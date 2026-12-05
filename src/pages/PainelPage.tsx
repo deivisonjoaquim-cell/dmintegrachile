@@ -96,10 +96,8 @@ import {
   fetchStaffWorkspaceData,
   makeId,
   saveDocumentAudited,
-  subscribeActivePartnersStaffLive,
-  subscribePartnerProposalsStaffLive,
 } from '../services/firestoreService';
-import type { CommunicationLog, Lead, Partner, PartnerProposal, SiteContent, Task, UserRole } from '../types/domain';
+import type { CommunicationLog, Lead, SiteContent, Task, UserRole } from '../types/domain';
 import { calcularUrgencias } from '../utils/caseMetrics';
 import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
@@ -273,10 +271,9 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const [workspace, setWorkspace] = useState<Awaited<ReturnType<typeof fetchStaffWorkspaceData>> | null>(null);
   const [liveChatLogs, setLiveChatLogs] = useState<CommunicationLog[]>([]);
-  const [livePartners, setLivePartners] = useState<Partner[] | null>(null);
-  const [livePartnerProposals, setLivePartnerProposals] = useState<PartnerProposal[] | null>(null);
   const [proposalsLiveSyncedAt, setProposalsLiveSyncedAt] = useState<Date | null>(null);
-  const firestore = useFirestore();
+  // Keep realtime=false here so clients and leads are not double-read alongside fetchStaffWorkspaceData
+  const firestore = useFirestore({ realtime: false });
 
   const role = userProfile?.role;
   const isStaff =
@@ -292,7 +289,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const hasLoadedWorkspaceRef = useRef(false);
 
   const loadWorkspace = useCallback(
-    async (options?: { silent?: boolean }) => {
+    async (options?: { silent?: boolean; force?: boolean }) => {
       if (authLoading) return;
       if (!userProfile || !isStaff) {
         setLoading(false);
@@ -303,14 +300,21 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setLoading(true);
       }
       try {
+        const shouldForce = Boolean(options?.force);
         const [ws, cms] = await Promise.all([
-          fetchStaffWorkspaceData(userProfile.role),
-          fetchAllSiteContentStaff().catch(() => siteContentRef.current),
+          fetchStaffWorkspaceData(userProfile.role, { force: shouldForce }),
+          shouldForce || siteContentRef.current.length === 0
+            ? fetchAllSiteContentStaff().catch(() => siteContentRef.current)
+            : Promise.resolve(siteContentRef.current),
         ]);
         hasLoadedWorkspaceRef.current = true;
         setWorkspace(ws);
         setStaffSiteContent(cms);
-        setLastSyncedAt(new Date());
+        const now = new Date();
+        setLastSyncedAt(now);
+        if (canManagePartners) {
+          setProposalsLiveSyncedAt(now);
+        }
       } catch (err) {
         reportAppError(err, { source: 'painel-workspace-load' });
       } finally {
@@ -319,7 +323,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         }
       }
     },
-    [authLoading, userProfile, isStaff],
+    [authLoading, userProfile, isStaff, canManagePartners],
   );
 
   useEffect(() => {
@@ -338,41 +342,17 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     return () => unsub();
   }, [authLoading, isStaff]);
 
-  useEffect(() => {
-    if (authLoading || !canManagePartners) {
-      setLivePartners(null);
-      setLivePartnerProposals(null);
-      setProposalsLiveSyncedAt(null);
-      return;
-    }
-    const unsubPartners = subscribeActivePartnersStaffLive(
-      (activePartners) => setLivePartners(activePartners),
-      () => undefined,
-    );
-    const unsubProposals = subscribePartnerProposalsStaffLive(
-      (proposals) => {
-        setLivePartnerProposals(proposals);
-        setProposalsLiveSyncedAt(new Date());
-      },
-      () => undefined,
-    );
-    return () => {
-      unsubPartners();
-      unsubProposals();
-    };
-  }, [authLoading, canManagePartners]);
-
   const handleRefreshAll = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([loadWorkspace({ silent: Boolean(workspace) }), firestore.refresh()]);
+      await loadWorkspace({ silent: Boolean(workspace), force: true });
       setLastSyncedAt(new Date());
       setJustSynced(true);
       setTimeout(() => setJustSynced(false), 1800);
     } finally {
       setRefreshing(false);
     }
-  }, [loadWorkspace, firestore, workspace]);
+  }, [loadWorkspace, workspace]);
 
   const effectiveWorkspace = useMemo(() => {
     if (!workspace) return null;
@@ -395,24 +375,13 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     return {
       ...workspace,
       staffUsers: mergedStaffUsers,
-      clients: !firestore.loadingClients ? firestore.clients : workspace.clients,
-      leads: !firestore.loadingDiagnostics ? firestore.diagnostics : workspace.leads,
-      partners: livePartners !== null ? livePartners : workspace.partners,
-      partnerProposals:
-        livePartnerProposals !== null ? livePartnerProposals : workspace.partnerProposals,
+      clients: workspace.clients,
+      leads: workspace.leads,
+      partners: workspace.partners,
+      partnerProposals: workspace.partnerProposals,
       communicationLogs: mergedCommunicationLogs,
     };
-  }, [
-    workspace,
-    userProfile,
-    liveChatLogs,
-    livePartners,
-    livePartnerProposals,
-    firestore.clients,
-    firestore.diagnostics,
-    firestore.loadingClients,
-    firestore.loadingDiagnostics,
-  ]);
+  }, [workspace, userProfile, liveChatLogs]);
 
   // Atalhos de teclado: "/" ou Ctrl+K abre busca global; Esc fecha popovers
   useEffect(() => {
@@ -2204,7 +2173,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     empresa={empresa}
                     partners={effectiveWorkspace.partners}
                     partnerProposals={effectiveWorkspace.partnerProposals}
-                    proposalsLiveSynced={livePartnerProposals !== null}
+                    proposalsLiveSynced={Boolean(proposalsLiveSyncedAt)}
                     proposalsLastSyncedAt={proposalsLiveSyncedAt}
                     legalSources={legalSources}
                     visaCategories={visaCategories}

@@ -3,8 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -15,6 +14,13 @@ import { useApp } from '../contexts/AppContext';
 import { db, handleFirestoreError, OperationType, testConnection } from '../firebase';
 import { translateAppError } from '../services/errorService';
 import { makeId } from '../services/firestoreService';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+  safeGetDoc,
+  safeGetDocs,
+} from '../utils/firestoreQuotaGuard';
 import {
   devE2eDeleteDocument,
   devE2eSaveDocument,
@@ -180,7 +186,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       return subscribeDevE2eChanges(syncFromDevStore);
     }
 
-    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !userProfile) {
+    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !userProfile || isQuotaCooldownActive()) {
       setLoadingClients(false);
       setLoadingDiagnostics(false);
       return;
@@ -190,11 +196,11 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
     setLoadingDiagnostics(true);
 
     const clientConstraints: QueryConstraint[] = isActiveStaff
-      ? []
-      : [where('userId', '==', userProfile.uid)];
+      ? [limit(250)]
+      : [where('userId', '==', userProfile.uid), limit(25)];
     const leadConstraints: QueryConstraint[] = isActiveStaff
-      ? []
-      : [where('email', '==', userProfile.email.toLowerCase())];
+      ? [limit(250)]
+      : [where('email', '==', userProfile.email.toLowerCase()), limit(50)];
 
     const unsubClients = onSnapshot(
       query(collection(db, 'clients'), ...clientConstraints),
@@ -205,6 +211,10 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       },
       (err) => {
         setLoadingClients(false);
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          return;
+        }
         captureSnapshotError(err, OperationType.LIST, 'clients', setError);
       },
     );
@@ -218,6 +228,10 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       },
       (err) => {
         setLoadingDiagnostics(false);
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          return;
+        }
         captureSnapshotError(err, OperationType.LIST, 'leads', setError);
       },
     );
@@ -242,15 +256,15 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
     setLoadingDiagnostics(true);
     try {
       const clientQ = isActiveStaff
-        ? collection(db, 'clients')
-        : query(collection(db, 'clients'), where('userId', '==', userProfile.uid));
+        ? query(collection(db, 'clients'), limit(250))
+        : query(collection(db, 'clients'), where('userId', '==', userProfile.uid), limit(25));
       const leadQ = isActiveStaff
-        ? collection(db, 'leads')
-        : query(collection(db, 'leads'), where('email', '==', userProfile.email.toLowerCase()));
+        ? query(collection(db, 'leads'), limit(250))
+        : query(collection(db, 'leads'), where('email', '==', userProfile.email.toLowerCase()), limit(50));
 
       const [cSnap, lSnap] = await Promise.all([
-        getDocs(clientQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'clients')),
-        getDocs(leadQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'leads')),
+        safeGetDocs(clientQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'clients')),
+        safeGetDocs(leadQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'leads')),
       ]);
 
       setClients(sortByNewest(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Client, 'id'>) }))));
@@ -480,7 +494,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
   const getDiagnosticSession = useCallback(async (token: string): Promise<DiagnosticSession | null> => {
     if (!token || token.length < 20) return null;
     try {
-      const snap = await getDoc(doc(db, 'diagnosticSessions', token));
+      const snap = await safeGetDoc(doc(db, 'diagnosticSessions', token));
       if (!snap.exists()) return null;
       const data = snap.data() as DiagnosticSession;
       if (data.expiraEmMs && data.expiraEmMs <= Date.now()) {

@@ -8,7 +8,7 @@ import {
   setDoc,
   updateDoc,
   type QueryConstraint,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import { resolveOfficialBrandUrl } from '../constants/brandAssets';
 import { DEFAULT_EMPRESA_CONFIG } from '../data/seeds';
 import { db, handleFirestoreError, OperationType } from '../firebase';
