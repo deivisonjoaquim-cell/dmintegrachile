@@ -26,18 +26,14 @@ import {
   subscribeDevE2eChanges,
 } from '../utils/devE2eBridge';
 
+import {
+  isPermissionDeniedLike,
+  shouldRetryPermissionError,
+  shouldSuppressPermissionError,
+} from '../utils/firestorePermissionRecovery';
+
 function isPermissionDeniedError(err: unknown): boolean {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code?: unknown }).code || '').toLowerCase()
-      : '';
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-  return (
-    code.includes('permission-denied') ||
-    msg.includes('permission-denied') ||
-    msg.includes('missing or insufficient permissions') ||
-    msg.includes('insufficient permissions')
-  );
+  return isPermissionDeniedLike(err);
 }
 
 /**
@@ -76,13 +72,17 @@ export function subscribeClientDocumentChat(
     return subscribeDevE2eChanges(emit);
   }
 
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => {};
+  }
+
   let disposed = false;
   let retriedAfterSync = false;
   let fellBackToUid = false;
   let activeUnsub: Unsubscribe | null = null;
 
   const attachListener = (mode: 'clientId' | 'remetenteUid') => {
-    if (disposed || isQuotaCooldownActive()) return;
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
     const uid = auth.currentUser?.uid || '';
     const q =
       mode === 'remetenteUid' && uid
@@ -113,7 +113,17 @@ export function subscribeClientDocumentChat(
           onError?.(err);
           return;
         }
-        if (!disposed && !retriedAfterSync && isPermissionDeniedError(err) && auth.currentUser) {
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
           retriedAfterSync = true;
           activeUnsub?.();
           activeUnsub = null;
@@ -161,36 +171,71 @@ export function subscribeStaffDocumentChat(
     emit();
     return subscribeDevE2eChanges(emit);
   }
-  if (isQuotaCooldownActive()) {
+  if (!auth.currentUser || isQuotaCooldownActive()) {
     return () => undefined;
   }
-  const q = query(
-    collection(db, 'communicationLogs'),
-    where('canal', '==', 'Chat Portal'),
-    limit(40),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs.map((d) => ({
-        id: d.id,
-        ...(d.data() as Omit<CommunicationLog, 'id'>),
-      }));
-      onUpdate(sortChatMessagesChronologically(list));
-    },
-    (err) => {
-      if (isQuotaExceededError(err)) {
-        markQuotaExceeded(err instanceof Error ? err.message : String(err));
-        onError?.(err);
-        return;
-      }
-      try {
-        handleFirestoreError(err, OperationType.LIST, 'communicationLogs');
-      } catch (handledErr) {
-        onError?.(handledErr);
-      }
-    },
-  );
+
+  let disposed = false;
+  let retried = false;
+  let activeUnsub: Unsubscribe | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(
+      collection(db, 'communicationLogs'),
+      where('canal', '==', 'Chat Portal'),
+      limit(40),
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<CommunicationLog, 'id'>),
+        }));
+        onUpdate(sortChatMessagesChronologically(list));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retried,
+          })
+        ) {
+          retried = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void auth.currentUser?.getIdToken(true).catch(() => undefined).finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'communicationLogs');
+        } catch (handledErr) {
+          onError?.(handledErr);
+        }
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
 }
 
 export async function sendClientDocumentQuestion(params: {

@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  createDeduplicatedRecoveryRunner,
+  isPermissionDeniedLike,
+  shouldRetryPermissionError,
+  shouldSuppressPermissionError,
+} from './firestorePermissionRecovery';
+
+describe('firestorePermissionRecovery — permission detection, suppression, and coalesced retry', () => {
+  it('detects FirebaseError codes and message variants for permission-denied', () => {
+    assert.equal(
+      isPermissionDeniedLike({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }),
+      true,
+    );
+    assert.equal(
+      isPermissionDeniedLike(new Error('FirebaseError: Missing or insufficient permissions.')),
+      true,
+    );
+    assert.equal(
+      isPermissionDeniedLike(new Error('Quota exceeded')),
+      false,
+    );
+    assert.equal(isPermissionDeniedLike(null), false);
+  });
+
+  it('suppresses permission-denied bursts when no Firebase auth user is active (sign-out race)', () => {
+    const err = { code: 'permission-denied', message: 'Missing or insufficient permissions.' };
+    assert.equal(shouldSuppressPermissionError(err, false), true);
+    assert.equal(shouldSuppressPermissionError(err, true), false);
+    assert.equal(shouldSuppressPermissionError(new Error('network error'), false), false);
+  });
+
+  it('triggers exactly one automatic retry while signed in', () => {
+    const err = new Error('Missing or insufficient permissions.');
+    assert.equal(
+      shouldRetryPermissionError({ err, hasActiveAuthUser: true, alreadyRetried: false }),
+      true,
+    );
+    assert.equal(
+      shouldRetryPermissionError({ err, hasActiveAuthUser: true, alreadyRetried: true }),
+      false,
+    );
+    assert.equal(
+      shouldRetryPermissionError({ err, hasActiveAuthUser: false, alreadyRetried: false }),
+      false,
+    );
+  });
+
+  it('coalesces concurrent recovery invocations into a single in-flight run', async () => {
+    let calls = 0;
+    const runner = createDeduplicatedRecoveryRunner(async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return true;
+    });
+
+    const [a, b, c] = await Promise.all([runner(), runner(), runner()]);
+    assert.equal(a, true);
+    assert.equal(b, true);
+    assert.equal(c, true);
+    assert.equal(calls, 1);
+
+    // Next invocation after settlement starts a fresh run
+    const d = await runner();
+    assert.equal(d, true);
+    assert.equal(calls, 2);
+  });
+
+  it('keeps firestore.rules client-portal allow list aligned with isClientListingOwnPortal across all 12 collections', () => {
+    const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.match(rules, /function isClientListingOwnPortal\(clientId\)/);
+
+    const clientCollections = [
+      'dependents',
+      'cases',
+      'caseFinancials',
+      'caseDocuments',
+      'tasks',
+      'deadlines',
+      'appointments',
+      'viabilityAssessments',
+      'budgets',
+      'financialRecords',
+      'generatedDocuments',
+      'clientNotifications',
+    ];
+
+    for (const col of clientCollections) {
+      const matchBlock = rules.match(new RegExp(`match \\/${col}\\/\\{[^}]+\\} \\{[\\s\\S]*?allow list:[^;]+;`));
+      assert.ok(matchBlock, `Expected allow list rule for collection ${col}`);
+      assert.match(
+        matchBlock[0],
+        /isClientListingOwnPortal\(existing\(\)\.clientId\)/,
+        `Collection ${col} allow list should use isClientListingOwnPortal(existing().clientId)`,
+      );
+    }
+  });
+});

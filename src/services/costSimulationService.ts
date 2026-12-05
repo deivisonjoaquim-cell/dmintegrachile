@@ -15,7 +15,11 @@ import {
   markQuotaExceeded,
   safeGetDocs,
 } from '../utils/firestoreQuotaGuard';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  shouldRetryPermissionError,
+  shouldSuppressPermissionError,
+} from '../utils/firestorePermissionRecovery';
 import type {
   ChileCityId,
   ClientCostSimulation,
@@ -112,33 +116,67 @@ export function subscribeUserCostSimulations(
     emit();
     return subscribeDevE2eChanges(emit);
   }
-  if (isQuotaCooldownActive()) {
+  if (!auth.currentUser || isQuotaCooldownActive()) {
     return () => undefined;
   }
   const colPath = getCostSimulationsPath(uid);
-  const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid), limit(30));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map((d) => ({
-        ...(d.data() as ClientCostSimulation),
-        id: d.id,
-      }));
-      onData(sortCostSimulationsNewestFirst(items));
-    },
-    (error) => {
-      if (isQuotaExceededError(error)) {
-        markQuotaExceeded(error instanceof Error ? error.message : String(error));
+  let disposed = false;
+  let retried = false;
+  let activeUnsub: Unsubscribe | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid), limit(30));
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map((d) => ({
+          ...(d.data() as ClientCostSimulation),
+          id: d.id,
+        }));
+        onData(sortCostSimulationsNewestFirst(items));
+      },
+      (error) => {
+        if (isQuotaExceededError(error)) {
+          markQuotaExceeded(error instanceof Error ? error.message : String(error));
+          if (onError) onError(error);
+          return;
+        }
+        if (shouldSuppressPermissionError(error, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err: error,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retried,
+          })
+        ) {
+          retried = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void auth.currentUser?.getIdToken(true).catch(() => undefined).finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de ${colPath}:`,
+          error instanceof Error ? error.message : String(error),
+        );
         if (onError) onError(error);
-        return;
-      }
-      console.warn(
-        `[Portal] Falha na assinatura de ${colPath}:`,
-        error instanceof Error ? error.message : String(error),
-      );
-      if (onError) onError(error);
-    },
-  );
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
 }
 
 export async function saveUserCostSimulation(

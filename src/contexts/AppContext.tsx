@@ -734,6 +734,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!activeAuthUid) return;
     if (import.meta.env.DEV && isDevE2eActive()) return;
+    if (!auth.currentUser) return;
     if (isQuotaCooldownActive()) return;
 
     const unsubUser = onSnapshot(
@@ -819,6 +820,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!activeClientUid || !activeClientId) return;
     if (import.meta.env.DEV && isDevE2eActive()) return;
+    if (!auth.currentUser) return;
+    if (isQuotaCooldownActive()) return;
 
     const unsubClient = onSnapshot(
       doc(db, 'clients', activeClientId),
@@ -989,21 +992,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(null);
       return;
     }
+    // Limpa o estado de autenticação ANTES de revogar o token no Firebase Auth para que
+    // todos os listeners `onSnapshot` ativos sejam desmontados sem disparar rajadas de `permission-denied`.
+    clearAdminVerificationCache();
+    portalSyncSeqRef.current += 1;
+    lastSyncedPortalUidRef.current = null;
+    attemptedClientLinkKeysRef.current.clear();
+    setPortalClientIfChanged(null);
+    setPortalLeads([]);
+    setPortalLinkAttemptExhausted(false);
+    setPortalAccessLoading(false);
+    setUserProfile(null);
+    setFirebaseUser(null);
+    await new Promise<void>((resolve) => {
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
     try {
       await signOut(auth);
     } catch (err) {
       reportAppError(err, { source: 'auth-logout' });
-    } finally {
-      clearAdminVerificationCache();
-      portalSyncSeqRef.current += 1;
-      lastSyncedPortalUidRef.current = null;
-      attemptedClientLinkKeysRef.current.clear();
-      setPortalClientIfChanged(null);
-      setPortalLeads([]);
-      setPortalLinkAttemptExhausted(false);
-      setPortalAccessLoading(false);
-      setUserProfile(null);
-      setFirebaseUser(null);
     }
   }, [setPortalClientIfChanged]);
 

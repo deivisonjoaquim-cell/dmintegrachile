@@ -39,6 +39,11 @@ import {
 } from '../utils/pushNotifications';
 import { buildClientNotificationReadPatch } from '../utils/clientPortalPatches';
 import { ensureSignedInClientPortalSynced, makeId } from './firestoreService';
+import {
+  isPermissionDeniedLike,
+  shouldRetryPermissionError,
+  shouldSuppressPermissionError,
+} from '../utils/firestorePermissionRecovery';
 
 export interface BrowserPushSupport {
   supported: boolean;
@@ -607,45 +612,79 @@ export function subscribeClientNotifications(
   onUpdate: (notifications: ClientNotification[]) => void,
   onError?: (err: unknown) => void,
 ): Unsubscribe {
-  if (!clientId || isQuotaCooldownActive()) {
+  if (!clientId || !auth.currentUser || isQuotaCooldownActive()) {
     onUpdate([]);
     return () => {};
   }
-  const q = query(
-    collection(db, 'clientNotifications'),
-    where('clientId', '==', clientId),
-    limit(30),
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientNotification, 'id'>) }))
-        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      onUpdate(list);
-    },
-    (err) => {
-      if (isQuotaExceededError(err)) {
-        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: Unsubscribe | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(
+      collection(db, 'clientNotifications'),
+      where('clientId', '==', clientId),
+      limit(30),
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientNotification, 'id'>) }))
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        onUpdate(list);
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void auth.currentUser
+            ?.getIdToken(true)
+            .catch(() => undefined)
+            .then(() => ensureSignedInClientPortalSynced())
+            .finally(() => {
+              if (!disposed) attach();
+            });
+          return;
+        }
+        console.warn(
+          '[Portal] Falha na assinatura de clientNotifications:',
+          err instanceof Error ? err.message : String(err),
+        );
         onError?.(err);
-        return;
-      }
-      console.warn(
-        '[Portal] Falha na assinatura de clientNotifications:',
-        err instanceof Error ? err.message : String(err),
-      );
-      onError?.(err);
-    },
-  );
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
 }
 
 function isPermissionDeniedError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-  return (
-    msg.includes('permission-denied') ||
-    msg.includes('missing or insufficient permissions') ||
-    msg.includes('insufficient permissions')
-  );
+  return isPermissionDeniedLike(err);
 }
 
 export async function markClientNotificationRead(notificationId: string): Promise<void> {

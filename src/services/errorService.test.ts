@@ -40,6 +40,18 @@ describe('errorService — Centralized Error Translation, Logging & Toast Store'
     assert.equal(res.message.startsWith('{'), false);
   });
 
+  it('uses explicit userEmail context for raw permission errors in client portal context', () => {
+    const res = translateAppError(new Error('Missing or insufficient permissions.'), {
+      source: 'live-client-case-documents',
+      path: 'caseDocuments',
+      operation: 'list',
+      userEmail: 'cliente@exemplo.com',
+    });
+    assert.equal(res.category, 'firebase-permission');
+    assert.match(res.message, /Documentos do processo/);
+    assert.match(res.actionHint || '', /cliente@exemplo\.com/);
+  });
+
   it('translates offline, quota, auth, not-found, and pdf errors accurately', () => {
     assert.equal(
       translateAppError(new Error('Failed to get document because the client is offline.')).category,

@@ -95,7 +95,7 @@ function tryParseFirestoreJson(raw: string): ParsedFirestoreJson | null {
  */
 export function translateAppError(
   error: unknown,
-  context?: { source?: string; path?: string | null; operation?: string },
+  context?: { source?: string; path?: string | null; operation?: string; userEmail?: string | null },
 ): FriendlyErrorTranslation {
   const initialMessage = error instanceof Error ? error.message : String(error ?? 'Erro desconhecido');
   const errorCode =
@@ -107,7 +107,7 @@ export function translateAppError(
   const effectiveRaw = parsedJson?.error || initialMessage;
   const effectivePath = context?.path ?? parsedJson?.path ?? null;
   const effectiveOp = context?.operation ?? parsedJson?.operationType;
-  const activeEmail = parsedJson?.authInfo?.email || null;
+  const activeEmail = parsedJson?.authInfo?.email || context?.userEmail || null;
   const lower = `${errorCode} ${effectiveRaw}`.toLowerCase();
 
   // 1. Firestore: campo undefined / argumento inválido
@@ -324,6 +324,7 @@ export function reportAppError(
     source?: string;
     path?: string | null;
     operation?: string;
+    userEmail?: string | null;
     silent?: boolean;
     levelOverride?: AppErrorLevel;
     nowMs?: number;
@@ -334,6 +335,7 @@ export function reportAppError(
     source: options?.source,
     path: options?.path,
     operation: options?.operation,
+    userEmail: options?.userEmail,
   });
 
   const entry: AppErrorLogEntry = {

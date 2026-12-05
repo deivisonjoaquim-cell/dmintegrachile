@@ -206,6 +206,7 @@ function readInitialPortalTab(): PortalTab {
 
 export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate }) => {
   const {
+    firebaseUser,
     userProfile,
     portalClient,
     portalLeads,
@@ -367,9 +368,11 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       ? portalClient?.id || userProfile?.clientId || null
       : null;
 
+  const hasActivePortalAuth = Boolean(firebaseUser);
+
   // Assinatura única em tempo real para o Chat Rápido (compartilhada entre o card e o drawer flutuante)
   useEffect(() => {
-    if (!effectiveClientId) {
+    if (!hasActivePortalAuth || !effectiveClientId) {
       setPortalChatMessages([]);
       return;
     }
@@ -379,7 +382,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       () => {},
     );
     return () => unsub();
-  }, [effectiveClientId]);
+  }, [hasActivePortalAuth, effectiveClientId]);
 
   // Mantém o registro local de cliente e leads sincronizado com as atualizações em tempo real do AppContext
   useEffect(() => {
@@ -458,7 +461,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
   // Monitoramento em tempo real dos documentos do processo no Firestore para Alertas Críticos
   useEffect(() => {
-    if (portalStage !== 'contratado' || !effectiveClientId) {
+    if (!hasActivePortalAuth || portalStage !== 'contratado' || !effectiveClientId) {
       setDocsLiveSynced(false);
       return;
     }
@@ -473,11 +476,11 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       },
     );
     return () => unsub();
-  }, [portalStage, effectiveClientId]);
+  }, [hasActivePortalAuth, portalStage, effectiveClientId]);
 
   // Monitoramento em tempo real dos documentos de identidade digitalizados (/users/{uid}/identityDocuments)
   useEffect(() => {
-    if (!userProfile?.uid) {
+    if (!hasActivePortalAuth || !userProfile?.uid) {
       setIdentityDocs([]);
       setIdentityDocsLiveSynced(false);
       return;
@@ -493,7 +496,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       },
     );
     return () => unsub();
-  }, [userProfile?.uid]);
+  }, [hasActivePortalAuth, userProfile?.uid]);
 
   const criticalDocumentAlertsSnapshot = useMemo(() => {
     const currentCase = cases[0] || null;
@@ -566,7 +569,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   ]);
 
   useEffect(() => {
-    if (portalStage !== 'contratado' || !effectiveClientId || !userProfile?.uid) return;
+    if (!hasActivePortalAuth || portalStage !== 'contratado' || !effectiveClientId || !userProfile?.uid) return;
     let active = true;
     initialNotifLoadedRef.current = false;
     seenNotifIdsRef.current = new Set();
@@ -648,7 +651,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       unsubNotifs();
       unsubFcm();
     };
-  }, [portalStage, effectiveClientId, userProfile?.uid]);
+  }, [hasActivePortalAuth, portalStage, effectiveClientId, userProfile?.uid]);
 
   const handleManualPortalRefresh = async () => {
     if (syncCheckBusy) return;

@@ -11,9 +11,10 @@ import {
   type QueryConstraint,
 } from 'firebase/firestore';
 import { useApp } from '../contexts/AppContext';
-import { db, handleFirestoreError, OperationType, testConnection } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType, testConnection } from '../firebase';
 import { translateAppError } from '../services/errorService';
 import { makeId } from '../services/firestoreService';
+import { shouldSuppressPermissionError } from '../utils/firestorePermissionRecovery';
 import {
   isQuotaCooldownActive,
   isQuotaExceededError,
@@ -186,7 +187,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       return subscribeDevE2eChanges(syncFromDevStore);
     }
 
-    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !userProfile || isQuotaCooldownActive()) {
+    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !userProfile || !auth.currentUser || isQuotaCooldownActive()) {
       setLoadingClients(false);
       setLoadingDiagnostics(false);
       return;
@@ -215,6 +216,9 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
           markQuotaExceeded(err instanceof Error ? err.message : String(err));
           return;
         }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
         captureSnapshotError(err, OperationType.LIST, 'clients', setError);
       },
     );
@@ -230,6 +234,9 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
         setLoadingDiagnostics(false);
         if (isQuotaExceededError(err)) {
           markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
           return;
         }
         captureSnapshotError(err, OperationType.LIST, 'leads', setError);

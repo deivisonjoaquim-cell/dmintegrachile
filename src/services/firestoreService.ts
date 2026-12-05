@@ -4,6 +4,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -15,6 +16,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  createDeduplicatedRecoveryRunner,
+  isPermissionDeniedLike,
+  shouldRetryPermissionError,
+  shouldSuppressPermissionError,
+} from '../utils/firestorePermissionRecovery';
 import {
   clearQuotaCooldown,
   hasCompletedSeedVersion,
@@ -472,6 +479,25 @@ export function subscribeActivePartnersStaffLive(
   );
 }
 
+const recoverClientPortalSessionOnce = createDeduplicatedRecoveryRunner(async () => {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return false;
+  await currentUser.getIdToken(true).catch(() => undefined);
+  await ensureSignedInClientPortalSynced();
+  return Boolean(auth.currentUser);
+});
+
+const recoverStaffSessionOnce = createDeduplicatedRecoveryRunner(async () => {
+  const currentUser = auth.currentUser;
+  if (!currentUser) return false;
+  await currentUser.getIdToken(true).catch(() => undefined);
+  if (isPrimaryAdminEmail(currentUser.email)) {
+    clearAdminVerificationCache();
+    await verifyAndEnsureAdminAccess(currentUser, { force: true }).catch(() => undefined);
+  }
+  return Boolean(auth.currentUser);
+});
+
 /**
  * Escuta em tempo real a coleção `partnerProposals` no Firestore para o fluxo de aprovação
  * de novos parceiros ('Pendente', 'Em Análise', 'Aprovado', 'Arquivado'), normalizando
@@ -495,26 +521,70 @@ export function subscribePartnerProposalsStaffLive(
     return subscribeDevE2eChanges(emit);
   }
 
-  return onSnapshot(
-    collection(db, 'partnerProposals'),
-    (snap) => {
-      const normalized = snap.docs.map((d) =>
-        normalizePartnerProposalRecord({
-          id: d.id,
-          ...(d.data() as Omit<PartnerProposal, 'id' | 'status'> & { status?: string }),
-        }),
-      );
-      onData(sortProposals(normalized));
-    },
-    (err) => {
-      reportAppError(err, {
-        source: 'live-partner-proposals',
-        path: 'partnerProposals',
-        operation: OperationType.LIST,
-      });
-      onError?.(err);
-    },
-  );
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    activeUnsub = onSnapshot(
+      collection(db, 'partnerProposals'),
+      (snap) => {
+        const normalized = snap.docs.map((d) =>
+          normalizePartnerProposalRecord({
+            id: d.id,
+            ...(d.data() as Omit<PartnerProposal, 'id' | 'status'> & { status?: string }),
+          }),
+        );
+        onData(sortProposals(normalized));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverStaffSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        reportAppError(err, {
+          source: 'live-partner-proposals',
+          path: 'partnerProposals',
+          operation: OperationType.LIST,
+          userEmail: auth.currentUser?.email || null,
+        });
+        onError?.(err);
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
 }
 
 /**
@@ -546,33 +616,66 @@ export function subscribeClientCaseDocumentsLive(
     return subscribeDevE2eChanges(emit);
   }
 
-  if (isQuotaCooldownActive()) {
+  if (!auth.currentUser || isQuotaCooldownActive()) {
     return () => undefined;
   }
 
-  const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId), limit(150));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map(
-        (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
-      );
-      onData(sortDocs(items));
-    },
-    (err) => {
-      if (isQuotaExceededError(err)) {
-        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(collection(db, 'caseDocuments'), where('clientId', '==', clientId), limit(150));
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
+        );
+        onData(sortDocs(items));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverClientPortalSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de caseDocuments para clientId=${clientId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
         onError?.(err);
-        return;
-      }
-      reportAppError(err, {
-        source: 'live-client-case-documents',
-        path: 'caseDocuments',
-        operation: OperationType.LIST,
-      });
-      onError?.(err);
-    },
-  );
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
 }
 
 export async function fetchVisaCatalogPublic(): Promise<{
@@ -1453,12 +1556,7 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
 // Generic Audited CRUD Helpers
 // =============================================================================
 function isFirestorePermissionError(err: unknown): boolean {
-  const raw = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-  return (
-    raw.includes('permission-denied') ||
-    raw.includes('missing or insufficient permissions') ||
-    raw.includes('insufficient permissions')
-  );
+  return isPermissionDeniedLike(err);
 }
 
 export async function saveDocumentAudited<T extends Record<string, unknown>>(
@@ -1551,6 +1649,11 @@ export async function updateClientPortalDocAudited(
   const cleanPatch = sanitizeFirestoreData(patch);
   if (Object.keys(cleanPatch).length === 0) return;
 
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eSaveDocument(collectionName, id, cleanPatch, false);
+    return;
+  }
+
   const auditSummaryPatch = { ...cleanPatch };
   if (typeof auditSummaryPatch.assinaturaDataUrl === 'string' && auditSummaryPatch.assinaturaDataUrl.startsWith('data:image/')) {
     auditSummaryPatch.assinaturaDataUrl = `[assinatura_base64_${auditSummaryPatch.assinaturaDataUrl.length}_chars]`;
@@ -1577,8 +1680,11 @@ export async function updateClientPortalDocAudited(
     const currentUser = auth.currentUser;
     if (isFirestorePermissionError(err) && currentUser) {
       try {
-        await currentUser.getIdToken(true);
-        await ensureSignedInClientPortalSynced();
+        await recoverClientPortalSessionOnce();
+        if (isPrimaryAdminEmail(currentUser.email)) {
+          clearAdminVerificationCache();
+          await verifyAndEnsureAdminAccess(currentUser, { force: true }).catch(() => undefined);
+        }
         await performPatch();
         return;
       } catch (retryErr) {
@@ -1756,7 +1862,9 @@ export async function setClientPortalAccessAudited(params: {
   // 4. Sincroniza os casos vinculados ao cliente
   let syncedCases = 0;
   try {
-    const casesSnap = await getDocs(query(collection(db, 'cases'), where('clientId', '==', client.id)));
+    const casesSnap = await safeGetDocs(
+      query(collection(db, 'cases'), where('clientId', '==', client.id), limit(50)),
+    );
     for (const cDoc of casesSnap.docs) {
       const cData = cDoc.data() as Case;
       if (cData.portalLiberado !== portalLiberado || cData.modalidadeConsultoria !== nextModality) {
@@ -2508,8 +2616,9 @@ export async function fetchStaffWorkspaceData(
       qOverride?: ReturnType<typeof query>,
       fallbackItems?: T[],
     ): Promise<T[]> => {
+      const targetQuery = qOverride || query(collection(db, col), limit(maxDocs));
       try {
-        const snap = await safeGetDocs(qOverride || query(collection(db, col), limit(maxDocs)));
+        const snap = await safeGetDocs(targetQuery);
         return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
       } catch (err) {
         if (isQuotaExceededError(err)) {
@@ -2517,10 +2626,32 @@ export async function fetchStaffWorkspaceData(
           markQuotaExceeded(err instanceof Error ? err.message : String(err));
           return fallbackItems ?? [];
         }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return fallbackItems ?? [];
+        }
+        if (isFirestorePermissionError(err) && auth.currentUser) {
+          try {
+            await recoverStaffSessionOnce();
+            const retrySnap = await safeGetDocs(targetQuery);
+            return retrySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+          } catch (retryErr) {
+            if (shouldSuppressPermissionError(retryErr, Boolean(auth.currentUser))) {
+              return fallbackItems ?? [];
+            }
+            reportAppError(retryErr, {
+              source: 'workspace-load',
+              path: col,
+              operation: OperationType.LIST,
+              userEmail: auth.currentUser?.email || null,
+            });
+            return fallbackItems ?? [];
+          }
+        }
         reportAppError(err, {
           source: 'workspace-load',
           path: col,
           operation: OperationType.LIST,
+          userEmail: auth.currentUser?.email || null,
         });
         return fallbackItems ?? [];
       }
@@ -2747,21 +2878,59 @@ export async function fetchClientPortalData(
     return cachedPortal.data;
   }
 
-  const byClient = <T,>(col: string, maxDocs: number, extraWhere?: ReturnType<typeof where>) => {
+  if (!auth.currentUser) {
+    return {
+      client: null,
+      dependents: [],
+      cases: [],
+      caseDocuments: [],
+      deadlines: [],
+      appointments: [],
+      viabilityAssessments: [],
+      budgets: [],
+      financialRecords: [],
+      generatedDocuments: [],
+      leads: [],
+    };
+  }
+
+  const byClient = async <T,>(col: string, maxDocs: number, extraWhere?: ReturnType<typeof where>): Promise<T[]> => {
     const constraints: Array<ReturnType<typeof where> | ReturnType<typeof limit>> = [
       where('clientId', '==', clientId),
     ];
     if (extraWhere) constraints.push(extraWhere);
     constraints.push(limit(maxDocs));
-    return safeGetDocs(query(collection(db, col), ...constraints))
-      .then((snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T))
-      .catch((err) => {
-        console.warn(`[Portal] Falha ao consultar ${col} para clientId=${clientId}:`, err instanceof Error ? err.message : String(err));
+    const q = query(collection(db, col), ...constraints);
+    try {
+      const snap = await safeGetDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+    } catch (err) {
+      if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
         return [] as T[];
-      });
+      }
+      if (isFirestorePermissionError(err) && auth.currentUser) {
+        try {
+          await recoverClientPortalSessionOnce();
+          const retrySnap = await safeGetDocs(q);
+          return retrySnap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+        } catch (retryErr) {
+          console.warn(
+            `[Portal] Falha ao consultar ${col} para clientId=${clientId} após sincronização:`,
+            retryErr instanceof Error ? retryErr.message : String(retryErr),
+          );
+          return [] as T[];
+        }
+      }
+      console.warn(`[Portal] Falha ao consultar ${col} para clientId=${clientId}:`, err instanceof Error ? err.message : String(err));
+      return [] as T[];
+    }
   };
 
-  const clientSnap = await safeGetDoc(doc(db, 'clients', clientId)).catch((err) => {
+  const clientSnap = await safeGetDoc(doc(db, 'clients', clientId)).catch(async (err) => {
+    if (isFirestorePermissionError(err) && auth.currentUser) {
+      await recoverClientPortalSessionOnce();
+      return safeGetDoc(doc(db, 'clients', clientId)).catch(() => null);
+    }
     console.warn(`[Portal] Falha ao ler clients/${clientId}:`, err instanceof Error ? err.message : String(err));
     return null;
   });
@@ -3570,8 +3739,12 @@ export async function linkGoogleUserToClientOrLead(
 
   try {
     const userRef = doc(db, 'users', user.uid);
+    const readUserSnap = () =>
+      options?.force
+        ? getDocFromServer(userRef).catch(() => safeGetDoc(userRef)).catch(() => null)
+        : safeGetDoc(userRef).catch(() => null);
     const [persistedUserSnap, matchedClient] = await Promise.all([
-      getDoc(userRef).catch(() => null),
+      readUserSnap(),
       options?.knownClient
         ? Promise.resolve(options.knownClient)
         : fetchSignedInClientRecord(user.uid, user.email, user.clientId),
@@ -3685,9 +3858,11 @@ export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | 
   if (!fbUser) return null;
   try {
     const userRef = doc(db, 'users', fbUser.uid);
-    const snap = await getDoc(userRef).catch(() => null);
+    const snap = await getDocFromServer(userRef).catch(() => safeGetDoc(userRef)).catch(() => null);
     const existing = snap?.exists() ? (snap.data() as Partial<UserProfile>) : null;
-    const rawRole = typeof existing?.role === 'string' ? existing.role.trim().toLowerCase() : 'cliente';
+    const rawRole = typeof existing?.role === 'string' && existing.role.trim()
+      ? existing.role.trim().toLowerCase()
+      : 'cliente';
     if (rawRole !== 'cliente') return null;
     const baseProfile: UserProfile = {
       uid: fbUser.uid,

@@ -199,6 +199,19 @@ service cloud.firestore {
       return userDoc().clientId;
     }
 
+    function isClientListingOwnPortal(clientId) {
+      return isSignedIn() && (
+        (hasUserDoc()
+          && isNonInactiveClientUserData(userDoc())
+          && 'clientId' in userDoc()
+          && userDoc().clientId is string
+          && clientId == userDoc().clientId
+          && hasUnlockedClientPortalForId(userDoc().clientId)) ||
+        (clientId == request.auth.uid
+          && hasUnlockedClientPortalForId(request.auth.uid))
+      );
+    }
+
     function isAuthorizedClientWithUser(u, clientId) {
       return isNonInactiveClientUserData(u) && (
         ('clientId' in u && u.clientId == clientId && hasUnlockedClientPortalForId(clientId)) ||
@@ -826,7 +839,7 @@ service cloud.firestore {
         && isReqString(data, 'nomeDocumento', 1, 250)
         && data.status in ['Pendente', 'Enviado', 'Em análise', 'Aprovado', 'Reprovado', 'Vencido']
         && data.versao is number
-        && isOptString(data, 'arquivoUrl', 800000)
+        && isOptString(data, 'arquivoUrl', 900000)
         && isOptString(data, 'arquivoNome', 250)
         && isOptString(data, 'storagePath', 500)
         && isOptString(data, 'arquivoMimeType', 100)
@@ -1052,16 +1065,21 @@ service cloud.firestore {
     // =========================================================================
     // Strict Partial-Update Validators for Client Portal Mutations
     // =========================================================================
-    function isValidUserClientSelfLink(data, uid) {
+    function isValidUserClientSelfLinkFields(data, uid) {
       return isReqString(data, 'uid', 1, 128)
         && data.uid == uid
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'email', 3, 200)
         && matchesSignedInEmail(data.email)
         && data.role == 'cliente'
+        && data.status in ['ativo', 'pendente']
         && isOptString(data, 'fotoUrl', 2000)
         && isOptString(data, 'clientId', 128)
-        && isOptString(data, 'updatedAt', 64)
+        && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidUserClientSelfLink(data, uid) {
+      return isValidUserClientSelfLinkFields(data, uid)
         && (
           (data.status == 'ativo' && 'clientId' in data && hasUnlockedClientRecord(data.clientId)) ||
           data.status == 'pendente'
@@ -1089,7 +1107,7 @@ service cloud.firestore {
 
     function isValidCaseDocumentClientUpdate(data) {
       return data.status in ['Enviado', 'Pendente']
-        && (!('enviadoPorUid' in data) || data.enviadoPorUid == request.auth.uid)
+        && (!('enviadoPorUid' in data) || data.enviadoPorUid == null || data.enviadoPorUid == '' || data.enviadoPorUid == request.auth.uid)
         && (!('versao' in data) || data.versao is number)
         && isOptString(data, 'arquivoUrl', 900000)
         && isOptString(data, 'arquivoNome', 250)
@@ -1164,14 +1182,21 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         (isValidUser(incoming()) && (
           isValidatedAdmin() ||
-          (isConsultor() && 'role' in existing() && existing().role == 'cliente' && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt'])) ||
+          (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt'])) ||
           (request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'updatedAt']))
         )) ||
         (request.auth.uid == uid
-          && (!('role' in existing()) || existing().role == null || existing().role == '' || (existing().role is string && existing().role.lower() == 'cliente'))
-          && (!('status' in existing()) || existing().status == null || existing().status == '' || (existing().status is string && existing().status.lower() != 'inativo'))
+          && isNonInactiveClientUserData(existing())
           && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'nome', 'email', 'role', 'clientId', 'status', 'fotoUrl', 'updatedAt'])
-          && isValidUserClientSelfLink(incoming(), uid))
+          && (
+            isValidUserClientSelfLink(incoming(), uid) ||
+            (isValidUserClientSelfLinkFields(incoming(), uid)
+              && incoming().status == 'ativo'
+              && 'clientId' in existing()
+              && 'clientId' in incoming()
+              && incoming().clientId == existing().clientId
+              && hasUnlockedClientPortalForId(incoming().clientId))
+          ))
       );
       allow delete: if isSignedIn() && isValidId(uid) && isValidatedAdmin() && (!('email' in existing()) || !isPrimaryAdminEmail(existing().email));
 
@@ -1434,8 +1459,10 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidClient(incoming())) ||
         (isSignedIn()
-          && 'email' in existing()
-          && matchesSignedInEmail(existing().email)
+          && (
+            ('email' in existing() && matchesSignedInEmail(existing().email)) ||
+            (hasUserDoc() && isNonInactiveClientUserData(userDoc()) && 'clientId' in userDoc() && userDoc().clientId == clientId)
+          )
           && (!('userId' in existing()) || existing().userId == null || existing().userId == '' || existing().userId == request.auth.uid)
           && incoming().userId == request.auth.uid
           && isOptString(incoming(), 'updatedAt', 64)
@@ -1454,7 +1481,7 @@ service cloud.firestore {
 
     match /dependents/{dependentId} {
       allow get: if isValidId(dependentId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create, update: if isValidId(dependentId) && (
         isBootstrappedAdmin() ||
         (isValidDependent(incoming()) && (
@@ -1467,7 +1494,7 @@ service cloud.firestore {
 
     match /cases/{caseId} {
       allow get: if isValidId(caseId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(caseId) && (
         isBootstrappedAdmin() ||
         (isStaff() && isValidCase(incoming()))
@@ -1485,7 +1512,7 @@ service cloud.firestore {
 
     match /caseFinancials/{caseId} {
       allow get: if isValidId(caseId) && (isAdminOrConsultor() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'liberadoAoCliente' in existing() && existing().liberadoAoCliente == true));
-      allow list: if isAdminOrConsultor() || (isCliente() && existing().clientId == userClientId() && existing().liberadoAoCliente == true);
+      allow list: if isAdminOrConsultor() || (isClientListingOwnPortal(existing().clientId) && existing().liberadoAoCliente == true);
       allow create, update: if isValidId(caseId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidCaseFinancial(incoming()))
@@ -1495,7 +1522,7 @@ service cloud.firestore {
 
     match /caseDocuments/{docId} {
       allow get: if isValidId(docId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(docId) && (
         isBootstrappedAdmin() ||
         (isValidCaseDocument(incoming()) && (
@@ -1533,7 +1560,7 @@ service cloud.firestore {
 
     match /tasks/{taskId} {
       allow get: if isValidId(taskId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(taskId) && (
         isBootstrappedAdmin() ||
         (isValidTask(incoming()) && (isStaff() || ('clientId' in incoming() && isAuthorizedClientFor(incoming().clientId))))
@@ -1547,7 +1574,7 @@ service cloud.firestore {
 
     match /deadlines/{deadlineId} {
       allow get: if isValidId(deadlineId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create, update: if isValidId(deadlineId) && (
         isBootstrappedAdmin() ||
         (isStaff() && isValidDeadline(incoming()))
@@ -1557,7 +1584,7 @@ service cloud.firestore {
 
     match /appointments/{appointmentId} {
       allow get: if isValidId(appointmentId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(appointmentId) && (
         isBootstrappedAdmin() ||
         (isValidAppointment(incoming()) && (isStaff() || ('clientId' in incoming() && isAuthorizedClientFor(incoming().clientId))))
@@ -1627,7 +1654,7 @@ service cloud.firestore {
 
     match /viabilityAssessments/{assessmentId} {
       allow get: if isValidId(assessmentId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'liberadoAoCliente' in existing() && existing().liberadoAoCliente == true));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId() && existing().liberadoAoCliente == true);
+      allow list: if isStaff() || (isClientListingOwnPortal(existing().clientId) && existing().liberadoAoCliente == true);
       allow create, update: if isValidId(assessmentId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidViabilityAssessment(incoming()))
@@ -1641,7 +1668,7 @@ service cloud.firestore {
         isAdminOrConsultor() ||
         ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'status' in existing() && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])
       );
-      allow list: if isAdminOrConsultor() || (isCliente() && existing().clientId == userClientId() && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado']);
+      allow list: if isAdminOrConsultor() || (isClientListingOwnPortal(existing().clientId) && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado']);
       allow create: if isValidId(budgetId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidBudget(incoming()))
@@ -1661,7 +1688,7 @@ service cloud.firestore {
 
     match /financialRecords/{recordId} {
       allow get: if isValidId(recordId) && (isAdminOrConsultor() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isAdminOrConsultor() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isAdminOrConsultor() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(recordId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidFinancialRecord(incoming()))
@@ -1701,7 +1728,7 @@ service cloud.firestore {
         (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) ||
         ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'liberadoAoCliente' in existing() && existing().liberadoAoCliente == true)
       );
-      allow list: if isAdminOrConsultor() || (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) || (isCliente() && existing().clientId == userClientId() && existing().liberadoAoCliente == true);
+      allow list: if isAdminOrConsultor() || (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) || (isClientListingOwnPortal(existing().clientId) && existing().liberadoAoCliente == true);
       allow create: if isValidId(genDocId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidGeneratedDocument(incoming()))
@@ -1737,7 +1764,7 @@ service cloud.firestore {
 
     match /clientNotifications/{notifId} {
       allow get: if isValidId(notifId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
-      allow list: if isStaff() || (isCliente() && existing().clientId == userClientId());
+      allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
       allow create: if isValidId(notifId) && (
         isBootstrappedAdmin() ||
         (isStaff() && isValidClientNotification(incoming()) && incoming().id == notifId)

@@ -12,6 +12,7 @@ import { auth, db } from '../firebase';
 import type { AuditLog, RoleChangeAuditEvent, UserRole } from '../types/domain';
 import { classifyAdminAuditAction } from './auditClassification';
 import { isQuotaCooldownActive } from './firestoreQuotaGuard';
+import { shouldSuppressPermissionError } from './firestorePermissionRecovery';
 import { compactAuditValue } from './workspaceCacheSync';
 
 export const ADMIN_AUDIT_SCOPE = 'painel';
@@ -261,6 +262,10 @@ export function subscribeRoleChangeEvents(
   onError?: (err: Error) => void,
   maxLogs = 100,
 ): Unsubscribe {
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    onEvents([]);
+    return () => undefined;
+  }
   const q = query(
     collection(db, 'adminAudit', ADMIN_AUDIT_SCOPE, 'logs'),
     orderBy('createdAt', 'desc'),
@@ -281,6 +286,9 @@ export function subscribeRoleChangeEvents(
       onEvents(events);
     },
     (err) => {
+      if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+        return;
+      }
       if (onError) onError(err);
     },
   );
