@@ -27,7 +27,7 @@ export const FINANCIAL_BACKUP_COLLECTIONS: BackupCollectionKey[] = [
 ];
 
 export const DEFAULT_BACKUP_POLICY: BackupAutomationPolicy = {
-  enabled: true,
+  enabled: false,
   frequency: 'daily',
   preferredHourBr: 3,
   retentionCount: 14,

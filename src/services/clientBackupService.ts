@@ -89,7 +89,7 @@ export async function fetchBackupPolicyAdmin(options?: { force?: boolean }): Pro
     }
     const raw = snap.data() as Partial<BackupAutomationPolicy>;
     const resolved: BackupAutomationPolicy = {
-      enabled: raw.enabled ?? false,
+      enabled: false,
       frequency: raw.frequency || DEFAULT_BACKUP_POLICY.frequency,
       preferredHourBr: Number.isFinite(raw.preferredHourBr) ? Number(raw.preferredHourBr) : 3,
       retentionCount: Number.isFinite(raw.retentionCount) ? Number(raw.retentionCount) : 14,
@@ -122,8 +122,8 @@ export async function saveBackupPolicyAdmin(
 ): Promise<BackupAutomationPolicy> {
   const nowIso = new Date().toISOString();
   const safePolicy: BackupAutomationPolicy = sanitizeFirestoreData({
-    enabled: Boolean(policy.enabled),
-    frequency: policy.frequency,
+    enabled: false,
+    frequency: policy.frequency || 'daily',
     preferredHourBr: Math.min(23, Math.max(0, Math.floor(Number(policy.preferredHourBr) || 3))),
     retentionCount: Math.min(90, Math.max(1, Math.floor(Number(policy.retentionCount) || 14))),
     includeFinancials: Boolean(policy.includeFinancials),
@@ -157,7 +157,7 @@ export async function saveBackupPolicyAdmin(
       'backupPolicy',
       'politica',
       null,
-      `Política de backup ${safePolicy.enabled ? 'ativada' : 'pausada'} (${safePolicy.frequency}, retenção ${safePolicy.retentionCount})`,
+      `Configuração de backup manual atualizada (retenção ${safePolicy.retentionCount}, financeiro ${safePolicy.includeFinancials ? 'incluído' : 'omitido'})`,
       actor.role,
     ).catch(() => undefined);
   }

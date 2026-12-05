@@ -359,7 +359,7 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
   {
     id: 'admin_gov',
     label: 'Equipe, Backups & Auditoria',
-    description: 'Usuários, dados bancários, backups automáticos e trilha de auditoria',
+    description: 'Usuários, dados bancários, backups manuais e trilha de auditoria',
     roles: ['admin'],
   },
 ];

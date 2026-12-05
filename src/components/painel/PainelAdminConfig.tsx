@@ -25,8 +25,7 @@ import {
   UploadCloud,
   XCircle,
 } from 'lucide-react';
-import { auth } from '../../firebase';
-import { supabaseConfigSummary } from '../../lib/supabase';
+import { auth, firebaseConfigSummary } from '../../firebase';
 import { BrandLogo } from '../BrandLogo';
 import { BrandLogoDownloadKit } from '../BrandLogoDownloadKit';
 import { isCompleteHorizontalBrandLogo } from '../../constants/brandAssets';
@@ -83,7 +82,6 @@ import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
 import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
-import { SupabaseMigrationPanel } from './SupabaseMigrationPanel';
 import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { resolveDirectorIdentity } from '../../utils/contractSignature';
 
@@ -103,7 +101,7 @@ interface PainelAdminConfigProps {
   sectionGroup?: 'site' | 'regras' | 'governanca' | 'todos';
 }
 
-type AdminTab = 'aparencia' | 'cms' | 'videos' | 'bancario' | 'equipe' | 'backups' | 'supabase' | 'auditoria' | 'regras' | 'testes';
+type AdminTab = 'aparencia' | 'cms' | 'videos' | 'bancario' | 'equipe' | 'backups' | 'auditoria' | 'regras' | 'testes';
 
 interface ThemePreset {
   id: string;
@@ -483,7 +481,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       }
     } else if (sectionGroup === 'governanca') {
       setTab((prev) =>
-        prev === 'equipe' || prev === 'bancario' || prev === 'backups' || prev === 'supabase' || prev === 'auditoria'
+        prev === 'equipe' || prev === 'bancario' || prev === 'backups' || prev === 'auditoria'
           ? prev
           : 'equipe',
       );
@@ -900,7 +898,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             : sectionGroup === 'regras'
               ? 'Motor & Regras do Diagnóstico'
               : sectionGroup === 'governanca'
-                ? 'Equipe, Backups Automáticos & Auditoria'
+                ? 'Equipe, Backups Manuais & Auditoria'
                 : 'Administração, Studio Visual, Mídias & Auditoria'}
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -909,8 +907,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             : sectionGroup === 'regras'
               ? 'Edite pesos, critérios de elegibilidade, histórico de versões e execute os 30 perfis de teste'
               : sectionGroup === 'governanca'
-                ? 'Gerencie colaboradores e permissões, dados bancários internos (sigilo Admin), backups periódicos com integridade SHA-256 e trilha de auditoria'
-                : 'Personalize identidade visual, logos, fontes, layout completo, seções do site, equipe, backups automáticos, dados bancários e regras do motor'}
+                ? 'Gerencie colaboradores e permissões, dados bancários internos (sigilo Admin), backups manuais com integridade SHA-256 e trilha de auditoria'
+                : 'Personalize identidade visual, logos, fontes, layout completo, seções do site, equipe, backups manuais, dados bancários e regras do motor'}
         </p>
       </div>
 
@@ -933,8 +931,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
             ? [
                 { id: 'equipe', label: 'Equipe & Quem Somos' },
                 { id: 'bancario', label: 'Dados Bancários' },
-                { id: 'backups', label: 'Backups Automáticos' },
-                { id: 'supabase', label: 'Banco Supabase & Migração' },
+                { id: 'backups', label: 'Backups Manuais' },
                 { id: 'auditoria', label: `Auditoria (${auditLogs.length})` },
               ]
             : []),
@@ -1657,19 +1654,19 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                     <Bell className="w-4 h-4 text-[var(--color-primary)]" />
-                    Notificações em Tempo Real para Clientes (Supabase Realtime)
+                    Notificações Push para Clientes (Firebase Cloud Messaging)
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Atualizações de etapas, mensagens e aprovações de documentos são entregues instantaneamente via Supabase Realtime e alertas nativos do navegador — sem depender do Firebase Cloud Messaging.
+                    Atualizações de etapas, mensagens e aprovações de documentos são entregues via Firebase Cloud Messaging e alertas nativos do navegador.
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Projeto Supabase:{' '}
+                    Projeto Firebase:{' '}
                     <span className="font-mono text-slate-700 dark:text-slate-200">
-                      {supabaseConfigSummary.projectRef}
+                      {firebaseConfigSummary.projectId}
                     </span>
-                    {' · '}Buckets:{' '}
+                    {' · '}Database:{' '}
                     <span className="font-mono text-slate-700 dark:text-slate-200">
-                      {supabaseConfigSummary.publicBucket}, {supabaseConfigSummary.privateBucket}
+                      {firebaseConfigSummary.firestoreDatabaseId}
                     </span>
                   </p>
                 </div>
@@ -1686,32 +1683,24 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       });
                       const contentType = resp.headers.get('content-type') || '';
                       if (resp.ok && contentType.includes('application/json')) {
-                        const data = (await resp.json()) as { ok?: boolean; supabaseConfigured?: boolean; projectId?: string };
+                        const data = (await resp.json()) as { ok?: boolean; fcmConfigured?: boolean; projectId?: string };
                         setFcmHealthMsg(
-                          data.ok && data.supabaseConfigured
-                            ? `Canal Supabase Realtime ativo para o projeto ${data.projectId || supabaseConfigSummary.projectRef}.`
-                            : 'Servidor online. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para ativar o Supabase Realtime.',
+                          data.ok && data.fcmConfigured
+                            ? `Firebase Cloud Messaging ativo para o projeto ${data.projectId || firebaseConfigSummary.projectId}.`
+                            : `Servidor online (projeto ${firebaseConfigSummary.projectId}). Alertas internos no Portal do Cliente ativos.`,
                         );
                       } else {
-                        setFcmHealthMsg(
-                          supabaseConfigSummary.configured
-                            ? `Supabase Realtime configurado no navegador (${supabaseConfigSummary.projectRef}).`
-                            : 'Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY nas variáveis de ambiente.',
-                        );
+                        setFcmHealthMsg(`Firebase configurado no navegador (${firebaseConfigSummary.projectId}).`);
                       }
                     } catch {
-                      setFcmHealthMsg(
-                        supabaseConfigSummary.configured
-                          ? `Supabase Realtime configurado no cliente (${supabaseConfigSummary.projectRef}).`
-                          : 'Configure as variáveis do Supabase na aba Governança → Banco Supabase & Migração.',
-                      );
+                      setFcmHealthMsg(`Firebase configurado no cliente (${firebaseConfigSummary.projectId}).`);
                     } finally {
                       setFcmChecking(false);
                     }
                   }}
                   className="px-3 py-2 min-h-[38px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
                 >
-                  {fcmChecking ? 'Verificando...' : 'Verificar Canal Realtime'}
+                  {fcmChecking ? 'Verificando...' : 'Verificar Push FCM'}
                 </button>
               </div>
               {fcmHealthMsg && (
@@ -2580,17 +2569,12 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         </div>
       )}
 
-      {/* BACKUPS AUTOMÁTICOS DE DADOS CRÍTICOS DOS CLIENTES (SHA-256) */}
+      {/* BACKUPS MANUAIS DE DADOS CRÍTICOS DOS CLIENTES (SHA-256) */}
       {tab === 'backups' && (
         <PainelBackupsAutomation userProfile={userProfile} />
       )}
 
-      {/* BANCO SUPABASE & ASSISTENTE DE MIGRAÇÃO */}
-      {tab === 'supabase' && (
-        <SupabaseMigrationPanel onRefresh={onRefresh} onRefreshPublic={onRefreshPublic} />
-      )}
-
-      {/* AUDITORIA GLOBAL (TABELA POSTGRESQL admin_action_logs) */}
+      {/* AUDITORIA GLOBAL (FIRESTORE auditLogs) */}
       {tab === 'auditoria' && (
         <div className="space-y-4">
           <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">

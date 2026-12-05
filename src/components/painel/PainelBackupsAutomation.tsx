@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
   Database,
   Download,
   Lock,
@@ -11,15 +10,9 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
-  Upload,
 } from 'lucide-react';
-import {
-  exportLocalDbJson,
-  fetchLocalDbStats,
-  importLocalDbJson,
-  type LocalDbStatsResponse,
-} from '../../lib/localDbClient';
 import {
   deleteClientBackupAdmin,
   exportClientBackupBundleAdmin,
@@ -33,7 +26,6 @@ import {
 import { translateAppError } from '../../services/errorService';
 import type {
   BackupAutomationPolicy,
-  BackupFrequency,
   BackupIntegrityResult,
   ClientBackupSnapshot,
   UserProfile,
@@ -50,17 +42,10 @@ interface PainelBackupsAutomationProps {
   userProfile: UserProfile;
 }
 
-const FREQUENCY_LABELS: Record<BackupFrequency, string> = {
-  every_6h: 'A cada 6 horas',
-  every_12h: 'A cada 12 horas',
-  daily: 'Diário (recomendado)',
-  weekly: 'Semanal',
-};
-
 const TRIGGER_LABELS: Record<ClientBackupSnapshot['triggerType'], string> = {
-  scheduled_auto: 'Automático Agendado',
+  scheduled_auto: 'Automático (anterior)',
   manual_admin: 'Manual (Admin)',
-  cloud_function: 'Cloud Scheduler (Server)',
+  cloud_function: 'Servidor (anterior)',
 };
 
 const COLLECTION_LABELS: Record<string, string> = {
@@ -78,7 +63,10 @@ const COLLECTION_LABELS: Record<string, string> = {
 export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = ({
   userProfile,
 }) => {
-  const [policy, setPolicy] = useState<BackupAutomationPolicy>(DEFAULT_BACKUP_POLICY);
+  const [policy, setPolicy] = useState<BackupAutomationPolicy>({
+    ...DEFAULT_BACKUP_POLICY,
+    enabled: false,
+  });
   const [backups, setBackups] = useState<ClientBackupSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingPolicy, setSavingPolicy] = useState(false);
@@ -92,72 +80,23 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
     result: BackupIntegrityResult;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClientBackupSnapshot | null>(null);
-  const [dbStats, setDbStats] = useState<LocalDbStatsResponse | null>(null);
-  const [transferBusy, setTransferBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [pol, list, stats] = await Promise.all([
+      const [pol, list] = await Promise.all([
         fetchBackupPolicyAdmin(),
         fetchClientBackupsAdmin(),
-        fetchLocalDbStats().catch(() => null),
       ]);
-      setPolicy(pol);
+      setPolicy({ ...pol, enabled: false });
       setBackups(list);
-      setDbStats(stats);
     } catch (err) {
       setErrorMsg(translateAppError(err).message);
     } finally {
       setLoading(false);
     }
   }, []);
-
-  const handleExportFullJson = async () => {
-    setTransferBusy(true);
-    setErrorMsg(null);
-    setFeedback(null);
-    try {
-      const bundle = await exportLocalDbJson();
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dm-integra-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      setFeedback('Backup completo do banco local (JSON) exportado com sucesso.');
-    } catch (err) {
-      setErrorMsg(translateAppError(err).message);
-    } finally {
-      setTransferBusy(false);
-    }
-  };
-
-  const handleImportFullJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setTransferBusy(true);
-    setErrorMsg(null);
-    setFeedback(null);
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Record<string, unknown>;
-      const res = await importLocalDbJson(parsed, true);
-      setFeedback(
-        `Importação concluída: ${res.importedDocuments} registros restaurados em ${res.importedCollections} coleções.`,
-      );
-      await loadAll();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Arquivo JSON inválido para importação.');
-    } finally {
-      setTransferBusy(false);
-    }
-  };
 
   useEffect(() => {
     void loadAll();
@@ -169,12 +108,10 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
     setErrorMsg(null);
     setFeedback(null);
     try {
-      const saved = await saveBackupPolicyAdmin(policy, userProfile);
-      setPolicy(saved);
+      const saved = await saveBackupPolicyAdmin({ ...policy, enabled: false }, userProfile);
+      setPolicy({ ...saved, enabled: false });
       setFeedback(
-        saved.enabled
-          ? `Política de backup automático salva (${FREQUENCY_LABELS[saved.frequency]}, retenção de ${saved.retentionCount} snapshots).`
-          : 'Automação periódica pausada e política atualizada no Firestore.',
+        `Configurações de backup manual salvas (retenção de até ${saved.retentionCount} snapshots · financeiro ${saved.includeFinancials ? 'incluído' : 'omitido'}).`,
       );
     } catch (err) {
       setErrorMsg(translateAppError(err).message);
@@ -191,15 +128,15 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
       const outcome = await runClientDataBackupNow({
         triggerType: 'manual_admin',
         actor: userProfile,
-        policy,
+        policy: { ...policy, enabled: false },
         notes: backupNotes.trim() || undefined,
       });
-      setPolicy(outcome.updatedPolicy);
+      setPolicy({ ...outcome.updatedPolicy, enabled: false });
       setBackupNotes('');
       const refreshed = await fetchClientBackupsAdmin();
       setBackups(refreshed);
       setFeedback(
-        `Backup ${outcome.manifest.id} concluído com ${outcome.manifest.totalRecords} registro(s) e hash SHA-256 ${outcome.manifest.integrityHashSha256.slice(0, 12)}…`,
+        `Backup manual ${outcome.manifest.id} concluído com ${outcome.manifest.totalRecords} registro(s) e hash SHA-256 ${outcome.manifest.integrityHashSha256.slice(0, 12)}…`,
       );
     } catch (err) {
       setErrorMsg(translateAppError(err).message);
@@ -252,7 +189,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
       setBackups((prev) => prev.map((b) => (b.id === snap.id ? updated : b)));
       setFeedback(
         updated.pinned
-          ? `Snapshot ${snap.id} fixado e protegido contra exclusão automática.`
+          ? `Snapshot ${snap.id} fixado e protegido contra remoção pela retenção.`
           : `Proteção removida do snapshot ${snap.id}.`,
       );
     } catch (err) {
@@ -290,49 +227,23 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
         <div className="space-y-1">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Database className="w-4 h-4 text-[var(--color-primary)] dark:text-[#E5C77B]" />
-            Banco de Dados Local (SQLite) &amp; Automação de Backups
+            Backups Manuais de Dados Críticos (Firestore)
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-            Armazenamento embarcado sem limite diário de leituras ou escritas e sem custos externos. Snapshots assinados com SHA-256 e exportação/importação completa em JSON restritas a administradores.
+            Snapshots sob demanda com assinatura SHA-256 e exportação em JSON restritos a administradores. O backup automático foi desativado para preservar a cota diária gratuita do Firestore — os snapshots só rodam quando você acionar manualmente.
           </p>
-          {dbStats && (
-            <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-              Motor ativo: SQLite local (sem cota diária) · {dbStats.totalDocuments} registros em{' '}
-              {Object.keys(dbStats.collections).length} coleções ({formatBackupBytes(dbStats.dbSizeBytes)})
-            </p>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => void loadAll()}
-            disabled={loading || runningBackup || transferBusy}
+            disabled={loading || runningBackup}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
           </button>
-          <button
-            type="button"
-            onClick={() => void handleExportFullJson()}
-            disabled={transferBusy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Exportar JSON
-          </button>
-          <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#274060] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#152840] cursor-pointer">
-            <Upload className="w-3.5 h-3.5" />
-            Importar JSON
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void handleImportFullJson(e)}
-              disabled={transferBusy}
-              className="sr-only"
-            />
-          </label>
           <button
             type="button"
             data-testid="run-backup-now-btn"
@@ -341,7 +252,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-primary)] hover:opacity-95 text-white text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5" />
-            {runningBackup ? 'Gerando Snapshot SHA-256…' : 'Executar Backup Agora'}
+            {runningBackup ? 'Gerando Snapshot SHA-256…' : 'Executar Backup Manual Agora'}
           </button>
         </div>
       </div>
@@ -370,26 +281,14 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1E334D] rounded-xl p-4 space-y-1">
           <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Status da Automação
+            Modo de Execução
           </p>
           <p className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            {policy.enabled ? (
-              <>
-                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Ativa · {FREQUENCY_LABELS[policy.frequency]}</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Pausada</span>
-              </>
-            )}
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Somente Manual</span>
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Próximo ciclo:{' '}
-            {policy.enabled && policy.nextScheduledRunAt
-              ? formatDateTimeBR(policy.nextScheduledRunAt)
-              : 'Agendamento pausado'}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Zero leituras ou gravações automáticas
           </p>
         </div>
 
@@ -401,7 +300,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
             {latestBackup ? `${latestBackup.totalRecords} reg.` : 'Nenhum ainda'}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-            {latestBackup ? formatDateTimeBR(latestBackup.createdAt) : 'Execute o primeiro backup'}
+            {latestBackup ? formatDateTimeBR(latestBackup.createdAt) : 'Execute o primeiro backup manual'}
           </p>
         </div>
 
@@ -427,12 +326,12 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
             {backups.length} / {policy.retentionCount}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {activeCollections.length} coleções críticas protegidas
+            {activeCollections.length} coleções críticas selecionadas
           </p>
         </div>
       </div>
 
-      {/* Configuração de Agendamento & Política */}
+      {/* Configuração do Escopo e Retenção do Backup Manual */}
       <form
         onSubmit={handleSavePolicy}
         className="bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1E334D] rounded-xl p-5 space-y-5"
@@ -440,62 +339,19 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E334D] pb-3.5">
           <div>
             <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[var(--color-primary)] dark:text-[#E5C77B]" />
-              Política de Automação Periódica e Escopo de Dados
+              <SlidersHorizontal className="w-4 h-4 text-[var(--color-primary)] dark:text-[#E5C77B]" />
+              Escopo e Retenção do Backup Manual
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              A automação roda automaticamente durante sessões Admin vencidas e também via Cloud Function diária (03:00 BRT).
+              Defina quantos snapshots manter e quais coleções entram quando você executar um backup manual.
             </p>
           </div>
-          <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={policy.enabled}
-              onChange={(e) => setPolicy((prev) => ({ ...prev, enabled: e.target.checked }))}
-              className="w-4 h-4 rounded border-slate-300 dark:border-[#2C3F5E] text-[var(--color-primary)]"
-            />
-            Automação periódica ativa
-          </label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div>
-            <label htmlFor="bkp-frequency" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-              Periodicidade
-            </label>
-            <select
-              id="bkp-frequency"
-              value={policy.frequency}
-              onChange={(e) => setPolicy((prev) => ({ ...prev, frequency: e.target.value as BackupFrequency }))}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#274060] bg-white dark:bg-[#10243A] text-xs text-slate-900 dark:text-white"
-            >
-              <option value="every_6h">A cada 6 horas</option>
-              <option value="every_12h">A cada 12 horas</option>
-              <option value="daily">Diário (24h)</option>
-              <option value="weekly">Semanal (7 dias)</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="bkp-hour" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-              Horário preferencial (BRT)
-            </label>
-            <input
-              id="bkp-hour"
-              type="number"
-              min={0}
-              max={23}
-              value={policy.preferredHourBr}
-              onChange={(e) =>
-                setPolicy((prev) => ({ ...prev, preferredHourBr: Number(e.target.value) }))
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#274060] bg-white dark:bg-[#10243A] text-xs text-slate-900 dark:text-white font-mono tabular-nums"
-            />
-          </div>
-
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label htmlFor="bkp-retention" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-              Retenção (máx. snapshots)
+              Retenção (máx. snapshots não fixados)
             </label>
             <input
               id="bkp-retention"
@@ -512,7 +368,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
 
           <div>
             <label htmlFor="bkp-notes" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
-              Nota para próximo backup manual
+              Nota para próximo backup manual (opcional)
             </label>
             <input
               id="bkp-notes"
@@ -540,7 +396,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
               Incluir registros financeiros dos casos (orçamentos, parcelas e histórico financeiro)
             </label>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Coleções protegidas:{' '}
+              Coleções incluídas:{' '}
               {activeCollections.map((c) => COLLECTION_LABELS[c] || c).join(' · ')}
             </p>
           </div>
@@ -551,7 +407,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-[var(--color-primary)] text-[var(--color-primary)] dark:border-[#E5C77B] dark:text-[#E5C77B] hover:bg-slate-50 dark:hover:bg-[#152840] text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5" />
-            {savingPolicy ? 'Salvando Política…' : 'Salvar Política de Backup'}
+            {savingPolicy ? 'Salvando…' : 'Salvar Configurações'}
           </button>
         </div>
       </form>
@@ -584,7 +440,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
               Histórico de Snapshots de Clientes ({backups.length})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Snapshots fixados nunca são removidos pela política de retenção.
+              Snapshots fixados nunca são removidos pela retenção.
             </p>
           </div>
         </div>
@@ -599,7 +455,7 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
               Nenhum snapshot registrado ainda
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Clique em “Executar Backup Agora” para gerar o primeiro snapshot SHA-256 dos dados críticos de imigração.
+              Clique em “Executar Backup Manual Agora” quando desejar gerar um snapshot SHA-256 dos dados críticos.
             </p>
           </div>
         ) : (
@@ -607,10 +463,10 @@ export const PainelBackupsAutomation: React.FC<PainelBackupsAutomationProps> = (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#1E334D] bg-slate-50 dark:bg-[#091524] text-slate-600 dark:text-slate-300">
-                  <th className="py-3 px-4 font-semibold">Snapshot & Origem</th>
+                  <th className="py-3 px-4 font-semibold">Snapshot &amp; Origem</th>
                   <th className="py-3 px-4 font-semibold">Registros Críticos</th>
                   <th className="py-3 px-4 font-semibold">Tamanho / Blocos</th>
-                  <th className="py-3 px-4 font-semibold">Hash SHA-256 & Status</th>
+                  <th className="py-3 px-4 font-semibold">Hash SHA-256 &amp; Status</th>
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>

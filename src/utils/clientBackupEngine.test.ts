@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_BACKUP_POLICY,
   buildBackupArtifact,
   computeExpiredBackupIds,
   computeNextBackupRunAt,
@@ -124,4 +125,9 @@ test('computeExpiredBackupIds prunes oldest unpinned snapshots while never delet
     2,
   );
   assert.deepEqual(expired, ['b2', 'b1']);
+});
+
+test('DEFAULT_BACKUP_POLICY keeps automatic backup disabled (manual-only)', () => {
+  assert.equal(DEFAULT_BACKUP_POLICY.enabled, false);
+  assert.equal(isBackupDue(DEFAULT_BACKUP_POLICY, new Date('2026-12-05T12:00:00.000Z')), false);
 });

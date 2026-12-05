@@ -1,4 +1,4 @@
-import type { AppAuthUser } from '../lib/supabase';
+import type { User } from 'firebase/auth';
 import type { Client, CommunicationLog, Lead, UserProfile } from '../types/domain';
 
 export interface DevE2eDataset {
@@ -61,7 +61,7 @@ export function getDevE2eAuthProfile(): UserProfile | null {
   return e2eActive ? e2eProfile : null;
 }
 
-export function createDevE2eFirebaseUser(profile?: UserProfile | null): AppAuthUser {
+export function createDevE2eFirebaseUser(profile?: UserProfile | null): User {
   const activeProfile = profile || e2eProfile;
   const uid = activeProfile?.uid || 'dev-e2e-uid';
   const email = activeProfile?.email || 'dev@example.com';
@@ -74,9 +74,9 @@ export function createDevE2eFirebaseUser(profile?: UserProfile | null): AppAuthU
     emailVerified: true,
     isAnonymous: false,
     tenantId: null,
-    providerData: [{ providerId: 'google', email }],
+    providerData: [{ providerId: 'google.com', email }],
     getIdToken: async () => 'dev-e2e-id-token',
-  };
+  } as unknown as User;
 }
 
 export function getDevE2eDataset(): DevE2eDataset {
