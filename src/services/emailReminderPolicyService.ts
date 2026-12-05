@@ -1,5 +1,6 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { safeGetDoc } from '../utils/firestoreQuotaGuard';
 import type { EmailReminderSchedulePolicy, UserProfile } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';
 import {
@@ -35,7 +36,7 @@ export async function fetchEmailReminderPolicyAdmin(): Promise<EmailReminderSche
     return getE2eEmailReminderPolicy();
   }
   try {
-    const snap = await getDoc(doc(db, 'config', 'emailReminders'));
+    const snap = await safeGetDoc(doc(db, 'config', 'emailReminders'));
     if (!snap.exists()) {
       const normalized = normalizeEmailReminderPolicy(DEFAULT_EMAIL_REMINDER_POLICY);
       return {

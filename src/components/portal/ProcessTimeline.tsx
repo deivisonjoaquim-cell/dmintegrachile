@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { isQuotaCooldownActive } from '../../utils/firestoreQuotaGuard';
 import {
   AlertTriangle,
@@ -145,68 +145,29 @@ export const ProcessTimeline: React.FC<ProcessTimelineProps> = ({
     setLiveDeadlines(initialDeadlines);
   }, [initialDeadlines]);
 
-  // Sincronização em tempo real com Firestore (caso, documentos e prazos)
+  // Sincronização leve em tempo real apenas do documento do caso ativo (1 doc).
+  // Documentos (`initialDocs`) e prazos (`initialDeadlines`) já vêm sincronizados pelo PortalClientePage,
+  // evitando leituras duplicadas no plano gratuito do Firestore.
   useEffect(() => {
-    if (isQuotaCooldownActive()) return;
-    const unsubs: (() => void)[] = [];
+    if (isQuotaCooldownActive() || !activeCase?.id) return;
 
-    if (activeCase?.id) {
-      const caseUnsub = onSnapshot(
-        doc(db, 'cases', activeCase.id),
-        (snap) => {
-          if (snap.exists()) {
-            setLiveCase({ id: snap.id, ...(snap.data() as Omit<Case, 'id'>) } as Case);
-            setIsLiveSynced(true);
-          }
-        },
-        () => {
-          // Mantém o snapshot inicial em caso de indisponibilidade temporária
-        },
-      );
-      unsubs.push(caseUnsub);
-    }
-
-    if (clientId) {
-      const docsUnsub = onSnapshot(
-        query(collection(db, 'caseDocuments'), where('clientId', '==', clientId), limit(100)),
-        (snap) => {
-          const allClientDocs = snap.docs.map(
-            (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
-          );
-          const filtered = activeCase?.id
-            ? allClientDocs.filter((d) => d.caseId === activeCase.id)
-            : allClientDocs;
-          setLiveDocs(filtered);
+    const caseUnsub = onSnapshot(
+      doc(db, 'cases', activeCase.id),
+      (snap) => {
+        if (snap.exists()) {
+          setLiveCase({ id: snap.id, ...(snap.data() as Omit<Case, 'id'>) } as Case);
           setIsLiveSynced(true);
-        },
-        () => {
-          // Mantém o snapshot inicial
-        },
-      );
-      unsubs.push(docsUnsub);
-
-      const dlUnsub = onSnapshot(
-        query(collection(db, 'deadlines'), where('clientId', '==', clientId), limit(100)),
-        (snap) => {
-          const allDl = snap.docs.map(
-            (d) => ({ id: d.id, ...(d.data() as Omit<Deadline, 'id'>) }) as Deadline,
-          );
-          const filtered = activeCase?.id
-            ? allDl.filter((d) => !d.caseId || d.caseId === activeCase.id)
-            : allDl;
-          setLiveDeadlines(filtered);
-        },
-        () => {
-          // Mantém o snapshot inicial
-        },
-      );
-      unsubs.push(dlUnsub);
-    }
+        }
+      },
+      () => {
+        // Mantém o snapshot inicial em caso de indisponibilidade temporária
+      },
+    );
 
     return () => {
-      unsubs.forEach((u) => u());
+      caseUnsub();
     };
-  }, [activeCase?.id, clientId]);
+  }, [activeCase?.id]);
 
   const timeline = useMemo(
     () =>

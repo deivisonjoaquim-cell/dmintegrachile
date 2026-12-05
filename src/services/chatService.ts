@@ -167,7 +167,7 @@ export function subscribeStaffDocumentChat(
   const q = query(
     collection(db, 'communicationLogs'),
     where('canal', '==', 'Chat Portal'),
-    limit(80),
+    limit(40),
   );
   return onSnapshot(
     q,

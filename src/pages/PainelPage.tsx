@@ -286,7 +286,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const hasLoadedWorkspaceRef = useRef(false);
 
   const loadWorkspace = useCallback(
-    async (options?: { silent?: boolean; force?: boolean }) => {
+    async (options?: { silent?: boolean; force?: boolean; incremental?: boolean }) => {
       if (authLoading) return;
       if (!userProfile || !isStaff) {
         setLoading(false);
@@ -298,9 +298,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       }
       try {
         const shouldForce = Boolean(options?.force);
+        const shouldIncremental = Boolean(options?.incremental) && !shouldForce;
         const [ws, cms] = await Promise.all([
-          fetchStaffWorkspaceData(userProfile.role, { force: shouldForce }),
-          shouldForce || siteContentRef.current.length === 0
+          fetchStaffWorkspaceData(userProfile.role, { force: shouldForce, incremental: shouldIncremental }),
+          shouldForce || (!shouldIncremental && siteContentRef.current.length === 0)
             ? fetchAllSiteContentStaff().catch(() => siteContentRef.current)
             : Promise.resolve(siteContentRef.current),
         ]);
@@ -339,7 +340,21 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     return () => unsub();
   }, [authLoading, isStaff]);
 
+  // Chamada após edições/criações em modais e abas: usa cache atualizado in-place ou recarrega apenas coleções alteradas
   const handleRefreshAll = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadWorkspace({ silent: Boolean(workspace), incremental: true });
+      setLastSyncedAt(new Date());
+      setJustSynced(true);
+      setTimeout(() => setJustSynced(false), 1800);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadWorkspace, workspace]);
+
+  // Recarga completa sob demanda acionada explicitamente pelo botão "Sincronizar dados agora"
+  const handleForceFullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await loadWorkspace({ silent: Boolean(workspace), force: true });
@@ -1242,7 +1257,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </button>
             <button
               type="button"
-              onClick={() => void handleRefreshAll()}
+              onClick={() => void handleForceFullRefresh()}
               disabled={refreshing}
               title={
                 lastSyncedAt

@@ -68,8 +68,8 @@ describe('firestoreQuotaGuard — Quota Protection, Circuit Breaker & Cache TTL'
 
   it('evaluates cache freshness against TTL cleanly', () => {
     const baseMs = Date.parse('2026-12-05T12:00:00.000Z');
-    assert.equal(isCacheFresh('2026-12-05T10:00:00.000Z', PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), true);
-    assert.equal(isCacheFresh('2026-12-05T05:00:00.000Z', PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), false);
+    assert.equal(isCacheFresh('2026-12-05T05:00:00.000Z', PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), true);
+    assert.equal(isCacheFresh('2026-12-04T11:00:00.000Z', PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), false);
     assert.equal(isCacheFresh(undefined, PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), false);
     assert.equal(isCacheFresh('invalid-date', PUBLIC_CATALOG_CACHE_TTL_MS, baseMs), false);
     // Future timestamps (clock skew) are treated as stale

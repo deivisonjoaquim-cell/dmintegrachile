@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   query,
@@ -10,7 +9,12 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+  safeGetDocs,
+} from '../utils/firestoreQuotaGuard';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   ChileCityId,
@@ -79,8 +83,8 @@ export async function listUserCostSimulations(uid: string): Promise<ClientCostSi
   }
   const colPath = getCostSimulationsPath(uid);
   try {
-    const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid));
-    const snap = await getDocs(q);
+    const q = query(collection(db, 'users', uid, 'costSimulations'), where('ownerUid', '==', uid), limit(30));
+    const snap = await safeGetDocs(q);
     const items = snap.docs.map((d) => ({
       ...(d.data() as ClientCostSimulation),
       id: d.id,

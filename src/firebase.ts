@@ -143,11 +143,21 @@ export function handleFirestoreError(
   throw enrichedError;
 }
 
+const SESSION_CONN_VERIFIED_KEY = '__DM_FIRESTORE_CONN_VERIFIED__';
 let bootConnectionCheckPromise: Promise<boolean> | null = null;
 
 export async function testConnection(options?: { force?: boolean }): Promise<boolean> {
   if (isQuotaCooldownActive()) {
     return false;
+  }
+  if (!options?.force && typeof window !== 'undefined') {
+    try {
+      if (window.sessionStorage.getItem(SESSION_CONN_VERIFIED_KEY) === '1') {
+        return true;
+      }
+    } catch {
+      // ignore storage access issues
+    }
   }
   if (!options?.force && bootConnectionCheckPromise) {
     return bootConnectionCheckPromise;
@@ -155,6 +165,13 @@ export async function testConnection(options?: { force?: boolean }): Promise<boo
   const run = (async () => {
     try {
       await getDocFromServer(doc(db, 'config', 'empresa'));
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(SESSION_CONN_VERIFIED_KEY, '1');
+        } catch {
+          // ignore
+        }
+      }
       return true;
     } catch (error) {
       if (isQuotaExceededError(error)) {

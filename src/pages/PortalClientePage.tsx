@@ -423,12 +423,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     }
     setLoading(true);
     try {
-      const data = await fetchClientPortalData(effectiveClientId);
+      const data = await fetchClientPortalData(effectiveClientId, { skipCaseDocuments: true });
       const resolvedClient = data.client || portalClientRef.current;
       setClient(resolvedClient);
       setDependents(data.dependents);
       setCases(data.cases);
-      setDocs(data.caseDocuments);
+      if (data.caseDocuments.length > 0) {
+        setDocs(data.caseDocuments);
+      }
       setDeadlines(data.deadlines);
       setAppointments(data.appointments);
       setAssessments(data.viabilityAssessments);

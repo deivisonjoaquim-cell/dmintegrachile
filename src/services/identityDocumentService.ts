@@ -3,7 +3,6 @@ import {
   deleteDoc,
   deleteField,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   query,
@@ -12,7 +11,12 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+  safeGetDocs,
+} from '../utils/firestoreQuotaGuard';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { IdentityDocumentType, UserIdentityDocument, UserRole } from '../types/domain';
 import { registrarAuditoria } from '../utils/audit';
@@ -70,8 +74,8 @@ export async function listUserIdentityDocuments(uid: string): Promise<UserIdenti
   }
   const colPath = getIdentityCollectionPath(uid);
   try {
-    const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid));
-    const snap = await getDocs(q);
+    const q = query(collection(db, 'users', uid, 'identityDocuments'), where('ownerUid', '==', uid), limit(30));
+    const snap = await safeGetDocs(q);
     const items = snap.docs.map((d) => ({
       ...(d.data() as UserIdentityDocument),
       id: d.id,

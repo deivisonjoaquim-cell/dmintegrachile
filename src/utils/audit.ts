@@ -12,6 +12,7 @@ import { auth, db } from '../firebase';
 import type { AuditLog, RoleChangeAuditEvent, UserRole } from '../types/domain';
 import { classifyAdminAuditAction } from './auditClassification';
 import { isQuotaCooldownActive } from './firestoreQuotaGuard';
+import { compactAuditValue } from './workspaceCacheSync';
 
 export const ADMIN_AUDIT_SCOPE = 'painel';
 
@@ -186,20 +187,6 @@ export async function recordUserRoleChangeLog(
       createdAt: nowIso,
       reason,
     }),
-    // 3. Legacy flat collection mirror `auditLogs/{logId}`
-    setDoc(doc(db, 'auditLogs', id), {
-      id,
-      actorUid: adminUid,
-      actorEmail: adminEmail,
-      actorRole: cleanActorRole,
-      acao: 'Alterar Permissão',
-      entidade: 'users',
-      entidadeId: targetUid,
-      campo: 'alterar_permissao_role',
-      antes: antesJson,
-      depois: depoisJson,
-      createdAt: nowIso,
-    }),
   ];
 
   try {
@@ -335,24 +322,15 @@ export async function registrarAuditoria(
   const id = `aud_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const nowIso = new Date().toISOString();
 
-  const serialize = (v: unknown) => {
-    if (v === undefined || v === null) return '';
-    if (typeof v === 'string') return v.slice(0, 3900);
-    try {
-      return JSON.stringify(v).slice(0, 3900);
-    } catch {
-      return String(v).slice(0, 3900);
-    }
-  };
-
+  // Keep each audit document < 1 KiB so Firestore Enterprise bills 1 write unit instead of 4-10 units
   const cleanRole: 'admin' | 'consultor' | 'assistente' | 'cliente' | 'usuario' =
     actorRole === 'admin' || actorRole === 'consultor' || actorRole === 'assistente' || actorRole === 'cliente'
       ? actorRole
       : 'usuario';
 
   const cleanAcao = (String(acao || 'Atualizar').trim() || 'Atualizar').slice(0, 100);
-  const cleanAntes = serialize(antes);
-  const cleanDepois = serialize(depois);
+  const cleanAntes = compactAuditValue(antes, 320);
+  const cleanDepois = compactAuditValue(depois, 320);
 
   const classification = classifyAdminAuditAction({
     acao: cleanAcao,

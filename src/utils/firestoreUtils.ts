@@ -2,13 +2,12 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
   query,
   setDoc,
   updateDoc,
   type QueryConstraint,
 } from 'firebase/firestore';
+import { safeGetDoc, safeGetDocs } from './firestoreQuotaGuard';
 import { resolveOfficialBrandUrl } from '../constants/brandAssets';
 import { DEFAULT_EMPRESA_CONFIG } from '../data/seeds';
 import { db, handleFirestoreError, OperationType } from '../firebase';
@@ -421,7 +420,7 @@ export async function firestoreGetDoc<T>(
 ): Promise<T | null> {
   const pathStr = `${collectionName}/${docId}`;
   try {
-    const snap = await getDoc(doc(db, collectionName, docId));
+    const snap = await safeGetDoc(doc(db, collectionName, docId));
     if (!snap.exists()) return options?.fallback ?? null;
     return { id: snap.id, ...(snap.data() as Record<string, unknown>) } as T;
   } catch (err) {
@@ -501,7 +500,7 @@ export async function firestoreQueryDocs<T>(
 ): Promise<T[]> {
   try {
     const q = constraints.length > 0 ? query(collection(db, collectionName), ...constraints) : collection(db, collectionName);
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
   } catch (err) {
     if (options?.fallback !== undefined) {

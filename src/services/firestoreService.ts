@@ -24,6 +24,7 @@ import {
   loadStaffWorkspaceCache,
   markCompletedSeedVersion,
   markQuotaExceeded,
+  PORTAL_DATA_CACHE_TTL_MS,
   PUBLIC_CATALOG_CACHE_TTL_MS,
   safeGetDoc,
   safeGetDocs,
@@ -31,6 +32,14 @@ import {
   SEED_SCHEMA_VERSION,
   STAFF_WORKSPACE_CACHE_TTL_MS,
 } from '../utils/firestoreQuotaGuard';
+import {
+  applyWorkspaceDocumentDelete,
+  applyWorkspaceDocumentUpsert,
+  createDirtyCollectionTracker,
+  mergePartialWorkspaceCollections,
+  type WorkspaceCollectionKey,
+  type WorkspaceDataShape,
+} from '../utils/workspaceCacheSync';
 import {
   clearAdminVerificationCache,
   executeValidatedAdminWrite,
@@ -1487,6 +1496,8 @@ export async function saveDocumentAudited<T extends Record<string, unknown>>(
     } else {
       await setDoc(doc(db, collectionName, id), normalized);
     }
+    patchCachedWorkspacesUpsert(collectionName, id, normalized, useMerge);
+    invalidateClientPortalCache();
     await registrarAuditoria(
       isNew ? 'Criar' : 'Atualizar',
       collectionName,
@@ -1547,6 +1558,8 @@ export async function updateClientPortalDocAudited(
 
   const performPatch = async () => {
     await updateDoc(doc(db, collectionName, id), cleanPatch);
+    patchCachedWorkspacesUpsert(collectionName, id, cleanPatch, true);
+    invalidateClientPortalCache();
     await registrarAuditoria(
       'Atualizar',
       collectionName,
@@ -1589,6 +1602,8 @@ export async function deleteDocumentAudited(
   const pathStr = `${collectionName}/${id}`;
   const performDelete = async () => {
     await deleteDoc(doc(db, collectionName, id));
+    patchCachedWorkspacesDelete(collectionName, id);
+    invalidateClientPortalCache();
     await registrarAuditoria('Excluir', collectionName, id, 'registro', antes ?? id, null, actorRole);
   };
   try {
@@ -1662,7 +1677,7 @@ export async function setClientPortalAccessAudited(params: {
 
   try {
     if (matchedUserUid) {
-      const uSnap = await getDoc(doc(db, 'users', matchedUserUid));
+      const uSnap = await safeGetDoc(doc(db, 'users', matchedUserUid));
       if (uSnap.exists()) {
         matchedUserData = uSnap.data() as UserProfile;
       } else {
@@ -1671,14 +1686,14 @@ export async function setClientPortalAccessAudited(params: {
     }
 
     if (!matchedUserUid && normalizedEmail) {
-      const uq = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail)));
+      const uq = await safeGetDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail), limit(10)));
       if (!uq.empty) {
         const candidate = uq.docs.find((d) => (d.data() as UserProfile).role === 'cliente') || uq.docs[0];
         matchedUserUid = candidate.id;
         matchedUserData = candidate.data() as UserProfile;
       } else {
-        // Fallback case-insensitive em caso de e-mail salvo com maiúsculas no legado
-        const allUsersSnap = await getDocs(collection(db, 'users'));
+        // Fallback case-insensitive limitado para e-mails legados sem estourar cota
+        const allUsersSnap = await safeGetDocs(query(collection(db, 'users'), limit(100)));
         const foundDoc = allUsersSnap.docs.find((d) => {
           const data = d.data() as UserProfile;
           return data.role === 'cliente' && (data.email || '').trim().toLowerCase() === normalizedEmail;
@@ -1903,6 +1918,21 @@ export async function mergeClientsAudited(params: {
     { mergedInto: primaryClient.id },
   );
 
+  markWorkspaceCollectionsDirty([
+    'clients',
+    'dependents',
+    'cases',
+    'caseFinancials',
+    'caseDocuments',
+    'tasks',
+    'deadlines',
+    'appointments',
+    'communicationLogs',
+    'viabilityAssessments',
+    'budgets',
+    'financialRecords',
+    'generatedDocuments',
+  ]);
   await registrarAuditoria(
     'Mesclar Clientes',
     'clients',
@@ -1986,6 +2016,21 @@ export async function deleteClientCascadeAudited(params: {
   ]);
 
   await deleteDoc(doc(db, 'clients', client.id));
+  markWorkspaceCollectionsDirty([
+    'clients',
+    'dependents',
+    'cases',
+    'caseFinancials',
+    'caseDocuments',
+    'tasks',
+    'deadlines',
+    'appointments',
+    'communicationLogs',
+    'viabilityAssessments',
+    'budgets',
+    'financialRecords',
+    'generatedDocuments',
+  ]);
   await registrarAuditoria(
     lgpdJustification ? 'Exclusão LGPD Cliente' : 'Exclusão em Cascata Cliente',
     'clients',
@@ -2059,6 +2104,19 @@ export async function deleteCaseCascadeAudited(params: {
   ]);
 
   await deleteDoc(doc(db, 'cases', caseItem.id));
+  markWorkspaceCollectionsDirty([
+    'cases',
+    'caseFinancials',
+    'caseDocuments',
+    'tasks',
+    'deadlines',
+    'appointments',
+    'communicationLogs',
+    'viabilityAssessments',
+    'budgets',
+    'financialRecords',
+    'generatedDocuments',
+  ]);
   await registrarAuditoria(
     'Excluir Caso',
     'cases',
@@ -2081,7 +2139,7 @@ export async function deleteCaseCascadeAudited(params: {
 // =============================================================================
 export async function fetchUsersList(): Promise<UserProfile[]> {
   try {
-    const snap = await getDocs(collection(db, 'users'));
+    const snap = await safeGetDocs(query(collection(db, 'users'), limit(150)));
     return snap.docs.map((d) => d.data() as UserProfile);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'users');
@@ -2090,7 +2148,7 @@ export async function fetchUsersList(): Promise<UserProfile[]> {
 
 export async function fetchBancarioConfigAdmin(): Promise<BancarioConfig> {
   try {
-    const snap = await getDoc(doc(db, 'config', 'bancario'));
+    const snap = await safeGetDoc(doc(db, 'config', 'bancario'));
     if (!snap.exists()) {
       return { dados_bancarios_br: '', dados_bancarios_cl: '', dados_wise: '' };
     }
@@ -2226,6 +2284,56 @@ export type StaffWorkspaceData = {
 
 const staffWorkspaceMemoryCache = new Map<string, { fetchedAtMs: number; data: StaffWorkspaceData }>();
 const staffWorkspaceInFlight = new Map<string, Promise<StaffWorkspaceData>>();
+const workspaceDirtyTracker = createDirtyCollectionTracker();
+
+export function markWorkspaceCollectionsDirty(collectionNames: string[]): void {
+  workspaceDirtyTracker.markMany(collectionNames);
+}
+
+function patchCachedWorkspacesUpsert(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>,
+  merge: boolean,
+): void {
+  let patchedAny = false;
+  for (const [cachedRole, entry] of staffWorkspaceMemoryCache.entries()) {
+    const updated = applyWorkspaceDocumentUpsert(
+      entry.data as unknown as WorkspaceDataShape,
+      collectionName,
+      docId,
+      data,
+      { merge },
+    ) as unknown as StaffWorkspaceData;
+    if (updated !== entry.data) {
+      staffWorkspaceMemoryCache.set(cachedRole, { fetchedAtMs: entry.fetchedAtMs, data: updated });
+      saveStaffWorkspaceCache(cachedRole, updated);
+      patchedAny = true;
+    }
+  }
+  if (!patchedAny) {
+    workspaceDirtyTracker.mark(collectionName);
+  }
+}
+
+function patchCachedWorkspacesDelete(collectionName: string, docId: string): void {
+  let patchedAny = false;
+  for (const [cachedRole, entry] of staffWorkspaceMemoryCache.entries()) {
+    const updated = applyWorkspaceDocumentDelete(
+      entry.data as unknown as WorkspaceDataShape,
+      collectionName,
+      docId,
+    ) as unknown as StaffWorkspaceData;
+    if (updated !== entry.data) {
+      staffWorkspaceMemoryCache.set(cachedRole, { fetchedAtMs: entry.fetchedAtMs, data: updated });
+      saveStaffWorkspaceCache(cachedRole, updated);
+      patchedAny = true;
+    }
+  }
+  if (!patchedAny) {
+    workspaceDirtyTracker.mark(collectionName);
+  }
+}
 
 export function invalidateStaffWorkspaceCache(role?: UserRole): void {
   if (role) {
@@ -2237,7 +2345,7 @@ export function invalidateStaffWorkspaceCache(role?: UserRole): void {
 
 export async function fetchStaffWorkspaceData(
   role: UserRole,
-  options?: { force?: boolean },
+  options?: { force?: boolean; incremental?: boolean },
 ): Promise<StaffWorkspaceData> {
   const canSeeFinance = role === 'admin' || role === 'consultor';
 
@@ -2273,7 +2381,99 @@ export async function fetchStaffWorkspaceData(
   }
 
   const nowMs = Date.now();
-  const memCached = staffWorkspaceMemoryCache.get(role);
+  let memCached = staffWorkspaceMemoryCache.get(role);
+
+  // Hydrate fresh disk snapshot on mount / page reload (0 Firestore reads when < 15 min old!)
+  if (!memCached && !options?.force) {
+    const diskCached = loadStaffWorkspaceCache<StaffWorkspaceData>(role);
+    if (diskCached?.data && isCacheFresh(diskCached.savedAt, STAFF_WORKSPACE_CACHE_TTL_MS, nowMs)) {
+      const hydratedTs = Date.parse(diskCached.savedAt) || nowMs;
+      memCached = { fetchedAtMs: hydratedTs, data: diskCached.data };
+      staffWorkspaceMemoryCache.set(role, memCached);
+    }
+  }
+
+  // Incremental refresh after a panel save/delete:
+  // If cache was already patched in-place and no extra dirty collections exist -> 0 Firestore reads!
+  // Otherwise, fetch ONLY the 1-3 mutated collections instead of all 21 collections.
+  if (options?.incremental && !options?.force && memCached) {
+    const dirtyKeys = workspaceDirtyTracker.consume();
+    if (dirtyKeys.length === 0) {
+      return memCached.data;
+    }
+    if (isQuotaCooldownActive()) {
+      return memCached.data;
+    }
+
+    const partial: Partial<StaffWorkspaceData> = {};
+    const fetchOne = async <T,>(col: string, maxDocs: number, qOverride?: ReturnType<typeof query>): Promise<T[]> => {
+      try {
+        const snap = await safeGetDocs(qOverride || query(collection(db, col), limit(maxDocs)));
+        return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T);
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+        }
+        return [];
+      }
+    };
+
+    const tasksToRun: Array<Promise<void>> = [];
+    for (const key of dirtyKeys) {
+      if (key === 'leads') tasksToRun.push(fetchOne<Lead>('leads', 200).then((r) => { partial.leads = r; }));
+      else if (key === 'clients') tasksToRun.push(fetchOne<Client>('clients', 200).then((r) => { partial.clients = r; }));
+      else if (key === 'dependents') tasksToRun.push(fetchOne<Dependent>('dependents', 200).then((r) => { partial.dependents = r; }));
+      else if (key === 'cases') tasksToRun.push(fetchOne<Case>('cases', 200).then((r) => { partial.cases = r; }));
+      else if (key === 'caseDocuments') tasksToRun.push(fetchOne<CaseDocument>('caseDocuments', 250).then((r) => { partial.caseDocuments = r; }));
+      else if (key === 'tasks') tasksToRun.push(fetchOne<Task>('tasks', 150).then((r) => { partial.tasks = r; }));
+      else if (key === 'deadlines') tasksToRun.push(fetchOne<Deadline>('deadlines', 150).then((r) => { partial.deadlines = r; }));
+      else if (key === 'appointments') tasksToRun.push(fetchOne<Appointment>('appointments', 120).then((r) => { partial.appointments = r; }));
+      else if (key === 'communicationLogs') tasksToRun.push(fetchOne<CommunicationLog>('communicationLogs', 60).then((r) => { partial.communicationLogs = r; }));
+      else if (key === 'viabilityAssessments') tasksToRun.push(fetchOne<ViabilityAssessment>('viabilityAssessments', 120).then((r) => { partial.viabilityAssessments = r; }));
+      else if (key === 'messageTemplates') tasksToRun.push(fetchOne<MessageTemplate>('messageTemplates', 60).then((r) => { partial.messageTemplates = r.length > 0 ? r : SEED_MESSAGE_TEMPLATES; }));
+      else if (key === 'documentTemplates') tasksToRun.push(fetchOne<DocumentTemplate>('documentTemplates', 60).then((r) => { partial.documentTemplates = r.length > 0 ? normalizeDocumentTemplates(r) : SEED_DOCUMENT_TEMPLATES; }));
+      else if (key === 'generatedDocuments') {
+        const qOverride = canSeeFinance
+          ? undefined
+          : query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(150));
+        tasksToRun.push(fetchOne<GeneratedDocument>('generatedDocuments', 150, qOverride).then((r) => { partial.generatedDocuments = r; }));
+      } else if (key === 'caseFinancials' && canSeeFinance) tasksToRun.push(fetchOne<CaseFinancialSummary>('caseFinancials', 200).then((r) => { partial.caseFinancials = r; }));
+      else if (key === 'budgets' && canSeeFinance) tasksToRun.push(fetchOne<Budget>('budgets', 120).then((r) => { partial.budgets = r; }));
+      else if (key === 'financialRecords' && canSeeFinance) tasksToRun.push(fetchOne<FinancialRecord>('financialRecords', 200).then((r) => { partial.financialRecords = r; }));
+      else if (key === 'partners' && canSeeFinance) tasksToRun.push(fetchOne<Partner>('partners', 120).then((r) => { partial.partners = filterActivePartners(r); }));
+      else if (key === 'partnerProposals' && canSeeFinance) {
+        tasksToRun.push(
+          fetchOne<PartnerProposal>('partnerProposals', 120).then((r) => {
+            partial.partnerProposals = r.map((item) => normalizePartnerProposalRecord(item));
+          }),
+        );
+      } else if (key === 'staffUsers' && canSeeFinance) {
+        tasksToRun.push(
+          fetchOne<UserProfile & { id?: string }>('users', 100).then((rawUsers) => {
+            partial.staffUsers = rawUsers
+              .map((u) => ({ ...u, uid: u.uid || u.id || '' }))
+              .filter(
+                (u) =>
+                  Boolean(u.uid) &&
+                  (u.role === 'admin' || u.role === 'consultor' || u.role === 'assistente') &&
+                  u.status !== 'inativo',
+              )
+              .sort((a, b) => (a.nome || a.email || '').localeCompare(b.nome || b.email || '', 'pt-BR'));
+          }),
+        );
+      }
+    }
+
+    await Promise.all(tasksToRun);
+    const merged = mergePartialWorkspaceCollections(
+      memCached.data as unknown as WorkspaceDataShape,
+      partial as unknown as Partial<WorkspaceDataShape>,
+    ) as unknown as StaffWorkspaceData;
+    staffWorkspaceMemoryCache.set(role, { fetchedAtMs: nowMs, data: merged });
+    saveStaffWorkspaceCache(role, merged);
+    return merged;
+  }
+
   if (!options?.force && memCached && nowMs - memCached.fetchedAtMs < STAFF_WORKSPACE_CACHE_TTL_MS) {
     return memCached.data;
   }
@@ -2298,6 +2498,7 @@ export async function fetchStaffWorkspaceData(
   }
 
   const runFetch = async (): Promise<StaffWorkspaceData> => {
+    workspaceDirtyTracker.clear();
     const previousFallback = memCached?.data || loadStaffWorkspaceCache<StaffWorkspaceData>(role)?.data || null;
     let quotaHitDuringLoad = false;
 
@@ -2348,43 +2549,43 @@ export async function fetchStaffWorkspaceData(
       partnerProposals,
       rawUsers,
     ] = await Promise.all([
-      safeList<Lead>('leads', 250, undefined, previousFallback?.leads),
-      safeList<Client>('clients', 250, undefined, previousFallback?.clients),
-      safeList<Dependent>('dependents', 300, undefined, previousFallback?.dependents),
-      safeList<Case>('cases', 250, undefined, previousFallback?.cases),
-      safeList<CaseDocument>('caseDocuments', 400, undefined, previousFallback?.caseDocuments),
-      safeList<Task>('tasks', 200, undefined, previousFallback?.tasks),
-      safeList<Deadline>('deadlines', 200, undefined, previousFallback?.deadlines),
-      safeList<Appointment>('appointments', 150, undefined, previousFallback?.appointments),
-      safeList<CommunicationLog>('communicationLogs', 150, undefined, previousFallback?.communicationLogs),
-      safeList<ViabilityAssessment>('viabilityAssessments', 150, undefined, previousFallback?.viabilityAssessments),
-      safeList<MessageTemplate>('messageTemplates', 100, undefined, previousFallback?.messageTemplates),
-      safeList<DocumentTemplate>('documentTemplates', 100, undefined, previousFallback?.documentTemplates),
+      safeList<Lead>('leads', 200, undefined, previousFallback?.leads),
+      safeList<Client>('clients', 200, undefined, previousFallback?.clients),
+      safeList<Dependent>('dependents', 200, undefined, previousFallback?.dependents),
+      safeList<Case>('cases', 200, undefined, previousFallback?.cases),
+      safeList<CaseDocument>('caseDocuments', 250, undefined, previousFallback?.caseDocuments),
+      safeList<Task>('tasks', 150, undefined, previousFallback?.tasks),
+      safeList<Deadline>('deadlines', 150, undefined, previousFallback?.deadlines),
+      safeList<Appointment>('appointments', 120, undefined, previousFallback?.appointments),
+      safeList<CommunicationLog>('communicationLogs', 60, undefined, previousFallback?.communicationLogs),
+      safeList<ViabilityAssessment>('viabilityAssessments', 120, undefined, previousFallback?.viabilityAssessments),
+      safeList<MessageTemplate>('messageTemplates', 60, undefined, previousFallback?.messageTemplates),
+      safeList<DocumentTemplate>('documentTemplates', 60, undefined, previousFallback?.documentTemplates),
       canSeeFinance
-        ? safeList<GeneratedDocument>('generatedDocuments', 200, undefined, previousFallback?.generatedDocuments)
+        ? safeList<GeneratedDocument>('generatedDocuments', 150, undefined, previousFallback?.generatedDocuments)
         : safeList<GeneratedDocument>(
             'generatedDocuments',
-            200,
-            query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(200)),
+            150,
+            query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(150)),
             previousFallback?.generatedDocuments,
           ),
       safeList<AuditLog>(
         'auditLogs',
-        80,
-        query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(80)),
+        30,
+        query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(30)),
         [],
       ),
-      canSeeFinance ? fetchAdminActionLogs() : Promise.resolve([]),
+      canSeeFinance ? fetchAdminActionLogs(40) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<CaseFinancialSummary>('caseFinancials', 250, undefined, previousFallback?.caseFinancials)
+        ? safeList<CaseFinancialSummary>('caseFinancials', 200, undefined, previousFallback?.caseFinancials)
         : Promise.resolve([]),
-      canSeeFinance ? safeList<Budget>('budgets', 150, undefined, previousFallback?.budgets) : Promise.resolve([]),
+      canSeeFinance ? safeList<Budget>('budgets', 120, undefined, previousFallback?.budgets) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<FinancialRecord>('financialRecords', 250, undefined, previousFallback?.financialRecords)
+        ? safeList<FinancialRecord>('financialRecords', 200, undefined, previousFallback?.financialRecords)
         : Promise.resolve([]),
-      canSeeFinance ? safeList<Partner>('partners', 150, undefined, previousFallback?.partners) : Promise.resolve([]),
+      canSeeFinance ? safeList<Partner>('partners', 120, undefined, previousFallback?.partners) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<PartnerProposal>('partnerProposals', 150, undefined, previousFallback?.partnerProposals)
+        ? safeList<PartnerProposal>('partnerProposals', 120, undefined, previousFallback?.partnerProposals)
         : Promise.resolve([]),
       canSeeFinance
         ? safeList<UserProfile & { id?: string }>('users', 100, undefined, previousFallback?.staffUsers)
@@ -2465,9 +2666,9 @@ export async function fetchStaffWorkspaceData(
   return promise;
 }
 
-export async function fetchAdminActionLogs(): Promise<AuditLog[]> {
+export async function fetchAdminActionLogs(maxDocs = 40): Promise<AuditLog[]> {
   try {
-    const q = query(collection(db, 'adminAudit', 'painel', 'logs'), orderBy('createdAt', 'desc'), limit(100));
+    const q = query(collection(db, 'adminAudit', 'painel', 'logs'), orderBy('createdAt', 'desc'), limit(maxDocs));
     const snap = await safeGetDocs(q);
     return snap.docs.map((d) => ({
       id: d.id,
@@ -2488,7 +2689,7 @@ export async function fetchAdminActionLogs(): Promise<AuditLog[]> {
   }
 }
 
-export async function fetchClientPortalData(clientId: string): Promise<{
+type ClientPortalPayload = {
   client: Client | null;
   dependents: Dependent[];
   cases: Case[];
@@ -2500,7 +2701,22 @@ export async function fetchClientPortalData(clientId: string): Promise<{
   financialRecords: FinancialRecord[];
   generatedDocuments: GeneratedDocument[];
   leads: Lead[];
-}> {
+};
+
+const clientPortalMemoryCache = new Map<string, { fetchedAtMs: number; data: ClientPortalPayload }>();
+
+export function invalidateClientPortalCache(clientId?: string): void {
+  if (clientId) {
+    clientPortalMemoryCache.delete(clientId);
+  } else {
+    clientPortalMemoryCache.clear();
+  }
+}
+
+export async function fetchClientPortalData(
+  clientId: string,
+  options?: { force?: boolean; skipCaseDocuments?: boolean },
+): Promise<ClientPortalPayload> {
   if (import.meta.env.DEV && isDevE2eActive()) {
     const ds = getDevE2eDataset();
     const list = <T,>(key: string) =>
@@ -2525,10 +2741,19 @@ export async function fetchClientPortalData(clientId: string): Promise<{
       leads: ((ds.leads || []) as Lead[]),
     };
   }
-  const byClient = <T,>(col: string, extraWhere?: ReturnType<typeof where>) => {
-    const constraints = [where('clientId', '==', clientId)];
+
+  const cachedPortal = clientPortalMemoryCache.get(clientId);
+  if (!options?.force && cachedPortal && Date.now() - cachedPortal.fetchedAtMs < PORTAL_DATA_CACHE_TTL_MS) {
+    return cachedPortal.data;
+  }
+
+  const byClient = <T,>(col: string, maxDocs: number, extraWhere?: ReturnType<typeof where>) => {
+    const constraints: Array<ReturnType<typeof where> | ReturnType<typeof limit>> = [
+      where('clientId', '==', clientId),
+    ];
     if (extraWhere) constraints.push(extraWhere);
-    return getDocs(query(collection(db, col), ...constraints))
+    constraints.push(limit(maxDocs));
+    return safeGetDocs(query(collection(db, col), ...constraints))
       .then((snap) => snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, unknown>) }) as T))
       .catch((err) => {
         console.warn(`[Portal] Falha ao consultar ${col} para clientId=${clientId}:`, err instanceof Error ? err.message : String(err));
@@ -2536,7 +2761,7 @@ export async function fetchClientPortalData(clientId: string): Promise<{
       });
   };
 
-  const clientSnap = await getDoc(doc(db, 'clients', clientId)).catch((err) => {
+  const clientSnap = await safeGetDoc(doc(db, 'clients', clientId)).catch((err) => {
     console.warn(`[Portal] Falha ao ler clients/${clientId}:`, err instanceof Error ? err.message : String(err));
     return null;
   });
@@ -2557,15 +2782,15 @@ export async function fetchClientPortalData(clientId: string): Promise<{
     rawGeneratedDocuments,
     leads,
   ] = await Promise.all([
-    byClient<Dependent>('dependents'),
-    byClient<Case>('cases'),
-    byClient<CaseDocument>('caseDocuments'),
-    byClient<Deadline>('deadlines'),
-    byClient<Appointment>('appointments'),
-    byClient<ViabilityAssessment>('viabilityAssessments', where('liberadoAoCliente', '==', true)),
-    byClient<Budget>('budgets', where('status', 'in', ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])),
-    byClient<FinancialRecord>('financialRecords'),
-    byClient<GeneratedDocument>('generatedDocuments', where('liberadoAoCliente', '==', true)),
+    byClient<Dependent>('dependents', 30),
+    byClient<Case>('cases', 20),
+    options?.skipCaseDocuments ? Promise.resolve([] as CaseDocument[]) : byClient<CaseDocument>('caseDocuments', 120),
+    byClient<Deadline>('deadlines', 60),
+    byClient<Appointment>('appointments', 40),
+    byClient<ViabilityAssessment>('viabilityAssessments', 20, where('liberadoAoCliente', '==', true)),
+    byClient<Budget>('budgets', 30, where('status', 'in', ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])),
+    byClient<FinancialRecord>('financialRecords', 60),
+    byClient<GeneratedDocument>('generatedDocuments', 60, where('liberadoAoCliente', '==', true)),
     fetchClientLeads,
   ]);
 
@@ -2590,7 +2815,7 @@ export async function fetchClientPortalData(clientId: string): Promise<{
     (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''),
   );
 
-  return {
+  const payload: ClientPortalPayload = {
     client,
     dependents,
     cases,
@@ -2603,6 +2828,8 @@ export async function fetchClientPortalData(clientId: string): Promise<{
     generatedDocuments,
     leads,
   };
+  clientPortalMemoryCache.set(clientId, { fetchedAtMs: Date.now(), data: payload });
+  return payload;
 }
 
 export async function fetchSignedInUserDiagnosticLeads(email?: string | null): Promise<Lead[]> {
@@ -2614,14 +2841,14 @@ export async function fetchSignedInUserDiagnosticLeads(email?: string | null): P
   if (!lowerEmail) return [];
 
   const results = new Map<string, Lead>();
-  const queries = [query(collection(db, 'leads'), where('email', '==', lowerEmail))];
+  const queries = [query(collection(db, 'leads'), where('email', '==', lowerEmail), limit(25))];
   if (rawEmail && rawEmail !== lowerEmail) {
-    queries.push(query(collection(db, 'leads'), where('email', '==', rawEmail)));
+    queries.push(query(collection(db, 'leads'), where('email', '==', rawEmail), limit(25)));
   }
 
   for (const q of queries) {
     try {
-      const snap = await getDocs(q);
+      const snap = await safeGetDocs(q);
       for (const d of snap.docs) {
         results.set(d.id, { id: d.id, ...(d.data() as Record<string, unknown>) } as Lead);
       }
@@ -2666,9 +2893,13 @@ export async function fetchSignedInClientRecord(
 
   if (knownClientId) {
     try {
-      const directSnap = await getDoc(doc(db, 'clients', knownClientId));
+      const directSnap = await safeGetDoc(doc(db, 'clients', knownClientId));
       if (directSnap.exists()) {
         addClient(directSnap.id, directSnap.data() as Omit<Client, 'id'>);
+        const directActive = found.find((c) => c.portalLiberado === true && !c.arquivado);
+        if (directActive) {
+          return directActive;
+        }
       }
     } catch (err) {
       console.warn(`[Portal] Falha ao ler clients/${knownClientId}:`, err instanceof Error ? err.message : String(err));
@@ -2677,7 +2908,7 @@ export async function fetchSignedInClientRecord(
 
   const tryQuery = async (label: string, q: ReturnType<typeof query>) => {
     try {
-      const snap = await getDocs(q);
+      const snap = await safeGetDocs(q);
       for (const d of snap.docs) {
         addClient(d.id, d.data() as Omit<Client, 'id'>);
       }
@@ -2687,7 +2918,9 @@ export async function fetchSignedInClientRecord(
   };
 
   if (uid) {
-    await tryQuery('userId', query(collection(db, 'clients'), where('userId', '==', uid)));
+    await tryQuery('userId', query(collection(db, 'clients'), where('userId', '==', uid), limit(10)));
+    const uidActive = found.find((c) => c.portalLiberado === true && !c.arquivado);
+    if (uidActive) return uidActive;
   }
 
   // Prioriza o e-mail exato do token Firebase (satisfaz estaticamente existing().email == request.auth.token.email nas Rules)
@@ -2695,7 +2928,7 @@ export async function fetchSignedInClientRecord(
     new Set([authEmail, authLowerEmail, lowerEmail, rawEmail].filter(Boolean)),
   );
   for (const candidate of emailCandidates) {
-    await tryQuery(`email=${candidate}`, query(collection(db, 'clients'), where('email', '==', candidate)));
+    await tryQuery(`email=${candidate}`, query(collection(db, 'clients'), where('email', '==', candidate), limit(10)));
     if (found.some((c) => c.portalLiberado === true && !c.arquivado)) {
       break;
     }
@@ -2910,7 +3143,7 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
 
 export async function fetchMediaAssetsStaff(): Promise<MediaAsset[]> {
   try {
-    const snap = await getDocs(collection(db, 'mediaAssets'));
+    const snap = await safeGetDocs(query(collection(db, 'mediaAssets'), limit(120)));
     const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MediaAsset, 'id'>) }));
     return list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   } catch {
@@ -3484,8 +3717,8 @@ export async function syncOfficialLegalCatalog(
   }
 
   const [legSnap, visaSnap] = await Promise.all([
-    getDocs(collection(db, 'legalSources')),
-    getDocs(collection(db, 'visaCategories')),
+    safeGetDocs(query(collection(db, 'legalSources'), limit(150))),
+    safeGetDocs(query(collection(db, 'visaCategories'), limit(100))),
   ]);
 
   const currentSources = legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
@@ -3513,7 +3746,7 @@ export async function syncOfficialLegalCatalog(
   if (role === 'admin' && (sourcesToUpsert.length > 0 || visasToUpsert.length > 0)) {
     try {
       const cfgRef = doc(db, 'config', 'empresa');
-      const cfgSnap = await getDoc(cfgRef);
+      const cfgSnap = await safeGetDoc(cfgRef);
       const currentCfg = cfgSnap.exists() ? (cfgSnap.data() as Partial<EmpresaConfig>) : DEFAULT_EMPRESA_CONFIG;
       await setDoc(
         cfgRef,
@@ -3660,8 +3893,8 @@ async function fetchLinkedProposalsForPartner(
     }
   }
   try {
-    const snap = await getDocs(
-      query(collection(db, 'partnerProposals'), where('partnerIdVinculado', '==', partnerId)),
+    const snap = await safeGetDocs(
+      query(collection(db, 'partnerProposals'), where('partnerIdVinculado', '==', partnerId), limit(30)),
     );
     for (const d of snap.docs) {
       const data = d.data() as Partial<PartnerProposal>;
@@ -3690,6 +3923,7 @@ async function cascadeUnlinkProposalsForPartner(
     batch.update(doc(db, 'partnerProposals', item.proposalId), item.patch);
   }
   await batch.commit();
+  markWorkspaceCollectionsDirty(['partnerProposals']);
   return updates.length;
 }
 
@@ -3737,6 +3971,10 @@ export async function deletePartnerAndPublicAudited(
     }
   }
 
+  patchCachedWorkspacesDelete('partners', partner.id);
+  if (cascadeUpdates.length > 0) {
+    markWorkspaceCollectionsDirty(['partnerProposals']);
+  }
   removePartnerFromOfflineSnapshot(partner.id);
   await registrarAuditoria(
     'Excluir',

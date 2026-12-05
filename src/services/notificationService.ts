@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDocs,
   limit,
   onSnapshot,
   query,
@@ -10,7 +9,12 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { isQuotaCooldownActive, isQuotaExceededError, markQuotaExceeded } from '../utils/firestoreQuotaGuard';
+import {
+  isQuotaCooldownActive,
+  isQuotaExceededError,
+  markQuotaExceeded,
+  safeGetDocs,
+} from '../utils/firestoreQuotaGuard';
 import {
   getToken,
   isSupported,
@@ -273,8 +277,9 @@ export async function hasActivePushTokenForUser(uid: string): Promise<boolean> {
       collection(db, 'fcmTokens'),
       where('uid', '==', uid),
       where('ativo', '==', true),
+      limit(1),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     return !snap.empty;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'fcmTokens');
@@ -307,8 +312,9 @@ export async function fetchUserPushState(uid: string): Promise<UserPushState> {
       collection(db, 'fcmTokens'),
       where('uid', '==', uid),
       where('ativo', '==', true),
+      limit(5),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     if (!snap.empty) {
       hasActiveFcmToken = true;
       const latestDoc = snap.docs
@@ -366,8 +372,9 @@ export async function updateUserPushPreferences(
       collection(db, 'fcmTokens'),
       where('uid', '==', uid),
       where('ativo', '==', true),
+      limit(10),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     if (!snap.empty) {
       const nowIso = new Date().toISOString();
       await Promise.all(
@@ -552,8 +559,9 @@ export async function deactivateUserPushTokens(uid: string): Promise<number> {
       collection(db, 'fcmTokens'),
       where('uid', '==', uid),
       where('ativo', '==', true),
+      limit(10),
     );
-    const snap = await getDocs(q);
+    const snap = await safeGetDocs(q);
     const nowIso = new Date().toISOString();
     await Promise.all(
       snap.docs.map((d) =>
@@ -606,7 +614,7 @@ export function subscribeClientNotifications(
   const q = query(
     collection(db, 'clientNotifications'),
     where('clientId', '==', clientId),
-    limit(50),
+    limit(30),
   );
   return onSnapshot(
     q,

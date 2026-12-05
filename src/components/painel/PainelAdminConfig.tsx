@@ -30,7 +30,7 @@ import { BrandLogo } from '../BrandLogo';
 import { BrandLogoDownloadKit } from '../BrandLogoDownloadKit';
 import { isCompleteHorizontalBrandLogo } from '../../constants/brandAssets';
 import { isPrimaryAdminEmail } from '../../services/adminSecurityService';
-import { subscribeRoleChangeEvents } from '../../utils/audit';
+import { parseRoleChangeFromAuditLog } from '../../utils/audit';
 import { translateAppError } from '../../services/errorService';
 import {
   AI_CACHE_TTL_BY_ENDPOINT,
@@ -500,21 +500,16 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
     }
   }, [sectionGroup, effectiveRole, rulesLoaded, usersLoaded, bancario]);
 
-  // Monitoramento em tempo real da subcoleção `adminAudit/painel/logs` para alterações de role
+  // Deriva eventos de alteração de permissão diretamente dos `auditLogs` já carregados (0 leituras extras no Firestore)
   useEffect(() => {
     if (effectiveRole !== 'admin') return;
     if (tab !== 'equipe' && tab !== 'auditoria') return;
-    const unsubscribe = subscribeRoleChangeEvents(
-      (events) => {
-        setRoleChangeEvents(events);
-        setRoleMonitorLoaded(true);
-      },
-      () => {
-        setRoleMonitorLoaded(true);
-      },
-    );
-    return () => unsubscribe();
-  }, [effectiveRole, tab]);
+    const derived = auditLogs
+      .map((log) => parseRoleChangeFromAuditLog(log))
+      .filter((ev): ev is RoleChangeAuditEvent => Boolean(ev));
+    setRoleChangeEvents(derived);
+    setRoleMonitorLoaded(true);
+  }, [effectiveRole, tab, auditLogs]);
 
   if (effectiveRole !== 'admin') {
     return (
