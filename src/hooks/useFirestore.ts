@@ -10,7 +10,7 @@ import {
   setDoc,
   where,
   type QueryConstraint,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import { useApp } from '../contexts/AppContext';
 import { db, handleFirestoreError, OperationType, testConnection } from '../firebase';
 import { translateAppError } from '../services/errorService';

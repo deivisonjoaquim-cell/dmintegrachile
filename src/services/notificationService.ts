@@ -8,7 +8,7 @@ import {
   updateDoc,
   where,
   type Unsubscribe,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import {
   getToken,
   isSupported,

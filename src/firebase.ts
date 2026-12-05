@@ -1,27 +1,41 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getMessaging, isSupported as isMessagingSupported, type Messaging } from 'firebase/messaging';
-import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
+import {
+  checkLocalDbHealth,
+  localDb,
+  setLocalDbAuthTokenProvider,
+} from './lib/localDbClient';
 import { reportAppError } from './services/errorService';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const firebaseProjectId = firebaseConfig.projectId;
-export const firebaseDatabaseId = firebaseConfig.firestoreDatabaseId;
+export const firebaseDatabaseId = 'local-sqlite';
 export const firebaseConfigSummary = {
   projectId: firebaseConfig.projectId,
   authDomain: firebaseConfig.authDomain,
-  firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
+  firestoreDatabaseId: 'local-sqlite',
   storageBucket: firebaseConfig.storageBucket,
   messagingSenderId: firebaseConfig.messagingSenderId,
   appId: firebaseConfig.appId,
 } as const;
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Banco de dados local embarcado (SQLite no servidor Express — sem limite diário ou custo de Firestore)
+export const db = localDb;
 export const auth = getAuth(app);
-export const storage = getStorage(app);
 auth.languageCode = 'pt-BR';
+
+// Propaga automaticamente o ID Token do Firebase Auth para validação RBAC no servidor
+setLocalDbAuthTokenProvider(async () => {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
+});
 
 let cachedMessaging: Messaging | null = null;
 
@@ -98,10 +112,10 @@ export function handleFirestoreError(
     path,
   };
   const serialized = JSON.stringify(errInfo);
-  console.error('Firestore Error: ', serialized);
+  console.error('Database Error: ', serialized);
   const enrichedError = new Error(serialized);
   reportAppError(enrichedError, {
-    source: 'firestore',
+    source: 'database',
     operation: operationType,
     path,
   });
@@ -110,17 +124,13 @@ export function handleFirestoreError(
 
 export async function testConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'config', 'empresa'));
-    return true;
+    return await checkLocalDbHealth();
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Erro de conexão com o Firestore. Verifique a configuração do Firebase.');
-      reportAppError(error, {
-        source: 'firestore-connection',
-        operation: OperationType.GET,
-        path: 'config/empresa',
-      });
-    }
+    reportAppError(error, {
+      source: 'database-connection',
+      operation: OperationType.GET,
+      path: '/api/db/health',
+    });
     return false;
   }
 }

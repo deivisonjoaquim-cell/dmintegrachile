@@ -12,7 +12,7 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   clearAdminVerificationCache,

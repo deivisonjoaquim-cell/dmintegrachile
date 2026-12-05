@@ -7,7 +7,7 @@ import {
   query,
   setDoc,
   type Unsubscribe,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import { auth, db } from '../firebase';
 import type { AuditLog, RoleChangeAuditEvent, UserRole } from '../types/domain';
 import { classifyAdminAuditAction } from './auditClassification';

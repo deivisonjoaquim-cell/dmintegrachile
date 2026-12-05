@@ -9,7 +9,7 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
-} from 'firebase/firestore';
+} from '../lib/localDbClient';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   BackupAutomationPolicy,
