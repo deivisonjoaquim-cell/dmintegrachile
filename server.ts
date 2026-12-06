@@ -85,6 +85,7 @@ import {
 } from './server/localDbAuthz.ts';
 import {
   generateSpanishB2BDraft,
+  getB2BEngineStatus,
   searchVerifiedChileB2BLeads,
 } from './server/geminiB2BSearch.ts';
 import {
@@ -1406,11 +1407,12 @@ const b2bPdfUpload = multer({
 app.get('/api/b2b/status', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
   const mail = getB2BMailTransportStatus();
   const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  const geminiReady = Boolean((process.env.GEMINI_API_KEY || '').trim() && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  const engine = getB2BEngineStatus();
   res.json({
     ok: true,
     mail,
-    geminiReady,
+    geminiReady: engine.geminiReady,
+    engine,
     pinnedAttachment: pinned.config,
   });
 });

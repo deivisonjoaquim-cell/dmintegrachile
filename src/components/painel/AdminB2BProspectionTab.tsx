@@ -34,6 +34,7 @@ import {
   searchB2BLeadsViaGemini,
   sendB2BEmailViaServer,
   uploadPinnedB2BPdf,
+  type B2BEngineStatus,
   type B2BGroundingSource,
   type B2BMailStatus,
 } from '../../services/b2bProspectionClient';
@@ -119,7 +120,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [prospects, setProspects] = useState<B2BProspect[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [mailStatus, setMailStatus] = useState<B2BMailStatus | null>(null);
-  const [geminiReady, setGeminiReady] = useState(true);
+  const [engineStatus, setEngineStatus] = useState<B2BEngineStatus | null>(null);
   const [pinnedAttachment, setPinnedAttachment] = useState<B2BProspectionAttachmentConfig | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -134,6 +135,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     discardedDuplicates: number;
     discardedInvalid: number;
     sources: B2BGroundingSource[];
+    providerLabel?: string;
+    fallbackNotice?: string;
   } | null>(null);
   const [showSources, setShowSources] = useState(false);
 
@@ -181,7 +184,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setProspects(loadedProspects);
       if (statusRes) {
         setMailStatus(statusRes.mail);
-        setGeminiReady(statusRes.geminiReady);
+        setEngineStatus(statusRes.engine || null);
         setPinnedAttachment(statusRes.pinnedAttachment);
       }
       setSelectedId((prev) => {
@@ -261,7 +264,10 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setDraftSubject(fallback.subject);
       setDraftBody(fallback.body);
 
-      if (!autoAiIfEmpty || prospect.status !== 'Pendente' || !geminiReady) {
+      const canAutoCloudDraft = Boolean(
+        engineStatus?.geminiReady || engineStatus?.groqReady || engineStatus?.openRouterReady,
+      );
+      if (!autoAiIfEmpty || prospect.status !== 'Pendente' || !canAutoCloudDraft) {
         return;
       }
 
@@ -290,7 +296,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         setGeneratingDraft(false);
       }
     },
-    [geminiReady],
+    [engineStatus],
   );
 
   const lastHydratedIdRef = useRef<string | null>(null);
@@ -386,18 +392,22 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         discardedDuplicates: res.discardedDuplicates,
         discardedInvalid: res.discardedInvalid,
         sources: res.groundingSources,
+        providerLabel: res.providerLabel,
+        fallbackNotice: res.fallbackNotice,
       });
 
       setFeedback(
         created.length > 0
-          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila de disparo.`
+          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila de disparo${
+              res.providerLabel ? ` (${res.providerLabel})` : ''
+            }.`
           : 'Nenhuma nova empresa inédita com e-mail comercial verificado foi encontrada nesse lote. Tente ajustar a cidade ou nicho.',
       );
     } catch (err) {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Não foi possível concluir a busca com Google Search Grounding.',
+          : 'Não foi possível concluir a busca de empresas reais no Chile.',
       );
     } finally {
       setSearching(false);
@@ -522,9 +532,13 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         cc: draftCc.trim() || undefined,
       });
       setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
-      setFeedback('Rascunho personalizado em espanhol atualizado pela IA.');
+      setFeedback(
+        aiDraft.provider === 'template_es'
+          ? 'Rascunho executivo em espanhol atualizado pelo motor gratuito com assinatura fixa.'
+          : `Rascunho personalizado em espanhol atualizado (${aiDraft.model}).`,
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Falha ao gerar rascunho personalizado com IA.');
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao gerar rascunho personalizado em espanhol.');
     } finally {
       setGeneratingDraft(false);
     }
@@ -714,7 +728,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Busque empresas reais com Google Search Grounding, revise propostas em espanhol uma a uma e envie com o PDF institucional anexado.
+            Busque empresas reais no Chile (Gemini ou busca pública gratuita), revise propostas em espanhol uma a uma e envie com o PDF institucional anexado.
           </p>
         </div>
 
@@ -878,7 +892,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               Buscador Inteligente de Empresas no Chile
             </h2>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Gemini + Google Search Grounding · Trava anti-duplicidade ativa ({counts.total} registrados)
+              {engineStatus?.activeSearchLabel ||
+                'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap)'}{' '}
+              · Trava anti-duplicidade ativa ({counts.total} registrados)
             </span>
           </div>
           <button
@@ -982,24 +998,31 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
         {/* Last Search Grounding Summary */}
         {lastSearchSummary && (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-[#1B2B44] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <div className="flex flex-wrap items-center gap-3 tabular-nums">
-              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                +{lastSearchSummary.added} novo(s) na fila
-              </span>
-              <span>{lastSearchSummary.discardedDuplicates} duplicado(s) descartado(s)</span>
-              <span>{lastSearchSummary.discardedInvalid} sem e-mail público válido</span>
+          <div className="pt-2.5 border-t border-slate-100 dark:border-[#1B2B44] space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  +{lastSearchSummary.added} novo(s) na fila
+                </span>
+                <span>{lastSearchSummary.discardedDuplicates} duplicado(s) descartado(s)</span>
+                <span>{lastSearchSummary.discardedInvalid} sem e-mail público válido</span>
+              </div>
+              {lastSearchSummary.sources.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSources((v) => !v)}
+                  className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
+                >
+                  {showSources
+                    ? 'Ocultar fontes consultadas'
+                    : `Ver ${lastSearchSummary.sources.length} fonte(s) consultada(s)`}
+                </button>
+              )}
             </div>
-            {lastSearchSummary.sources.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowSources((v) => !v)}
-                className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
-              >
-                {showSources
-                  ? 'Ocultar fontes Google Search'
-                  : `Ver ${lastSearchSummary.sources.length} fonte(s) consultada(s)`}
-              </button>
+            {lastSearchSummary.fallbackNotice && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {lastSearchSummary.fallbackNotice}
+              </p>
             )}
           </div>
         )}

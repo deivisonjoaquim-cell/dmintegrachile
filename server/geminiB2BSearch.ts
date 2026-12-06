@@ -7,16 +7,25 @@ import {
   type RawProspectCandidate,
   type VerifiedProspectCandidate,
 } from '../src/utils/b2bProspection.ts';
+import {
+  DEFAULT_GEMINI_FALLBACK_MODEL,
+  DEFAULT_GEMINI_PRIMARY_MODEL,
+  resolveAlternativeAiProvidersFromEnv,
+  resolveGeminiApiKeyFromEnv,
+  resolveGeminiModelFromEnv,
+  type AlternativeAiProviderConfig,
+} from './geminiWrapper.ts';
+import { searchVerifiedChileB2BLeadsFree } from './freeChileB2BSearch.ts';
 
-const B2B_SEARCH_MODEL = 'gemini-4-hydrogen';
+function getB2BGeminiModels(): { primary: string; fallback: string } {
+  const primary = resolveGeminiModelFromEnv(process.env.GEMINI_MODEL_PRIMARY, DEFAULT_GEMINI_PRIMARY_MODEL);
+  const fallback = resolveGeminiModelFromEnv(process.env.GEMINI_MODEL_FALLBACK, DEFAULT_GEMINI_FALLBACK_MODEL);
+  return { primary, fallback };
+}
 
-function createGeminiClient(): GoogleGenAI {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error(
-      'GEMINI_API_KEY não configurada no servidor. Configure a chave da API Gemini nas variáveis de ambiente para buscar empresas reais.',
-    );
-  }
+function createGeminiClientIfConfigured(): GoogleGenAI | null {
+  const apiKey = resolveGeminiApiKeyFromEnv();
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -25,6 +34,56 @@ function createGeminiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+export interface B2BEngineRuntimeStatus {
+  geminiReady: boolean;
+  groqReady: boolean;
+  openRouterReady: boolean;
+  activeSearchEngine: 'gemini' | 'free_chile_web';
+  activeSearchLabel: string;
+  activeDraftEngine: 'gemini' | 'groq' | 'openrouter' | 'template_es';
+  activeDraftLabel: string;
+}
+
+export function getB2BEngineStatus(
+  env: Record<string, string | undefined> = process.env,
+): B2BEngineRuntimeStatus {
+  const geminiReady = Boolean(resolveGeminiApiKeyFromEnv(env));
+  const altProviders = resolveAlternativeAiProvidersFromEnv(env);
+  const groq = altProviders.find((p) => p.id === 'groq');
+  const openrouter = altProviders.find((p) => p.id === 'openrouter');
+
+  const activeSearchEngine: 'gemini' | 'free_chile_web' = geminiReady ? 'gemini' : 'free_chile_web';
+  const activeSearchLabel = geminiReady
+    ? 'Gemini + Google Search Grounding (com fallback público gratuito)'
+    : 'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap · sem chave paga)';
+
+  const activeDraftEngine: B2BEngineRuntimeStatus['activeDraftEngine'] = geminiReady
+    ? 'gemini'
+    : groq
+      ? 'groq'
+      : openrouter
+        ? 'openrouter'
+        : 'template_es';
+
+  const activeDraftLabel = geminiReady
+    ? 'Gemini IA'
+    : groq
+      ? `Groq Gratuito (${groq.model})`
+      : openrouter
+        ? `OpenRouter Gratuito (${openrouter.model})`
+        : 'Motor Executivo em Espanhol (Gratuito)';
+
+  return {
+    geminiReady,
+    groqReady: Boolean(groq),
+    openRouterReady: Boolean(openrouter),
+    activeSearchEngine,
+    activeSearchLabel,
+    activeDraftEngine,
+    activeDraftLabel,
+  };
 }
 
 export interface GroundingSourceItem {
@@ -38,6 +97,9 @@ export interface B2BSearchResponse {
   discardedInvalid: number;
   groundingSources: GroundingSourceItem[];
   model: string;
+  provider: 'gemini' | 'free_chile_web';
+  providerLabel: string;
+  fallbackNotice?: string;
 }
 
 function extractJsonArrayFromText(rawText: string): RawProspectCandidate[] {
@@ -100,22 +162,16 @@ function extractGroundingSources(response: {
   return sources.slice(0, 20);
 }
 
-export async function searchVerifiedChileB2BLeads(params: {
+async function runGeminiGroundedSearch(params: {
+  ai: GoogleGenAI;
   regiao: string;
   nicho: string;
   quantidade: number;
   existingEmails: string[];
 }): Promise<B2BSearchResponse> {
-  const regiao = params.regiao.trim().slice(0, 140);
-  const nicho = params.nicho.trim().slice(0, 120);
-  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
-
-  if (regiao.length < 2 || nicho.length < 2) {
-    throw new Error('Informe uma região/cidade no Chile e um nicho válidos para a busca.');
-  }
-
-  const ai = createGeminiClient();
-  const targetPool = Math.min(quantidade + 4, 15);
+  const { primary, fallback } = getB2BGeminiModels();
+  const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
+  const targetPool = Math.min(params.quantidade + 4, 15);
   const excludeSnippet =
     params.existingEmails.length > 0
       ? `NÃO inclua nenhum destes e-mails já contatados anteriormente: ${params.existingEmails
@@ -126,8 +182,8 @@ export async function searchVerifiedChileB2BLeads(params: {
   const prompt = `
 Você é um analista de prospecção B2B da consultoria D&M Integra Chile.
 Use a ferramenta de busca na web (Google Search) para localizar até ${targetPool} empresas REAIS, ATIVAS e VERIFICADAS no Chile que correspondam a:
-- Região / Cidade alvo: ${regiao}
-- Nicho / Rubro: ${nicho}
+- Região / Cidade alvo: ${params.regiao}
+- Nicho / Rubro: ${params.nicho}
 
 REGRAS OBRIGATÓRIAS DE VERACIDADE:
 1. Retorne SOMENTE empresas reais cuja página oficial, diretório comercial chileno ou rede social pública contenha um E-MAIL COMERCIAL REAL publicado na web.
@@ -142,7 +198,7 @@ Responda EXCLUSIVAMENTE com um array JSON válido (sem texto antes ou depois, se
     "empresa": "Nome oficial da empresa ou corretora",
     "responsavel": "Nome do responsável/corretor público ou 'Equipo Directivo'",
     "regiao": "Cidade / Região no Chile",
-    "nicho": "${nicho}",
+    "nicho": "${params.nicho}",
     "email": "email_real_publicado@dominio.cl",
     "siteOuRede": "https://site-oficial-ou-instagram",
     "fonteVerificada": "https://url-exata-onde-o-email-apareceu"
@@ -150,33 +206,161 @@ Responda EXCLUSIVAMENTE com um array JSON válido (sem texto antes ou depois, se
 ]
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: B2B_SEARCH_MODEL,
-    contents: prompt,
-    config: {
-      tools: [{ googleSearch: {} }],
-      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-    },
+  let lastErr: unknown = null;
+  for (const model of modelsToTry) {
+    try {
+      const isGemini4 = /^gemini-4-/i.test(model);
+      const response = await params.ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          tools: [{ googleSearch: {} }],
+          ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } } : {}),
+        },
+      });
+
+      const text = (response.text || '').trim();
+      const groundingSources = extractGroundingSources(response);
+      const rawList = extractJsonArrayFromText(text);
+
+      const deduped = deduplicateProspectBatch(
+        rawList,
+        params.existingEmails,
+        { regiao: params.regiao, nicho: params.nicho },
+        params.quantidade,
+      );
+
+      return {
+        leads: deduped.accepted,
+        discardedDuplicates: deduped.discardedDuplicates,
+        discardedInvalid: deduped.discardedInvalid,
+        groundingSources,
+        model,
+        provider: 'gemini',
+        providerLabel: `Gemini + Google Search (${model})`,
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error('Gemini Search indisponível no momento.');
+}
+
+export async function searchVerifiedChileB2BLeads(params: {
+  regiao: string;
+  nicho: string;
+  quantidade: number;
+  existingEmails: string[];
+}): Promise<B2BSearchResponse> {
+  const regiao = params.regiao.trim().slice(0, 140);
+  const nicho = params.nicho.trim().slice(0, 120);
+  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+
+  if (regiao.length < 2 || nicho.length < 2) {
+    throw new Error('Informe uma região/cidade no Chile e um nicho válidos para a busca.');
+  }
+
+  const ai = createGeminiClientIfConfigured();
+  let geminiFallbackReason = '';
+
+  if (ai) {
+    try {
+      const geminiResult = await runGeminiGroundedSearch({
+        ai,
+        regiao,
+        nicho,
+        quantidade,
+        existingEmails: params.existingEmails,
+      });
+      if (geminiResult.leads.length > 0) {
+        return geminiResult;
+      }
+      geminiFallbackReason =
+        'Gemini não retornou empresas inéditas com e-mail público neste lote; complementado pela Busca Pública Gratuita no Chile.';
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[B2B Search] Gemini indisponível, ativando Busca Pública Gratuita do Chile:', msg.slice(0, 180));
+      geminiFallbackReason =
+        'API Gemini indisponível ou sem cota no momento — lote obtido automaticamente pela Busca Pública Gratuita (Diretórios Chile + OpenStreetMap).';
+    }
+  } else {
+    geminiFallbackReason =
+      'Busca realizada no modo gratuito (Diretórios Públicos do Chile + OpenStreetMap), sem necessidade de GEMINI_API_KEY.';
+  }
+
+  // Free live fallback: Amarillas.cl + OpenStreetMap + SSRF-safe public website email verification
+  const freeResult = await searchVerifiedChileB2BLeadsFree({
+    regiao,
+    nicho,
+    quantidade,
+    existingEmails: params.existingEmails,
   });
 
-  const text = (response.text || '').trim();
-  const groundingSources = extractGroundingSources(response);
-  const rawList = extractJsonArrayFromText(text);
-
-  const deduped = deduplicateProspectBatch(
-    rawList,
-    params.existingEmails,
-    { regiao, nicho },
-    quantidade,
-  );
-
   return {
-    leads: deduped.accepted,
-    discardedDuplicates: deduped.discardedDuplicates,
-    discardedInvalid: deduped.discardedInvalid,
-    groundingSources,
-    model: B2B_SEARCH_MODEL,
+    ...freeResult,
+    fallbackNotice: geminiFallbackReason,
   };
+}
+
+async function generateDraftViaAlternativeProvider(
+  provider: AlternativeAiProviderConfig,
+  prompt: string,
+  fallback: { subject: string; body: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ subject: string; body: string; model: string; provider: 'groq' | 'openrouter' } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 14_000);
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${provider.apiKey}`,
+    };
+    if (provider.id === 'openrouter') {
+      headers['X-Title'] = 'DM Integra Chile';
+    }
+    const resp = await fetchFn(provider.endpoint, {
+      method: 'POST',
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0.25,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Eres un consultor B2B senior de D&M Integra Chile. Responde EXCLUSIVAMENTE con un objeto JSON válido {"subject": "...", "body": "..."} en español profesional.',
+          },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const rawText = (data?.choices?.[0]?.message?.content || '').trim();
+    if (!rawText) return null;
+
+    const cleaned = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const parsed = JSON.parse(cleaned) as { subject?: string; body?: string };
+    const subject = String(parsed.subject || fallback.subject).trim().slice(0, 220);
+    const body = ensureMandatoryB2BSignature(String(parsed.body || fallback.body));
+    return {
+      subject,
+      body,
+      model: `${provider.id}/${provider.model}`,
+      provider: provider.id,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function generateSpanishB2BDraft(params: {
@@ -185,7 +369,12 @@ export async function generateSpanishB2BDraft(params: {
   regiao: string;
   nicho: string;
   siteOuRede?: string;
-}): Promise<{ subject: string; body: string; model: string }> {
+}): Promise<{
+  subject: string;
+  body: string;
+  model: string;
+  provider: 'gemini' | 'groq' | 'openrouter' | 'template_es';
+}> {
   const empresa = params.empresa.trim().slice(0, 180);
   const responsavel = (params.responsavel || '').trim().slice(0, 140);
   const regiao = params.regiao.trim().slice(0, 140) || 'Chile';
@@ -195,7 +384,6 @@ export async function generateSpanishB2BDraft(params: {
     throw new Error('Nome da empresa obrigatório para gerar o rascunho em espanhol.');
   }
 
-  const ai = createGeminiClient();
   const baseTemplate = buildStandardSpanishB2BEmail({
     empresa,
     responsavel,
@@ -233,26 +421,50 @@ Retorne EXCLUSIVAMENTE um objeto JSON válido (sem markdown) no formato:
 }
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: B2B_SEARCH_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: 'application/json',
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-    },
-  });
+  // Tier 1: Gemini (primary -> fallback model)
+  const ai = createGeminiClientIfConfigured();
+  if (ai) {
+    const { primary, fallback } = getB2BGeminiModels();
+    const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
+    for (const model of modelsToTry) {
+      try {
+        const isGemini4 = /^gemini-4-/i.test(model);
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          },
+        });
 
-  const rawText = (response.text || '').trim();
-  try {
-    const parsed = JSON.parse(rawText) as { subject?: string; body?: string };
-    const subject = String(parsed.subject || baseTemplate.subject).trim().slice(0, 220);
-    const body = ensureMandatoryB2BSignature(String(parsed.body || baseTemplate.body));
-    return { subject, body, model: B2B_SEARCH_MODEL };
-  } catch {
-    return {
-      subject: baseTemplate.subject,
-      body: baseTemplate.body,
-      model: B2B_SEARCH_MODEL,
-    };
+        const rawText = (response.text || '').trim();
+        const cleaned = rawText
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const parsed = JSON.parse(cleaned) as { subject?: string; body?: string };
+        const subject = String(parsed.subject || baseTemplate.subject).trim().slice(0, 220);
+        const body = ensureMandatoryB2BSignature(String(parsed.body || baseTemplate.body));
+        return { subject, body, model, provider: 'gemini' };
+      } catch {
+        // Continue to next model / free provider
+      }
+    }
   }
+
+  // Tier 2: Free Cloud AI providers (Groq / OpenRouter)
+  const altProviders = resolveAlternativeAiProvidersFromEnv();
+  for (const provider of altProviders) {
+    const altRes = await generateDraftViaAlternativeProvider(provider, prompt, baseTemplate);
+    if (altRes) return altRes;
+  }
+
+  // Tier 3: Instant, 100% Free Executive Spanish Template Engine (zero API key required)
+  return {
+    subject: baseTemplate.subject,
+    body: baseTemplate.body,
+    model: 'template-es-executivo',
+    provider: 'template_es',
+  };
 }

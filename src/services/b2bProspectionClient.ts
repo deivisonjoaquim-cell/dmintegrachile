@@ -31,10 +31,21 @@ export interface B2BMailStatus {
   hint: string;
 }
 
+export interface B2BEngineStatus {
+  geminiReady: boolean;
+  groqReady: boolean;
+  openRouterReady: boolean;
+  activeSearchEngine: 'gemini' | 'free_chile_web';
+  activeSearchLabel: string;
+  activeDraftEngine: 'gemini' | 'groq' | 'openrouter' | 'template_es';
+  activeDraftLabel: string;
+}
+
 export interface B2BServerStatusResponse {
   ok: boolean;
   mail: B2BMailStatus;
   geminiReady: boolean;
+  engine?: B2BEngineStatus;
   pinnedAttachment: B2BProspectionAttachmentConfig | null;
 }
 
@@ -49,6 +60,9 @@ export interface B2BSearchLeadsResult {
   discardedInvalid: number;
   groundingSources: B2BGroundingSource[];
   model: string;
+  provider?: 'gemini' | 'free_chile_web';
+  providerLabel?: string;
+  fallbackNotice?: string;
 }
 
 export interface B2BSendEmailResult {
@@ -154,7 +168,16 @@ export async function fetchB2BServerStatus(): Promise<B2BServerStatusResponse> {
         fromLabel: '',
         hint: 'Configure SMTP (Gmail App Password) ou RESEND_API_KEY nas variáveis de ambiente do servidor para envios reais.',
       },
-      geminiReady: true,
+      geminiReady: false,
+      engine: {
+        geminiReady: false,
+        groqReady: false,
+        openRouterReady: false,
+        activeSearchEngine: 'free_chile_web',
+        activeSearchLabel: 'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap · sem chave paga)',
+        activeDraftEngine: 'template_es',
+        activeDraftLabel: 'Motor Executivo em Espanhol (Gratuito)',
+      },
       pinnedAttachment: pinned,
     };
   }
@@ -185,14 +208,14 @@ export async function generateB2BDraftViaGemini(params: {
   regiao: string;
   nicho: string;
   siteOuRede?: string;
-}): Promise<{ subject: string; body: string; model: string }> {
+}): Promise<{ subject: string; body: string; model: string; provider?: string }> {
   const headers = await getAuthHeaders(true);
   const res = await fetch('/api/b2b/draft', {
     method: 'POST',
     headers,
     body: JSON.stringify(params),
   });
-  return parseJsonOrThrow<{ subject: string; body: string; model: string }>(res);
+  return parseJsonOrThrow<{ subject: string; body: string; model: string; provider?: string }>(res);
 }
 
 export async function uploadPinnedB2BPdf(file: File): Promise<B2BProspectionAttachmentConfig> {
