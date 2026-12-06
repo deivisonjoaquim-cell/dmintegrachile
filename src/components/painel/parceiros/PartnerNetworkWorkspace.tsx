@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ChevronDown,
+  Clock,
   Download,
   ExternalLink,
   Globe,
@@ -42,16 +44,21 @@ import {
   buildClientPartnerReferralMessage,
   buildEcosystemGapDraft,
   buildPartnerDraftFromProposal,
+  buildPartnerProposalsCsv,
   buildPartnersCsv,
   computePartnerEcosystemCoverage,
   computeProposalPipelineCounts,
+  countUrgentSlaProposals,
   evaluatePartnerCompleteness,
   filterAdminPartners,
   filterAdminProposals,
+  getPublishedPartnersWithWarnings,
   normalizePartnerProposalStatus,
   PARTNER_QUICK_TEMPLATES,
+  resolveFirstMissingPartnerSection,
   validatePartnerFormDraft,
   type PartnerAdminSortBy,
+  type PartnerFormFocusSection,
   type PartnerProposalSortBy,
   type PartnerQuickTemplate,
   type PartnerStatusFilter,
@@ -128,7 +135,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [proposalStatusFilter, setProposalStatusFilter] = useState<'Todas' | PartnerProposal['status']>('Todas');
   const [proposalPaisFilter, setProposalPaisFilter] = useState<'Todos' | 'Brasil' | 'Chile' | 'Ambos'>('Todos');
   const [proposalMacroFilter, setProposalMacroFilter] = useState<PartnerMacroGroupId>('Todos');
+  const [proposalUrgentSlaOnly, setProposalUrgentSlaOnly] = useState(false);
   const [proposalSortBy, setProposalSortBy] = useState<PartnerProposalSortBy>('prioridade');
+  const [selectedProposalIds, setSelectedProposalIds] = useState<string[]>([]);
+  const [bulkProposalLoading, setBulkProposalLoading] = useState(false);
 
   // Menu unificado de Ações Secundárias (zero header bloat)
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
@@ -149,6 +159,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [inspectingPartnerId, setInspectingPartnerId] = useState<string | null>(null);
   const [reviewingProposalId, setReviewingProposalId] = useState<string | null>(null);
   const [partnerModal, setPartnerModal] = useState<Partial<Partner> | null>(null);
+  const [partnerModalInitialSection, setPartnerModalInitialSection] =
+    useState<PartnerFormFocusSection>('identidade');
   const [convertingProposal, setConvertingProposal] = useState<PartnerProposal | null>(null);
   const [savingPartner, setSavingPartner] = useState(false);
   const [validationMediaPartnerId, setValidationMediaPartnerId] = useState<string | null>(null);
@@ -187,6 +199,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     const validIds = new Set(partners.map((p) => p.id));
     setSelectedPartnerIds((prev) => prev.filter((id) => validIds.has(id)));
   }, [partners]);
+
+  useEffect(() => {
+    const validIds = new Set(partnerProposals.map((p) => p.id));
+    setSelectedProposalIds((prev) => prev.filter((id) => validIds.has(id)));
+  }, [partnerProposals]);
 
   useEffect(() => {
     if (!actionsMenuOpen) return;
@@ -277,6 +294,16 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     ],
   );
 
+  const urgentSlaProposalsCount = useMemo(
+    () => countUrgentSlaProposals(partnerProposals, 3),
+    [partnerProposals],
+  );
+
+  const publishedWithWarnings = useMemo(
+    () => getPublishedPartnersWithWarnings(partners),
+    [partners],
+  );
+
   const filteredProposals = useMemo(
     () =>
       filterAdminProposals(partnerProposals, {
@@ -284,6 +311,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         status: proposalStatusFilter,
         pais: proposalPaisFilter,
         macroGroup: proposalMacroFilter,
+        urgentSlaOnly: proposalUrgentSlaOnly,
         sortBy: proposalSortBy,
       }),
     [
@@ -292,6 +320,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       proposalStatusFilter,
       proposalPaisFilter,
       proposalMacroFilter,
+      proposalUrgentSlaOnly,
       proposalSortBy,
     ],
   );
@@ -351,6 +380,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
 
   const openBlankPartnerModal = (overrides?: Partial<Partner>) => {
     setConvertingProposal(null);
+    setPartnerModalInitialSection('identidade');
     setPartnerModal({
       id: makeId('part'),
       nome: '',
@@ -364,6 +394,16 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       statusHomologacao: 'Ativo/Indicado',
       ...overrides,
     });
+  };
+
+  const openEditPartnerModal = (partner: Partner, section: PartnerFormFocusSection = 'identidade') => {
+    setConvertingProposal(null);
+    setPartnerModalInitialSection(section);
+    setPartnerModal({ ...partner, tipoParceiro: resolvePartnerTipo(partner) });
+  };
+
+  const openCompleteMissingPartnerModal = (partner: Partner) => {
+    openEditPartnerModal(partner, resolveFirstMissingPartnerSection(partner));
   };
 
   const handleCreateFromQuickTemplate = (tpl: PartnerQuickTemplate) => {
@@ -590,6 +630,77 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     );
   };
 
+  const handleExportProposalsCsv = () => {
+    setActionsMenuOpen(false);
+    const selected = partnerProposals.filter((p) => selectedProposalIds.includes(p.id));
+    const list = selected.length > 0 ? selected : filteredProposals.length > 0 ? filteredProposals : partnerProposals;
+    if (list.length === 0) {
+      setErrorMsg('Nenhuma proposta B2B disponível para exportar.');
+      return;
+    }
+    const csv = `\uFEFF${buildPartnerProposalsCsv(list)}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `propostas-b2b-dm-integra-${toIsoDate(new Date())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setFeedback(`Planilha CSV exportada com ${list.length} proposta(s) B2B.`);
+  };
+
+  const toggleSelectProposal = (proposalId: string) => {
+    setSelectedProposalIds((prev) =>
+      prev.includes(proposalId) ? prev.filter((id) => id !== proposalId) : [...prev, proposalId],
+    );
+  };
+
+  const toggleSelectAllFilteredProposals = () => {
+    const allSelected =
+      filteredProposals.length > 0 &&
+      filteredProposals.every((p) => selectedProposalIds.includes(p.id));
+    if (allSelected) {
+      const filteredSet = new Set(filteredProposals.map((p) => p.id));
+      setSelectedProposalIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+    } else {
+      const next = new Set(selectedProposalIds);
+      for (const p of filteredProposals) next.add(p.id);
+      setSelectedProposalIds(Array.from(next));
+    }
+  };
+
+  const handleBulkChangeProposalStatus = async (nextStatus: 'Em Análise' | 'Arquivado') => {
+    const targets = partnerProposals.filter(
+      (p) =>
+        selectedProposalIds.includes(p.id) &&
+        normalizePartnerProposalStatus(p.status) !== nextStatus,
+    );
+    if (targets.length === 0 || bulkProposalLoading) return;
+    setBulkProposalLoading(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      for (const prop of targets) {
+        await updatePartnerProposalStatusAudited(prop, nextStatus, role, {
+          actorName: userProfile.nome || userProfile.email,
+        });
+      }
+      setSelectedProposalIds([]);
+      setFeedback(`${targets.length} proposta(s) atualizada(s) para ${nextStatus}.`);
+      if (!proposalsLiveSynced) {
+        await onRefresh();
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Não foi possível atualizar as propostas em lote.',
+      );
+    } finally {
+      setBulkProposalLoading(false);
+    }
+  };
+
   const requestBulkDeletePartners = () => {
     if (selectedPartners.length === 0) return;
     const targets = [...selectedPartners];
@@ -641,14 +752,16 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     });
   };
 
-  const handleCopyReferralMessage = async (partner: Partner) => {
-    const text = buildClientPartnerReferralMessage(partner, empresa.nome_empresa);
+  const handleCopyReferralMessage = async (partner: Partner, lang: 'pt-BR' | 'es' = 'pt-BR') => {
+    const text = buildClientPartnerReferralMessage(partner, empresa.nome_empresa, lang);
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
       }
       setCopiedReferralId(partner.id);
-      setFeedback(`Texto de indicação de "${partner.nome}" copiado.`);
+      setFeedback(
+        `Texto de indicação (${lang === 'es' ? 'Espanhol' : 'Português'}) de "${partner.nome}" copiado.`,
+      );
       window.setTimeout(() => {
         setCopiedReferralId((prev) => (prev === partner.id ? null : prev));
       }, 2600);
@@ -1000,7 +1113,15 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
                     className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
                   >
                     <Download className="w-3.5 h-3.5 text-slate-400" />
-                    Exportar lista atual (CSV)
+                    Exportar parceiros (CSV)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportProposalsCsv}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-400" />
+                    Exportar propostas B2B (CSV)
                   </button>
                   <a
                     href="#/parceiros"
@@ -1127,6 +1248,42 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         </button>
       </div>
 
+      {/* Faixa de Atenção Operacional (SLA de Propostas + Pendências na Vitrine) */}
+      {(urgentSlaProposalsCount > 0 || publishedWithWarnings.length > 0) && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-amber-950 dark:text-amber-200">
+            {urgentSlaProposalsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('propostas');
+                  setProposalStatusFilter('Todas');
+                  setProposalUrgentSlaOnly(true);
+                  setProposalSortBy('sla_urgencia');
+                }}
+                className="inline-flex items-center gap-1.5 font-semibold hover:underline tabular-nums"
+              >
+                <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                {urgentSlaProposalsCount} proposta(s) B2B aguardando há ≥ 3 dias
+              </button>
+            )}
+            {publishedWithWarnings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('ecossistema')}
+                className="inline-flex items-center gap-1.5 font-semibold hover:underline tabular-nums"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                {publishedWithWarnings.length} parceiro(s) publicado(s) com itens recomendados pendentes
+              </button>
+            )}
+          </div>
+          <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+            Clique no alerta para priorizar
+          </span>
+        </div>
+      )}
+
       {/* Navegação por Abas */}
       <div
         role="tablist"
@@ -1247,10 +1404,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onBulkDelete={requestBulkDeletePartners}
           onTogglePartnerPublic={(p) => void handleTogglePartnerPublic(p)}
           onInspectPartner={(p) => setInspectingPartnerId(p.id)}
-          onEditPartner={(p) => {
-            setConvertingProposal(null);
-            setPartnerModal({ ...p, tipoParceiro: resolvePartnerTipo(p) });
-          }}
+          onEditPartner={(p) => openEditPartnerModal(p, 'identidade')}
+          onCompleteMissingPartner={openCompleteMissingPartnerModal}
           onDuplicatePartner={handleDuplicatePartner}
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
           onCopyReferral={(p) => void handleCopyReferralMessage(p)}
@@ -1264,6 +1419,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           totalCount={partnerProposals.length}
           filteredProposals={filteredProposals}
           pipelineCounts={proposalCounts}
+          urgentSlaCount={urgentSlaProposalsCount}
+          urgentSlaOnly={proposalUrgentSlaOnly}
+          selectedProposalIds={selectedProposalIds}
+          bulkActionLoading={bulkProposalLoading}
           viewMode={proposalViewMode}
           search={proposalSearch}
           statusFilter={proposalStatusFilter}
@@ -1278,6 +1437,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onSearchChange={setProposalSearch}
           onStatusFilterChange={setProposalStatusFilter}
           onPaisFilterChange={setProposalPaisFilter}
+          onToggleUrgentSlaOnly={() => setProposalUrgentSlaOnly((v) => !v)}
           onClearMacroFilter={() => setProposalMacroFilter('Todos')}
           onSortByChange={setProposalSortBy}
           onClearFilters={() => {
@@ -1285,7 +1445,13 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setProposalStatusFilter('Todas');
             setProposalPaisFilter('Todos');
             setProposalMacroFilter('Todos');
+            setProposalUrgentSlaOnly(false);
           }}
+          onToggleSelectProposal={toggleSelectProposal}
+          onToggleSelectAllFiltered={toggleSelectAllFilteredProposals}
+          onClearSelection={() => setSelectedProposalIds([])}
+          onBulkChangeStatus={(nextStatus) => void handleBulkChangeProposalStatus(nextStatus)}
+          onExportProposalsCsv={handleExportProposalsCsv}
           onInspectProposal={(prop) => setReviewingProposalId(prop.id)}
           onChangeStatus={(prop, nextStatus) => void handleChangeProposalStatus(prop, nextStatus)}
           onAnalyzeAi={(prop) => void handleAnalyzeProposalIa(prop, Boolean(prop.parecerIa))}
@@ -1316,6 +1482,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setProposalStatusFilter('Todas');
             setProposalPaisFilter('Todos');
             setProposalMacroFilter(groupId);
+            setProposalUrgentSlaOnly(false);
             setActiveTab('propostas');
           }}
           onViewAllIncomplete={() => {
@@ -1327,10 +1494,9 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setActiveTab('diretorio');
             openBlankPartnerModal(buildEcosystemGapDraft(groupId, makeId('part')));
           }}
-          onEditPartner={(p) => {
-            setConvertingProposal(null);
-            setPartnerModal({ ...p, tipoParceiro: resolvePartnerTipo(p) });
-          }}
+          onOpenProspectionB2B={role === 'admin' ? onOpenProspectionB2B : undefined}
+          onEditPartner={(p) => openEditPartnerModal(p, 'identidade')}
+          onCompleteMissingPartner={openCompleteMissingPartnerModal}
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
         />
       )}
@@ -1339,6 +1505,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       {inspectingPartner && (
         <PartnerDetailDrawer
           partner={inspectingPartner}
+          empresaName={empresa.nome_empresa}
           originProposal={originProposalForInspecting}
           hideCommissions={hideCommissions}
           canDelete={canDeletePartners}
@@ -1352,12 +1519,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onQuickRatingChange={(p, rating) => void handleQuickRatingChange(p, rating)}
           onEdit={(p) => {
             setInspectingPartnerId(null);
-            setConvertingProposal(null);
-            setPartnerModal({ ...p, tipoParceiro: resolvePartnerTipo(p) });
+            openEditPartnerModal(p, 'identidade');
           }}
           onDuplicate={handleDuplicatePartner}
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
-          onCopyReferral={(p) => void handleCopyReferralMessage(p)}
+          onCopyReferral={(p, lang) => void handleCopyReferralMessage(p, lang)}
           onDelete={requestDeletePartner}
         />
       )}
@@ -1366,6 +1532,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       {reviewingProposal && (
         <ProposalReviewModal
           proposal={reviewingProposal}
+          empresaName={empresa.nome_empresa}
           role={role}
           linkedPartner={linkedPartnerForReview}
           analyzingAi={aiPropLoadingId === reviewingProposal.id}
@@ -1396,6 +1563,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           partner={partnerModal}
           existingPartners={partners}
           isExisting={partners.some((p) => p.id === partnerModal.id)}
+          initialSection={partnerModalInitialSection}
           sourceProposal={convertingProposal}
           role={role}
           actorEmail={userProfile.email}

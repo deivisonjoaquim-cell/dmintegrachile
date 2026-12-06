@@ -53,6 +53,11 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   const resolvedHeroImg = imagemUrl?.trim() || DEFAULT_HERO_PHOTO;
   const { rate: liveRate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeMilestone, setActiveMilestone] = useState<number>(0);
+  const [quickBrlAmount, setQuickBrlAmount] = useState<number>(10000);
+
+  const quickPresets = [5000, 10000, 15000];
+  const convertedClp = Math.round(quickBrlAmount * liveRate.brlToClp);
+  const convertedUf = liveRate.ufClp > 0 ? convertedClp / liveRate.ufClp : 0;
 
   const credentials = isEs
     ? [
@@ -328,6 +333,38 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                       {formatClp1000ToBrlLabel(liveRate.clp1000ToBrl)}
                     </span>
                     <span className="text-slate-400">1 UF = {formatClp(liveRate.ufClp)}</span>
+                  </div>
+
+                  {/* Interactive instant BRL → CLP / UF conversion preview */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div
+                      role="group"
+                      aria-label={isEs ? 'Simulación rápida en reales' : 'Conversão rápida em reais'}
+                      className="inline-flex items-center gap-1"
+                    >
+                      {quickPresets.map((amount) => {
+                        const active = quickBrlAmount === amount;
+                        return (
+                          <button
+                            key={amount}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setQuickBrlAmount(amount)}
+                            className={`px-2 py-1 rounded-md font-mono text-[10.5px] font-semibold tabular-nums transition-colors ${
+                              active
+                                ? 'bg-[#E5C77B] text-[#070E1C]'
+                                : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.11] hover:text-white'
+                            }`}
+                          >
+                            R$ {amount / 1000}k
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="font-mono text-[11px] tabular-nums text-slate-200">
+                      ≈ <strong className="text-white">{formatClp(convertedClp)}</strong>
+                      <span className="text-slate-400"> · {convertedUf.toFixed(1)} UF</span>
+                    </p>
                   </div>
                 </div>
               </div>

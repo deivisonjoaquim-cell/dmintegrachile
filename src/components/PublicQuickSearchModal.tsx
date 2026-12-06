@@ -3,6 +3,8 @@ import {
   ArrowRight,
   Compass,
   FileSearch,
+  Handshake,
+  Play,
   RotateCcw,
   Search,
   Sparkles,
@@ -11,6 +13,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import {
+  EXPLAINER_CATEGORY_META,
+  getLocalizedEpisodeCopy,
+  resolveExplainerVideos,
+} from '../utils/explainerVideos';
+import { translatePartnerCategory, translatePartnerCountry } from '../utils/partnerHelpers';
 import { TOOLS_CATALOG, TOOL_PILLARS } from '../utils/toolsCatalog';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 
@@ -22,7 +30,7 @@ interface PublicQuickSearchModalProps {
 
 interface SearchItem {
   id: string;
-  group: 'ferramenta' | 'pagina';
+  group: 'ferramenta' | 'pagina' | 'parceiro' | 'video';
   title: string;
   subtitle: string;
   meta: string;
@@ -54,16 +62,16 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
   onClose,
   onNavigate,
 }) => {
-  const { diagnosticCache } = useApp();
-  const { isEsCL } = useLanguage();
+  const { diagnosticCache, partnersPublic, siteContent } = useApp();
+  const { locale, isEsCL } = useLanguage();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const quickTopics = isEsCL
-    ? ['Mercosur', 'Costo familiar', 'Impuestos', 'Apostilla', 'Mapa']
-    : ['Mercosul', 'Custo familiar', 'Impostos', 'Apostila', 'Mapa'];
+    ? ['Mercosur', 'Costo familiar', 'Impuestos', 'Inmobiliaria', 'RUT', 'Mapa']
+    : ['Mercosul', 'Custo familiar', 'Impostos', 'Imobiliária', 'RUT', 'Mapa'];
 
   const activeDraft = diagnosticCache.draft && diagnosticCache.draft.completionPct > 0
     ? diagnosticCache.draft
@@ -164,6 +172,36 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
       },
     ];
 
+    const partnerItems: SearchItem[] = partnersPublic.map((p) => {
+      const catLabel = translatePartnerCategory(p.categoria, locale);
+      const countryLabel = translatePartnerCountry(p.pais, locale);
+      return {
+        id: `partner_${p.id}`,
+        group: 'parceiro',
+        title: p.nome,
+        subtitle: p.descricaoPublica || `${catLabel} · ${p.cidadeRegiao || countryLabel}`,
+        meta: `${catLabel} · ${p.cidadeRegiao || countryLabel}`,
+        path: `/parceiros?parceiro=${encodeURIComponent(p.id)}`,
+        keywords: `${p.nome} ${p.categoria} ${catLabel} ${p.pais} ${p.cidadeRegiao || ''} ${p.descricaoPublica || ''} parceiro aliado`,
+      };
+    });
+
+    const videoItems: SearchItem[] = resolveExplainerVideos(siteContent, {
+      includeDrafts: false,
+    }).map((ep) => {
+      const copy = getLocalizedEpisodeCopy(ep, locale);
+      const cat = EXPLAINER_CATEGORY_META[ep.categoria];
+      return {
+        id: `video_${ep.id}`,
+        group: 'video',
+        title: copy.titulo,
+        subtitle: copy.resumo,
+        meta: `EP. ${String(ep.ordem).padStart(2, '0')} · ${isEsCL ? cat.es : cat.pt}`,
+        path: `/videos?ep=${encodeURIComponent(ep.slug)}`,
+        keywords: `${copy.titulo} ${copy.resumo} ${cat.pt} ${cat.es} video guia episodio`,
+      };
+    });
+
     const draftResumeItem: SearchItem[] = activeDraft
       ? [
           {
@@ -182,12 +220,24 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
         ]
       : [];
 
-    return [...draftResumeItem, ...pageItems.slice(0, 1), ...toolItems, ...pageItems.slice(1)];
-  }, [isEsCL, activeDraft]);
+    return [
+      ...draftResumeItem,
+      ...pageItems.slice(0, 1),
+      ...toolItems,
+      ...pageItems.slice(1),
+      ...partnerItems,
+      ...videoItems,
+    ];
+  }, [isEsCL, locale, activeDraft, partnersPublic, siteContent]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim());
-    if (!q) return items;
+    if (!q) {
+      // Keep default empty-query view focused on diagnostic, tools, and primary pages (plus up to 3 top partners)
+      const core = items.filter((item) => item.group === 'pagina' || item.group === 'ferramenta');
+      const featuredPartners = items.filter((item) => item.group === 'parceiro').slice(0, 3);
+      return [...core, ...featuredPartners];
+    }
     const tokens = q.split(/\s+/).filter(Boolean);
     return items.filter((item) => {
       const haystack = normalizeSearch(`${item.title} ${item.subtitle} ${item.meta} ${item.keywords}`);
@@ -326,11 +376,23 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
               const Icon =
                 item.id === 'resume_diagnostico_draft'
                   ? RotateCcw
-                  : item.group === 'ferramenta'
-                    ? Wrench
-                    : item.id === 'page_diagnostico'
-                      ? Sparkles
-                      : Compass;
+                  : item.group === 'parceiro'
+                    ? Handshake
+                    : item.group === 'video'
+                      ? Play
+                      : item.group === 'ferramenta'
+                        ? Wrench
+                        : item.id === 'page_diagnostico'
+                          ? Sparkles
+                          : Compass;
+              const groupLabel =
+                item.group === 'parceiro'
+                  ? `${isEsCL ? 'Aliado acreditado' : 'Parceiro credenciado'} · ${item.meta}`
+                  : item.group === 'video'
+                    ? `${isEsCL ? 'Guía en video' : 'Guia em vídeo'} · ${item.meta}`
+                    : item.group === 'ferramenta'
+                      ? `${isEsCL ? 'Herramienta' : 'Ferramenta'} ${item.meta}`
+                      : `${isEsCL ? 'Página' : 'Página'} · ${item.meta}`;
               return (
                 <button
                   key={item.id}
@@ -364,10 +426,8 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
                       <p className="text-xs text-[#4A5A6D] dark:text-slate-400 truncate mt-0.5">
                         {item.subtitle}
                       </p>
-                      <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">
-                        {item.group === 'ferramenta'
-                          ? `${isEsCL ? 'Herramienta' : 'Ferramenta'} ${item.meta}`
-                          : `${isEsCL ? 'Página' : 'Página'} · ${item.meta}`}
+                      <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums truncate">
+                        {groupLabel}
                       </p>
                     </div>
                   </div>

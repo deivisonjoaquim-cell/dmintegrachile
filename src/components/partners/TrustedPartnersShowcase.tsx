@@ -331,10 +331,10 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                       <button
                         type="button"
                         onMouseEnter={() => prefetchRouteChunk('/parceiros')}
-                        onClick={() => onNavigate(`/parceiros?macro=${encodeURIComponent(macroGroup)}`)}
+                        onClick={() => onNavigate(`/parceiros?parceiro=${encodeURIComponent(p.id)}`)}
                         className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
                       >
-                        {isEs ? 'Ver directorio →' : 'Ver na rede →'}
+                        {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
                       </button>
                     ) : null}
                   </div>

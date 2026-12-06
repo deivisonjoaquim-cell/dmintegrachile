@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
+  Check,
   Compass,
   FileCheck2,
   Landmark,
@@ -9,11 +10,13 @@ import {
   MessageCircle,
   RefreshCw,
   Scale,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { useSeoMetadata } from '../components/ui/DesignSystem';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../hooks/useLiveExchangeRate';
@@ -81,6 +84,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeTool, setActiveTool] = useState<ExtendedToolId>(readInitialToolFromUrl);
   const [pdfDossier, setPdfDossier] = useState<LeadMagnetDossierPayload | null>(null);
+  const [copiedToolLink, setCopiedToolLink] = useState(false);
 
   useEffect(() => {
     const syncTool = () => {
@@ -92,6 +96,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
   const handleSelectTool = (toolId: ExtendedToolId) => {
     setActiveTool(toolId);
+    setCopiedToolLink(false);
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', `/ferramentas?tool=${toolId}`);
     }
@@ -102,6 +107,26 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const activePillarTools = getToolsByPillar(activePillarId);
   const nextSuggestedEntry = getToolEntry(activeEntry.nextSuggestedToolId);
   const NextToolIcon = TOOL_ICON_MAP[nextSuggestedEntry.id];
+
+  useSeoMetadata({
+    title: `${isEsCL ? activeEntry.labelEs : activeEntry.labelPt} | ${empresa.nome_empresa}`,
+    description: isEsCL ? activeEntry.shortDescEs : activeEntry.shortDescPt,
+    orgName: empresa.nome_empresa,
+    email: empresa.email,
+    whatsapp: empresa.whatsapp,
+    url: typeof window !== 'undefined' ? `${window.location.origin}/ferramentas?tool=${activeEntry.id}` : undefined,
+  });
+
+  const handleCopyToolShareLink = () => {
+    try {
+      const url = `${window.location.origin}/ferramentas?tool=${encodeURIComponent(activeEntry.id)}`;
+      void navigator.clipboard?.writeText(url);
+      setCopiedToolLink(true);
+      window.setTimeout(() => setCopiedToolLink(false), 2400);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
 
   const handleSelectPillar = (pillarId: ToolPillarId) => {
     if (pillarId === activePillarId) return;
@@ -300,6 +325,36 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
       {/* Active Tool Workspace */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563] dark:text-slate-400">
+            <span className="font-mono font-semibold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
+              {activeEntry.num}.
+            </span>
+            <span className="font-semibold text-[#0B1628] dark:text-white">
+              {isEsCL ? activeEntry.labelEs : activeEntry.labelPt}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{isEsCL ? activeEntry.shortDescEs : activeEntry.shortDescPt}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyToolShareLink}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#60A5FA] text-xs font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+          >
+            {copiedToolLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                {isEsCL ? 'Enlace copiado' : 'Link copiado'}
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+                {isEsCL ? 'Compartir esta herramienta' : 'Copiar link da ferramenta'}
+              </>
+            )}
+          </button>
+        </div>
+
         {activeTool === 'quiz_visto' && (
           <VisaQuizComparatorTool
             whatsapp={empresa.whatsapp}

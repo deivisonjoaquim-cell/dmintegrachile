@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -30,11 +30,15 @@ import {
 import { PRESET_VALIDATION_SEALS } from '../../../utils/trustedPartnersShowcase';
 import { MediaAssetPicker } from '../MediaAssetPicker';
 import { PartnerAvatar } from './PartnerAvatar';
+import { PartnerVitrinePreview } from './PartnerVitrinePreview';
+
+export type PartnerFormSectionId = 'identidade' | 'contato' | 'comercial' | 'midia';
 
 export interface PartnerFormModalProps {
   partner: Partial<Partner>;
   existingPartners: Partner[];
   isExisting: boolean;
+  initialSection?: PartnerFormSectionId;
   sourceProposal?: PartnerProposal | null;
   role: UserRole;
   actorEmail?: string;
@@ -47,7 +51,7 @@ export interface PartnerFormModalProps {
   onInspectExisting?: (partner: Partner) => void;
 }
 
-type FormSectionId = 'identidade' | 'contato' | 'comercial' | 'midia';
+type FormSectionId = PartnerFormSectionId;
 
 const FORM_SECTIONS: Array<{ id: FormSectionId; label: string }> = [
   { id: 'identidade', label: '1. Identidade & Vitrine' },
@@ -62,6 +66,7 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
   partner,
   existingPartners,
   isExisting,
+  initialSection = 'identidade',
   sourceProposal,
   role,
   actorEmail,
@@ -73,9 +78,21 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
   onRequestDelete,
   onInspectExisting,
 }) => {
-  const [section, setSection] = useState<FormSectionId>('identidade');
+  const [section, setSection] = useState<FormSectionId>(initialSection);
   const [customSeal, setCustomSeal] = useState('');
   const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [partner.id, initialSection]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, saving]);
 
   const completeness = useMemo(
     () =>
@@ -590,6 +607,8 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
                   ))}
                 </div>
               )}
+
+              <PartnerVitrinePreview partner={partner} />
 
               {/* Foto Profissional & Logo */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

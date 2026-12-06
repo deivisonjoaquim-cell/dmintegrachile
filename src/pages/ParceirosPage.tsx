@@ -4,6 +4,7 @@ import { Building2, Search } from 'lucide-react';
 import { OptimizedImage } from '../components/OptimizedImage';
 import { AccreditedPartnersTab } from '../components/partners/AccreditedPartnersTab';
 import { PartnerApplicationTab } from '../components/partners/PartnerApplicationTab';
+import { useSeoMetadata } from '../components/ui/DesignSystem';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { PartnerCategory } from '../types/domain';
@@ -23,34 +24,47 @@ interface ParceirosPageProps {
 }
 
 export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = 'credenciados' }) => {
-  const { partnersPublic } = useApp();
+  const { partnersPublic, empresa } = useApp();
   const { locale } = useLanguage();
   const isEs = locale === 'es-CL';
 
   const [mainTab, setMainTab] = useState<PartnerMainTab>(defaultMainTab);
   const [subTab, setSubTab] = useState<ClientDirectorySubTab>('diretorio');
   const [initialMacroGroup, setInitialMacroGroup] = useState<PartnerMacroGroupId | null>(null);
+  const [initialPartnerId, setInitialPartnerId] = useState<string | null>(null);
   const [prefillArea, setPrefillArea] = useState<PartnerCategory | null>(null);
 
   useEffect(() => {
-    const intent = resolvePartnerQueryIntent(window.location.search, window.location.hash, defaultMainTab);
-    setMainTab(intent.mainTab);
-    setSubTab(intent.subTab);
-    if (intent.macroGroup) {
-      setInitialMacroGroup(intent.macroGroup);
-    }
-    if (intent.targetArea) {
-      setPrefillArea(intent.targetArea);
-    }
-    if (intent.scrollTargetId) {
-      const targetId = intent.scrollTargetId;
-      const timer = window.setTimeout(() => {
-        const el = document.getElementById(targetId);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 180);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
+    let timerId: number | undefined;
+    const syncFromUrl = () => {
+      const intent = resolvePartnerQueryIntent(window.location.search, window.location.hash, defaultMainTab);
+      setMainTab(intent.mainTab);
+      setSubTab(intent.subTab);
+      if (intent.macroGroup) {
+        setInitialMacroGroup(intent.macroGroup);
+      }
+      if (intent.partnerId) {
+        setInitialPartnerId(intent.partnerId);
+      }
+      if (intent.targetArea) {
+        setPrefillArea(intent.targetArea);
+      }
+      if (intent.scrollTargetId) {
+        const targetId = intent.scrollTargetId;
+        if (timerId) window.clearTimeout(timerId);
+        timerId = window.setTimeout(() => {
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 180);
+      }
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
   }, [defaultMainTab]);
 
   const metrics = useMemo(() => computePartnerNetworkMetrics(partnersPublic), [partnersPublic]);
@@ -75,6 +89,26 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
   };
 
   const isAccreditedActive = mainTab === 'credenciados';
+
+  useSeoMetadata({
+    title: isAccreditedActive
+      ? isEs
+        ? `Aliados Acreditados en Chile y Brasil | ${empresa.nome_empresa}`
+        : `Parceiros Credenciados Brasil–Chile | ${empresa.nome_empresa}`
+      : isEs
+        ? `Postula como Aliado B2B | ${empresa.nome_empresa}`
+        : `Seja Parceiro B2B | ${empresa.nome_empresa}`,
+    description: isAccreditedActive
+      ? isEs
+        ? 'Directorio verificado de inmobiliarias, RR.HH., traductores jurados, contabilidad y abogados para brasileños en Chile.'
+        : 'Rede verificada de imobiliárias, RH, tradutores juramentados, contabilidade e especialistas para brasileiros no Chile.'
+      : isEs
+        ? 'Integra tu empresa a la red oficial de aliados B2B de D&M Integra Chile sin mensualidad fija.'
+        : 'Cadastre sua empresa na rede oficial de parceiros B2B da D&M Integra Chile sem mensalidade fixa.',
+    orgName: empresa.nome_empresa,
+    email: empresa.email,
+    whatsapp: empresa.whatsapp,
+  });
 
   return (
     <MotionConfig reducedMotion="user">
@@ -296,6 +330,8 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                 subTab={subTab}
                 onSubTabChange={setSubTab}
                 initialMacroGroup={initialMacroGroup}
+                initialPartnerId={initialPartnerId}
+                onConsumeInitialPartnerId={() => setInitialPartnerId(null)}
                 onOpenApplicationTab={(area) =>
                   handleSelectMainTab('candidatura', { area, scrollToPanel: true })
                 }

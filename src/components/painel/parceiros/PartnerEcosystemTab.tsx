@@ -8,11 +8,14 @@ import {
   Globe,
   Inbox,
   Plus,
+  Send,
 } from 'lucide-react';
 import type { Partner } from '../../../types/domain';
 import type { PartnerMacroGroupId, PartnerNetworkMetrics } from '../../../utils/partnerHelpers';
 import {
+  computePartnerCurrencyBreakdown,
   evaluatePartnerCompleteness,
+  getPublishedPartnersWithWarnings,
   type PartnerPillarCoverage,
 } from '../../../utils/partnerAdminMetrics';
 
@@ -25,7 +28,9 @@ export interface PartnerEcosystemTabProps {
   onFilterProposalsByPillar: (groupId: PartnerMacroGroupId) => void;
   onViewAllIncomplete: () => void;
   onCreateForGap: (groupId: Exclude<PartnerMacroGroupId, 'Todos'>) => void;
+  onOpenProspectionB2B?: () => void;
   onEditPartner: (partner: Partner) => void;
+  onCompleteMissingPartner?: (partner: Partner) => void;
   onOpenValidationMedia: (partner: Partner) => void;
 }
 
@@ -38,7 +43,9 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
   onFilterProposalsByPillar,
   onViewAllIncomplete,
   onCreateForGap,
+  onOpenProspectionB2B,
   onEditPartner,
+  onCompleteMissingPartner,
   onOpenValidationMedia,
 }) => {
   const gaps = coverage.filter((c) => c.hasGap);
@@ -46,6 +53,8 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
     .map((p) => ({ partner: p, completeness: evaluatePartnerCompleteness(p) }))
     .filter((item) => item.completeness.scorePct < 80)
     .sort((a, b) => a.completeness.scorePct - b.completeness.scorePct);
+  const publishedWithWarnings = getPublishedPartnersWithWarnings(partners);
+  const currencyRows = computePartnerCurrencyBreakdown(partners);
 
   const geoRows: Array<{
     key: 'Chile' | 'Brasil' | 'Ambos';
@@ -142,14 +151,27 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
                     <ArrowRight className="w-3 h-3" />
                   </button>
                   {item.hasGap && (
-                    <button
-                      type="button"
-                      onClick={() => onCreateForGap(pillarId)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0F3D91] hover:bg-[#0c3174] text-white text-[11px] font-semibold"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Cadastrar
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      {onOpenProspectionB2B && (
+                        <button
+                          type="button"
+                          onClick={onOpenProspectionB2B}
+                          title="Buscar empresas reais na Prospecção B2B"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C9A86A]/60 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-[#C9A86A]/10"
+                        >
+                          <Send className="w-3 h-3" />
+                          Prospectar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onCreateForGap(pillarId)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0F3D91] hover:bg-[#0c3174] text-white text-[11px] font-semibold"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Cadastrar
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -157,6 +179,61 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
           })}
         </div>
       </section>
+
+      {/* Alerta Prioritário: Parceiros Publicados com Pendências Visíveis na Vitrine */}
+      {publishedWithWarnings.length > 0 && (
+        <section className="bg-white dark:bg-[#0D1422] border border-amber-300/80 dark:border-amber-800/60 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-amber-200/70 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div>
+                <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+                  Parceiros Publicados na Vitrine com Itens Recomendados Pendentes
+                </h2>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Estes perfis já estão visíveis em /parceiros — corrigir os itens abaixo aumenta a conversão de clientes.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+              {publishedWithWarnings.length} publicado(s)
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-[#1E293B]">
+            {publishedWithWarnings.slice(0, 5).map(({ partner, warnings }) => (
+              <div
+                key={partner.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60 transition-colors"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    {partner.nome}{' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">
+                      · {partner.categoria} ({partner.pais})
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300 truncate mt-0.5">
+                    {warnings[0]}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onCompleteMissingPartner
+                      ? onCompleteMissingPartner(partner)
+                      : onEditPartner(partner)
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-[11px] font-semibold shrink-0"
+                >
+                  <Edit3 className="w-3 h-3" />
+                  Corrigir agora
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Distribuição Geográfica + Fila de Qualidade */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -209,6 +286,31 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
                     />
                   </svg>
                 </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-[#1E293B] space-y-2.5">
+            <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              Moedas de Negociação da Rede
+            </p>
+            <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+              {currencyRows.map((row) => (
+                <div
+                  key={row.moeda}
+                  className="rounded-lg border border-slate-200/80 dark:border-[#1E293B] bg-slate-50/60 dark:bg-[#0B1220] px-2.5 py-2"
+                >
+                  <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    {row.moeda}
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                    {row.count}{' '}
+                    <span className="text-[11px] font-normal text-slate-400">({row.pct}%)</span>
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {row.publishedCount} pub.
+                  </p>
+                </div>
               ))}
             </div>
           </div>
@@ -277,7 +379,11 @@ export const PartnerEcosystemTab: React.FC<PartnerEcosystemTabProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onEditPartner(partner)}
+                        onClick={() =>
+                          onCompleteMissingPartner
+                            ? onCompleteMissingPartner(partner)
+                            : onEditPartner(partner)
+                        }
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-[11px] font-semibold"
                       >
                         <Edit3 className="w-3 h-3" />

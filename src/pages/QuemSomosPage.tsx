@@ -8,6 +8,7 @@ import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { mergeAboutTestimonials } from '../utils/aboutShowcase';
 import { buildWhatsAppUrl, sanitizeHtml } from '../utils/formatters';
+import { prefetchRouteChunk } from '../utils/routePrefetch';
 
 interface QuemSomosPageProps {
   onNavigate: (path: string) => void;
@@ -15,7 +16,7 @@ interface QuemSomosPageProps {
 
 export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const { siteContent, empresa, legalSources } = useApp();
-  const { translateText } = useLanguage();
+  const { isEsCL, translateText } = useLanguage();
   const [lawModalOpen, setLawModalOpen] = useState(false);
 
   const quemSomos = siteContent.find((s) => s.secao === 'quem_somos');
@@ -29,31 +30,42 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
 
   const whatsappUrl = buildWhatsAppUrl(
     empresa.whatsapp,
-    'Olá! Conheci a história da D&M Integra Chile e gostaria de tirar dúvidas sobre minha mudança para o Chile.',
+    isEsCL
+      ? '¡Hola! Conocí la trayectoria de D&M Integra Chile y me gustaría resolver dudas sobre mi mudanza a Chile.'
+      : 'Olá! Conheci a história da D&M Integra Chile e gostaria de tirar dúvidas sobre minha mudança para o Chile.',
   );
 
   useSeoMetadata({
-    title: quemSomos?.seoTitulo || `Quem Somos | ${empresa.nome_empresa}`,
-    description:
-      quemSomos?.seoDescricao ||
-      quemSomos?.subtitulo ||
-      'Conheça nossa equipe e como atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
+    title: isEsCL
+      ? `Quiénes Somos | ${empresa.nome_empresa}`
+      : quemSomos?.seoTitulo || `Quem Somos | ${empresa.nome_empresa}`,
+    description: isEsCL
+      ? 'Conoce a nuestro equipo y nuestra asesoría exclusiva en inmigración (Visa SERMIG y RUT), con derivación curada de aliados de confianza en Chile.'
+      : quemSomos?.seoDescricao ||
+        quemSomos?.subtitulo ||
+        'Conheça nossa equipe e como atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
   });
 
   const formacaoLines = (
-    meta.formacao ||
-    'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação, conformidade normativa e análise processual.'
+    isEsCL
+      ? 'Licenciatura en Derecho (Formación Jurídica Universitaria)\nEspecialización (Posgrado Lato Sensu) en Derecho Penal y Procesal Penal\nSólida base jurídica con foco en legislación migratoria, conformidad normativa y análisis procesal.'
+      : meta.formacao ||
+        'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação, conformidade normativa e análise processual.'
   )
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const experienciaLines = translateText(
-    meta.experiencia ||
-      'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
+  const experienciaLines = (
+    isEsCL
+      ? 'Actuamos exclusivamente en asesoría de inmigración de Brasil hacia Chile — conduciendo trámites de Residencia Temporal, Acuerdo Mercosur, Reunificación Familiar, Estampado Electrónico y emisión de Cédula (RUT).\nPara vivienda, traducciones juradas, contabilidad o abogacía complementaria, actuamos como puente transparente hacia aliados independientes de confianza.'
+      : translateText(
+          meta.experiencia ||
+            'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
+        )
   )
     .split('\n')
     .map((line) => line.trim())
@@ -62,33 +74,41 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const expertiseItems = [
     {
       number: '01.',
-      title: translateText(meta.formacaoTitulo) || 'Formação Acadêmica e Base Jurídica',
+      title: isEsCL
+        ? 'Formación Académica y Base Jurídica'
+        : translateText(meta.formacaoTitulo) || 'Formação Acadêmica e Base Jurídica',
       lines: formacaoLines,
     },
     {
       number: '02.',
-      title: translateText(meta.experienciaTitulo) || 'Atuação Exclusiva em Assessoria de Imigração',
+      title: isEsCL
+        ? 'Actuación Exclusiva en Asesoría de Inmigración'
+        : translateText(meta.experienciaTitulo) || 'Atuação Exclusiva em Assessoria de Imigração',
       lines: experienciaLines,
     },
     {
       number: '03.',
-      title: 'Ética, Previsibilidade e Sigilo (LGPD)',
+      title: isEsCL ? 'Ética, Previsibilidad y Sigilo (LGPD / Ley 19.628)' : 'Ética, Previsibilidade e Sigilo (LGPD)',
       lines: [
-        translateText(meta.missao) ||
-          'Conduzir cada processo com transparência documental, cumprimento rigoroso de prazos e respeito integral à LGPD (Lei brasileira nº 13.709/2018).',
+        isEsCL
+          ? 'Conducir cada proceso con transparencia documental, cumplimiento riguroso de plazos y protección integral de datos bajo la LGPD (Brasil) y Ley Nº 19.628 (Chile).'
+          : translateText(meta.missao) ||
+            'Conduzir cada processo com transparência documental, cumprimento rigoroso de prazos e respeito integral à LGPD (Lei brasileira nº 13.709/2018).',
       ],
     },
     {
       number: '04.',
-      title: 'Domínio das Normas Migratórias do Chile',
+      title: isEsCL ? 'Dominio de las Normas Migratorias de Chile' : 'Domínio das Normas Migratórias do Chile',
       lines: [
-        meta.credenciais ||
-          'Atuação fundamentada na Ley chilena Nº 21.325, no Decreto Nº 177/2022, no Acordo Mercosul e nas diretrizes oficiais do SERMIG.',
+        isEsCL
+          ? 'Actuación fundamentada en la Ley chilena Nº 21.325, el Decreto Supremo Nº 177/2022, el Acuerdo Mercosur y las directrices oficiales del SERMIG.'
+          : meta.credenciais ||
+            'Atuação fundamentada na Ley chilena Nº 21.325, no Decreto Nº 177/2022, no Acordo Mercosul e nas diretrizes oficiais do SERMIG.',
       ],
     },
   ];
 
-  const responsibleName = meta.responsavel || empresa.responsavel_tecnico || 'Direção Técnica';
+  const responsibleName = meta.responsavel || empresa.responsavel_tecnico || (isEsCL ? 'Dirección Técnica' : 'Direção Técnica');
 
   return (
     <div className="bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white">
@@ -97,11 +117,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           <div className="lg:col-span-7 space-y-6">
             <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-              Quem Cuida da Sua Mudança · {empresa.nome_empresa}
+              {isEsCL ? `Quién Cuida tu Mudanza · ${empresa.nome_empresa}` : `Quem Cuida da Sua Mudança · ${empresa.nome_empresa}`}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.07] text-balance">
-              {translateText(quemSomos?.titulo) ||
-                'Rigor técnico no processo, acolhimento real com a sua família'}
+              {isEsCL
+                ? 'Rigor técnico en el proceso, acompañamiento cercano para tu familia'
+                : translateText(quemSomos?.titulo) ||
+                  'Rigor técnico no processo, acolhimento real com a sua família'}
             </h1>
             {quemSomos?.subtitulo && (
               <p className="text-base sm:text-lg text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
@@ -121,10 +143,10 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-2xl">
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                  100% em Português
+                  {isEsCL ? 'Trato Directo Bilingüe' : '100% em Português'}
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  Atendimento direto · sem juridiquês
+                  {isEsCL ? 'Atención directa · sin tecnicismos' : 'Atendimento direto · sem juridiquês'}
                 </p>
               </div>
               <div className="space-y-1">
@@ -132,15 +154,15 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                   Ley Nº 21.325
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  SERMIG · Acordo Mercosul · RUT
+                  {isEsCL ? 'SERMIG · Acuerdo Mercosur · RUT' : 'SERMIG · Acordo Mercosul · RUT'}
                 </p>
               </div>
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                  Conformidade LGPD
+                  {isEsCL ? 'Conformidad LGPD' : 'Conformidade LGPD'}
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  Sigilo absoluto dos seus documentos
+                  {isEsCL ? 'Confidencialidad total de tu dossier' : 'Sigilo absoluto dos seus documentos'}
                 </p>
               </div>
             </div>
@@ -148,10 +170,11 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="pt-2 flex flex-wrap items-center gap-4">
               <button
                 type="button"
+                onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
                 onClick={() => onNavigate('/diagnostico')}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white hover:opacity-90 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                Iniciar Diagnóstico Gratuito
+                {isEsCL ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
@@ -160,7 +183,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#151F32] transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-                Entender as regras do Chile
+                {isEsCL ? 'Entender las reglas de Chile' : 'Entender as regras do Chile'}
               </button>
             </div>
           </div>
@@ -179,7 +202,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[#6B7280] dark:text-slate-400 text-sm">
-                    Foto institucional
+                    {isEsCL ? 'Foto institucional' : 'Foto institucional'}
                   </div>
                 )}
               </div>
@@ -189,7 +212,9 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                     {responsibleName}
                   </p>
                   <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                    Direção Técnica · Assessoria Migratória Brasil–Chile
+                    {isEsCL
+                      ? 'Dirección Técnica · Asesoría Migratoria Brasil–Chile'
+                      : 'Direção Técnica · Assessoria Migratória Brasil–Chile'}
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-[#0F3D91] dark:text-[#60A5FA] shrink-0">
@@ -219,46 +244,69 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="lg:col-span-5 space-y-8">
               <div className="space-y-3">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                  Expertise &amp; Compromisso Humano
+                  {isEsCL ? 'Experiencia y Compromiso Humano' : 'Expertise & Compromisso Humano'}
                 </p>
                 <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.12] text-balance">
-                  Precisão jurídica para proteger seu projeto. Escuta humana para acolher sua história.
+                  {isEsCL
+                    ? 'Precisión jurídica para proteger tu proyecto. Escucha humana para acompañar tu historia.'
+                    : 'Precisão jurídica para proteger seu projeto. Escuta humana para acolher sua história.'}
                 </h2>
                 <p className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                  Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Atuamos exclusivamente na assessoria de imigração — do Brasil até a aprovação do seu visto no SERMIG e emissão do RUT no Chile — com transparência total sobre nosso escopo.
+                  {isEsCL
+                    ? 'Mudarse de país involucra carrera, patrimonio y la tranquilidad de quienes amas. Actuamos exclusivamente en asesoría de inmigración — desde Brasil hasta la aprobación de tu visa SERMIG y emisión del RUT en Chile — con total transparencia sobre nuestro alcance.'
+                    : 'Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Atuamos exclusivamente na assessoria de imigração — do Brasil até a aprovação do seu visto no SERMIG e emissão do RUT no Chile — com transparência total sobre nosso escopo.'}
                 </p>
               </div>
 
               <div className="rounded-2xl bg-[#070E1C] text-white p-7 sm:p-8 space-y-6 border border-white/10">
                 <div className="space-y-1.5">
-                  <p className="font-mono text-[11px] text-[#C9A86A]">01. Escopo Exclusivo · Imigração</p>
-                  <p className="text-sm font-semibold text-white">Visto SERMIG e RUT</p>
+                  <p className="font-mono text-[11px] text-[#C9A86A]">
+                    {isEsCL ? '01. Alcance Exclusivo · Inmigración' : '01. Escopo Exclusivo · Imigração'}
+                  </p>
+                  <p className="text-sm font-semibold text-white">
+                    {isEsCL ? 'Visa SERMIG y RUT' : 'Visto SERMIG e RUT'}
+                  </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Pedidos estruturados segundo a Ley Nº 21.325 e o Acordo Mercosul para blindar você contra rejeições, certidões vencidas e atrasos no SERMIG.
+                    {isEsCL
+                      ? 'Solicitudes estructuradas según la Ley Nº 21.325 y el Acuerdo Mercosur para protegerte contra rechazos, certificados vencidos y retrasos en el SERMIG.'
+                      : 'Pedidos estruturados segundo a Ley Nº 21.325 e o Acordo Mercosul para blindar você contra rejeições, certidões vencidas e atrasos no SERMIG.'}
                   </p>
                 </div>
 
                 <div className="pt-5 border-t border-white/10 space-y-1.5">
-                  <p className="font-mono text-[11px] text-[#C9A86A]">02. Ponte de Indicação Transparente</p>
-                  <p className="text-sm font-semibold text-white">Indicamos Parceiros Independentes de Confiança</p>
+                  <p className="font-mono text-[11px] text-[#C9A86A]">
+                    {isEsCL ? '02. Puente de Derivación Transparente' : '02. Ponte de Indicação Transparente'}
+                  </p>
+                  <p className="text-sm font-semibold text-white">
+                    {isEsCL ? 'Derivamos a Aliados Independientes de Confianza' : 'Indicamos Parceiros Independentes de Confiança'}
+                  </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Para imóveis, traduções juramentadas, contabilidade e advocacia complementar, oferecemos indicação curada de parceiros independentes de confiança, com contratação direta.
+                    {isEsCL
+                      ? 'Para vivienda, traducciones juradas, contabilidad y abogacía complementaria, ofrecemos derivación curada a aliados independientes con contratación directa.'
+                      : 'Para imóveis, traduções juramentadas, contabilidade e advocacia complementar, oferecemos indicação curada de parceiros independentes de confiança, com contratação direta.'}
                   </p>
                   <button
                     type="button"
+                    onMouseEnter={() => prefetchRouteChunk('/parceiros')}
                     onClick={() => onNavigate('/parceiros')}
                     className="inline-flex items-center gap-1.5 pt-1 text-xs font-semibold text-[#E5C77B] hover:text-white transition-colors"
                   >
-                    Conhecer Parceiros de Confiança
+                    {isEsCL ? 'Conocer Aliados de Confianza' : 'Conhecer Parceiros de Confiança'}
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="pt-5 border-t border-white/10 space-y-1.5">
-                  <p className="font-mono text-[11px] text-[#C9A86A]">03. Acolhimento &amp; Sigilo</p>
-                  <p className="text-sm font-semibold text-white">Você Fala com Quem Acompanha Seu Caso</p>
+                  <p className="font-mono text-[11px] text-[#C9A86A]">
+                    {isEsCL ? '03. Cercanía y Sigilo' : '03. Acolhimento & Sigilo'}
+                  </p>
+                  <p className="text-sm font-semibold text-white">
+                    {isEsCL ? 'Hablas Directamente con Quien Lleva tu Caso' : 'Você Fala com Quem Acompanha Seu Caso'}
+                  </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Atendimento humano em português, total clareza de prazos e proteção absoluta dos seus documentos sob a LGPD.
+                    {isEsCL
+                      ? 'Atención humana cercana, claridad total en los plazos y resguardo estricto de tus documentos bajo LGPD y Ley Nº 19.628.'
+                      : 'Atendimento humano em português, total clareza de prazos e proteção absoluta dos seus documentos sob a LGPD.'}
                   </p>
                 </div>
               </div>
@@ -292,10 +340,10 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="mt-20 pt-16 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-10">
               <div className="max-w-xl space-y-2">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                  Nossa Trajetória
+                  {isEsCL ? 'Nuestra Trayectoria' : 'Nossa Trajetória'}
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1628] dark:text-white">
-                  Marcos que consolidaram nosso método
+                  {isEsCL ? 'Hitos que consolidaron nuestro método' : 'Marcos que consolidaram nosso método'}
                 </h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
@@ -308,10 +356,10 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                       {m.ano}
                     </p>
                     <p className="font-display text-base font-bold text-[#0B1628] dark:text-white">
-                      {m.titulo}
+                      {translateText(m.titulo)}
                     </p>
                     <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                      {m.descricao}
+                      {translateText(m.descricao)}
                     </p>
                   </div>
                 ))}
@@ -330,14 +378,20 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                Histórias Reais · Confiança Construída na Prática
+                {isEsCL
+                  ? 'Historias Reales · Confianza Construida en la Práctica'
+                  : 'Histórias Reais · Confiança Construída na Prática'}
               </p>
               <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.12] text-balance">
-                Quem confiou o plano de mudança à nossa equipe
+                {isEsCL
+                  ? 'Quienes confiaron su plan de mudanza a nuestro equipo'
+                  : 'Quem confiou o plano de mudança à nossa equipe'}
               </h2>
             </div>
             <p className="text-sm text-[#4B5563] dark:text-slate-400 max-w-sm">
-              Relatos objetivos de brasileiros que regularizaram seu Visto e RUT com nossa assessoria exclusiva de imigração e contaram com nossas indicações curadas de parceiros no Chile.
+              {isEsCL
+                ? 'Relatos directos de brasileños que regularizaron su Visa y RUT con nuestra asesoría exclusiva y contaron con nuestra red curada de aliados en Chile.'
+                : 'Relatos objetivos de brasileiros que regularizaram seu Visto e RUT com nossa assessoria exclusiva de imigração e contaram com nossas indicações curadas de parceiros no Chile.'}
             </p>
           </div>
 
@@ -378,24 +432,29 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
       <section className="bg-[#070E1C] text-white py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div className="max-w-2xl space-y-3">
-            <p className="font-mono text-xs text-[#C9A86A]">
-              Próximo Passo · Atendimento Consultivo
+            <p className="font-mono text-xs text-[#E5C77B]">
+              {isEsCL ? 'Siguiente Paso · Atención Consultiva' : 'Próximo Passo · Atendimento Consultivo'}
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
-              Pronto para planejar sua mudança ao Chile com clareza e respaldo?
+              {isEsCL
+                ? '¿Listo para planificar tu mudanza a Chile con claridad y respaldo?'
+                : 'Pronto para planejar sua mudança ao Chile com clareza e respaldo?'}
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Faça seu diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe pelo WhatsApp para tirar dúvidas sem compromisso.
+              {isEsCL
+                ? 'Completa tu diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo por WhatsApp sin compromiso.'
+                : 'Faça seu diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe pelo WhatsApp para tirar dúvidas sem compromisso.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3.5 shrink-0">
             <button
               type="button"
+              onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
               onClick={() => onNavigate('/diagnostico')}
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-slate-100 hover:bg-slate-200 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] transition-colors whitespace-nowrap shadow-[0_8px_24px_rgba(201,168,106,0.2)]"
             >
-              Iniciar Diagnóstico Gratuito
+              {isEsCL ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <a
@@ -404,8 +463,8 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 text-sm font-medium text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors whitespace-nowrap"
             >
-              <MessageCircle className="w-4 h-4 text-[#C9A86A]" aria-hidden="true" />
-              Falar no WhatsApp
+              <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
+              {isEsCL ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
             </a>
           </div>
         </div>
@@ -414,7 +473,11 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
       <LegalBaseModal
         open={lawModalOpen}
         onClose={() => setLawModalOpen(false)}
-        title="Entenda a Legislação — Normas em Linguagem Clara"
+        title={
+          isEsCL
+            ? 'Entiende la Legislación — Normas en Lenguaje Claro'
+            : 'Entenda a Legislação — Normas em Linguagem Clara'
+        }
         sources={legalSources}
         clientFriendlyOnly
       />

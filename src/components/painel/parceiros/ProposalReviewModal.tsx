@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   Archive,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Mail,
   MapPin,
   MessageSquare,
   Save,
+  Send,
   Sparkles,
   Trash2,
   UserPlus,
@@ -16,13 +19,18 @@ import type { Partner, PartnerProposal, PartnerProposalStatus, UserRole } from '
 import { formatDateBR } from '../../../utils/formatters';
 import { extractPartnerWebsiteFromMessage } from '../../../utils/partnerHelpers';
 import {
+  buildPartnerGmailDirectUrl,
+  buildPartnerWhatsappDirectUrl,
+  buildProposalResponseMessage,
   normalizePartnerProposalStatus,
   PARTNER_PROPOSAL_STATUS_META,
   PROPOSAL_PIPELINE_ORDER,
+  type ProposalReplyTone,
 } from '../../../utils/partnerAdminMetrics';
 
 export interface ProposalReviewModalProps {
   proposal: PartnerProposal;
+  empresaName?: string;
   role: UserRole;
   linkedPartner?: Partner | null;
   analyzingAi: boolean;
@@ -43,6 +51,7 @@ export interface ProposalReviewModalProps {
 
 export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   proposal,
+  empresaName = 'D&M Integra Chile',
   role,
   linkedPartner,
   analyzingAi,
@@ -64,19 +73,61 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   const [decision, setDecision] = useState(proposal.decisaoConsultor || '');
   const [archiveReason, setArchiveReason] = useState(proposal.motivoArquivamento || '');
   const [showArchiveBox, setShowArchiveBox] = useState(false);
+  const [replyTone, setReplyTone] = useState<ProposalReplyTone>('triagem');
+  const [copiedReply, setCopiedReply] = useState(false);
+
+  const normalizedStatus = normalizePartnerProposalStatus(proposal.status);
 
   useEffect(() => {
     setNotes(proposal.observacoesInternas || '');
     setDecision(proposal.decisaoConsultor || '');
     setArchiveReason(proposal.motivoArquivamento || '');
     setShowArchiveBox(false);
-  }, [proposal.id, proposal.observacoesInternas, proposal.decisaoConsultor, proposal.motivoArquivamento]);
+    setReplyTone(
+      normalizedStatus === 'Aprovado'
+        ? 'aprovado'
+        : normalizedStatus === 'Arquivado'
+          ? 'arquivado'
+          : 'triagem',
+    );
+  }, [
+    proposal.id,
+    proposal.observacoesInternas,
+    proposal.decisaoConsultor,
+    proposal.motivoArquivamento,
+    normalizedStatus,
+  ]);
 
-  const normalizedStatus = normalizePartnerProposalStatus(proposal.status);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !approving && !updatingStatus) onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, approving, updatingStatus]);
+
   const { siteInstagram, cleanedMessage } = extractPartnerWebsiteFromMessage(proposal.mensagem);
-  const waDigits = String(proposal.whatsapp || '').replace(/\D/g, '');
-  const waUrl = waDigits.length >= 8 ? `https://wa.me/${waDigits}` : null;
+  const waUrl = buildPartnerWhatsappDirectUrl(proposal.whatsapp);
+  const replyDraft = buildProposalResponseMessage(proposal, replyTone, empresaName);
+  const replyWaUrl = buildPartnerWhatsappDirectUrl(proposal.whatsapp, replyDraft.body);
+  const replyGmailUrl = buildPartnerGmailDirectUrl({
+    to: proposal.email,
+    subject: replyDraft.subject,
+    body: replyDraft.body,
+  });
   const canDelete = role === 'admin' || role === 'consultor';
+
+  const handleCopyReply = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(replyDraft.body);
+        setCopiedReply(true);
+        window.setTimeout(() => setCopiedReply(false), 2200);
+      }
+    } catch {
+      // ignore clipboard denial
+    }
+  };
 
   const handleConfirmArchive = () => {
     onArchive(proposal, archiveReason.trim() || undefined);
@@ -285,12 +336,12 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
             </div>
 
             {proposal.parecerIa ? (
-              <div className="pl-3 border-l-2 border-[#C9A86A] space-y-2">
+              <div className="rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] p-3.5 space-y-2">
                 <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
                   {proposal.parecerIa}
                 </p>
                 {proposal.textoIndicacao && (
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-200/70 dark:border-[#1E293B]">
                     <strong className="text-slate-800 dark:text-slate-200">Texto sugerido para vitrine: </strong>
                     {proposal.textoIndicacao}
                   </p>
@@ -301,6 +352,78 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
                 Clique em "Gerar Parecer IA" para avaliar sinergia, riscos regulatórios e rascunhar a descrição pública.
               </p>
             )}
+          </section>
+
+          {/* 3.5 Retorno Rápido ao Candidato */}
+          <section className="px-6 py-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                Retorno Rápido ao Candidato
+              </h3>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden">
+                {(
+                  [
+                    { id: 'triagem' as const, label: 'Em análise' },
+                    { id: 'aprovado' as const, label: 'Aprovada' },
+                    { id: 'arquivado' as const, label: 'Arquivada' },
+                  ]
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setReplyTone(item.id)}
+                    className={`px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      replyTone === item.id
+                        ? 'bg-[#0F3D91] text-white'
+                        : 'bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] p-3 text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+              {replyDraft.body}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {replyGmailUrl && (
+                <a
+                  href={replyGmailUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Responder no Gmail
+                </a>
+              )}
+              {replyWaUrl && (
+                <a
+                  href={replyWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Enviar no WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyReply()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
+              >
+                {copiedReply ? (
+                  <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copiedReply ? 'Copiado' : 'Copiar texto'}
+              </button>
+            </div>
           </section>
 
           {/* 4. Notas Internas da Equipe */}

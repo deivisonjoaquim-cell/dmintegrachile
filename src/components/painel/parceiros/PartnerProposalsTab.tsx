@@ -3,6 +3,7 @@ import {
   Archive,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Kanban,
   List,
@@ -34,6 +35,10 @@ export interface PartnerProposalsTabProps {
   totalCount: number;
   filteredProposals: PartnerProposal[];
   pipelineCounts: ProposalPipelineCounts;
+  urgentSlaCount: number;
+  urgentSlaOnly: boolean;
+  selectedProposalIds: string[];
+  bulkActionLoading: boolean;
   viewMode: 'lista' | 'kanban';
   search: string;
   statusFilter: 'Todas' | PartnerProposal['status'];
@@ -48,9 +53,15 @@ export interface PartnerProposalsTabProps {
   onSearchChange: (val: string) => void;
   onStatusFilterChange: (status: 'Todas' | PartnerProposal['status']) => void;
   onPaisFilterChange: (pais: 'Todos' | 'Brasil' | 'Chile' | 'Ambos') => void;
+  onToggleUrgentSlaOnly: () => void;
   onClearMacroFilter: () => void;
   onSortByChange: (sortBy: PartnerProposalSortBy) => void;
   onClearFilters: () => void;
+  onToggleSelectProposal: (id: string) => void;
+  onToggleSelectAllFiltered: () => void;
+  onClearSelection: () => void;
+  onBulkChangeStatus: (nextStatus: 'Em Análise' | 'Arquivado') => void;
+  onExportProposalsCsv: () => void;
   onInspectProposal: (prop: PartnerProposal) => void;
   onChangeStatus: (prop: PartnerProposal, nextStatus: PartnerProposalStatus) => void;
   onAnalyzeAi: (prop: PartnerProposal) => void;
@@ -104,6 +115,10 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
   totalCount,
   filteredProposals,
   pipelineCounts,
+  urgentSlaCount,
+  urgentSlaOnly,
+  selectedProposalIds,
+  bulkActionLoading,
   viewMode,
   search,
   statusFilter,
@@ -118,9 +133,15 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
   onSearchChange,
   onStatusFilterChange,
   onPaisFilterChange,
+  onToggleUrgentSlaOnly,
   onClearMacroFilter,
   onSortByChange,
   onClearFilters,
+  onToggleSelectProposal,
+  onToggleSelectAllFiltered,
+  onClearSelection,
+  onBulkChangeStatus,
+  onExportProposalsCsv,
   onInspectProposal,
   onChangeStatus,
   onAnalyzeAi,
@@ -129,8 +150,15 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
 }) => {
   const canDelete = role === 'admin' || role === 'consultor';
   const hasFilters = Boolean(
-    search.trim() || statusFilter !== 'Todas' || paisFilter !== 'Todos' || macroFilter !== 'Todos',
+    search.trim() ||
+      statusFilter !== 'Todas' ||
+      paisFilter !== 'Todos' ||
+      macroFilter !== 'Todos' ||
+      urgentSlaOnly,
   );
+  const allFilteredSelected =
+    filteredProposals.length > 0 &&
+    filteredProposals.every((p) => selectedProposalIds.includes(p.id));
 
   const groupedByStatus = PROPOSAL_PIPELINE_ORDER.map((status) => ({
     status,
@@ -226,6 +254,29 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
             <option value="empresa">Empresa (A–Z)</option>
           </select>
 
+          <button
+            type="button"
+            onClick={onToggleUrgentSlaOnly}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors tabular-nums ${
+              urgentSlaOnly
+                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+                : 'border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            SLA ≥ 3d ({urgentSlaCount})
+          </button>
+
+          <button
+            type="button"
+            onClick={onExportProposalsCsv}
+            disabled={filteredProposals.length === 0}
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] disabled:opacity-40 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-400" />
+            CSV
+          </button>
+
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums px-1">
             {filteredProposals.length} de {totalCount} · Conversão {pipelineCounts.conversionRatePct}%
           </span>
@@ -289,6 +340,52 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* Barra de Ações em Lote para Propostas */}
+      {selectedProposalIds.length > 0 && (
+        <div className="bg-[#0B1628] text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold tabular-nums">
+              {selectedProposalIds.length} proposta(s) selecionada(s)
+            </span>
+            <button
+              type="button"
+              onClick={onClearSelection}
+              className="text-xs text-slate-300 hover:text-white underline underline-offset-2"
+            >
+              Limpar seleção
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkActionLoading}
+              onClick={() => onBulkChangeStatus('Em Análise')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold disabled:opacity-50"
+            >
+              Mover para Em Análise
+            </button>
+            <button
+              type="button"
+              disabled={bulkActionLoading}
+              onClick={() => onBulkChangeStatus('Arquivado')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-50"
+            >
+              <Archive className="w-3.5 h-3.5" />
+              Arquivar selecionadas
+            </button>
+            <button
+              type="button"
+              onClick={onExportProposalsCsv}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Lista ou Kanban */}
       {filteredProposals.length === 0 ? (
@@ -399,38 +496,66 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
       ) : (
         /* Visão Lista limpa (sem botões duplicados) */
         <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl divide-y divide-slate-200 dark:divide-[#1E293B] overflow-hidden">
+          <div className="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-[#0B1220] flex items-center justify-between gap-2 text-xs">
+            <label className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={onToggleSelectAllFiltered}
+                className="rounded border-slate-300 dark:border-slate-600"
+              />
+              Selecionar todas as {filteredProposals.length} proposta(s) filtradas
+            </label>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Triagem em lote ou individual
+            </span>
+          </div>
           {filteredProposals.map((prop) => {
             const normStatus = normalizePartnerProposalStatus(prop.status);
             const waitingDays = getProposalWaitingDays(prop);
             const isBusy = updatingProposalId === prop.id || approvingPropId === prop.id;
             const isAiLoading = aiPropLoadingId === prop.id;
+            const selected = selectedProposalIds.includes(prop.id);
             const waUrl = buildWhatsappUrl(prop.whatsapp);
             const siteMatch = (prop.mensagem || '').match(/Site\/Instagram\s*:\s*(\S+)/i);
             const safeSite = siteMatch ? normalizePartnerExternalUrl(siteMatch[1]) : null;
 
             return (
-              <div key={prop.id} className="p-4 sm:p-5 space-y-3.5">
+              <div
+                key={prop.id}
+                className={`p-4 sm:p-5 space-y-3.5 transition-colors ${
+                  selected ? 'bg-[#0F3D91]/5 dark:bg-[#0F3D91]/15' : ''
+                }`}
+              >
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <button
-                        type="button"
-                        onClick={() => onInspectProposal(prop)}
-                        className="text-left text-sm font-bold text-slate-900 dark:text-white hover:text-[#0F3D91] dark:hover:text-[#60A5FA]"
-                      >
-                        {prop.nome_empresa}
-                      </button>
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {prop.categoria} · {prop.pais}
-                        {prop.cidade ? ` · ${prop.cidade}` : ''}
-                      </span>
-                      {waitingDays !== null && waitingDays >= 3 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                          <Clock className="w-3 h-3" />
-                          Aguardando há {waitingDays}d
+                  <div className="flex items-start gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => onToggleSelectProposal(prop.id)}
+                      aria-label={`Selecionar proposta de ${prop.nome_empresa}`}
+                      className="mt-1 rounded border-slate-300 dark:border-slate-600 shrink-0"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <button
+                          type="button"
+                          onClick={() => onInspectProposal(prop)}
+                          className="text-left text-sm font-bold text-slate-900 dark:text-white hover:text-[#0F3D91] dark:hover:text-[#60A5FA]"
+                        >
+                          {prop.nome_empresa}
+                        </button>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          {prop.categoria} · {prop.pais}
+                          {prop.cidade ? ` · ${prop.cidade}` : ''}
                         </span>
-                      )}
-                    </div>
+                        {waitingDays !== null && waitingDays >= 3 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                            <Clock className="w-3 h-3" />
+                            Aguardando há {waitingDays}d
+                          </span>
+                        )}
+                      </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span>Responsável: {prop.responsavel}</span>
@@ -460,6 +585,7 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
                         </a>
                       )}
                     </div>
+                  </div>
                   </div>
 
                   {/* Ações utilitárias únicas (sem repetir o seletor de etapa) */}
@@ -525,7 +651,7 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
                     {prop.proposta || 'Não detalhada'}
                   </p>
                   {prop.parecerIa ? (
-                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 border-l-2 border-[#C9A86A] pl-3">
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2 rounded-lg bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E293B] px-3 py-2">
                       <span className="font-semibold text-slate-900 dark:text-white">Parecer IA: </span>
                       {prop.parecerIa}
                     </p>

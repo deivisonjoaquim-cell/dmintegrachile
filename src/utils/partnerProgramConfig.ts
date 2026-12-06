@@ -142,6 +142,7 @@ export interface PartnerQueryIntent {
   targetArea: PartnerCategory | null;
   subTab: ClientDirectorySubTab;
   macroGroup: PartnerMacroGroupId | null;
+  partnerId: string | null;
   scrollTargetId: string | null;
 }
 
@@ -158,6 +159,7 @@ export function resolvePartnerQueryIntent(
   const secao = params.get('secao');
   const aba = params.get('aba');
   const macroParam = params.get('macro');
+  const partnerIdParam = params.get('parceiro')?.trim() || null;
   const areaParam = resolveDemandAreaFromParam(params.get('area'));
 
   if (
@@ -171,7 +173,19 @@ export function resolvePartnerQueryIntent(
       targetArea: areaParam?.category || null,
       subTab: 'diretorio',
       macroGroup: null,
+      partnerId: null,
       scrollTargetId: areaParam || secao === 'seja-parceiro' ? 'seja-parceiro-form' : null,
+    };
+  }
+
+  if (partnerIdParam) {
+    return {
+      mainTab: 'credenciados',
+      targetArea: null,
+      subTab: 'diretorio',
+      macroGroup: null,
+      partnerId: partnerIdParam,
+      scrollTargetId: 'parceiros-conteudo',
     };
   }
 
@@ -181,6 +195,7 @@ export function resolvePartnerQueryIntent(
       targetArea: null,
       subTab: 'diretorio',
       macroGroup: macroParam as PartnerMacroGroupId,
+      partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
     };
   }
@@ -191,6 +206,7 @@ export function resolvePartnerQueryIntent(
       targetArea: null,
       subTab: 'rh',
       macroGroup: null,
+      partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
     };
   }
@@ -201,6 +217,7 @@ export function resolvePartnerQueryIntent(
       targetArea: null,
       subTab: 'sinergia',
       macroGroup: null,
+      partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
     };
   }
@@ -211,6 +228,7 @@ export function resolvePartnerQueryIntent(
       targetArea: null,
       subTab: 'diretorio',
       macroGroup: null,
+      partnerId: null,
       scrollTargetId: 'mapa-parceiros',
     };
   }
@@ -220,6 +238,7 @@ export function resolvePartnerQueryIntent(
     targetArea: null,
     subTab: 'diretorio',
     macroGroup: null,
+    partnerId: null,
     scrollTargetId: null,
   };
 }

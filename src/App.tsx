@@ -8,7 +8,7 @@ import { PublicLayout } from './components/PublicLayout';
 import { RouteAnalyticsTracker } from './components/RouteAnalyticsTracker';
 import { SkeletonBlock } from './components/ui/DesignSystem';
 import { AppProvider } from './contexts/AppContext';
-import { LanguageProvider } from './contexts/LanguageContext';
+import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { HomePage } from './pages/HomePage';
 import { installGlobalErrorHandlers } from './services/errorService';
@@ -45,37 +45,70 @@ const PageLoader: React.FC = () => (
   </div>
 );
 
-const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => (
-  <div className="py-16 sm:py-24 px-4">
-    <div className="max-w-lg mx-auto bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl overflow-hidden text-center shadow-[0_12px_36px_rgba(11,31,51,0.06)]">
-      <BrandRibbon className="h-[3px] w-full" />
-      <div className="p-8 sm:p-10 space-y-4">
-        <p className="brand-kicker">Erro 404 · Página não encontrada</p>
-        <h1 className="font-display text-3xl font-bold text-[#0B1F33] dark:text-white">Este endereço não está disponível.</h1>
-        <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-          O caminho acessado foi movido ou não existe mais. Retorne à página inicial ou inicie o diagnóstico migratório completo.
-        </p>
-        <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="px-5 py-2.5 rounded-lg text-xs font-semibold text-white hover:opacity-95 transition-opacity"
-            style={{ backgroundColor: 'var(--color-primary)' }}
-          >
-            Voltar ao Início
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/diagnostico')}
-            className="px-5 py-2.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] hover:bg-[#F1EDE4] dark:hover:bg-[#183350] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 transition-colors"
-          >
-            Fazer Diagnóstico Completo
-          </button>
+const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
+  const { isEsCL } = useLanguage();
+  return (
+    <div className="py-16 sm:py-24 px-4">
+      <div className="max-w-lg mx-auto bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl overflow-hidden text-center shadow-[0_12px_36px_rgba(11,31,51,0.06)]">
+        <BrandRibbon className="h-[3px] w-full" />
+        <div className="p-8 sm:p-10 space-y-4">
+          <p className="brand-kicker">
+            {isEsCL ? 'Error 404 · Página no encontrada' : 'Erro 404 · Página não encontrada'}
+          </p>
+          <h1 className="font-display text-3xl font-bold text-[#0B1F33] dark:text-white text-balance">
+            {isEsCL ? 'Esta dirección no está disponible.' : 'Este endereço não está disponível.'}
+          </h1>
+          <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
+            {isEsCL
+              ? 'La ruta que buscas fue movida o ya no existe. Vuelve al inicio o elige uno de los accesos principales.'
+              : 'O caminho acessado foi movido ou não existe mais. Retorne à página inicial ou escolha um dos atalhos principais.'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="px-5 py-2.5 rounded-lg text-xs font-semibold text-white bg-[#0B1628] dark:bg-[#E5C77B] dark:text-[#070E1C] hover:opacity-95 transition-opacity whitespace-nowrap"
+            >
+              {isEsCL ? 'Volver al Inicio' : 'Voltar ao Início'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/diagnostico')}
+              className="px-5 py-2.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] hover:bg-[#F1EDE4] dark:hover:bg-[#183350] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 transition-colors whitespace-nowrap"
+            >
+              {isEsCL ? 'Hacer Diagnóstico Gratuito' : 'Fazer Diagnóstico Gratuito'}
+            </button>
+          </div>
+          <div className="pt-4 border-t border-[#E5DFD2] dark:border-[#1C324B] flex flex-wrap justify-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate('/ferramentas')}
+              className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+            >
+              {isEsCL ? '9 Herramientas Gratuitas' : '9 Ferramentas Gratuitas'}
+            </button>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('/parceiros')}
+              className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+            >
+              {isEsCL ? 'Aliados Acreditados' : 'Parceiros Credenciados'}
+            </button>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('/acompanhar')}
+              className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+            >
+              {isEsCL ? 'Portal del Cliente' : 'Portal do Cliente'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'D&M Integra Chile – Relocation & Assessoria',

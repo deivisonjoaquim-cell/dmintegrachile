@@ -106,7 +106,7 @@ export const HomeVideoGuidesShowcase: React.FC<HomeVideoGuidesShowcaseProps> = (
             <div className="px-5 py-4 border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold text-[#0B1628] dark:text-white">
-                  {isEs ? 'Série Oficial D&M' : 'Série Oficial D&M'}
+                  {isEs ? 'Serie Oficial D&M' : 'Série Oficial D&M'}
                 </p>
                 <p className="text-[11px] text-[#6B7280] dark:text-slate-400 tabular-nums">
                   {isEs

@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   List,
   MapPin,
+  MessageSquare,
   Search,
   Star,
   Trash2,
@@ -26,6 +27,7 @@ import {
   type PartnerMacroGroupId,
 } from '../../../utils/partnerHelpers';
 import {
+  buildPartnerWhatsappDirectUrl,
   evaluatePartnerCompleteness,
   type PartnerAdminSortBy,
   type PartnerStatusFilter,
@@ -79,6 +81,7 @@ export interface PartnerDirectoryTabProps {
   onTogglePartnerPublic: (partner: Partner) => void;
   onInspectPartner: (partner: Partner) => void;
   onEditPartner: (partner: Partner) => void;
+  onCompleteMissingPartner?: (partner: Partner) => void;
   onDuplicatePartner: (partner: Partner) => void;
   onOpenValidationMedia: (partner: Partner) => void;
   onCopyReferral: (partner: Partner) => void;
@@ -143,6 +146,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   onTogglePartnerPublic,
   onInspectPartner,
   onEditPartner,
+  onCompleteMissingPartner,
   onDuplicatePartner,
   onOpenValidationMedia,
   onCopyReferral,
@@ -583,9 +587,17 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                           <span>{Number(partner.avaliacao || 5).toFixed(1)}</span>
                           <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className={getCompletenessTextClass(completeness.scorePct)}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              completeness.scorePct < 80 && onCompleteMissingPartner
+                                ? onCompleteMissingPartner(partner)
+                                : onEditPartner(partner)
+                            }
+                            className={`hover:underline ${getCompletenessTextClass(completeness.scorePct)}`}
+                          >
                             {completeness.scorePct}%
-                          </span>
+                          </button>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                           {sealsCount > 0 ? `${sealsCount} selo(s)` : 'Selos padrão'}
@@ -615,6 +627,21 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
 
                       <td className="py-3.5 pl-3 pr-4 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
+                          {(() => {
+                            const waDirect = buildPartnerWhatsappDirectUrl(partner.whatsapp);
+                            return waDirect ? (
+                              <a
+                                href={waDirect}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Abrir WhatsApp do parceiro"
+                                aria-label={`WhatsApp de ${partner.nome}`}
+                                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-[#146B43] dark:hover:text-emerald-400"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                              </a>
+                            ) : null;
+                          })()}
                           <button
                             type="button"
                             onClick={() => onEditPartner(partner)}
@@ -777,6 +804,21 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                   </button>
 
                   <div className="inline-flex items-center gap-1">
+                    {(() => {
+                      const waDirect = buildPartnerWhatsappDirectUrl(partner.whatsapp);
+                      return waDirect ? (
+                        <a
+                          href={waDirect}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir WhatsApp"
+                          aria-label={`WhatsApp de ${partner.nome}`}
+                          className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-[#146B43] dark:hover:text-emerald-400"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                        </a>
+                      ) : null;
+                    })()}
                     <button
                       type="button"
                       onClick={() => onEditPartner(partner)}

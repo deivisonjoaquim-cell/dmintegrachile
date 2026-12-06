@@ -271,8 +271,38 @@ export function sortAdminPartners(partners: Partner[], sortBy: PartnerAdminSortB
   return copy;
 }
 
-export function buildClientPartnerReferralMessage(partner: Partner, empresaName = 'D&M Integra Chile'): string {
+export function buildClientPartnerReferralMessage(
+  partner: Partner,
+  empresaName = 'D&M Integra Chile',
+  lang: 'pt-BR' | 'es' = 'pt-BR',
+): string {
   const cityText = partner.cidadeRegiao ? ` (${partner.cidadeRegiao} · ${partner.pais})` : ` (${partner.pais})`;
+
+  if (lang === 'es') {
+    const contactLineEs = partner.whatsapp
+      ? `WhatsApp del aliado: ${partner.whatsapp}`
+      : partner.email
+        ? `Correo del aliado: ${partner.email}`
+        : 'Contacto disponible en nuestra vitrina de aliados.';
+
+    const scopeDisclaimerEs =
+      partner.categoria === 'Imobiliária'
+        ? 'D&M Integra Chile actúa exclusivamente en la asesoría migratoria (Visa SERMIG y RUT) y le conecta directamente con corredores inmobiliarios independientes de confianza, con negociación y contratación directas.'
+        : isRecruitmentPartner(partner)
+          ? 'D&M Integra Chile actúa exclusivamente en la asesoría migratoria (Visa SERMIG y RUT) y facilita el contacto directo con consultoras de RR.HH. independientes para apoyar su empleabilidad en Chile.'
+          : 'D&M Integra Chile actúa exclusivamente en la asesoría migratoria (Visa SERMIG y RUT); esta es una derivación seleccionada hacia un profesional independiente aliado.';
+
+    return (
+      `Derivación de Aliado Verificado — ${empresaName}\n\n` +
+      `Profesional/Empresa: ${partner.nome}\n` +
+      `Especialidad: ${partner.categoria}${cityText}\n` +
+      `${contactLineEs}\n` +
+      `${partner.siteInstagram ? `Sitio/Instagram: ${partner.siteInstagram}\n` : ''}` +
+      `${partner.descricaoPublica ? `\nSobre el servicio: ${partner.descricaoPublica}\n` : ''}` +
+      `\n${scopeDisclaimerEs}`
+    );
+  }
+
   const contactLine = partner.whatsapp
     ? `WhatsApp do parceiro: ${partner.whatsapp}`
     : partner.email
@@ -295,6 +325,168 @@ export function buildClientPartnerReferralMessage(partner: Partner, empresaName 
     `${partner.descricaoPublica ? `\nSobre o serviço: ${partner.descricaoPublica}\n` : ''}` +
     `\n${scopeDisclaimer}`
   );
+}
+
+export function buildPartnerOnboardingMessage(
+  partner: Partner,
+  empresaName = 'D&M Integra Chile',
+  lang: 'pt-BR' | 'es' = 'pt-BR',
+): string {
+  const contactName = partner.contato?.trim() || partner.nome;
+  const published = isPartnerPublishedPublicly(partner);
+  if (lang === 'es') {
+    return [
+      `Hola ${contactName},`,
+      '',
+      published
+        ? `¡Nos complace confirmar que ${partner.nome} ya está homologado y publicado en la vitrina oficial de aliados de ${empresaName}!`
+        : `Estamos avanzando con la homologación de ${partner.nome} en la red de aliados independientes de ${empresaName}.`,
+      '',
+      'Pueden revisar la vitrina institucional en: https://dmintegrachile.vercel.app/parceiros',
+      'Si desean actualizar foto profesional, logotipo, zona de atención o descripción pública, solo respóndannos por este canal.',
+      '',
+      `Un cordial saludo,\nEquipo ${empresaName}`,
+    ].join('\n');
+  }
+
+  return [
+    `Olá ${contactName},`,
+    '',
+    published
+      ? `Confirmamos que ${partner.nome} já está homologado(a) e publicado(a) na vitrine oficial de parceiros da ${empresaName}!`
+      : `Estamos avançando com a homologação de ${partner.nome} na rede de parceiros independentes da ${empresaName}.`,
+    '',
+    'Você pode conferir a vitrine institucional em: https://dmintegrachile.vercel.app/parceiros',
+    'Caso queira atualizar foto profissional, logo, região de atendimento ou descrição pública, basta nos responder por aqui.',
+    '',
+    `Abraços,\nEquipe ${empresaName}`,
+  ].join('\n');
+}
+
+export type ProposalReplyTone = 'triagem' | 'aprovado' | 'arquivado';
+
+export function buildProposalResponseMessage(
+  proposal: PartnerProposal,
+  tone: ProposalReplyTone,
+  empresaName = 'D&M Integra Chile',
+): { subject: string; body: string } {
+  const contact = proposal.responsavel?.trim() || proposal.nome_empresa;
+  if (tone === 'aprovado') {
+    return {
+      subject: `Parceria Aprovada · ${empresaName} & ${proposal.nome_empresa}`,
+      body: [
+        `Olá ${contact},`,
+        '',
+        `Temos o prazer de informar que a candidatura de ${proposal.nome_empresa} foi aprovada na curadoria de parceiros independentes da ${empresaName}.`,
+        '',
+        'Seu perfil já está pronto para integrar nossa vitrine oficial (https://dmintegrachile.vercel.app/parceiros) e receber indicações diretas de clientes em processo de imigração para o Chile.',
+        'Caso queira enviar logotipo/foto profissional atualizada ou ajustar algum detalhe da descrição pública, basta responder esta mensagem.',
+        '',
+        `Atenciosamente,\nEquipe ${empresaName}`,
+      ].join('\n'),
+    };
+  }
+  if (tone === 'arquivado') {
+    return {
+      subject: `Retorno sobre proposta de parceria · ${empresaName}`,
+      body: [
+        `Olá ${contact},`,
+        '',
+        `Agradecemos o interesse de ${proposal.nome_empresa} em integrar a rede de parceiros da ${empresaName}.`,
+        'Neste momento nossa curadoria está com a grade da sua região/especialidade atendida, mas mantivemos o seu cadastro em nosso banco para futuras rodadas de expansão.',
+        '',
+        `Atenciosamente,\nEquipe ${empresaName}`,
+      ].join('\n'),
+    };
+  }
+  return {
+    subject: `Em análise · Proposta de parceria ${proposal.nome_empresa} (${empresaName})`,
+    body: [
+      `Olá ${contact},`,
+      '',
+      `Recebemos a proposta de parceria de ${proposal.nome_empresa} (${proposal.categoria}) e já iniciamos a análise da equipe ${empresaName}.`,
+      'Para concluirmos a homologação com agilidade, poderiam confirmar o tempo médio de resposta aos clientes indicados e se possuem atendimento em português/espanhol?',
+      '',
+      `Atenciosamente,\nEquipe ${empresaName}`,
+    ].join('\n'),
+  };
+}
+
+export function buildPartnerWhatsappDirectUrl(whatsapp?: string | null, prefillText?: string): string | null {
+  const digits = String(whatsapp || '').replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  if (prefillText && prefillText.trim()) {
+    return `https://wa.me/${digits}?text=${encodeURIComponent(prefillText.trim().slice(0, 1800))}`;
+  }
+  return `https://wa.me/${digits}`;
+}
+
+export function buildPartnerGmailDirectUrl(params: {
+  to?: string | null;
+  subject: string;
+  body: string;
+}): string | null {
+  const email = String(params.to || '').trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return null;
+  const qs = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: email,
+    su: params.subject.trim().slice(0, 220),
+    body: params.body.trim().slice(0, 2800),
+  });
+  return `https://mail.google.com/mail/?${qs.toString()}`;
+}
+
+export type PartnerFormFocusSection = 'identidade' | 'contato' | 'comercial' | 'midia';
+
+export function resolveFirstMissingPartnerSection(partner: Partner): PartnerFormFocusSection {
+  if (!partner.nome?.trim() || !partner.descricaoPublica?.trim() || partner.descricaoPublica.trim().length < 20) {
+    return 'identidade';
+  }
+  if ((!partner.whatsapp?.trim() && !partner.email?.trim()) || !partner.cidadeRegiao?.trim()) {
+    return 'contato';
+  }
+  if (!partner.tabelaValoresComissao?.trim()) {
+    return 'comercial';
+  }
+  return 'midia';
+}
+
+export function getPublishedPartnersWithWarnings(partners: Partner[]): Array<{
+  partner: Partner;
+  warnings: string[];
+}> {
+  const flagged: Array<{ partner: Partner; warnings: string[] }> = [];
+  for (const partner of partners) {
+    if (!isPartnerPublishedPublicly(partner)) continue;
+    const { publishWarnings } = validatePartnerFormDraft(partner);
+    if (publishWarnings.length > 0) {
+      flagged.push({ partner, warnings: publishWarnings });
+    }
+  }
+  return flagged;
+}
+
+export interface PartnerCurrencyBreakdownRow {
+  moeda: 'CLP' | 'BRL' | 'USD';
+  count: number;
+  publishedCount: number;
+  pct: number;
+}
+
+export function computePartnerCurrencyBreakdown(partners: Partner[]): PartnerCurrencyBreakdownRow[] {
+  const total = partners.length;
+  return (['CLP', 'BRL', 'USD'] as const).map((moeda) => {
+    const matched = partners.filter((p) => p.moedaNegociacao === moeda);
+    const publishedCount = matched.filter((p) => isPartnerPublishedPublicly(p)).length;
+    return {
+      moeda,
+      count: matched.length,
+      publishedCount,
+      pct: total > 0 ? Math.round((matched.length / total) * 100) : 0,
+    };
+  });
 }
 
 export interface PartnerQuickTemplate {
@@ -384,7 +576,9 @@ export const PARTNER_QUICK_TEMPLATES: PartnerQuickTemplate[] = [
 ];
 
 function csvEscape(val: string | number | boolean | undefined | null): string {
-  const str = String(val ?? '');
+  const raw = String(val ?? '');
+  // Guard against spreadsheet formula injection without altering normal phone numbers starting with '+' if followed by digits/spaces? Actually prefixing leading =, +, -, @, \t, \r is standard safe CSV protection
+  const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\n\r;]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -425,6 +619,39 @@ export function buildPartnersCsv(partners: Partner[]): string {
     p.moedaNegociacao,
     p.tabelaValoresComissao || '',
     p.condicoesParceria || '',
+  ]);
+
+  return [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
+}
+
+export function buildPartnerProposalsCsv(proposals: PartnerProposal[]): string {
+  const headers = [
+    'Empresa',
+    'Responsavel',
+    'Categoria',
+    'Pais',
+    'Cidade',
+    'Status',
+    'WhatsApp',
+    'Email',
+    'Moeda',
+    'Proposta',
+    'Decisao Consultor',
+    'Criado Em',
+  ];
+  const rows = proposals.map((p) => [
+    p.nome_empresa,
+    p.responsavel || '',
+    p.categoria,
+    p.pais,
+    p.cidade || '',
+    normalizePartnerProposalStatus(p.status),
+    p.whatsapp || '',
+    p.email || '',
+    p.moeda,
+    p.proposta || '',
+    p.decisaoConsultor || '',
+    p.createdAt || '',
   ]);
 
   return [headers, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
@@ -572,12 +799,27 @@ export interface AdminProposalFilters {
   status: 'Todas' | PartnerProposal['status'];
   pais?: 'Todos' | 'Brasil' | 'Chile' | 'Ambos';
   macroGroup?: PartnerMacroGroupId;
+  urgentSlaOnly?: boolean;
   sortBy?: PartnerProposalSortBy;
+}
+
+export function countUrgentSlaProposals(
+  proposals: Array<Pick<PartnerProposal, 'status' | 'createdAt'>>,
+  thresholdDays = 3,
+  nowMs: number = Date.now(),
+): number {
+  let count = 0;
+  for (const prop of proposals) {
+    const days = getProposalWaitingDays(prop, nowMs);
+    if (days !== null && days >= thresholdDays) count++;
+  }
+  return count;
 }
 
 export function filterAdminProposals(
   proposals: PartnerProposal[],
   filters: AdminProposalFilters,
+  nowMs: number = Date.now(),
 ): PartnerProposal[] {
   const q = filters.search.trim().toLowerCase();
   const sortBy = filters.sortBy || 'prioridade';
@@ -587,6 +829,10 @@ export function filterAdminProposals(
     if (filters.pais && filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
     if (filters.macroGroup && filters.macroGroup !== 'Todos' && !matchesPartnerMacroGroup(p.categoria, filters.macroGroup)) {
       return false;
+    }
+    if (filters.urgentSlaOnly) {
+      const waitDays = getProposalWaitingDays(p, nowMs);
+      if (waitDays === null || waitDays < 3) return false;
     }
     if (!q) return true;
     const haystack = `${p.nome_empresa} ${p.responsavel} ${p.categoria} ${p.pais} ${p.cidade} ${p.email} ${p.proposta} ${p.mensagem}`.toLowerCase();

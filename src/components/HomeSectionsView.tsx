@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   MessageCircle,
+  Search,
   X,
 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -64,6 +65,8 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 }) => {
   const { locale, t, translateText } = useLanguage();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [expandAllFaq, setExpandAllFaq] = useState(false);
+  const [faqQuery, setFaqQuery] = useState('');
   const [serviceDrawer, setServiceDrawer] = useState<ServiceItemMeta | null>(null);
 
   useEffect(() => {
@@ -74,6 +77,43 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [serviceDrawer]);
+
+  // Inject Schema.org FAQPage JSON-LD for rich search snippets on Home
+  useEffect(() => {
+    if (previewMode || typeof document === 'undefined') return;
+    const faqSection = siteContent.find((s) => s.secao === 'faq' && s.ativo);
+    const rawQuestions =
+      ((faqSection?.metadados as Record<string, unknown> | undefined)?.perguntas as
+        | Array<{ pergunta: string; resposta: string }>
+        | undefined) || [];
+    if (rawQuestions.length === 0) return;
+
+    const scriptId = 'dm-integra-faq-jsonld';
+    let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: rawQuestions.slice(0, 12).map((item) => ({
+        '@type': 'Question',
+        name: translateText(item.pergunta),
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: translateText(item.resposta),
+        },
+      })),
+    });
+
+    return () => {
+      const existing = document.getElementById(scriptId);
+      if (existing) existing.remove();
+    };
+  }, [siteContent, previewMode, translateText]);
 
   const density = empresa.layoutConfig?.densidadeSecoes || 'equilibrada';
   const sectionPad =
@@ -828,6 +868,27 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     if (key === 'faq') {
       const perguntas = (meta.perguntas as { pergunta: string; resposta: string }[] | undefined) || [];
       if (perguntas.length === 0) return null;
+      const isEs = locale === 'es-CL';
+      const normalizedFaqQuery = faqQuery
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      const visiblePerguntas = perguntas
+        .map((item, originalIdx) => ({
+          originalIdx,
+          pergunta: translateText(item.pergunta),
+          resposta: translateText(item.resposta),
+        }))
+        .filter((item) => {
+          if (!normalizedFaqQuery) return true;
+          const hay = `${item.pergunta} ${item.resposta}`
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+          return hay.includes(normalizedFaqQuery);
+        });
+
       return (
         <React.Fragment key={sec.id}>
           {!hasExplicitVideosSection && (
@@ -843,7 +904,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
             className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] scroll-mt-20`}
           >
           <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">
+            <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
               {Boolean(meta.eyebrow) && (
                 <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
                   {translateText(String(meta.eyebrow))}
@@ -855,48 +916,139 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               <p className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed">
                 {translateText(sec.subtitulo)}
               </p>
+
+              {perguntas.length >= 4 && (
+                <div className="pt-2 space-y-2.5">
+                  <div className="relative">
+                    <Search
+                      className="w-4 h-4 text-[#6B7280] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={faqQuery}
+                      onChange={(e) => setFaqQuery(e.target.value)}
+                      aria-label={isEs ? 'Filtrar preguntas frecuentes' : 'Filtrar perguntas frequentes'}
+                      placeholder={isEs ? 'Filtrar dudas (ej.: RUT, plazo, visa)...' : 'Filtrar dúvidas (ex.: RUT, prazo, visto)...'}
+                      className="w-full pl-9 pr-8 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-[#F7F8FA] dark:bg-[#111C30] text-xs text-[#0B1628] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#0F3D91] dark:focus:border-[#60A5FA]"
+                    />
+                    {faqQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setFaqQuery('')}
+                        aria-label={isEs ? 'Limpiar filtro' : 'Limpar filtro'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#0B1628] dark:hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-slate-400">
+                    <span className="font-mono tabular-nums">
+                      {visiblePerguntas.length}/{perguntas.length} {isEs ? 'preguntas' : 'perguntas'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandAllFaq((prev) => {
+                          const next = !prev;
+                          if (!next) setOpenFaq(0);
+                          return next;
+                        });
+                      }}
+                      className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                    >
+                      {expandAllFaq
+                        ? isEs
+                          ? 'Contraer todas'
+                          : 'Recolher todas'
+                        : isEs
+                          ? 'Expandir todas'
+                          : 'Expandir todas'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-8 divide-y divide-[#E5E7EB] dark:divide-[#1E293B] border-y border-[#E5E7EB] dark:border-[#1E293B]">
-              {perguntas.map((item, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div key={idx}>
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="w-full flex items-center justify-between gap-6 py-5 text-left group"
-                    >
-                      <span className="text-sm sm:text-base font-semibold text-[#0B1628] dark:text-white group-hover:text-[#0F3D91] dark:group-hover:text-[#60A5FA] transition-colors">
-                        {translateText(item.pergunta)}
-                      </span>
-                      <ChevronDown
-                        className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                          isOpen
-                            ? 'rotate-180 text-[#0F3D91] dark:text-[#60A5FA]'
-                            : 'text-[#6B7280] dark:text-slate-400'
-                        }`}
-                      />
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {isOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.2, ease: EASE_EXECUTIVE }}
-                          className="overflow-hidden"
-                        >
-                          <div className="pb-6 text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
-                            {translateText(item.resposta)}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                );
-              })}
+              {visiblePerguntas.length === 0 ? (
+                <div className="py-8 space-y-3 text-sm text-[#4B5563] dark:text-slate-300">
+                  <p>
+                    {isEs
+                      ? `No encontramos una pregunta exacta para "${faqQuery}". Pregunta abajo al asistente legal o escríbenos por WhatsApp.`
+                      : `Nenhuma pergunta exata encontrada para "${faqQuery}". Pergunte ao assistente legal abaixo ou fale direto no WhatsApp.`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFaqQuery('')}
+                    className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+                  >
+                    {isEs ? 'Mostrar todas las preguntas' : 'Mostrar todas as perguntas'}
+                  </button>
+                </div>
+              ) : (
+                visiblePerguntas.map((item) => {
+                  const isOpen = expandAllFaq || openFaq === item.originalIdx;
+                  return (
+                    <div key={item.originalIdx}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => {
+                          if (expandAllFaq) {
+                            setExpandAllFaq(false);
+                            setOpenFaq(item.originalIdx);
+                          } else {
+                            setOpenFaq(isOpen ? null : item.originalIdx);
+                          }
+                        }}
+                        className="w-full flex items-center justify-between gap-6 py-5 text-left group"
+                      >
+                        <span className="text-sm sm:text-base font-semibold text-[#0B1628] dark:text-white group-hover:text-[#0F3D91] dark:group-hover:text-[#60A5FA] transition-colors">
+                          {item.pergunta}
+                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                            isOpen
+                              ? 'rotate-180 text-[#0F3D91] dark:text-[#60A5FA]'
+                              : 'text-[#6B7280] dark:text-slate-400'
+                          }`}
+                        />
+                      </button>
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2, ease: EASE_EXECUTIVE }}
+                            className="overflow-hidden"
+                          >
+                            <div className="pb-6 space-y-3 text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
+                              <p>{item.resposta}</p>
+                              <a
+                                href={buildWhatsAppUrl(
+                                  empresa.whatsapp,
+                                  isEs
+                                    ? `Hola, vi esta pregunta frecuente en el sitio ("${item.pergunta}") y me gustaría confirmar cómo aplica a mi caso.`
+                                    : `Olá! Li esta dúvida no site ("${item.pergunta}") e gostaria de confirmar como ela se aplica ao meu caso.`,
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857] dark:text-emerald-400 hover:underline underline-offset-4"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                {isEs ? 'Consultar esta duda por WhatsApp' : 'Confirmar essa dúvida no WhatsApp'}
+                              </a>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })
+              )}
               <div className="pt-2">
                 <FaqLegalAiAssistant onNavigateAction={navigateAction} />
               </div>

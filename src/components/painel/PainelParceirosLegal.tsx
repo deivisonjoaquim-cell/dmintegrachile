@@ -141,6 +141,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
   onRefresh,
   onRefreshPublic,
   onOpenCase,
+  onOpenProspectionB2B,
   sectionGroup = 'todos',
 }) => {
   const [tab, setTab] = useState<LegalTabKey>(sectionGroup === 'legal' ? 'legal' : 'parceiros');
@@ -993,6 +994,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
           partnerProposals={partnerProposals}
           legalSources={legalSources}
           requestedQuickCreatePartnerSeq={requestedQuickCreatePartnerSeq}
+          onOpenProspectionB2B={onOpenProspectionB2B}
           onRefresh={onRefresh}
           onRefreshPublic={onRefreshPublic}
         />

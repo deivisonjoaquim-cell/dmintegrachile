@@ -5,18 +5,27 @@ import {
   buildClientPartnerReferralMessage,
   buildEcosystemGapDraft,
   buildPartnerDraftFromProposal,
+  buildPartnerGmailDirectUrl,
+  buildPartnerOnboardingMessage,
+  buildPartnerProposalsCsv,
   buildPartnersCsv,
+  buildPartnerWhatsappDirectUrl,
+  buildProposalResponseMessage,
+  computePartnerCurrencyBreakdown,
   computePartnerEcosystemCoverage,
   computeProposalPipelineCounts,
+  countUrgentSlaProposals,
   evaluatePartnerCompleteness,
   filterAdminPartners,
   filterAdminProposals,
   findPotentialDuplicatePartners,
   getAvailableStatusTransitions,
   getProposalWaitingDays,
+  getPublishedPartnersWithWarnings,
   normalizePartnerProposalRecord,
   normalizePartnerProposalStatus,
   PROPOSAL_PIPELINE_ORDER,
+  resolveFirstMissingPartnerSection,
   sortAdminPartners,
   validatePartnerFormDraft,
 } from './partnerAdminMetrics';
@@ -392,5 +401,128 @@ test('computePartnerEcosystemCoverage tracks open B2B proposals per pillar and g
   const nowMs = Date.parse('2026-11-06T12:00:00Z');
   assert.equal(getProposalWaitingDays(openJurProp, nowMs), 5);
   assert.equal(getProposalWaitingDays({ ...openJurProp, status: 'Aprovado' }, nowMs), null);
+
+  assert.equal(countUrgentSlaProposals([openJurProp, newerPendProp], 3, nowMs), 1);
+  const urgentOnly = filterAdminProposals(
+    [openJurProp, newerPendProp],
+    { search: '', status: 'Todas', urgentSlaOnly: true },
+    nowMs,
+  );
+  assert.deepEqual(
+    urgentOnly.map((p) => p.id),
+    ['pr_jur_1'],
+  );
+});
+
+test('bilingual referral, onboarding, proposal replies, and direct WhatsApp/Gmail URLs build safely', () => {
+  const esImobReferral = buildClientPartnerReferralMessage(FULL_PARTNER, 'D&M Integra Chile', 'es');
+  assert.match(esImobReferral, /Visa SERMIG y RUT/);
+  assert.match(esImobReferral, /corredores inmobiliarios independientes/i);
+
+  const esHrReferral = buildClientPartnerReferralMessage(HR_PARTNER, 'D&M Integra Chile', 'es');
+  assert.match(esHrReferral, /consultoras de RR\.HH\. independientes/i);
+
+  const onboardingPt = buildPartnerOnboardingMessage(FULL_PARTNER, 'D&M Integra Chile', 'pt-BR');
+  assert.match(onboardingPt, /homologado\(a\) e publicado\(a\)/);
+
+  const onboardingEs = buildPartnerOnboardingMessage(INCOMPLETE_PARTNER, 'D&M Integra Chile', 'es');
+  assert.match(onboardingEs, /avanzando con la homologación/);
+
+  const sampleProposal: PartnerProposal = {
+    id: 'pr_msg_1',
+    nome_empresa: 'Cordillera Reloc',
+    categoria: 'Imobiliária',
+    pais: 'Chile',
+    cidade: 'Santiago',
+    responsavel: 'Camila',
+    whatsapp: '+56 9 1234-5678',
+    email: 'camila@cordillera.cl',
+    moeda: 'CLP',
+    proposta: '10% comissão',
+    mensagem: 'Atuação em Las Condes',
+    status: 'Pendente',
+    createdAt: '2026-11-01T10:00:00Z',
+  };
+
+  assert.match(buildProposalResponseMessage(sampleProposal, 'triagem').subject, /Em análise/);
+  assert.match(buildProposalResponseMessage(sampleProposal, 'aprovado').subject, /Parceria Aprovada/);
+  assert.match(buildProposalResponseMessage(sampleProposal, 'arquivado').body, /banco para futuras rodadas/);
+
+  const waUrl = buildPartnerWhatsappDirectUrl('+56 9 1234-5678', 'Olá Camila!');
+  assert.equal(waUrl, 'https://wa.me/56912345678?text=Ol%C3%A1%20Camila!');
+  assert.equal(buildPartnerWhatsappDirectUrl('123'), null);
+
+  const gmailUrl = buildPartnerGmailDirectUrl({
+    to: 'camila@cordillera.cl',
+    subject: 'Parceria D&M',
+    body: 'Mensagem de teste',
+  });
+  assert.ok(gmailUrl?.startsWith('https://mail.google.com/mail/?'));
+  assert.match(gmailUrl || '', /to=camila%40cordillera\.cl/);
+  assert.equal(buildPartnerGmailDirectUrl({ to: 'email-invalido', subject: 'x', body: 'y' }), null);
+});
+
+test('partner section resolver, publish warning audit, currency breakdown, and CSV formula protection work accurately', () => {
+  assert.equal(resolveFirstMissingPartnerSection(INCOMPLETE_PARTNER), 'identidade');
+  assert.equal(
+    resolveFirstMissingPartnerSection({
+      ...FULL_PARTNER,
+      cidadeRegiao: '',
+    }),
+    'contato',
+  );
+  assert.equal(
+    resolveFirstMissingPartnerSection({
+      ...FULL_PARTNER,
+      tabelaValoresComissao: '',
+    }),
+    'comercial',
+  );
+  assert.equal(resolveFirstMissingPartnerSection(FULL_PARTNER), 'midia');
+
+  const thinPublished: Partner = {
+    ...FULL_PARTNER,
+    id: 'p_thin',
+    descricaoPublica: 'Curta',
+    logoUrl: '',
+    fotoProfissionalUrl: '',
+  };
+  const flagged = getPublishedPartnersWithWarnings([FULL_PARTNER, INCOMPLETE_PARTNER, thinPublished]);
+  assert.equal(flagged.length, 1);
+  assert.equal(flagged[0].partner.id, 'p_thin');
+  assert.ok(flagged[0].warnings.length >= 2);
+
+  const currencyRows = computePartnerCurrencyBreakdown([FULL_PARTNER, INCOMPLETE_PARTNER, HR_PARTNER]);
+  assert.deepEqual(
+    currencyRows.map((r) => [r.moeda, r.count, r.publishedCount]),
+    [
+      ['CLP', 2, 2],
+      ['BRL', 1, 0],
+      ['USD', 0, 0],
+    ],
+  );
+
+  const formulaProposal: PartnerProposal = {
+    id: 'pr_csv_1',
+    nome_empresa: '=HYPERLINK("http://evil.example","Click")',
+    categoria: 'Imobiliária',
+    pais: 'Chile',
+    cidade: 'Santiago',
+    responsavel: '@admin',
+    whatsapp: '+56912345678',
+    email: 'test@example.cl',
+    moeda: 'CLP',
+    proposta: '-10% desconto',
+    mensagem: 'ok',
+    status: 'Nova' as PartnerProposal['status'],
+    createdAt: '2026-11-01T10:00:00Z',
+  };
+  const proposalsCsv = buildPartnerProposalsCsv([formulaProposal]);
+  assert.match(proposalsCsv, /^Empresa,Responsavel,Categoria,Pais/);
+  assert.match(proposalsCsv, /"'=HYPERLINK/);
+  assert.match(proposalsCsv, /'@admin/);
+  assert.match(proposalsCsv, /'\+56912345678/);
+  assert.match(proposalsCsv, /'-10% desconto/);
+  assert.match(proposalsCsv, /,Pendente,/);
 });
 

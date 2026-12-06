@@ -375,7 +375,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                       }`}
                     >
                       <span>{item.localizedLabel}</span>
-                      {active && <span className="w-1.5 h-1.5 rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]" />}
+                      {active && (
+                        <ArrowRight
+                          className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C77B] shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
                     </a>
                   );
                 })}

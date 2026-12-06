@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   BadgeCheck,
@@ -11,6 +11,7 @@ import {
   Mail,
   MapPin,
   MessageSquare,
+  Send,
   Star,
   Trash2,
   X,
@@ -22,11 +23,18 @@ import {
   normalizePartnerExternalUrl,
   resolvePartnerTipo,
 } from '../../../utils/partnerHelpers';
-import { evaluatePartnerCompleteness } from '../../../utils/partnerAdminMetrics';
+import {
+  buildPartnerGmailDirectUrl,
+  buildPartnerOnboardingMessage,
+  buildPartnerWhatsappDirectUrl,
+  evaluatePartnerCompleteness,
+} from '../../../utils/partnerAdminMetrics';
 import { PartnerAvatar } from './PartnerAvatar';
+import { PartnerVitrinePreview } from './PartnerVitrinePreview';
 
 export interface PartnerDetailDrawerProps {
   partner: Partner;
+  empresaName?: string;
   originProposal?: PartnerProposal | null;
   hideCommissions: boolean;
   canDelete: boolean;
@@ -41,7 +49,7 @@ export interface PartnerDetailDrawerProps {
   onEdit: (partner: Partner) => void;
   onDuplicate: (partner: Partner) => void;
   onOpenValidationMedia: (partner: Partner) => void;
-  onCopyReferral: (partner: Partner) => void;
+  onCopyReferral: (partner: Partner, lang?: 'pt-BR' | 'es') => void;
   onDelete: (partner: Partner) => void;
 }
 
@@ -53,6 +61,7 @@ const HOMOLOGACAO_OPTIONS: Partner['statusHomologacao'][] = [
 
 export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
   partner,
+  empresaName = 'D&M Integra Chile',
   originProposal,
   hideCommissions,
   canDelete,
@@ -70,12 +79,38 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
   onCopyReferral,
   onDelete,
 }) => {
+  const [commLang, setCommLang] = useState<'pt-BR' | 'es'>(
+    partner.pais === 'Chile' ? 'es' : 'pt-BR',
+  );
+  const [showVitrinePreview, setShowVitrinePreview] = useState(false);
+
+  useEffect(() => {
+    setCommLang(partner.pais === 'Chile' ? 'es' : 'pt-BR');
+  }, [partner.id, partner.pais]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const published = isPartnerPublishedPublicly(partner);
   const completeness = evaluatePartnerCompleteness(partner);
   const tipo = resolvePartnerTipo(partner);
   const safeSite = normalizePartnerExternalUrl(partner.siteInstagram);
-  const waDigits = String(partner.whatsapp || '').replace(/\D/g, '');
-  const waUrl = waDigits.length >= 8 ? `https://wa.me/${waDigits}` : null;
+  const waUrl = buildPartnerWhatsappDirectUrl(partner.whatsapp);
+  const onboardingText = buildPartnerOnboardingMessage(partner, empresaName, commLang);
+  const waOnboardingUrl = buildPartnerWhatsappDirectUrl(partner.whatsapp, onboardingText);
+  const gmailOnboardingUrl = buildPartnerGmailDirectUrl({
+    to: partner.email,
+    subject:
+      commLang === 'es'
+        ? `Homologación en vitrina oficial · ${empresaName} & ${partner.nome}`
+        : `Homologação na vitrine oficial · ${empresaName} & ${partner.nome}`,
+    body: onboardingText,
+  });
   const currentRating = Math.round(Number(partner.avaliacao || 5));
 
   return (
@@ -292,6 +327,82 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
                 ))}
               </div>
             )}
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowVitrinePreview((v) => !v)}
+                className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+              >
+                {showVitrinePreview ? 'Ocultar prévia da vitrine' : 'Pré-visualizar card na vitrine (/parceiros)'}
+              </button>
+              {showVitrinePreview && (
+                <div className="mt-2.5">
+                  <PartnerVitrinePreview partner={partner} />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Comunicação Rápida & Indicação Bilíngue */}
+          <section className="px-6 py-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900 dark:text-white">
+                Indicação &amp; Boas-Vindas ao Parceiro
+              </h3>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden">
+                {(['pt-BR', 'es'] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setCommLang(lang)}
+                    className={`px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      commLang === lang
+                        ? 'bg-[#0F3D91] text-white'
+                        : 'bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+                    }`}
+                  >
+                    {lang === 'pt-BR' ? 'PT' : 'ES'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onCopyReferral(partner, commLang)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
+              >
+                {copiedReferral ? (
+                  <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copiedReferral ? 'Copiado' : `Copiar indicação (${commLang === 'pt-BR' ? 'PT' : 'ES'})`}
+              </button>
+              {waOnboardingUrl && (
+                <a
+                  href={waOnboardingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Boas-vindas WhatsApp
+                </a>
+              )}
+              {gmailOnboardingUrl && (
+                <a
+                  href={gmailOnboardingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                  Boas-vindas Gmail
+                </a>
+              )}
+            </div>
           </section>
 
           {/* Dados Comerciais Internos (isolados da vitrine) */}
@@ -343,7 +454,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onCopyReferral(partner)}
+              onClick={() => onCopyReferral(partner, commLang)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
             >
               {copiedReferral ? (
@@ -351,7 +462,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              {copiedReferral ? 'Copiado' : 'Indicação'}
+              {copiedReferral ? 'Copiado' : `Indicação (${commLang === 'pt-BR' ? 'PT' : 'ES'})`}
             </button>
             <button
               type="button"

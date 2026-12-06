@@ -61,5 +61,16 @@ test('resolvePartnerQueryIntent maps credenciados sub-views and filters cleanly'
 
   const mapIntent = resolvePartnerQueryIntent('', '#mapa-parceiros');
   assert.equal(mapIntent.mainTab, 'credenciados');
+  assert.equal(mapIntent.partnerId, null);
   assert.equal(mapIntent.scrollTargetId, 'mapa-parceiros');
+
+  const partnerDeepLink = resolvePartnerQueryIntent('?parceiro=%20part_andes_01%20');
+  assert.equal(partnerDeepLink.mainTab, 'credenciados');
+  assert.equal(partnerDeepLink.subTab, 'diretorio');
+  assert.equal(partnerDeepLink.partnerId, 'part_andes_01');
+  assert.equal(partnerDeepLink.macroGroup, null);
+  assert.equal(partnerDeepLink.scrollTargetId, 'parceiros-conteudo');
+
+  const blankPartnerLink = resolvePartnerQueryIntent('?parceiro=%20%20');
+  assert.equal(blankPartnerLink.partnerId, null);
 });

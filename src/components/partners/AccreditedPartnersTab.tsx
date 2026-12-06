@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Scale,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Star,
@@ -63,6 +64,8 @@ interface AccreditedPartnersTabProps {
   subTab: ClientDirectorySubTab;
   onSubTabChange: (tab: ClientDirectorySubTab) => void;
   initialMacroGroup?: PartnerMacroGroupId | null;
+  initialPartnerId?: string | null;
+  onConsumeInitialPartnerId?: () => void;
   onOpenApplicationTab: (prefillArea?: PartnerCategory) => void;
 }
 
@@ -70,6 +73,8 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
   subTab,
   onSubTabChange,
   initialMacroGroup,
+  initialPartnerId,
+  onConsumeInitialPartnerId,
   onOpenApplicationTab,
 }) => {
   const { partnersPublic, empresa } = useApp();
@@ -96,13 +101,25 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
   }, [initialMacroGroup]);
 
   useEffect(() => {
-    if (!selectedPartner) return;
+    if (!initialPartnerId || partnersPublic.length === 0) return;
+    const match = partnersPublic.find((p) => p.id === initialPartnerId);
+    if (match) {
+      setSelectedPartner(match);
+      onConsumeInitialPartnerId?.();
+    }
+  }, [initialPartnerId, partnersPublic, onConsumeInitialPartnerId]);
+
+  useEffect(() => {
+    if (!selectedPartner && !compareOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedPartner(null);
+      if (event.key === 'Escape') {
+        if (selectedPartner) setSelectedPartner(null);
+        else if (compareOpen) setCompareOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedPartner]);
+  }, [selectedPartner, compareOpen]);
 
   const macroGroupCounts = useMemo(() => {
     const counts = new Map<PartnerMacroGroupId, number>();
@@ -1082,6 +1099,26 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                     </a>
                   );
                 })()}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const shareUrl = `${window.location.origin}/parceiros?parceiro=${encodeURIComponent(selectedPartner.id)}`;
+                    void handleCopyText(shareUrl, `share_${selectedPartner.id}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-xs font-medium text-[#0B1628] dark:text-slate-200 hover:border-[#0B1628] dark:hover:border-white transition-colors"
+                >
+                  {copiedId === `share_${selectedPartner.id}` ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      {isEs ? 'Enlace copiado' : 'Link copiado'}
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      {isEs ? 'Compartir perfil' : 'Copiar link'}
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>
