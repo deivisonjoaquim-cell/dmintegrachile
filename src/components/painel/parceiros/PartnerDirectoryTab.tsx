@@ -1,43 +1,37 @@
 import React from 'react';
 import {
-  AlertTriangle,
-  ArrowUpDown,
   Award,
-  Briefcase,
-  Camera,
   Check,
   CheckCircle2,
-  CopyPlus,
+  Copy,
   Download,
+  Edit3,
   Eye,
   EyeOff,
   LayoutGrid,
   List,
-  Lock,
-  PanelRightOpen,
-  Power,
+  MapPin,
   Search,
-  Send,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { Partner, PartnerTipo } from '../../../types/domain';
 import {
+  getPartnerMacroGroupLabel,
   isPartnerPublishedPublicly,
-  isRecruitmentPartner,
   PARTNER_CATEGORIES,
   PARTNER_TIPOS,
   resolvePartnerTipo,
+  type PartnerMacroGroupId,
 } from '../../../utils/partnerHelpers';
 import {
   evaluatePartnerCompleteness,
   type PartnerAdminSortBy,
+  type PartnerStatusFilter,
+  type PartnerVisibilityFilter,
 } from '../../../utils/partnerAdminMetrics';
-import {
-  buildPartnerValidationSeals,
-  resolvePartnerDisplayPhoto,
-} from '../../../utils/trustedPartnersShowcase';
-import { OptimizedImage } from '../../OptimizedImage';
+import { PartnerAvatar } from './PartnerAvatar';
 
 export interface PartnerDirectoryTabProps {
   partners: Partner[];
@@ -50,8 +44,9 @@ export interface PartnerDirectoryTabProps {
   partnerPaisFilter: 'Todos' | 'Brasil' | 'Chile' | 'Ambos';
   partnerCatFilter: string;
   partnerTipoFilter: 'Todos' | PartnerTipo;
-  partnerMacroFilter: string;
-  partnerVisibilityFilter: 'Todos' | 'publicados' | 'ocultos';
+  partnerMacroFilter: PartnerMacroGroupId;
+  partnerStatusFilter: PartnerStatusFilter;
+  partnerVisibilityFilter: PartnerVisibilityFilter;
   partnerSortBy: PartnerAdminSortBy;
   partnerViewMode: 'cards' | 'tabela';
   hideCommissions: boolean;
@@ -61,14 +56,15 @@ export interface PartnerDirectoryTabProps {
   bulkTipoTarget: PartnerTipo;
   togglingPartnerId: string | null;
   copiedReferralId: string | null;
-  onSearchChange: (q: string) => void;
-  onPaisFilterChange: (v: 'Todos' | 'Brasil' | 'Chile' | 'Ambos') => void;
-  onCatFilterChange: (v: string) => void;
-  onTipoFilterChange: (v: 'Todos' | PartnerTipo) => void;
+  onSearchChange: (value: string) => void;
+  onPaisFilterChange: (value: 'Todos' | 'Brasil' | 'Chile' | 'Ambos') => void;
+  onCatFilterChange: (value: string) => void;
+  onTipoFilterChange: (value: 'Todos' | PartnerTipo) => void;
+  onStatusFilterChange: (value: PartnerStatusFilter) => void;
   onClearMacroFilter: () => void;
-  onVisibilityFilterChange: (v: 'Todos' | 'publicados' | 'ocultos') => void;
-  onSortByChange: (v: PartnerAdminSortBy) => void;
-  onViewModeChange: (v: 'cards' | 'tabela') => void;
+  onVisibilityFilterChange: (value: PartnerVisibilityFilter) => void;
+  onSortByChange: (value: PartnerAdminSortBy) => void;
+  onViewModeChange: (mode: 'cards' | 'tabela') => void;
   onToggleHideCommissions: () => void;
   onToggleIncompleteOnly: () => void;
   onClearAllFilters: () => void;
@@ -76,8 +72,8 @@ export interface PartnerDirectoryTabProps {
   onToggleSelectAllFiltered: () => void;
   onClearSelection: () => void;
   onBulkTogglePublic: (approve: boolean) => void;
-  onBulkTipoTargetChange: (t: PartnerTipo) => void;
-  onBulkChangeTipo: (t: PartnerTipo) => void;
+  onBulkTipoTargetChange: (tipo: PartnerTipo) => void;
+  onBulkChangeTipo: (tipo: PartnerTipo) => void;
   onExportSelectedCsv: () => void;
   onBulkDelete: () => void;
   onTogglePartnerPublic: (partner: Partner) => void;
@@ -87,7 +83,18 @@ export interface PartnerDirectoryTabProps {
   onOpenValidationMedia: (partner: Partner) => void;
   onCopyReferral: (partner: Partner) => void;
   onDeletePartner: (partner: Partner) => void;
-  onCreateHrPartner: () => void;
+}
+
+function getStatusTextClass(status: Partner['statusHomologacao']): string {
+  if (status === 'Ativo/Indicado') return 'text-[#146B43] dark:text-emerald-400';
+  if (status === 'Em Análise') return 'text-amber-700 dark:text-amber-300';
+  return 'text-slate-500 dark:text-slate-400';
+}
+
+function getCompletenessTextClass(scorePct: number): string {
+  if (scorePct >= 80) return 'text-[#146B43] dark:text-emerald-400';
+  if (scorePct >= 50) return 'text-amber-700 dark:text-amber-300';
+  return 'text-[#C82333] dark:text-red-400';
 }
 
 export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
@@ -102,6 +109,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   partnerCatFilter,
   partnerTipoFilter,
   partnerMacroFilter,
+  partnerStatusFilter,
   partnerVisibilityFilter,
   partnerSortBy,
   partnerViewMode,
@@ -116,6 +124,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   onPaisFilterChange,
   onCatFilterChange,
   onTipoFilterChange,
+  onStatusFilterChange,
   onClearMacroFilter,
   onVisibilityFilterChange,
   onSortByChange,
@@ -138,94 +147,75 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   onOpenValidationMedia,
   onCopyReferral,
   onDeletePartner,
-  onCreateHrPartner,
 }) => {
-  const hasActiveFilters =
-    partnerSearch.trim() !== '' ||
-    partnerPaisFilter !== 'Todos' ||
-    partnerCatFilter !== 'Todas' ||
-    partnerTipoFilter !== 'Todos' ||
-    partnerMacroFilter !== 'Todos' ||
-    partnerVisibilityFilter !== 'Todos' ||
-    partnerIncompleteOnly;
+  const hasActiveFilters = Boolean(
+    partnerSearch.trim() ||
+      partnerPaisFilter !== 'Todos' ||
+      partnerCatFilter !== 'Todas' ||
+      partnerTipoFilter !== 'Todos' ||
+      partnerMacroFilter !== 'Todos' ||
+      partnerStatusFilter !== 'Todos' ||
+      partnerVisibilityFilter !== 'Todos' ||
+      partnerIncompleteOnly,
+  );
 
   return (
     <div className="space-y-4">
-      {/* Segmentação por Tipo / Especialidade */}
-      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-3.5 space-y-3">
-        <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            {(['Todos', ...PARTNER_TIPOS] as const).map((tipo) => {
-              const count = partnerTipoCounts.get(tipo) || 0;
-              const active = partnerTipoFilter === tipo;
-              const isRh = tipo === 'Recrutamento/RH';
-              return (
-                <button
-                  key={tipo}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    onTipoFilterChange(tipo);
-                    onClearMacroFilter();
-                    onCatFilterChange('Todas');
-                  }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap tabular-nums ${
-                    active
-                      ? 'bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#070E1C] dark:border-[#E5C77B]'
-                      : isRh
-                        ? 'bg-[#0F3D91]/8 dark:bg-[#0F3D91]/20 border-[#0F3D91]/40 dark:border-[#60A5FA]/40 text-[#0F3D91] dark:text-[#93C5FD] hover:bg-[#0F3D91]/15'
-                        : 'bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                  }`}
-                >
-                  {isRh && <Briefcase className="w-3 h-3 shrink-0" />}
-                  <span>{tipo === 'Todos' ? 'Todos' : tipo}</span>
-                  <span className="font-mono text-[10px] opacity-80">({count})</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onCreateHrPartner}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ml-auto"
-          >
-            <Briefcase className="w-3.5 h-3.5 text-[#E5C77B]" />
-            + Empresa de RH
-          </button>
-        </div>
-
-        {/* Busca & Controles Secundários */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-2.5 border-t border-slate-100 dark:border-[#1E293B]">
-          <div className="lg:col-span-5 relative">
+      {/* Barra de Busca e Filtros (2 linhas limpas) */}
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl divide-y divide-slate-100 dark:divide-[#1E293B]">
+        {/* Linha 1: Busca + Seletores Principais + Alternador Tabela/Grade */}
+        <div className="p-3.5 flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="search"
-              aria-label="Buscar parceiro na rede"
+              type="text"
               value={partnerSearch}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar por nome, cidade, selo, contato ou comissão..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-white text-xs placeholder:text-slate-400"
+              placeholder="Buscar por nome, cidade, WhatsApp, selo ou comissão..."
+              aria-label="Buscar parceiros"
+              className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-slate-50/50 dark:bg-[#0B1220] text-xs text-slate-900 dark:text-white focus:outline-none focus:bg-white dark:focus:bg-[#0D1422] focus:border-[#0F3D91] dark:focus:border-[#60A5FA]"
             />
+            {partnerSearch && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Limpar busca"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <select
-            aria-label="Filtrar por país"
+            value={partnerStatusFilter}
+            onChange={(e) => onStatusFilterChange(e.target.value as PartnerStatusFilter)}
+            aria-label="Filtrar por homologação"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-800 dark:text-slate-200"
+          >
+            <option value="Todos">Status: Todos</option>
+            <option value="Ativo/Indicado">Ativo/Indicado</option>
+            <option value="Em Análise">Em Análise</option>
+            <option value="Não Indicado/Suspenso">Suspenso</option>
+          </select>
+
+          <select
             value={partnerPaisFilter}
-            onChange={(e) => onPaisFilterChange(e.target.value as typeof partnerPaisFilter)}
-            className="lg:col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
+            onChange={(e) => onPaisFilterChange(e.target.value as 'Todos' | 'Brasil' | 'Chile' | 'Ambos')}
+            aria-label="Filtrar por país"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-800 dark:text-slate-200"
           >
             <option value="Todos">País: Todos</option>
-            <option value="Brasil">Brasil</option>
             <option value="Chile">Chile</option>
+            <option value="Brasil">Brasil</option>
             <option value="Ambos">Brasil &amp; Chile</option>
           </select>
 
           <select
-            aria-label="Filtrar por categoria"
             value={partnerCatFilter}
             onChange={(e) => onCatFilterChange(e.target.value)}
-            className="lg:col-span-3 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
+            aria-label="Filtrar por categoria"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-800 dark:text-slate-200 max-w-[180px]"
           >
             <option value="Todas">Categoria: Todas</option>
             {PARTNER_CATEGORIES.map((cat) => (
@@ -236,156 +226,187 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
           </select>
 
           <select
-            aria-label="Filtrar por visibilidade na vitrine"
             value={partnerVisibilityFilter}
-            onChange={(e) => onVisibilityFilterChange(e.target.value as typeof partnerVisibilityFilter)}
-            className="lg:col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
+            onChange={(e) => onVisibilityFilterChange(e.target.value as PartnerVisibilityFilter)}
+            aria-label="Filtrar por visibilidade na vitrine"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-800 dark:text-slate-200"
           >
             <option value="Todos">Vitrine: Todos</option>
             <option value="publicados">Publicados</option>
-            <option value="ocultos">Ocultos / Análise</option>
+            <option value="ocultos">Ocultos</option>
           </select>
+
+          <select
+            value={partnerSortBy}
+            onChange={(e) => onSortByChange(e.target.value as PartnerAdminSortBy)}
+            aria-label="Ordenar parceiros"
+            className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-800 dark:text-slate-200"
+          >
+            <option value="avaliacao">Nota (maior)</option>
+            <option value="publicados">Publicados primeiro</option>
+            <option value="completude">Completude</option>
+            <option value="recentes">Mais recentes</option>
+            <option value="nome">Nome (A–Z)</option>
+          </select>
+
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => onViewModeChange('tabela')}
+              aria-pressed={partnerViewMode === 'tabela'}
+              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                partnerViewMode === 'tabela'
+                  ? 'bg-[#0F3D91] text-white'
+                  : 'bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              Tabela
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange('cards')}
+              aria-pressed={partnerViewMode === 'cards'}
+              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                partnerViewMode === 'cards'
+                  ? 'bg-[#0F3D91] text-white'
+                  : 'bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Grade
+            </button>
+          </div>
         </div>
 
-        {/* Linha de Ordenação, Privacidade e Alternância Tabela / Grade */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1E293B]">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-              <span className="sr-only">Ordenar parceiros por</span>
-              <select
-                value={partnerSortBy}
-                onChange={(e) => onSortByChange(e.target.value as PartnerAdminSortBy)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-800 dark:text-slate-100 text-xs"
-              >
-                <option value="avaliacao">Ordenar: Melhor avaliação</option>
-                <option value="publicados">Ordenar: Publicados primeiro</option>
-                <option value="completude">Ordenar: Maior completude</option>
-                <option value="recentes">Ordenar: Atualizados recentemente</option>
-                <option value="nome">Ordenar: Nome (A–Z)</option>
-              </select>
-            </label>
+        {/* Linha 2: Segmentação por Tipo + Utilitários */}
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {(['Todos', ...PARTNER_TIPOS] as const).map((tipo) => {
+              const active = partnerTipoFilter === tipo;
+              const count = partnerTipoCounts.get(tipo) ?? 0;
+              return (
+                <button
+                  key={tipo}
+                  type="button"
+                  onClick={() => onTipoFilterChange(tipo)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors tabular-nums ${
+                    active
+                      ? 'bg-[#0F3D91]/10 dark:bg-[#60A5FA]/15 text-[#0F3D91] dark:text-[#93C5FD] font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tipo} <span className="opacity-70">{count}</span>
+                </button>
+              );
+            })}
+          </div>
 
+          <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
             <button
               type="button"
               onClick={onToggleIncompleteOnly}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
+              className={`inline-flex items-center gap-1.5 font-medium transition-colors tabular-nums ${
                 partnerIncompleteOnly
-                  ? 'border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                  : 'border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]'
+                  ? 'text-amber-700 dark:text-amber-300 font-semibold underline underline-offset-4'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              Incompletos (&lt;80%) ({incompletePartnersCount})
+              Incompletos ({incompletePartnersCount})
             </button>
 
             <button
               type="button"
               onClick={onToggleHideCommissions}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
-                hideCommissions
-                  ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200'
-                  : 'border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]'
-              }`}
-              title="Oculta valores de comissão ao compartilhar a tela"
+              className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium"
             >
-              {hideCommissions ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {hideCommissions ? 'Comissões ocultas' : 'Ocultar comissões'}
+              {hideCommissions ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              {hideCommissions ? 'Mostrar comissões' : 'Ocultar comissões'}
             </button>
+
+            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+              {filteredPartners.length} de {partners.length}
+            </span>
 
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={onClearAllFilters}
-                className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline px-1.5"
+                className="text-[#0F3D91] dark:text-[#60A5FA] font-semibold hover:underline"
               >
-                Limpar filtros
+                Limpar
               </button>
             )}
           </div>
-
-          <div className="flex items-center gap-2.5">
-            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {filteredPartners.length} de {partners.length} parceiro(s)
-            </span>
-            <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-100 dark:bg-[#0B1220] p-0.5">
-              <button
-                type="button"
-                aria-pressed={partnerViewMode === 'tabela'}
-                onClick={() => onViewModeChange('tabela')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  partnerViewMode === 'tabela'
-                    ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-                Tabela
-              </button>
-              <button
-                type="button"
-                aria-pressed={partnerViewMode === 'cards'}
-                onClick={() => onViewModeChange('cards')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                  partnerViewMode === 'cards'
-                    ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                Grade
-              </button>
-            </div>
-          </div>
         </div>
+
+        {/* Faixa explícita quando filtrado por Pilar do Ecossistema */}
+        {partnerMacroFilter !== 'Todos' && (
+          <div className="px-3.5 py-2 bg-[#0F3D91]/5 dark:bg-[#0F3D91]/20 flex items-center justify-between gap-2 text-xs">
+            <span className="text-slate-700 dark:text-slate-200">
+              Exibindo parceiros do pilar{' '}
+              <strong className="font-semibold text-[#0F3D91] dark:text-[#93C5FD]">
+                {getPartnerMacroGroupLabel(partnerMacroFilter, 'pt-BR')}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={onClearMacroFilter}
+              className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#93C5FD] hover:underline"
+            >
+              <X className="w-3.5 h-3.5" />
+              Remover filtro de pilar
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Barra Contextual de Seleção em Lote */}
+      {/* Barra de Ações em Lote */}
       {selectedPartnerIds.length > 0 && (
-        <div className="rounded-xl border border-[#0F3D91]/40 dark:border-[#60A5FA]/40 bg-[#F3F7FD] dark:bg-[#0D1E36] p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-[#0F3D91] dark:text-[#93C5FD] tabular-nums">
+        <div className="bg-[#0B1628] text-white rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold tabular-nums">
               {selectedPartnerIds.length} selecionado(s)
             </span>
             <button
               type="button"
               onClick={onClearSelection}
-              className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:underline"
+              className="text-xs text-slate-300 hover:text-white underline underline-offset-2"
             >
               Limpar seleção
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={bulkActionLoading}
               onClick={() => onBulkTogglePublic(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#146B43] hover:bg-[#115a38] text-white font-semibold disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#146B43] hover:bg-[#115a38] text-white text-xs font-semibold disabled:opacity-50"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              Aprovar na Vitrine
+              Publicar
             </button>
             <button
               type="button"
               disabled={bulkActionLoading}
               onClick={() => onBulkTogglePublic(false)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#0D1422] text-amber-800 dark:text-amber-300 font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold disabled:opacity-50"
             >
-              <Power className="w-3.5 h-3.5" />
-              Desabilitar
+              <EyeOff className="w-3.5 h-3.5" />
+              Ocultar
             </button>
 
-            <div className="inline-flex items-center gap-1 bg-white dark:bg-[#0D1422] border border-slate-300 dark:border-[#24324A] rounded-lg px-1.5 py-0.5">
+            <div className="inline-flex items-center gap-1.5 pl-2 border-l border-white/15">
               <select
-                aria-label="Novo tipo de parceiro em lote"
                 value={bulkTipoTarget}
                 onChange={(e) => onBulkTipoTargetChange(e.target.value as PartnerTipo)}
-                className="bg-transparent text-xs text-slate-800 dark:text-slate-100 py-1 pr-1 outline-none"
+                aria-label="Novo tipo para parceiros selecionados"
+                className="px-2 py-1.5 rounded-lg bg-[#152036] border border-white/15 text-xs text-white"
               >
-                {PARTNER_TIPOS.map((tipo) => (
-                  <option key={tipo} value={tipo}>
-                    {tipo}
+                {PARTNER_TIPOS.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
                   </option>
                 ))}
               </select>
@@ -393,17 +414,16 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                 type="button"
                 disabled={bulkActionLoading}
                 onClick={() => onBulkChangeTipo(bulkTipoTarget)}
-                className="px-2 py-1 rounded-md bg-slate-900 dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold disabled:opacity-50 whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold disabled:opacity-50"
               >
-                Alterar Tipo
+                Aplicar tipo
               </button>
             </div>
 
             <button
               type="button"
-              disabled={bulkActionLoading}
               onClick={onExportSelectedCsv}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 font-semibold hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
               CSV
@@ -414,225 +434,225 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                 type="button"
                 disabled={bulkActionLoading}
                 onClick={onBulkDelete}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-300 font-semibold hover:bg-red-100 dark:hover:bg-red-950/60 disabled:opacity-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#C82333] hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Excluir ({selectedPartnerIds.length})
+                Excluir
               </button>
             )}
           </div>
         </div>
       )}
 
-      {/* Lista Vazia */}
+      {/* Estado Vazio */}
       {filteredPartners.length === 0 ? (
-        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-10 text-center space-y-2">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl p-10 text-center space-y-2.5">
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {partners.length === 0
-              ? 'Nenhum parceiro cadastrado ainda.'
-              : 'Nenhum parceiro corresponde aos filtros aplicados.'}
+            Nenhum parceiro encontrado com os filtros atuais
           </p>
-          {partners.length > 0 && (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Ajuste os filtros de busca ou cadastre um novo parceiro para ampliar a rede.
+          </p>
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={onClearAllFilters}
-              className="text-xs font-semibold text-[var(--color-primary)] dark:text-[#60A5FA] hover:underline"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
             >
               Limpar filtros
             </button>
           )}
         </div>
       ) : partnerViewMode === 'tabela' ? (
-        /* TABELA EXECUTIVA COMPACTA */
+        /* Visão Tabela */
         <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#0B1220] text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  <th className="py-3 pl-3 pr-1.5 w-8">
+                <tr className="border-b border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <th className="py-3 pl-4 pr-2 w-10">
                     <input
                       type="checkbox"
-                      aria-label="Selecionar todos os parceiros filtrados"
                       checked={allFilteredSelected}
                       onChange={onToggleSelectAllFiltered}
+                      aria-label="Selecionar todos os parceiros filtrados"
                       className="rounded border-slate-300 dark:border-slate-600"
                     />
                   </th>
-                  <th className="py-3 px-2.5 font-semibold">Parceiro</th>
-                  <th className="py-3 px-2.5 font-semibold">Atuação</th>
-                  <th className="py-3 px-2.5 font-semibold">Comissão</th>
-                  <th className="py-3 px-2 font-semibold">Selos</th>
-                  <th className="py-3 px-2 font-semibold">Vitrine</th>
-                  <th className="py-3 px-2 font-semibold">Ficha</th>
-                  <th className="py-3 pl-2 pr-3 font-semibold text-right">Ações</th>
+                  <th className="py-3 px-3">Parceiro</th>
+                  <th className="py-3 px-3">Área &amp; Local</th>
+                  <th className="py-3 px-3">Vitrine</th>
+                  <th className="py-3 px-3">Nota / Ficha</th>
+                  <th className="py-3 px-3">Comissão interna</th>
+                  <th className="py-3 pl-3 pr-4 text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1E293B]">
-                {filteredPartners.map((p) => {
-                  const published = isPartnerPublishedPublicly(p);
-                  const comp = evaluatePartnerCompleteness(p);
-                  const photo = resolvePartnerDisplayPhoto(p);
-                  const seals = buildPartnerValidationSeals(p, 'pt-BR');
-                  const tipo = resolvePartnerTipo(p);
-                  const isSelected = selectedPartnerIds.includes(p.id);
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1E293B] text-xs">
+                {filteredPartners.map((partner) => {
+                  const published = isPartnerPublishedPublicly(partner);
+                  const completeness = evaluatePartnerCompleteness(partner);
+                  const tipo = resolvePartnerTipo(partner);
+                  const selected = selectedPartnerIds.includes(partner.id);
+                  const sealsCount = Array.isArray(partner.selosValidacao)
+                    ? partner.selosValidacao.length
+                    : 0;
+                  const missingTooltip =
+                    completeness.missingLabels.length > 0
+                      ? `Faltam: ${completeness.missingLabels.join(', ')}`
+                      : 'Ficha completa';
 
                   return (
                     <tr
-                      key={p.id}
+                      key={partner.id}
                       className={`transition-colors ${
-                        isSelected
-                          ? 'bg-[#F3F7FD] dark:bg-[#0F2442]/60'
-                          : 'hover:bg-slate-50/80 dark:hover:bg-[#111C30]/70'
+                        selected
+                          ? 'bg-[#0F3D91]/5 dark:bg-[#0F3D91]/15'
+                          : 'hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60'
                       }`}
                     >
-                      <td className="py-2.5 pl-3 pr-1.5">
+                      <td className="py-3.5 pl-4 pr-2 align-middle">
                         <input
                           type="checkbox"
-                          aria-label={`Selecionar parceiro ${p.nome}`}
-                          checked={isSelected}
-                          onChange={() => onToggleSelectPartner(p.id)}
+                          checked={selected}
+                          onChange={() => onToggleSelectPartner(partner.id)}
+                          aria-label={`Selecionar ${partner.nome}`}
                           className="rounded border-slate-300 dark:border-slate-600"
                         />
                       </td>
-                      <td className="py-2.5 px-2.5 max-w-[215px]">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onInspectPartner(p)}
-                            aria-label={`Inspecionar parceiro ${p.nome}`}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden shrink-0 bg-slate-900"
-                          >
-                            <img
-                              src={photo.url}
-                              alt={p.nome}
-                              className={
-                                photo.source === 'logo'
-                                  ? 'w-full h-full object-contain bg-white p-1'
-                                  : 'w-full h-full object-cover object-top'
-                              }
-                            />
-                          </button>
+
+                      <td className="py-3.5 px-3 align-middle max-w-[230px]">
+                        <button
+                          type="button"
+                          onClick={() => onInspectPartner(partner)}
+                          className="flex items-center gap-2.5 text-left group min-w-0 max-w-full"
+                        >
+                          <PartnerAvatar
+                            name={partner.nome}
+                            fotoProfissionalUrl={partner.fotoProfissionalUrl}
+                            logoUrl={partner.logoUrl}
+                            size="sm"
+                          />
                           <div className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => onInspectPartner(p)}
-                              className="font-bold text-slate-900 dark:text-white hover:text-[#0F3D91] dark:hover:text-[#60A5FA] truncate block max-w-full text-left"
-                            >
-                              {p.nome}
-                            </button>
+                            <p className="font-semibold text-slate-900 dark:text-white group-hover:text-[#0F3D91] dark:group-hover:text-[#60A5FA] truncate">
+                              {partner.nome}
+                            </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              <span className="font-semibold text-[#0F3D91] dark:text-[#60A5FA]">{tipo}</span>
-                              {' · '}
-                              <span>{p.categoria}</span>
+                              {partner.contato || partner.whatsapp || partner.email || 'Sem contato principal'}
                             </p>
                           </div>
-                        </div>
+                        </button>
                       </td>
-                      <td className="py-2.5 px-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                        <span>{p.pais}</span>
-                        {p.cidadeRegiao && (
-                          <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[125px]">
-                            {p.cidadeRegiao}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5 max-w-[145px]">
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                          {hideCommissions ? (
-                            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                              <Lock className="w-3 h-3" /> Oculta ({p.moedaNegociacao})
-                            </span>
-                          ) : (
-                            p.tabelaValoresComissao || `${p.moedaNegociacao} · Não informada`
-                          )}
+
+                      <td className="py-3.5 px-3 align-middle max-w-[210px]">
+                        <p className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                          {tipo}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {partner.categoria} · {partner.pais}
+                          {partner.cidadeRegiao ? ` · ${partner.cidadeRegiao}` : ''}
                         </p>
                       </td>
-                      <td className="py-2.5 px-2">
-                        <button
-                          type="button"
-                          title="Editar selos de validação e foto"
-                          onClick={() => onOpenValidationMedia(p)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#C9A86A]/60 bg-amber-50/50 dark:bg-amber-950/20 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-amber-100/70 dark:hover:bg-amber-950/60 whitespace-nowrap tabular-nums"
-                        >
-                          <Camera className="w-3 h-3" />
-                          {seals.length}
-                        </button>
+
+                      <td className="py-3.5 px-3 align-middle whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <button
+                            type="button"
+                            disabled={togglingPartnerId === partner.id}
+                            onClick={() => onTogglePartnerPublic(partner)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                              published
+                                ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/70'
+                                : 'border-slate-200 dark:border-[#24324A] bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300 hover:border-[#0F3D91] hover:text-[#0F3D91]'
+                            }`}
+                          >
+                            {published ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                            {togglingPartnerId === partner.id
+                              ? 'Atualizando...'
+                              : published
+                                ? 'Publicado'
+                                : 'Oculto'}
+                          </button>
+                          <span className={`text-[11px] font-medium ${getStatusTextClass(partner.statusHomologacao)}`}>
+                            {partner.statusHomologacao}
+                          </span>
+                        </div>
                       </td>
-                      <td className="py-2.5 px-2">
-                        <button
-                          type="button"
-                          disabled={togglingPartnerId === p.id}
-                          onClick={() => onTogglePartnerPublic(p)}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors disabled:opacity-50 ${
-                            published
-                              ? 'border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/30 text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/50'
-                              : 'border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 hover:border-[#146B43] hover:text-[#146B43]'
-                          }`}
-                        >
-                          {published ? <CheckCircle2 className="w-3 h-3" /> : <Power className="w-3 h-3" />}
-                          {togglingPartnerId === p.id
-                            ? 'Salvando...'
-                            : published
-                              ? 'Publicado'
-                              : 'Aprovar'}
-                        </button>
+
+                      <td className="py-3.5 px-3 align-middle whitespace-nowrap" title={missingTooltip}>
+                        <div className="flex items-center gap-1 text-slate-800 dark:text-slate-100 font-semibold tabular-nums">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                          <span>{Number(partner.avaliacao || 5).toFixed(1)}</span>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className={getCompletenessTextClass(completeness.scorePct)}>
+                            {completeness.scorePct}%
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                          {sealsCount > 0 ? `${sealsCount} selo(s)` : 'Selos padrão'}
+                          {completeness.missingLabels.length > 0 && ` · -${completeness.missingLabels.length}`}
+                        </p>
                       </td>
-                      <td className="py-2.5 px-2 font-mono tabular-nums whitespace-nowrap">
-                        <span
-                          className={`text-[11px] font-semibold ${
-                            comp.scorePct >= 80
-                              ? 'text-[#146B43] dark:text-emerald-400'
-                              : comp.scorePct >= 50
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-[#C82333] dark:text-red-400'
-                          }`}
-                        >
-                          {comp.scorePct}%
-                        </span>
-                        <span className="text-slate-400 mx-1">·</span>
-                        <span className="text-[11px] text-slate-600 dark:text-slate-300 inline-flex items-center gap-0.5">
-                          <Star className="w-3 h-3 fill-[#C8A236] text-[#C8A236]" />
-                          {Number(p.avaliacao || 5).toFixed(1)}
-                        </span>
+
+                      <td className="py-3.5 px-3 align-middle max-w-[200px]">
+                        {hideCommissions ? (
+                          <span className="text-slate-400 dark:text-slate-500 font-mono text-[11px]">
+                            •••••• ({partner.moedaNegociacao})
+                          </span>
+                        ) : partner.tabelaValoresComissao ? (
+                          <p
+                            className="text-slate-700 dark:text-slate-300 truncate"
+                            title={partner.tabelaValoresComissao}
+                          >
+                            <span className="font-mono text-[11px] text-slate-400 mr-1">
+                              {partner.moedaNegociacao}
+                            </span>
+                            {partner.tabelaValoresComissao}
+                          </p>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500">Não informado</span>
+                        )}
                       </td>
-                      <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap">
+
+                      <td className="py-3.5 pl-3 pr-4 align-middle text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            onClick={() => onInspectPartner(p)}
-                            title="Abrir ficha completa e condições internas"
-                            aria-label={`Abrir detalhes de ${p.nome}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 dark:border-[#24324A] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                            onClick={() => onEditPartner(partner)}
+                            title="Editar ficha completa"
+                            aria-label={`Editar ${partner.nome}`}
+                            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-[#0F3D91] dark:hover:text-[#60A5FA]"
                           >
-                            <PanelRightOpen className="w-3 h-3 text-[#0F3D91] dark:text-[#60A5FA]" />
-                            Detalhes
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => onCopyReferral(p)}
-                            title="Copiar indicação com aviso de escopo"
-                            aria-label={`Indicar ${p.nome}`}
-                            className="p-1.5 rounded-md border border-slate-300 dark:border-[#24324A] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                            onClick={() => onOpenValidationMedia(partner)}
+                            title="Selos de validação e foto profissional"
+                            aria-label={`Selos e foto de ${partner.nome}`}
+                            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-[#8C6D14] dark:hover:text-[#E5C77B]"
                           >
-                            {copiedReferralId === p.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <Award className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onCopyReferral(partner)}
+                            title="Copiar mensagem de indicação para cliente"
+                            aria-label={`Copiar indicação de ${partner.nome}`}
+                            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-[#146B43] dark:hover:text-emerald-400"
+                          >
+                            {copiedReferralId === partner.id ? (
+                              <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
                             ) : (
-                              <Send className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                              <Copy className="w-3.5 h-3.5" />
                             )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onEditPartner(p)}
-                            className="px-2 py-1 rounded-md border border-slate-300 dark:border-[#24324A] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
-                          >
-                            Editar
                           </button>
                           {canDeletePartners && (
                             <button
                               type="button"
-                              onClick={() => onDeletePartner(p)}
-                              aria-label={`Excluir parceiro ${p.nome}`}
-                              className="p-1.5 rounded-md border border-red-200 dark:border-red-900/70 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                              onClick={() => onDeletePartner(partner)}
+                              title="Excluir parceiro"
+                              aria-label={`Excluir ${partner.nome}`}
+                              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[#C82333] dark:hover:text-red-400"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -647,136 +667,167 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
           </div>
         </div>
       ) : (
-        /* MODO GRADE LIMPO (SINGLE-ELEVATION, ZERO CARDS ANINHADOS) */
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {filteredPartners.map((p) => {
-            const published = isPartnerPublishedPublicly(p);
-            const displayPhoto = resolvePartnerDisplayPhoto(p);
-            const tipo = resolvePartnerTipo(p);
-            const comp = evaluatePartnerCompleteness(p);
-            const isRh = isRecruitmentPartner(p);
-            const isSelected = selectedPartnerIds.includes(p.id);
+        /* Visão Grade */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredPartners.map((partner) => {
+            const published = isPartnerPublishedPublicly(partner);
+            const completeness = evaluatePartnerCompleteness(partner);
+            const tipo = resolvePartnerTipo(partner);
+            const selected = selectedPartnerIds.includes(partner.id);
+            const missingTooltip =
+              completeness.missingLabels.length > 0
+                ? `Faltam: ${completeness.missingLabels.join(', ')}`
+                : 'Ficha completa';
 
             return (
               <article
-                key={p.id}
-                className={`bg-white dark:bg-[#0D1422] border rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors ${
-                  isSelected
-                    ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#F8FAFE] dark:bg-[#0F213B]'
-                    : 'border-slate-200 dark:border-[#1E293B]'
+                key={partner.id}
+                className={`bg-white dark:bg-[#0D1422] border rounded-xl p-4 flex flex-col justify-between gap-4 transition-colors ${
+                  selected
+                    ? 'border-[#0F3D91] dark:border-[#60A5FA]'
+                    : 'border-slate-200 dark:border-[#1E293B] hover:border-slate-300 dark:hover:border-[#2E4263]'
                 }`}
               >
-                <div className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    aria-label={`Selecionar parceiro ${p.nome}`}
-                    checked={isSelected}
-                    onChange={() => onToggleSelectPartner(p.id)}
-                    className="mt-1 rounded border-slate-300 dark:border-slate-600 shrink-0"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => onInspectPartner(p)}
-                    className="w-12 h-12 rounded-xl border border-slate-200 dark:border-[#24324A] bg-slate-900 overflow-hidden shrink-0"
-                    aria-label={`Ver detalhes de ${p.nome}`}
-                  >
-                    <OptimizedImage
-                      src={displayPhoto.url}
-                      alt={p.nome}
-                      sizes="48px"
-                      containerClassName="relative w-full h-full flex items-center justify-center"
-                      className={
-                        displayPhoto.source === 'logo'
-                          ? 'max-w-full max-h-full object-contain bg-white p-1'
-                          : 'w-full h-full object-cover object-top'
-                      }
-                    />
-                  </button>
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      <span
-                        className={`font-bold ${
-                          isRh
-                            ? 'text-[#0F3D91] dark:text-[#60A5FA]'
-                            : 'text-[#8C6D14] dark:text-[#E5C77B]'
-                        }`}
-                      >
-                        {tipo}
-                      </span>
-                      {' · '}
-                      <span>{p.pais}{p.cidadeRegiao ? ` (${p.cidadeRegiao})` : ''}</span>
-                      {' · '}
-                      <span className="font-mono tabular-nums">{comp.scorePct}%</span>
-                    </p>
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onInspectPartner(p)}
-                        className="text-sm font-bold text-slate-900 dark:text-white hover:text-[#0F3D91] dark:hover:text-[#60A5FA] text-left truncate"
-                      >
-                        {p.nome}
-                      </button>
-                      <span className="text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums inline-flex items-center gap-1 shrink-0">
-                        <Star className="w-3.5 h-3.5 fill-[#C8A236] text-[#C8A236]" />
-                        {Number(p.avaliacao || 5).toFixed(1)}
-                      </span>
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => onToggleSelectPartner(partner.id)}
+                        aria-label={`Selecionar ${partner.nome}`}
+                        className="mt-1 rounded border-slate-300 dark:border-slate-600 shrink-0"
+                      />
+                      <PartnerAvatar
+                        name={partner.nome}
+                        fotoProfissionalUrl={partner.fotoProfissionalUrl}
+                        logoUrl={partner.logoUrl}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onInspectPartner(partner)}
+                          className="text-left font-semibold text-sm text-slate-900 dark:text-white hover:text-[#0F3D91] dark:hover:text-[#60A5FA] truncate block max-w-full"
+                        >
+                          {partner.nome}
+                        </button>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {tipo} · {partner.categoria}
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {p.descricaoPublica || p.categoria}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="pt-2.5 border-t border-slate-100 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    <Lock className="w-3 h-3 shrink-0" />
-                    <span className="truncate max-w-[200px]">
-                      {hideCommissions
-                        ? `Comissão oculta (${p.moedaNegociacao})`
-                        : p.tabelaValoresComissao || `${p.moedaNegociacao} sem regra`}
+                    <button
+                      type="button"
+                      disabled={togglingPartnerId === partner.id}
+                      onClick={() => onTogglePartnerPublic(partner)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold shrink-0 disabled:opacity-50 ${
+                        published
+                          ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-[#146B43] dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-[#24324A] bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {published ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      {published ? 'Publicado' : 'Oculto'}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      {partner.pais}
+                      {partner.cidadeRegiao ? ` · ${partner.cidadeRegiao}` : ''}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                      {Number(partner.avaliacao || 5).toFixed(1)}
+                    </span>
+                    <span
+                      title={missingTooltip}
+                      className={`font-semibold tabular-nums ${getCompletenessTextClass(completeness.scorePct)}`}
+                    >
+                      Ficha {completeness.scorePct}%
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  {partner.descricaoPublica && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 leading-relaxed">
+                      {partner.descricaoPublica}
+                    </p>
+                  )}
+
+                  <div className="pt-2.5 border-t border-slate-100 dark:border-[#1E293B] text-xs flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Comissão ({partner.moedaNegociacao})</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate max-w-[60%]">
+                      {hideCommissions
+                        ? '••••••'
+                        : partner.tabelaValoresComissao || 'Não informada'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 dark:border-[#1E293B] flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onInspectPartner(partner)}
+                    className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+                  >
+                    Ver detalhes
+                  </button>
+
+                  <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
-                      disabled={togglingPartnerId === p.id}
-                      onClick={() => onTogglePartnerPublic(p)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap ${
-                        published
-                          ? 'border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/30 text-[#146B43] dark:text-emerald-300'
-                          : 'border-slate-300 dark:border-[#24324A] text-slate-700 dark:text-slate-200'
-                      }`}
+                      onClick={() => onEditPartner(partner)}
+                      title="Editar"
+                      aria-label={`Editar ${partner.nome}`}
+                      className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B]"
                     >
-                      {published ? 'Publicado' : 'Aprovar'}
+                      <Edit3 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => onOpenValidationMedia(p)}
-                      title="Editar Selos & Foto"
-                      aria-label={`Selos e foto de ${p.nome}`}
-                      className="p-1.5 rounded-md border border-slate-300 dark:border-[#24324A] text-[#8C6D14] dark:text-[#E5C77B] hover:bg-slate-50 dark:hover:bg-[#192842]"
+                      onClick={() => onOpenValidationMedia(partner)}
+                      title="Selos e foto profissional"
+                      aria-label={`Selos e foto de ${partner.nome}`}
+                      className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B]"
                     >
                       <Award className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => onDuplicatePartner(p)}
-                      title="Duplicar cadastro"
-                      aria-label={`Duplicar ${p.nome}`}
-                      className="p-1.5 rounded-md border border-slate-300 dark:border-[#24324A] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                      onClick={() => onCopyReferral(partner)}
+                      title="Copiar indicação"
+                      aria-label={`Copiar indicação de ${partner.nome}`}
+                      className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B]"
                     >
-                      <CopyPlus className="w-3.5 h-3.5" />
+                      {copiedReferralId === partner.id ? (
+                        <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                     </button>
                     <button
                       type="button"
-                      onClick={() => onInspectPartner(p)}
-                      className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-[#24324A] text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842]"
+                      onClick={() => onDuplicatePartner(partner)}
+                      title="Duplicar cadastro"
+                      aria-label={`Duplicar ${partner.nome}`}
+                      className="px-2 py-1 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B]"
                     >
-                      Detalhes
+                      Duplicar
                     </button>
+                    {canDeletePartners && (
+                      <button
+                        type="button"
+                        onClick={() => onDeletePartner(partner)}
+                        title="Excluir"
+                        aria-label={`Excluir ${partner.nome}`}
+                        className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[#C82333] dark:hover:text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>

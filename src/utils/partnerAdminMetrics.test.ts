@@ -9,12 +9,16 @@ import {
   computePartnerEcosystemCoverage,
   computeProposalPipelineCounts,
   evaluatePartnerCompleteness,
+  filterAdminPartners,
   filterAdminProposals,
+  findPotentialDuplicatePartners,
   getAvailableStatusTransitions,
+  getProposalWaitingDays,
   normalizePartnerProposalRecord,
   normalizePartnerProposalStatus,
   PROPOSAL_PIPELINE_ORDER,
   sortAdminPartners,
+  validatePartnerFormDraft,
 } from './partnerAdminMetrics';
 
 const FULL_PARTNER: Partner = {
@@ -265,3 +269,128 @@ test('buildEcosystemGapDraft returns prefilled template for covered or fallback 
   assert.equal(healthDraft.categoria, 'Seguradora / Saúde');
   assert.equal(healthDraft.tipoParceiro, 'Saúde & Educação');
 });
+
+test('filterAdminPartners supports statusHomologacao, macroGroup, visibility, incompleteOnly, and search', () => {
+  const list = [FULL_PARTNER, INCOMPLETE_PARTNER, HR_PARTNER];
+  const baseFilters = {
+    search: '',
+    pais: 'Todos' as const,
+    categoria: 'Todas',
+    tipoParceiro: 'Todos' as const,
+    macroGroup: 'Todos' as const,
+    statusHomologacao: 'Todos' as const,
+    visibility: 'Todos' as const,
+    incompleteOnly: false,
+    sortBy: 'avaliacao' as const,
+  };
+
+  assert.deepEqual(
+    filterAdminPartners(list, { ...baseFilters, statusHomologacao: 'Em Análise' }).map((p) => p.id),
+    ['p2'],
+  );
+  assert.deepEqual(
+    filterAdminPartners(list, { ...baseFilters, macroGroup: 'RH' }).map((p) => p.id),
+    ['p3'],
+  );
+  assert.deepEqual(
+    filterAdminPartners(list, { ...baseFilters, incompleteOnly: true }).map((p) => p.id),
+    ['p2'],
+  );
+  assert.deepEqual(
+    filterAdminPartners(list, { ...baseFilters, search: '+56911112222', tipoParceiro: 'Imobiliário' }).map((p) => p.id),
+    ['p1'],
+  );
+});
+
+test('findPotentialDuplicatePartners flags matching names, emails, and WhatsApp digits while ignoring self', () => {
+  const list = [FULL_PARTNER, INCOMPLETE_PARTNER];
+
+  const byNameAndPhone = findPotentialDuplicatePartners(list, {
+    id: 'p_new',
+    nome: 'Andes Imoveis',
+    whatsapp: '+56 9 1111-2222',
+  });
+  assert.equal(byNameAndPhone.length, 1);
+  assert.equal(byNameAndPhone[0].partner.id, 'p1');
+  assert.ok(byNameAndPhone[0].reasons.includes('Nome semelhante'));
+  assert.ok(byNameAndPhone[0].reasons.includes('Mesmo WhatsApp'));
+
+  const selfEdit = findPotentialDuplicatePartners(list, {
+    id: 'p1',
+    nome: FULL_PARTNER.nome,
+    email: FULL_PARTNER.email,
+    whatsapp: FULL_PARTNER.whatsapp,
+  });
+  assert.equal(selfEdit.length, 0);
+});
+
+test('validatePartnerFormDraft blocks blank names/bad URLs and surfaces publish readiness warnings', () => {
+  const badDraft = validatePartnerFormDraft({
+    nome: '   ',
+    email: 'invalido',
+    siteInstagram: 'javascript:alert(1)',
+    recomendadoAosClientes: true,
+    statusHomologacao: 'Ativo/Indicado',
+  });
+  assert.equal(badDraft.valid, false);
+  assert.equal(badDraft.errors.length, 3);
+
+  const thinPublish = validatePartnerFormDraft({
+    nome: 'Parceiro Teste',
+    recomendadoAosClientes: true,
+    statusHomologacao: 'Ativo/Indicado',
+    descricaoPublica: 'Curta',
+  });
+  assert.equal(thinPublish.valid, true);
+  assert.ok(thinPublish.publishWarnings.length >= 2);
+
+  const fullOk = validatePartnerFormDraft(FULL_PARTNER);
+  assert.equal(fullOk.valid, true);
+  assert.equal(fullOk.errors.length, 0);
+  assert.equal(fullOk.publishWarnings.length, 0);
+});
+
+test('computePartnerEcosystemCoverage tracks open B2B proposals per pillar and getProposalWaitingDays computes SLA age', () => {
+  const openJurProp: PartnerProposal = {
+    id: 'pr_jur_1',
+    nome_empresa: 'Andes Legal SpA',
+    categoria: 'Escritório de Advocacia',
+    pais: 'Chile',
+    cidade: 'Santiago',
+    responsavel: 'Clara',
+    whatsapp: '+56922223333',
+    email: 'clara@andeslegal.cl',
+    moeda: 'CLP',
+    proposta: '10% honorários',
+    mensagem: 'Direito empresarial',
+    status: 'Pendente',
+    createdAt: '2026-11-01T10:00:00Z',
+  };
+  const newerPendProp: PartnerProposal = {
+    ...openJurProp,
+    id: 'pr_jur_2',
+    nome_empresa: 'Cordillera Legal',
+    createdAt: '2026-11-05T10:00:00Z',
+  };
+
+  const cov = computePartnerEcosystemCoverage([FULL_PARTNER], [openJurProp, newerPendProp]);
+  const jur = cov.find((c) => c.groupId === 'Juridico');
+  assert.equal(jur?.hasGap, true);
+  assert.equal(jur?.openProposalCount, 2);
+
+  const slaSorted = filterAdminProposals([newerPendProp, openJurProp], {
+    search: '',
+    status: 'Todas',
+    macroGroup: 'Juridico',
+    sortBy: 'sla_urgencia',
+  });
+  assert.deepEqual(
+    slaSorted.map((p) => p.id),
+    ['pr_jur_1', 'pr_jur_2'],
+  );
+
+  const nowMs = Date.parse('2026-11-06T12:00:00Z');
+  assert.equal(getProposalWaitingDays(openJurProp, nowMs), 5);
+  assert.equal(getProposalWaitingDays({ ...openJurProp, status: 'Aprovado' }, nowMs), null);
+});
+

@@ -330,6 +330,7 @@ export const PartnerValidationMediaModal: React.FC<PartnerValidationMediaModalPr
                           <img
                             src={preset.url}
                             alt={preset.label}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover object-top"
                           />
                         </div>
@@ -361,7 +362,7 @@ export const PartnerValidationMediaModal: React.FC<PartnerValidationMediaModalPr
           {/* Right Column: Live Public Preview */}
           <div className="lg:col-span-5 space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Prévia ao Vivo · /parceiros
               </p>
               <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">

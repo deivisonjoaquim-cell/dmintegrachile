@@ -1062,6 +1062,50 @@ service cloud.firestore {
         && isOptString(data, 'updatedAt', 64);
     }
 
+    function isValidB2BProspect(data) {
+      return data.keys().hasAll(['id', 'empresa', 'regiao', 'nicho', 'email', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'empresa', 'responsavel', 'regiao', 'nicho', 'email',
+          'siteOuRede', 'fonteVerificada', 'status', 'assuntoRascunho', 'corpoRascunho',
+          'cc', 'anexoNome', 'enviadoEm', 'enviadoPor', 'transportUsado',
+          'messageId', 'partnerIdConvertido', 'createdAt', 'updatedAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'empresa', 2, 200)
+        && isOptString(data, 'responsavel', 160)
+        && isReqString(data, 'regiao', 2, 160)
+        && isReqString(data, 'nicho', 2, 140)
+        && isReqString(data, 'email', 5, 200)
+        && isOptString(data, 'siteOuRede', 500)
+        && isOptString(data, 'fonteVerificada', 500)
+        && data.status in ['Pendente', 'Rascunho Pronto', 'Enviado', 'Pulado']
+        && isOptString(data, 'assuntoRascunho', 260)
+        && isOptString(data, 'corpoRascunho', 12000)
+        && isOptString(data, 'cc', 400)
+        && isOptString(data, 'anexoNome', 200)
+        && isOptString(data, 'enviadoEm', 64)
+        && isOptString(data, 'enviadoPor', 200)
+        && (!('transportUsado' in data) || data.transportUsado == null || data.transportUsado in ['smtp', 'resend'])
+        && isOptString(data, 'messageId', 240)
+        && isOptString(data, 'partnerIdConvertido', 128)
+        && isReqString(data, 'createdAt', 10, 64)
+        && isReqString(data, 'updatedAt', 10, 64);
+    }
+
+    function isValidB2BProspectionConfig(data) {
+      return data.keys().hasAll(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
+        && data.keys().hasOnly(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
+        && data.id == 'default'
+        && isReqString(data, 'filename', 4, 200)
+        && isReqString(data, 'storedPath', 4, 200)
+        && data.sizeBytes is number
+        && data.sizeBytes > 0
+        && data.sizeBytes <= 10485760
+        && isReqString(data, 'uploadedAt', 10, 64)
+        && isReqString(data, 'uploadedBy', 1, 200);
+    }
+
     // =========================================================================
     // Strict Partial-Update Validators for Client Portal Mutations
     // =========================================================================
@@ -1837,6 +1881,32 @@ service cloud.firestore {
             get(/databases/$(database)/documents/clientBackups/$(backupId)).data.pinned != true
           );
       }
+    }
+
+    // Strict Admin-Only B2B Prospection Queue, Anti-Duplicity Registry & Institutional Attachment Metadata
+    match /b2bProspects/{prospectId} {
+      allow get: if isSignedIn() && isValidId(prospectId) && isValidatedAdmin();
+      allow list: if isValidatedAdmin();
+      allow create: if isSignedIn() && isValidId(prospectId)
+        && isValidatedAdmin()
+        && isValidB2BProspect(incoming())
+        && incoming().id == prospectId;
+      allow update: if isSignedIn() && isValidId(prospectId)
+        && isValidatedAdmin()
+        && isValidB2BProspect(incoming())
+        && incoming().id == prospectId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn() && isValidId(prospectId) && isValidatedAdmin();
+    }
+
+    match /b2bProspectionConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
+      allow list: if isValidatedAdmin();
+      allow create, update: if isSignedIn() && isValidId(configId)
+        && configId == 'default'
+        && isValidatedAdmin()
+        && isValidB2BProspectionConfig(incoming());
+      allow delete: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
     }
   }
 }

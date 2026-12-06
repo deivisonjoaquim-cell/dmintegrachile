@@ -28,6 +28,7 @@ export type ConfigSubTab =
   | 'apostila_apresentacoes'
   | 'legal'
   | 'parceiros'
+  | 'prospeccao_b2b'
   | 'admin_lembretes'
   | 'admin_site'
   | 'admin_regras'
@@ -47,6 +48,7 @@ export type LegacyPanelSection =
   | 'contratos'
   | 'financeiro'
   | 'parceiros'
+  | 'prospeccao_b2b'
   | 'legal'
   | 'ferramentas'
   | 'apostila_apresentacoes'
@@ -339,6 +341,12 @@ export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
     roles: ['admin', 'consultor'],
   },
   {
+    id: 'prospeccao_b2b',
+    label: 'Prospecção B2B',
+    description: 'Busca de empresas verificadas no Chile, rascunhos em espanhol e disparo sequencial',
+    roles: ['admin'],
+  },
+  {
     id: 'admin_lembretes',
     label: 'Lembretes & SMTP',
     description: 'Agendamento automático de e-mails de expiração via SMTP (.env)',
@@ -470,6 +478,10 @@ export function resolveLegacyPanelRoute(
     case 'parceiros':
       return canCommercial
         ? { hub: 'config', configTab: 'parceiros' }
+        : { hub: 'config', configTab: 'ferramentas' };
+    case 'prospeccao_b2b':
+      return isAdmin
+        ? { hub: 'config', configTab: 'prospeccao_b2b' }
         : { hub: 'config', configTab: 'ferramentas' };
     case 'admin_lembretes':
       return isAdmin

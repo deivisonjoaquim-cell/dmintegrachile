@@ -85,6 +85,7 @@ interface PainelParceirosLegalProps {
   onRefresh: () => Promise<void>;
   onRefreshPublic: () => Promise<void>;
   onOpenCase?: (caseId: string) => void;
+  onOpenProspectionB2B?: () => void;
   sectionGroup?: 'parceiros' | 'legal' | 'todos';
 }
 
@@ -117,6 +118,7 @@ export const PainelParceirosLegal: React.FC<PainelParceirosLegalProps> = (props)
         requestedQuickCreatePartnerSeq={props.requestedQuickCreatePartnerSeq}
         onRefresh={props.onRefresh}
         onRefreshPublic={props.onRefreshPublic}
+        onOpenProspectionB2B={props.onOpenProspectionB2B}
       />
     );
   }

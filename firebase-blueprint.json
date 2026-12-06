@@ -832,6 +832,48 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerUid", "title", "cityId", "housingProfile", "lifestyleTier", "adults", "dependentsCount", "exchangeRateBrlClp", "monthlyClpTotal", "monthlyBrlTotal", "arrivalReserveClp", "arrivalReserveBrl", "diagnosticBased", "createdAt", "updatedAt"]
+    },
+    "B2BProspect": {
+      "title": "B2BProspect",
+      "description": "Empresa chilena prospectada via Gemini Search Grounding com trava anti-duplicidade por e-mail e fila sequencial de envio (exclusivo Admin).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "empresa": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "responsavel": { "type": "string", "maxLength": 160 },
+        "regiao": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nicho": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "siteOuRede": { "type": "string", "maxLength": 500 },
+        "fonteVerificada": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pendente", "Rascunho Pronto", "Enviado", "Pulado"] },
+        "assuntoRascunho": { "type": "string", "maxLength": 260 },
+        "corpoRascunho": { "type": "string", "maxLength": 12000 },
+        "cc": { "type": "string", "maxLength": 400 },
+        "anexoNome": { "type": "string", "maxLength": 200 },
+        "enviadoEm": { "type": "string", "format": "date-time" },
+        "enviadoPor": { "type": "string", "maxLength": 200 },
+        "transportUsado": { "type": "string", "enum": ["smtp", "resend"] },
+        "messageId": { "type": "string", "maxLength": 240 },
+        "partnerIdConvertido": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "empresa", "regiao", "nicho", "email", "status", "createdAt", "updatedAt"]
+    },
+    "B2BProspectionAttachmentConfig": {
+      "title": "B2BProspectionAttachmentConfig",
+      "description": "Metadados do PDF institucional fixado para anexação automática nos disparos de prospecção B2B (exclusivo Admin).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["default"] },
+        "filename": { "type": "string", "minLength": 4, "maxLength": 200 },
+        "storedPath": { "type": "string", "minLength": 4, "maxLength": 200 },
+        "sizeBytes": { "type": "number" },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "uploadedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["id", "filename", "storedPath", "sizeBytes", "uploadedAt", "uploadedBy"]
     }
   },
   "firestore": {
@@ -871,6 +913,8 @@
     "/clientNotifications/{notifId}": { "schema": { "$ref": "#/entities/ClientNotification" }, "description": "Alertas de atualização de processo enviados ao cliente via FCM e Portal" },
     "/clientTestimonials/{testimonialId}": { "schema": { "$ref": "#/entities/ClientTestimonial" }, "description": "Depoimentos de clientes integrados no Chile com opção de vídeo curto gravado via webcam" },
     "/clientBackups/{backupId}": { "schema": { "$ref": "#/entities/ClientBackupSnapshot" }, "description": "Manifestos de backup periódico de dados críticos dos clientes com hash SHA-256 (exclusivo Admin)" },
-    "/clientBackups/{backupId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/ClientBackupChunk" }, "description": "Blocos particionados e verificados por SHA-256 de cada snapshot de backup (exclusivo Admin)" }
+    "/clientBackups/{backupId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/ClientBackupChunk" }, "description": "Blocos particionados e verificados por SHA-256 de cada snapshot de backup (exclusivo Admin)" },
+    "/b2bProspects/{prospectId}": { "schema": { "$ref": "#/entities/B2BProspect" }, "description": "Leads B2B verificados no Chile e histórico de disparos de parceria (exclusivo Admin)" },
+    "/b2bProspectionConfig/{configId}": { "schema": { "$ref": "#/entities/B2BProspectionAttachmentConfig" }, "description": "Metadados do anexo PDF institucional fixo da prospecção B2B (exclusivo Admin)" }
   }
 }

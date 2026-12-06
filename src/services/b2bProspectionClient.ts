@@ -1,0 +1,265 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  query,
+  setDoc,
+} from 'firebase/firestore';
+import { auth, db } from '../firebase';
+import type {
+  B2BProspect,
+  B2BProspectionAttachmentConfig,
+} from '../types/domain';
+import {
+  buildProspectDocumentId,
+  normalizeProspectEmail,
+  type VerifiedProspectCandidate,
+} from '../utils/b2bProspection';
+import {
+  devE2eDeleteDocument,
+  devE2eSaveDocument,
+  getDevE2eDataset,
+  isDevE2eActive,
+} from '../utils/devE2eBridge';
+import { safeGetDocs } from '../utils/firestoreQuotaGuard';
+
+export interface B2BMailStatus {
+  ready: boolean;
+  provider: 'smtp' | 'resend' | 'none';
+  fromLabel: string;
+  hint: string;
+}
+
+export interface B2BServerStatusResponse {
+  ok: boolean;
+  mail: B2BMailStatus;
+  geminiReady: boolean;
+  pinnedAttachment: B2BProspectionAttachmentConfig | null;
+}
+
+export interface B2BGroundingSource {
+  title: string;
+  url: string;
+}
+
+export interface B2BSearchLeadsResult {
+  leads: VerifiedProspectCandidate[];
+  discardedDuplicates: number;
+  discardedInvalid: number;
+  groundingSources: B2BGroundingSource[];
+  model: string;
+}
+
+export interface B2BSendEmailResult {
+  ok: true;
+  transport: 'smtp' | 'resend';
+  messageId: string;
+  sentAt: string;
+  attachedFilename: string | null;
+}
+
+const B2B_PROSPECTS_COLLECTION = 'b2bProspects';
+const B2B_CONFIG_COLLECTION = 'b2bProspectionConfig';
+const MAX_PROSPECTS_QUERY = 300;
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+async function getAuthHeaders(includeJson = true): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch {
+    // Allow E2E / unauthenticated error handling from server
+  }
+  return headers;
+}
+
+async function parseJsonOrThrow<T>(res: Response): Promise<T> {
+  const payload = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) {
+    throw new Error(payload.error || `Erro HTTP ${res.status} ao comunicar com o servidor.`);
+  }
+  return payload;
+}
+
+export async function fetchB2BProspects(): Promise<B2BProspect[]> {
+  if (isDevE2eActive()) {
+    const raw = (getDevE2eDataset()[B2B_PROSPECTS_COLLECTION] || []) as B2BProspect[];
+    return [...raw].sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+  }
+
+  const boundedSnap = await safeGetDocs(
+    query(collection(db, B2B_PROSPECTS_COLLECTION), limit(MAX_PROSPECTS_QUERY)),
+  );
+  return boundedSnap.docs
+    .map((d) => ({ ...(d.data() as B2BProspect), id: d.id }))
+    .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+}
+
+export async function saveB2BProspect(prospect: B2BProspect): Promise<B2BProspect> {
+  const now = new Date().toISOString();
+  const cleanEmail = normalizeProspectEmail(prospect.email);
+  const id = prospect.id || buildProspectDocumentId(cleanEmail);
+  const normalized: B2BProspect = {
+    ...prospect,
+    id,
+    email: cleanEmail,
+    empresa: prospect.empresa.trim().slice(0, 200),
+    responsavel: (prospect.responsavel || '').trim().slice(0, 160),
+    regiao: prospect.regiao.trim().slice(0, 160),
+    nicho: prospect.nicho.trim().slice(0, 140),
+    siteOuRede: (prospect.siteOuRede || '').trim().slice(0, 500),
+    fonteVerificada: (prospect.fonteVerificada || '').trim().slice(0, 500),
+    createdAt: prospect.createdAt || now,
+    updatedAt: now,
+  };
+
+  const payload = stripUndefined(normalized as unknown as Record<string, unknown>);
+
+  if (isDevE2eActive()) {
+    devE2eSaveDocument(B2B_PROSPECTS_COLLECTION, id, payload, false);
+    return normalized;
+  }
+
+  await setDoc(doc(db, B2B_PROSPECTS_COLLECTION, id), payload, { merge: false });
+  return normalized;
+}
+
+export async function deleteB2BProspect(prospectId: string): Promise<void> {
+  if (isDevE2eActive()) {
+    devE2eDeleteDocument(B2B_PROSPECTS_COLLECTION, prospectId);
+    return;
+  }
+  await deleteDoc(doc(db, B2B_PROSPECTS_COLLECTION, prospectId));
+}
+
+export async function fetchB2BServerStatus(): Promise<B2BServerStatusResponse> {
+  if (isDevE2eActive()) {
+    const configDocs = (getDevE2eDataset()[B2B_CONFIG_COLLECTION] || []) as B2BProspectionAttachmentConfig[];
+    const pinned = configDocs.find((item) => item.id === 'default') || null;
+    return {
+      ok: true,
+      mail: {
+        ready: false,
+        provider: 'none',
+        fromLabel: '',
+        hint: 'Configure SMTP (Gmail App Password) ou RESEND_API_KEY nas variáveis de ambiente do servidor para envios reais.',
+      },
+      geminiReady: true,
+      pinnedAttachment: pinned,
+    };
+  }
+
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/status', { headers });
+  return parseJsonOrThrow<B2BServerStatusResponse>(res);
+}
+
+export async function searchB2BLeadsViaGemini(params: {
+  regiao: string;
+  nicho: string;
+  quantidade: number;
+  existingEmails: string[];
+}): Promise<B2BSearchLeadsResult> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/search', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  return parseJsonOrThrow<B2BSearchLeadsResult>(res);
+}
+
+export async function generateB2BDraftViaGemini(params: {
+  empresa: string;
+  responsavel?: string;
+  regiao: string;
+  nicho: string;
+  siteOuRede?: string;
+}): Promise<{ subject: string; body: string; model: string }> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/draft', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  return parseJsonOrThrow<{ subject: string; body: string; model: string }>(res);
+}
+
+export async function uploadPinnedB2BPdf(file: File): Promise<B2BProspectionAttachmentConfig> {
+  if (isDevE2eActive()) {
+    const cfg: B2BProspectionAttachmentConfig = {
+      id: 'default',
+      filename: file.name || 'DM Integra Chile - Alianza B2B (ES).pdf',
+      storedPath: 'dm-integra-alianza-b2b.pdf',
+      sizeBytes: Math.max(1024, file.size || 245760),
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: 'admin@dmintegrachile.com',
+    };
+    devE2eSaveDocument(B2B_CONFIG_COLLECTION, 'default', cfg as unknown as Record<string, unknown>, false);
+    return cfg;
+  }
+
+  const form = new FormData();
+  form.append('file', file);
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/attachment', {
+    method: 'POST',
+    headers,
+    body: form,
+  });
+  const data = await parseJsonOrThrow<{ ok: boolean; pinnedAttachment: B2BProspectionAttachmentConfig }>(res);
+  try {
+    await setDoc(
+      doc(db, B2B_CONFIG_COLLECTION, 'default'),
+      stripUndefined(data.pinnedAttachment as unknown as Record<string, unknown>),
+      { merge: false },
+    );
+  } catch {
+    // Server disk metadata remains authoritative even if Firestore metadata sync is skipped
+  }
+  return data.pinnedAttachment;
+}
+
+export async function removePinnedB2BPdf(): Promise<void> {
+  if (isDevE2eActive()) {
+    devE2eDeleteDocument(B2B_CONFIG_COLLECTION, 'default');
+    return;
+  }
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/attachment', {
+    method: 'DELETE',
+    headers,
+  });
+  await parseJsonOrThrow<{ ok: boolean }>(res);
+  try {
+    await deleteDoc(doc(db, B2B_CONFIG_COLLECTION, 'default'));
+  } catch {
+    // Ignore missing Firestore config doc
+  }
+}
+
+export async function sendB2BEmailViaServer(params: {
+  to: string;
+  cc?: string;
+  subject: string;
+  body: string;
+  attachPinnedPdf: boolean;
+}): Promise<B2BSendEmailResult> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/send', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  return parseJsonOrThrow<B2BSendEmailResult>(res);
+}

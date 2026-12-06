@@ -1,91 +1,50 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
-  Clock,
   ExternalLink,
-  MessageCircle,
-  Pencil,
-  Radio,
-  RotateCcw,
+  Mail,
+  MapPin,
+  MessageSquare,
   Save,
   Sparkles,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type { Partner, PartnerProposal, PartnerProposalStatus, UserRole } from '../../../types/domain';
-import { buildWhatsAppUrl, formatDateBR } from '../../../utils/formatters';
-import {
-  extractPartnerWebsiteFromMessage,
-  sanitizePartnerImageUrl,
-} from '../../../utils/partnerHelpers';
+import { formatDateBR } from '../../../utils/formatters';
+import { extractPartnerWebsiteFromMessage } from '../../../utils/partnerHelpers';
 import {
   normalizePartnerProposalStatus,
   PARTNER_PROPOSAL_STATUS_META,
   PROPOSAL_PIPELINE_ORDER,
 } from '../../../utils/partnerAdminMetrics';
-import { OptimizedImage } from '../../OptimizedImage';
 
 export interface ProposalReviewModalProps {
   proposal: PartnerProposal;
   role: UserRole;
   linkedPartner?: Partner | null;
-  liveSynced?: boolean;
   analyzingAi: boolean;
-  aiProgress?: string | null;
+  aiProgress: string | null;
   updatingStatus: boolean;
   approving: boolean;
   savingNotes: boolean;
   onClose: () => void;
-  onChangeStatus: (proposal: PartnerProposal, nextStatus: PartnerProposalStatus) => void;
-  onAnalyzeAi: (proposal: PartnerProposal) => void;
-  onSaveNotes: (
-    proposal: PartnerProposal,
-    notes: string,
-    decision: string,
-  ) => Promise<void>;
-  onApproveImmediate: (proposal: PartnerProposal) => void;
-  onConvertAndEdit: (proposal: PartnerProposal) => void;
-  onArchive: (proposal: PartnerProposal) => void;
-  onDelete: (proposal: PartnerProposal) => void;
+  onChangeStatus: (prop: PartnerProposal, nextStatus: PartnerProposalStatus, motivo?: string) => void;
+  onAnalyzeAi: (prop: PartnerProposal) => void;
+  onSaveNotes: (prop: PartnerProposal, notes: string, decision: string) => Promise<void>;
+  onApproveImmediate: (prop: PartnerProposal) => void;
+  onConvertAndEdit: (prop: PartnerProposal) => void;
+  onArchive: (prop: PartnerProposal, motivo?: string) => void;
+  onDelete: (prop: PartnerProposal) => void;
   onInspectLinkedPartner?: (partner: Partner) => void;
-}
-
-function getStatusTone(status: PartnerProposalStatus): string {
-  switch (status) {
-    case 'Aprovado':
-      return 'text-[#146B43] dark:text-emerald-400';
-    case 'Em Análise':
-      return 'text-amber-700 dark:text-amber-400';
-    case 'Arquivado':
-      return 'text-slate-500 dark:text-slate-400';
-    case 'Pendente':
-    default:
-      return 'text-[#0F3D91] dark:text-[#60A5FA]';
-  }
-}
-
-function getStepButtonStyle(step: PartnerProposalStatus, active: boolean): string {
-  if (!active) {
-    return 'bg-white dark:bg-[#0D1422] border-slate-200 dark:border-[#24324A] text-slate-700 dark:text-slate-300 hover:border-[#0F3D91] dark:hover:border-[#60A5FA]';
-  }
-  switch (step) {
-    case 'Pendente':
-      return 'bg-[#0F3D91] border-[#0F3D91] text-white dark:bg-[#1D4ED8] dark:border-[#3B82F6]';
-    case 'Em Análise':
-      return 'bg-amber-600 border-amber-600 text-white dark:bg-amber-500 dark:text-slate-950 dark:border-amber-400';
-    case 'Aprovado':
-      return 'bg-[#146B43] border-[#146B43] text-white dark:bg-emerald-600 dark:border-emerald-500';
-    case 'Arquivado':
-      return 'bg-slate-700 border-slate-700 text-white dark:bg-slate-600 dark:border-slate-500';
-  }
 }
 
 export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   proposal,
   role,
   linkedPartner,
-  liveSynced = false,
   analyzingAi,
   aiProgress,
   updatingStatus,
@@ -101,225 +60,138 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
   onDelete,
   onInspectLinkedPartner,
 }) => {
-  const uid = useId();
   const [notes, setNotes] = useState(proposal.observacoesInternas || '');
   const [decision, setDecision] = useState(proposal.decisaoConsultor || '');
-  const [notesDirty, setNotesDirty] = useState(false);
-
-  const currentStatus = normalizePartnerProposalStatus(proposal.status);
-  const currentMeta = PARTNER_PROPOSAL_STATUS_META[currentStatus];
-  const isBusyStatus = updatingStatus || approving;
+  const [archiveReason, setArchiveReason] = useState(proposal.motivoArquivamento || '');
+  const [showArchiveBox, setShowArchiveBox] = useState(false);
 
   useEffect(() => {
     setNotes(proposal.observacoesInternas || '');
     setDecision(proposal.decisaoConsultor || '');
-    setNotesDirty(false);
-  }, [proposal.id, proposal.observacoesInternas, proposal.decisaoConsultor]);
+    setArchiveReason(proposal.motivoArquivamento || '');
+    setShowArchiveBox(false);
+  }, [proposal.id, proposal.observacoesInternas, proposal.decisaoConsultor, proposal.motivoArquivamento]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !approving) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [approving, onClose]);
-
-  const safeLogo = sanitizePartnerImageUrl(proposal.logoUrl);
+  const normalizedStatus = normalizePartnerProposalStatus(proposal.status);
   const { siteInstagram, cleanedMessage } = extractPartnerWebsiteFromMessage(proposal.mensagem);
-  const statusTone = getStatusTone(currentStatus);
+  const waDigits = String(proposal.whatsapp || '').replace(/\D/g, '');
+  const waUrl = waDigits.length >= 8 ? `https://wa.me/${waDigits}` : null;
+  const canDelete = role === 'admin' || role === 'consultor';
+
+  const handleConfirmArchive = () => {
+    onArchive(proposal, archiveReason.trim() || undefined);
+    setShowArchiveBox(false);
+  };
 
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby={`${uid}-title`}
+      aria-label={`Triagem da proposta B2B de ${proposal.nome_empresa}`}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !approving) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl text-slate-900 dark:text-slate-100">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
         <div className="px-6 py-4 bg-[#070E1C] text-white flex items-start justify-between gap-4 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
-            {safeLogo && (
-              <div className="w-12 h-12 rounded-xl border border-white/20 bg-white dark:bg-[#0D1422] flex items-center justify-center overflow-hidden shrink-0">
-                <OptimizedImage
-                  src={safeLogo}
-                  alt={proposal.nome_empresa}
-                  sizes="48px"
-                  containerClassName="relative w-full h-full flex items-center justify-center bg-white"
-                  className="max-w-full max-h-full object-contain p-1"
-                />
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-[11px] font-mono text-[#E5C77B]">
-                Triagem B2B · {proposal.categoria} · {proposal.pais}
-                {proposal.cidade ? ` (${proposal.cidade})` : ''}
-              </p>
-              <h2 id={`${uid}-title`} className="text-lg font-bold text-white truncate">
-                {proposal.nome_empresa}
-              </h2>
-              <p className="text-xs text-slate-300">
-                Responsável: {proposal.responsavel} · {proposal.whatsapp} · {proposal.email}
-              </p>
-            </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#E5C77B]">
+              Triagem de Proposta B2B · {proposal.categoria}
+            </p>
+            <h2 className="text-lg font-bold text-white truncate mt-0.5">
+              {proposal.nome_empresa}
+            </h2>
+            <p className="text-xs text-slate-300 mt-0.5">
+              {proposal.responsavel} · {proposal.pais}
+              {proposal.cidade ? ` · ${proposal.cidade}` : ''}
+              {proposal.createdAt ? ` · Enviada em ${formatDateBR(proposal.createdAt)}` : ''}
+            </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar triagem da proposta"
-            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors shrink-0"
+            aria-label="Fechar triagem"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
-          {/* Left 7 cols: Candidate Details & AI */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-[#1E293B]">
-              <p className="text-slate-600 dark:text-slate-300">
-                Status atual: <strong className={statusTone}>{currentStatus}</strong>
-                {proposal.createdAt ? ` · Recebida em ${formatDateBR(proposal.createdAt)}` : ''}
-                {` · Moeda ${proposal.moeda}`}
-              </p>
-              {siteInstagram && (
-                <a
-                  href={siteInstagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
-                >
-                  Abrir Site/Instagram
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+        {/* Body com divisórias limpas */}
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-[#1E293B]">
+          {/* 1. Fluxo de Status */}
+          <section className="px-6 py-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                Etapa de Homologação
+              </h3>
+              {proposal.statusUpdatedAt && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Atualizado em {formatDateBR(proposal.statusUpdatedAt)}
+                  {proposal.statusUpdatedBy ? ` por ${proposal.statusUpdatedBy}` : ''}
+                </span>
               )}
             </div>
-
-            <div className="space-y-1.5">
-              <h3 className="font-bold text-slate-900 dark:text-white">Proposta Comercial Informada</h3>
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-                {proposal.proposta || 'Não informada.'}
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {PROPOSAL_PIPELINE_ORDER.map((stage) => {
+                const active = normalizedStatus === stage;
+                return (
+                  <button
+                    key={stage}
+                    type="button"
+                    disabled={updatingStatus || approving || active}
+                    onClick={() => {
+                      if (stage === 'Arquivado') {
+                        setShowArchiveBox(true);
+                      } else {
+                        onChangeStatus(proposal, stage);
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#0F3D91] text-white border-[#0F3D91]'
+                        : 'border-slate-200 dark:border-[#24324A] text-slate-700 dark:text-slate-200 hover:border-[#0F3D91]'
+                    }`}
+                  >
+                    {PARTNER_PROPOSAL_STATUS_META[stage].label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="font-bold text-slate-900 dark:text-white">Apresentação Institucional</h3>
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-                {cleanedMessage || 'Nenhuma apresentação adicional informada.'}
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-slate-900 dark:text-white">
-                  Parecer Técnico Automatizado (IA / Regras SERMIG)
-                </h3>
-                <button
-                  type="button"
-                  disabled={analyzingAi}
-                  onClick={() => onAnalyzeAi(proposal)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842] disabled:opacity-50"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" />
-                  {analyzingAi ? aiProgress || 'Analisando...' : proposal.parecerIa ? 'Reavaliar com IA' : 'Avaliar com IA'}
-                </button>
-              </div>
-              {proposal.parecerIa ? (
-                <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 text-slate-800 dark:text-amber-100 leading-relaxed whitespace-pre-wrap">
-                  {proposal.parecerIa}
+            {showArchiveBox && (
+              <div className="pt-2 space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Motivo do arquivamento (opcional, salvo para histórico)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={archiveReason}
+                    onChange={(e) => setArchiveReason(e.target.value)}
+                    placeholder="Ex.: Região fora de foco atual, sem resposta no contato..."
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={updatingStatus}
+                    onClick={handleConfirmArchive}
+                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold"
+                  >
+                    Confirmar Arquivamento
+                  </button>
                 </div>
-              ) : (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Clique em &ldquo;Avaliar com IA&rdquo; para gerar nota de aderência, riscos migratórios e sugestão de texto público.
-                </p>
-              )}
-            </div>
-
-            {proposal.textoIndicacao && (
-              <div className="space-y-1.5">
-                <h3 className="font-bold text-slate-900 dark:text-white">Sugestão de Texto para Vitrine</h3>
-                <p className="p-3 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/60 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {proposal.textoIndicacao}
-                </p>
               </div>
             )}
-          </div>
-
-          {/* Right 5 cols: Approval Status Workflow + Internal Notes */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* Fluxo de Aprovação (4 etapas sincronizadas em tempo real) */}
-            <div className="rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-bold text-slate-900 dark:text-white">
-                  Fluxo de Aprovação (Status)
-                </h3>
-                {liveSynced && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#146B43] dark:text-emerald-400">
-                    <Radio className="w-3 h-3" />
-                    Tempo real
-                  </span>
-                )}
-              </div>
-
-              <div
-                role="group"
-                aria-label="Selecionar etapa de aprovação da proposta"
-                className="grid grid-cols-2 gap-1.5"
-              >
-                {PROPOSAL_PIPELINE_ORDER.map((step) => {
-                  const active = currentStatus === step;
-                  return (
-                    <button
-                      key={step}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={isBusyStatus}
-                      onClick={() => onChangeStatus(proposal, step)}
-                      className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors text-left flex items-center justify-between gap-1 disabled:opacity-50 ${getStepButtonStyle(
-                        step,
-                        active,
-                      )}`}
-                    >
-                      <span>{step}</span>
-                      <span className="text-[10px] font-mono opacity-80">
-                        {PARTNER_PROPOSAL_STATUS_META[step].stepNumber}/4
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                {isBusyStatus
-                  ? 'Atualizando status no Firestore...'
-                  : currentMeta.description}
-              </p>
-
-              {(proposal.statusUpdatedAt || proposal.statusUpdatedBy) && (
-                <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-[#1E293B]">
-                  Última alteração
-                  {proposal.statusUpdatedAt ? ` em ${formatDateBR(proposal.statusUpdatedAt)}` : ''}
-                  {proposal.statusUpdatedBy ? ` · ${proposal.statusUpdatedBy}` : ''}
-                </p>
-              )}
-            </div>
 
             {linkedPartner && (
-              <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-2">
-                <p className="font-bold text-[#146B43] dark:text-emerald-300">
-                  Parceiro vinculado na rede
-                </p>
-                <p className="text-emerald-950 dark:text-emerald-100">
-                  <strong>{linkedPartner.nome}</strong> · {linkedPartner.statusHomologacao}
-                </p>
+              <div className="pt-1 flex items-center justify-between gap-2 text-xs text-[#146B43] dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <CheckCircle2 className="w-4 h-4" />
+                  Vinculada ao parceiro "{linkedPartner.nome}"
+                </span>
                 {onInspectLinkedPartner && (
                   <button
                     type="button"
@@ -327,154 +199,190 @@ export const ProposalReviewModal: React.FC<ProposalReviewModalProps> = ({
                       onClose();
                       onInspectLinkedPartner(linkedPartner);
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#146B43] dark:text-emerald-300 hover:underline"
+                    className="font-semibold underline underline-offset-2"
                   >
-                    Abrir ficha do parceiro vinculado
+                    Abrir ficha do parceiro
                   </button>
                 )}
               </div>
             )}
+          </section>
 
-            <div className="rounded-xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0B1220] p-4 space-y-3">
-              <h3 className="font-bold text-slate-900 dark:text-white">
-                Notas Internas &amp; Decisão da Diretoria
+          {/* 2. Contato & Proposta Comercial */}
+          <section className="px-6 py-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                {proposal.email}
+              </span>
+              {waUrl && (
+                <a
+                  href={waUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[#146B43] dark:text-emerald-400 font-semibold hover:underline"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  {proposal.whatsapp}
+                </a>
+              )}
+              {proposal.cidade && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  {proposal.cidade}
+                </span>
+              )}
+              {siteInstagram && (
+                <a
+                  href={siteInstagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[#0F3D91] dark:text-[#60A5FA] font-semibold hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Site / Instagram
+                </a>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                Proposta Comercial ({proposal.moeda})
+              </p>
+              <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                {proposal.proposta || 'Não informada.'}
+              </p>
+            </div>
+
+            {cleanedMessage && (
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                  Apresentação / Mensagem
+                </p>
+                <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                  {cleanedMessage}
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* 3. Parecer Assistido por IA */}
+          <section className="px-6 py-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B]" />
+                Parecer de Sinergia &amp; Compliance
               </h3>
-
-              <div>
-                <label
-                  htmlFor={`${uid}-decision`}
-                  className="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Síntese da Decisão / Acordo Negociado
-                </label>
-                <input
-                  id={`${uid}-decision`}
-                  value={decision}
-                  onChange={(e) => {
-                    setDecision(e.target.value);
-                    setNotesDirty(true);
-                  }}
-                  placeholder="Ex.: Aprovado com 15% de repasse e SLA 24h"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`${uid}-notes`}
-                  className="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Observações de Curadoria (privado)
-                </label>
-                <textarea
-                  id={`${uid}-notes`}
-                  rows={4}
-                  value={notes}
-                  onChange={(e) => {
-                    setNotes(e.target.value);
-                    setNotesDirty(true);
-                  }}
-                  placeholder="Registre checagem de referências, reuniões comerciais ou pendências documentais."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
               <button
                 type="button"
-                disabled={savingNotes || !notesDirty}
-                onClick={() => void onSaveNotes(proposal, notes, decision)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#192842] disabled:opacity-50"
+                disabled={analyzingAi}
+                onClick={() => onAnalyzeAi(proposal)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" />
-                {savingNotes ? 'Salvando notas...' : notesDirty ? 'Salvar Notas Internas' : 'Notas atualizadas'}
+                <Sparkles className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" />
+                {analyzingAi ? aiProgress || 'Avaliando...' : proposal.parecerIa ? 'Atualizar Parecer IA' : 'Gerar Parecer IA'}
               </button>
             </div>
 
-            <a
-              href={buildWhatsAppUrl(
-                proposal.whatsapp,
-                `Olá, ${proposal.responsavel}! Recebemos sua proposta de parceria da ${proposal.nome_empresa} na D&M Integra Chile.`,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#16233B]"
-            >
-              <MessageCircle className="w-4 h-4 text-[#146B43] dark:text-emerald-400" />
-              Responder no WhatsApp ({proposal.whatsapp})
-            </a>
-          </div>
+            {proposal.parecerIa ? (
+              <div className="pl-3 border-l-2 border-[#C9A86A] space-y-2">
+                <p className="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                  {proposal.parecerIa}
+                </p>
+                {proposal.textoIndicacao && (
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    <strong className="text-slate-800 dark:text-slate-200">Texto sugerido para vitrine: </strong>
+                    {proposal.textoIndicacao}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Clique em "Gerar Parecer IA" para avaliar sinergia, riscos regulatórios e rascunhar a descrição pública.
+              </p>
+            )}
+          </section>
+
+          {/* 4. Notas Internas da Equipe */}
+          <section className="px-6 py-4 space-y-3">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+              Notas Internas &amp; Decisão do Consultor
+            </h3>
+            <div className="space-y-2.5">
+              <input
+                type="text"
+                value={decision}
+                onChange={(e) => setDecision(e.target.value)}
+                placeholder="Síntese da decisão (ex.: Homologar após validação de RUT/referências)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-900 dark:text-white"
+              />
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Observações internas sobre comissão, referências verificadas ou histórico de contato..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-900 dark:text-white"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingNotes}
+                  onClick={() => void onSaveNotes(proposal, notes, decision)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {savingNotes ? 'Salvando...' : 'Salvar Notas'}
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
 
-        {/* Footer Workflow Actions */}
+        {/* Footer */}
         <div className="px-6 py-4 bg-slate-50 dark:bg-[#0A111E] border-t border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {role === 'admin' && (
+          <div className="flex items-center gap-2">
+            {normalizedStatus !== 'Arquivado' && (
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => setShowArchiveBox((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                Arquivar
+              </button>
+            )}
+            {canDelete && (
               <button
                 type="button"
                 onClick={() => onDelete(proposal)}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/70 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Excluir
               </button>
             )}
-            {currentStatus !== 'Arquivado' ? (
-              <button
-                type="button"
-                disabled={isBusyStatus}
-                onClick={() => onArchive(proposal)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] disabled:opacity-50"
-              >
-                <Archive className="w-3.5 h-3.5" />
-                Arquivar Proposta
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={isBusyStatus}
-                onClick={() => onChangeStatus(proposal, 'Pendente')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] disabled:opacity-50"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reabrir p/ Pendente
-              </button>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {currentStatus === 'Pendente' && (
+            <button
+              type="button"
+              onClick={() => onConvertAndEdit(proposal)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#0F3D91] dark:border-[#60A5FA] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-[#0F3D91]/5"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Converter &amp; Editar Ficha
+            </button>
+            {normalizedStatus !== 'Aprovado' && (
               <button
                 type="button"
-                disabled={isBusyStatus}
-                onClick={() => onChangeStatus(proposal, 'Em Análise')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#111C30] text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/60 disabled:opacity-50"
+                disabled={approving}
+                onClick={() => onApproveImmediate(proposal)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#146B43] hover:bg-[#115a38] text-white text-xs font-semibold disabled:opacity-50"
               >
-                <Clock className="w-3.5 h-3.5" />
-                {updatingStatus ? 'Movendo...' : 'Iniciar Análise'}
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {approving ? 'Aprovando...' : 'Aprovar e Publicar'}
               </button>
-            )}
-
-            {currentStatus !== 'Aprovado' && (
-              <>
-                <button
-                  type="button"
-                  disabled={approving}
-                  onClick={() => onConvertAndEdit(proposal)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#0F3D91]/50 dark:border-[#60A5FA]/50 bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0F3D91] dark:text-[#93C5FD] hover:bg-slate-50 dark:hover:bg-[#16233B] disabled:opacity-50"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  Converter &amp; Revisar Ficha
-                </button>
-                <button
-                  type="button"
-                  disabled={approving}
-                  onClick={() => onApproveImmediate(proposal)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#146B43] hover:bg-[#115a38] text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {approving ? 'Homologando...' : 'Aprovar e Publicar Agora'}
-                </button>
-              </>
             )}
           </div>
         </div>

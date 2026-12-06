@@ -83,6 +83,18 @@ import {
   filterReadableDocs,
   resolveDbActor,
 } from './server/localDbAuthz.ts';
+import {
+  generateSpanishB2BDraft,
+  searchVerifiedChileB2BLeads,
+} from './server/geminiB2BSearch.ts';
+import {
+  clearPinnedB2BAttachment,
+  getB2BMailTransportStatus,
+  getPinnedB2BAttachment,
+  MAX_B2B_PDF_BYTES,
+  savePinnedB2BAttachment,
+  sendB2BProposalEmail,
+} from './server/b2bProspectionService.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
 
@@ -1368,6 +1380,169 @@ app.delete('/api/uploads/:filename', requireAuth, requireRole(['admin', 'consult
     res.status(400).json({ error: err instanceof Error ? err.message : 'Nome de arquivo inválido.' });
   }
 });
+
+// -----------------------------------------------------------------------------
+// Módulo Prospecção B2B (exclusivo Admin) — Busca Grounded Gemini, PDF Fixo e Envio
+// -----------------------------------------------------------------------------
+const b2bSearchRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  maxReqs: 30,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Limite temporário de buscas B2B atingido. Aguarde alguns minutos e tente novamente.',
+});
+
+const b2bSendRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  maxReqs: 80,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Limite horário de envios B2B atingido. Aguarde antes de continuar os disparos.',
+});
+
+const b2bPdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_B2B_PDF_BYTES },
+});
+
+app.get('/api/b2b/status', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
+  const mail = getB2BMailTransportStatus();
+  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
+  const geminiReady = Boolean((process.env.GEMINI_API_KEY || '').trim() && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  res.json({
+    ok: true,
+    mail,
+    geminiReady,
+    pinnedAttachment: pinned.config,
+  });
+});
+
+app.post(
+  '/api/b2b/search',
+  requireAuth,
+  requireRole(['admin']),
+  b2bSearchRateLimit,
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        regiao?: unknown;
+        nicho?: unknown;
+        quantidade?: unknown;
+        existingEmails?: unknown;
+      };
+      const regiao = typeof body.regiao === 'string' ? body.regiao.trim() : '';
+      const nicho = typeof body.nicho === 'string' ? body.nicho.trim() : '';
+      const quantidade = Number(body.quantidade) || 5;
+      const existingEmails = Array.isArray(body.existingEmails)
+        ? body.existingEmails.filter((item): item is string => typeof item === 'string').slice(0, 2000)
+        : [];
+
+      const result = await searchVerifiedChileB2BLeads({
+        regiao,
+        nicho,
+        quantidade,
+        existingEmails,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao buscar empresas reais no Chile.';
+      res.status(400).json({ error: message });
+    }
+  },
+);
+
+app.post(
+  '/api/b2b/draft',
+  requireAuth,
+  requireRole(['admin']),
+  b2bSearchRateLimit,
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        empresa?: unknown;
+        responsavel?: unknown;
+        regiao?: unknown;
+        nicho?: unknown;
+        siteOuRede?: unknown;
+      };
+      const result = await generateSpanishB2BDraft({
+        empresa: typeof body.empresa === 'string' ? body.empresa : '',
+        responsavel: typeof body.responsavel === 'string' ? body.responsavel : '',
+        regiao: typeof body.regiao === 'string' ? body.regiao : 'Chile',
+        nicho: typeof body.nicho === 'string' ? body.nicho : 'Servicios Profesionales',
+        siteOuRede: typeof body.siteOuRede === 'string' ? body.siteOuRede : undefined,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao gerar rascunho em espanhol.';
+      res.status(400).json({ error: message });
+    }
+  },
+);
+
+app.post(
+  '/api/b2b/attachment',
+  requireAuth,
+  requireRole(['admin']),
+  uploadRateLimit,
+  (req: AuthedRequest, res: Response) => {
+    b2bPdfUpload.single('file')(req, res, (uploadErr) => {
+      if (uploadErr) {
+        const message = uploadErr instanceof Error ? uploadErr.message : 'Falha no upload do PDF institucional.';
+        res.status(400).json({ error: message });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: 'Selecione um arquivo PDF institucional (até 10 MB).' });
+        return;
+      }
+      try {
+        const config = savePinnedB2BAttachment({
+          uploadDir: UPLOAD_DIR,
+          buffer: req.file.buffer,
+          originalFilename: req.file.originalname || 'DM Integra Chile - Alianza B2B (ES).pdf',
+          uploadedBy: req.authUser?.email || req.authUser?.uid || 'admin',
+        });
+        res.json({ ok: true, pinnedAttachment: config });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'PDF inválido.' });
+      }
+    });
+  },
+);
+
+app.delete('/api/b2b/attachment', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
+  clearPinnedB2BAttachment(UPLOAD_DIR);
+  res.json({ ok: true });
+});
+
+app.post(
+  '/api/b2b/send',
+  requireAuth,
+  requireRole(['admin']),
+  b2bSendRateLimit,
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as {
+        to?: unknown;
+        cc?: unknown;
+        subject?: unknown;
+        body?: unknown;
+        attachPinnedPdf?: unknown;
+      };
+      const result = await sendB2BProposalEmail({
+        to: typeof body.to === 'string' ? body.to : '',
+        cc: typeof body.cc === 'string' ? body.cc : undefined,
+        subject: typeof body.subject === 'string' ? body.subject : '',
+        body: typeof body.body === 'string' ? body.body : '',
+        uploadDir: UPLOAD_DIR,
+        attachPinnedPdf: body.attachPinnedPdf !== false,
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao disparar o e-mail B2B.';
+      res.status(400).json({ error: message });
+    }
+  },
+);
 
 // -----------------------------------------------------------------------------
 // 1. /api/ai/diagnostico — Refina parecer orientativo (público ou autenticado)

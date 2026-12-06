@@ -1352,3 +1352,38 @@ export interface EmailReminderSchedulePolicy {
   updatedAt: string;
 }
 
+export type B2BProspectStatus = 'Pendente' | 'Rascunho Pronto' | 'Enviado' | 'Pulado';
+
+export interface B2BProspect {
+  id: string;
+  empresa: string;
+  responsavel: string;
+  regiao: string;
+  nicho: string;
+  email: string;
+  siteOuRede: string;
+  fonteVerificada: string;
+  status: B2BProspectStatus;
+  assuntoRascunho?: string;
+  corpoRascunho?: string;
+  cc?: string;
+  anexoNome?: string;
+  enviadoEm?: string;
+  enviadoPor?: string;
+  transportUsado?: 'smtp' | 'resend';
+  messageId?: string;
+  partnerIdConvertido?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface B2BProspectionAttachmentConfig {
+  id: 'default';
+  filename: string;
+  storedPath: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
+

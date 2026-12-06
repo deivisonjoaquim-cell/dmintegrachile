@@ -123,6 +123,7 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
         'apostila_apresentacoes',
         'legal',
         'parceiros',
+        'prospeccao_b2b',
         'admin_lembretes',
         'admin_site',
         'admin_regras',
@@ -178,6 +179,14 @@ describe('panelNavigation — Cadenced 6-Stage Consultancy Flow & RBAC', () => {
     assert.deepEqual(resolveLegacyPanelRoute('apostila_apresentacoes', 'assistente'), {
       hub: 'config',
       configTab: 'apostila_apresentacoes',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('prospeccao_b2b', 'admin'), {
+      hub: 'config',
+      configTab: 'prospeccao_b2b',
+    });
+    assert.deepEqual(resolveLegacyPanelRoute('prospeccao_b2b', 'consultor'), {
+      hub: 'config',
+      configTab: 'ferramentas',
     });
   });
 

@@ -5,6 +5,7 @@ import {
   isRecruitmentPartner,
   mapCategoryToPartnerTipo,
   matchesPartnerMacroGroup,
+  normalizePartnerExternalUrl,
   PARTNER_MACRO_GROUPS,
   resolvePartnerTipo,
   type PartnerMacroGroupId,
@@ -12,6 +13,9 @@ import {
 import { buildPartnerValidationSeals } from './trustedPartnersShowcase';
 
 export type PartnerAdminSortBy = 'avaliacao' | 'recentes' | 'nome' | 'publicados' | 'completude';
+export type PartnerStatusFilter = 'Todos' | Partner['statusHomologacao'];
+export type PartnerVisibilityFilter = 'Todos' | 'publicados' | 'ocultos';
+export type PartnerProposalSortBy = 'prioridade' | 'sla_urgencia' | 'recentes' | 'empresa';
 
 export interface PartnerProfileCompleteness {
   scorePct: number;
@@ -52,24 +56,186 @@ export function evaluatePartnerCompleteness(partner: Partner): PartnerProfileCom
   };
 }
 
+export interface AdminPartnerDirectoryFilters {
+  search: string;
+  pais: 'Todos' | 'Brasil' | 'Chile' | 'Ambos';
+  categoria: string;
+  tipoParceiro: 'Todos' | PartnerTipo;
+  macroGroup: PartnerMacroGroupId;
+  statusHomologacao: PartnerStatusFilter;
+  visibility: PartnerVisibilityFilter;
+  incompleteOnly: boolean;
+  sortBy: PartnerAdminSortBy;
+}
+
+export function filterAdminPartners(
+  partners: Partner[],
+  filters: AdminPartnerDirectoryFilters,
+): Partner[] {
+  const q = filters.search.trim().toLowerCase();
+  const filtered = partners.filter((p) => {
+    if (filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
+    if (filters.tipoParceiro !== 'Todos' && resolvePartnerTipo(p) !== filters.tipoParceiro) return false;
+    if (filters.categoria !== 'Todas' && p.categoria !== filters.categoria) return false;
+    if (filters.macroGroup !== 'Todos' && !matchesPartnerMacroGroup(p.categoria, filters.macroGroup)) return false;
+    if (filters.statusHomologacao !== 'Todos' && p.statusHomologacao !== filters.statusHomologacao) return false;
+    const published = isPartnerPublishedPublicly(p);
+    if (filters.visibility === 'publicados' && !published) return false;
+    if (filters.visibility === 'ocultos' && published) return false;
+    if (filters.incompleteOnly && evaluatePartnerCompleteness(p).scorePct >= 80) return false;
+    if (!q) return true;
+    const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
+    return `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.whatsapp} ${p.tabelaValoresComissao} ${p.descricaoPublica} ${sealsText}`
+      .toLowerCase()
+      .includes(q);
+  });
+  return sortAdminPartners(filtered, filters.sortBy);
+}
+
+function normalizeMatchText(value?: string | null): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function normalizePhoneDigits(value?: string | null): string {
+  return String(value || '').replace(/\D/g, '');
+}
+
+export interface DuplicatePartnerMatch {
+  partner: Partner;
+  reasons: string[];
+}
+
+export function findPotentialDuplicatePartners(
+  partners: Partner[],
+  candidate: Partial<Partner>,
+): DuplicatePartnerMatch[] {
+  const candName = normalizeMatchText(candidate.nome);
+  const candEmail = (candidate.email || '').trim().toLowerCase();
+  const candPhone = normalizePhoneDigits(candidate.whatsapp);
+
+  if (candName.length < 3 && !candEmail && candPhone.length < 8) {
+    return [];
+  }
+
+  const matches: DuplicatePartnerMatch[] = [];
+  for (const existing of partners) {
+    if (candidate.id && existing.id === candidate.id) continue;
+    const reasons: string[] = [];
+
+    const existingName = normalizeMatchText(existing.nome);
+    if (
+      candName.length >= 4 &&
+      existingName.length >= 4 &&
+      (existingName === candName || existingName.includes(candName) || candName.includes(existingName))
+    ) {
+      reasons.push('Nome semelhante');
+    }
+
+    const existingEmail = (existing.email || '').trim().toLowerCase();
+    if (candEmail && existingEmail && candEmail === existingEmail) {
+      reasons.push('Mesmo e-mail');
+    }
+
+    const existingPhone = normalizePhoneDigits(existing.whatsapp);
+    if (candPhone.length >= 8 && existingPhone.length >= 8) {
+      const candTail = candPhone.slice(-8);
+      const existingTail = existingPhone.slice(-8);
+      if (candTail === existingTail) {
+        reasons.push('Mesmo WhatsApp');
+      }
+    }
+
+    if (reasons.length > 0) {
+      matches.push({ partner: existing, reasons });
+    }
+  }
+
+  return matches.slice(0, 4);
+}
+
+export interface PartnerDraftValidationResult {
+  valid: boolean;
+  errors: string[];
+  publishWarnings: string[];
+}
+
+export function validatePartnerFormDraft(draft: Partial<Partner>): PartnerDraftValidationResult {
+  const errors: string[] = [];
+  const publishWarnings: string[] = [];
+
+  const nome = (draft.nome || '').trim();
+  if (nome.length < 2) {
+    errors.push('Informe o nome completo da empresa ou profissional (mínimo 2 caracteres).');
+  }
+
+  const email = (draft.email || '').trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    errors.push('O e-mail informado parece inválido. Corrija ou deixe em branco.');
+  }
+
+  const site = (draft.siteInstagram || '').trim();
+  if (site && !normalizePartnerExternalUrl(site)) {
+    errors.push('Site/Instagram inválido. Use https://... ou @usuario.');
+  }
+
+  const willPublish =
+    Boolean(draft.recomendadoAosClientes) &&
+    (draft.statusHomologacao || 'Ativo/Indicado') === 'Ativo/Indicado';
+
+  if (willPublish) {
+    if (!(draft.whatsapp || '').trim() && !email) {
+      publishWarnings.push('Nenhum canal de contato (WhatsApp ou e-mail) preenchido para clientes na vitrine.');
+    }
+    if ((draft.descricaoPublica || '').trim().length < 20) {
+      publishWarnings.push('Descrição pública curta ou ausente — adicione ao menos 20 caracteres para qualificar o card em /parceiros.');
+    }
+    if (!(draft.fotoProfissionalUrl || '').trim() && !(draft.logoUrl || '').trim()) {
+      publishWarnings.push('Sem foto profissional ou logo — a vitrine exibirá o retrato editorial padrão.');
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    publishWarnings,
+  };
+}
+
 export interface PartnerPillarCoverage {
   groupId: PartnerMacroGroupId;
   label: string;
   totalCount: number;
   publishedCount: number;
+  openProposalCount: number;
   hasGap: boolean;
 }
 
-export function computePartnerEcosystemCoverage(partners: Partner[]): PartnerPillarCoverage[] {
+export function computePartnerEcosystemCoverage(
+  partners: Partner[],
+  proposals: PartnerProposal[] = [],
+): PartnerPillarCoverage[] {
   const macroPillars = PARTNER_MACRO_GROUPS.filter((g) => g.id !== 'Todos');
+  const openProposals = proposals.filter((prop) => {
+    const st = normalizePartnerProposalStatus(prop.status);
+    return st === 'Pendente' || st === 'Em Análise';
+  });
+
   return macroPillars.map((group) => {
     const matched = partners.filter((p) => matchesPartnerMacroGroup(p.categoria, group.id));
     const publishedCount = matched.filter((p) => isPartnerPublishedPublicly(p)).length;
+    const openProposalCount = openProposals.filter((prop) =>
+      matchesPartnerMacroGroup(prop.categoria, group.id),
+    ).length;
     return {
       groupId: group.id,
       label: group.labelPt,
       totalCount: matched.length,
       publishedCount,
+      openProposalCount,
       hasGap: publishedCount === 0,
     };
   });
@@ -364,6 +530,18 @@ export function getAvailableStatusTransitions(
   return PARTNER_PROPOSAL_STATUSES.filter((st) => st !== normalized);
 }
 
+export function getProposalWaitingDays(
+  proposal: Pick<PartnerProposal, 'status' | 'createdAt'>,
+  nowMs: number = Date.now(),
+): number | null {
+  const st = normalizePartnerProposalStatus(proposal.status);
+  if (st !== 'Pendente' && st !== 'Em Análise') return null;
+  const createdMs = Date.parse(proposal.createdAt || '');
+  if (!Number.isFinite(createdMs)) return null;
+  const diffDays = Math.floor((nowMs - createdMs) / 86400000);
+  return Math.max(0, diffDays);
+}
+
 export function computeProposalPipelineCounts(
   proposals: Array<{ status?: string | null }>,
 ): ProposalPipelineCounts {
@@ -393,6 +571,8 @@ export interface AdminProposalFilters {
   search: string;
   status: 'Todas' | PartnerProposal['status'];
   pais?: 'Todos' | 'Brasil' | 'Chile' | 'Ambos';
+  macroGroup?: PartnerMacroGroupId;
+  sortBy?: PartnerProposalSortBy;
 }
 
 export function filterAdminProposals(
@@ -400,18 +580,39 @@ export function filterAdminProposals(
   filters: AdminProposalFilters,
 ): PartnerProposal[] {
   const q = filters.search.trim().toLowerCase();
+  const sortBy = filters.sortBy || 'prioridade';
   const normalizedList = proposals.map((p) => normalizePartnerProposalRecord(p));
   const filtered = normalizedList.filter((p) => {
     if (filters.status !== 'Todas' && p.status !== filters.status) return false;
     if (filters.pais && filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
+    if (filters.macroGroup && filters.macroGroup !== 'Todos' && !matchesPartnerMacroGroup(p.categoria, filters.macroGroup)) {
+      return false;
+    }
     if (!q) return true;
     const haystack = `${p.nome_empresa} ${p.responsavel} ${p.categoria} ${p.pais} ${p.cidade} ${p.email} ${p.proposta} ${p.mensagem}`.toLowerCase();
     return haystack.includes(q);
   });
 
+  const rank = (st: PartnerProposal['status']) =>
+    st === 'Pendente' ? 0 : st === 'Em Análise' ? 1 : st === 'Aprovado' ? 2 : 3;
+
   return [...filtered].sort((a, b) => {
-    const rank = (st: PartnerProposal['status']) =>
-      st === 'Pendente' ? 0 : st === 'Em Análise' ? 1 : st === 'Aprovado' ? 2 : 3;
+    if (sortBy === 'empresa') {
+      return a.nome_empresa.localeCompare(b.nome_empresa, 'pt-BR');
+    }
+    if (sortBy === 'recentes') {
+      return (b.createdAt || '').localeCompare(a.createdAt || '');
+    }
+    if (sortBy === 'sla_urgencia') {
+      const rankDiff = rank(a.status) - rank(b.status);
+      if (rankDiff !== 0) return rankDiff;
+      const isOpen = a.status === 'Pendente' || a.status === 'Em Análise';
+      // Mais antigas primeiro para filas abertas (prioridade de SLA)
+      return isOpen
+        ? (a.createdAt || '').localeCompare(b.createdAt || '')
+        : (b.createdAt || '').localeCompare(a.createdAt || '');
+    }
+    // Default: prioridade (Pendente -> Em Análise -> Aprovado -> Arquivado, mais recentes primeiro)
     const rankDiff = rank(a.status) - rank(b.status);
     if (rankDiff !== 0) return rankDiff;
     return (b.createdAt || '').localeCompare(a.createdAt || '');
@@ -500,4 +701,3 @@ export function buildEcosystemGapDraft(
     statusHomologacao: 'Ativo/Indicado',
   };
 }
-

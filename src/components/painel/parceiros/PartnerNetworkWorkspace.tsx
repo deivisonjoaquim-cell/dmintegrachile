@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Download,
+  ExternalLink,
   Globe,
   Plus,
+  Send,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -32,7 +34,6 @@ import {
   computePartnerNetworkMetrics,
   isPartnerPublishedPublicly,
   mapCategoryToPartnerTipo,
-  matchesPartnerMacroGroup,
   PARTNER_TIPOS,
   resolvePartnerTipo,
   type PartnerMacroGroupId,
@@ -45,12 +46,16 @@ import {
   computePartnerEcosystemCoverage,
   computeProposalPipelineCounts,
   evaluatePartnerCompleteness,
+  filterAdminPartners,
   filterAdminProposals,
   normalizePartnerProposalStatus,
   PARTNER_QUICK_TEMPLATES,
-  sortAdminPartners,
+  validatePartnerFormDraft,
   type PartnerAdminSortBy,
+  type PartnerProposalSortBy,
   type PartnerQuickTemplate,
+  type PartnerStatusFilter,
+  type PartnerVisibilityFilter,
 } from '../../../utils/partnerAdminMetrics';
 import {
   compactLegalSourcesForAi,
@@ -79,6 +84,7 @@ export interface PartnerNetworkWorkspaceProps {
   proposalsLastSyncedAt?: Date | null;
   legalSources: LegalSource[];
   requestedQuickCreatePartnerSeq?: number;
+  onOpenProspectionB2B?: () => void;
   onRefresh: () => Promise<void>;
   onRefreshPublic: () => Promise<void>;
 }
@@ -90,9 +96,9 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   partners,
   partnerProposals,
   proposalsLiveSynced = false,
-  proposalsLastSyncedAt = null,
   legalSources,
   requestedQuickCreatePartnerSeq = 0,
+  onOpenProspectionB2B,
   onRefresh,
   onRefreshPublic,
 }) => {
@@ -105,8 +111,9 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [partnerPaisFilter, setPartnerPaisFilter] = useState<'Todos' | 'Brasil' | 'Chile' | 'Ambos'>('Todos');
   const [partnerCatFilter, setPartnerCatFilter] = useState<string>('Todas');
   const [partnerTipoFilter, setPartnerTipoFilter] = useState<'Todos' | PartnerTipo>('Todos');
-  const [partnerMacroFilter, setPartnerMacroFilter] = useState<'Todos' | PartnerMacroGroupId>('Todos');
-  const [partnerVisibilityFilter, setPartnerVisibilityFilter] = useState<'Todos' | 'publicados' | 'ocultos'>('Todos');
+  const [partnerMacroFilter, setPartnerMacroFilter] = useState<PartnerMacroGroupId>('Todos');
+  const [partnerStatusFilter, setPartnerStatusFilter] = useState<PartnerStatusFilter>('Todos');
+  const [partnerVisibilityFilter, setPartnerVisibilityFilter] = useState<PartnerVisibilityFilter>('Todos');
   const [partnerSortBy, setPartnerSortBy] = useState<PartnerAdminSortBy>('avaliacao');
   const [partnerViewMode, setPartnerViewMode] = useState<'cards' | 'tabela'>('tabela');
   const [hideCommissions, setHideCommissions] = useState(false);
@@ -120,10 +127,14 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [proposalSearch, setProposalSearch] = useState('');
   const [proposalStatusFilter, setProposalStatusFilter] = useState<'Todas' | PartnerProposal['status']>('Todas');
   const [proposalPaisFilter, setProposalPaisFilter] = useState<'Todos' | 'Brasil' | 'Chile' | 'Ambos'>('Todos');
+  const [proposalMacroFilter, setProposalMacroFilter] = useState<PartnerMacroGroupId>('Todos');
+  const [proposalSortBy, setProposalSortBy] = useState<PartnerProposalSortBy>('prioridade');
+
+  // Menu unificado de Ações Secundárias (zero header bloat)
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Estados de Ação Individual
-  const [quickTemplateOpen, setQuickTemplateOpen] = useState(false);
-  const quickTemplateRef = useRef<HTMLDivElement | null>(null);
   const [copiedReferralId, setCopiedReferralId] = useState<string | null>(null);
   const [statusChangingPartnerId, setStatusChangingPartnerId] = useState<string | null>(null);
   const [ratingChangingPartnerId, setRatingChangingPartnerId] = useState<string | null>(null);
@@ -134,7 +145,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [aiPropProgress, setAiPropProgress] = useState<string | null>(null);
   const [savingProposalNotes, setSavingProposalNotes] = useState(false);
 
-  // Modais & Drawer (mantendo apenas ID para Drawer/Triagem para refletir updates ao vivo)
+  // Modais & Drawer
   const [inspectingPartnerId, setInspectingPartnerId] = useState<string | null>(null);
   const [reviewingProposalId, setReviewingProposalId] = useState<string | null>(null);
   const [partnerModal, setPartnerModal] = useState<Partial<Partner> | null>(null);
@@ -178,14 +189,14 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   }, [partners]);
 
   useEffect(() => {
-    if (!quickTemplateOpen) return;
+    if (!actionsMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (quickTemplateRef.current && !quickTemplateRef.current.contains(e.target as Node)) {
-        setQuickTemplateOpen(false);
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setActionsMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQuickTemplateOpen(false);
+      if (e.key === 'Escape') setActionsMenuOpen(false);
     };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -193,7 +204,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [quickTemplateOpen]);
+  }, [actionsMenuOpen]);
 
   // Métricas derivadas
   const partnerMetrics = useMemo(
@@ -202,8 +213,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   );
 
   const ecosystemCoverage = useMemo(
-    () => computePartnerEcosystemCoverage(partners),
-    [partners],
+    () => computePartnerEcosystemCoverage(partners, partnerProposals),
+    [partners, partnerProposals],
   );
 
   const proposalCounts = useMemo(
@@ -239,35 +250,32 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     return map;
   }, [partners]);
 
-  const filteredPartners = useMemo(() => {
-    const q = partnerSearch.trim().toLowerCase();
-    const filtered = partners.filter((p) => {
-      if (partnerPaisFilter !== 'Todos' && p.pais !== partnerPaisFilter) return false;
-      if (partnerTipoFilter !== 'Todos' && resolvePartnerTipo(p) !== partnerTipoFilter) return false;
-      if (partnerCatFilter !== 'Todas' && p.categoria !== partnerCatFilter) return false;
-      if (partnerMacroFilter !== 'Todos' && !matchesPartnerMacroGroup(p.categoria, partnerMacroFilter)) return false;
-      const published = isPartnerPublishedPublicly(p);
-      if (partnerVisibilityFilter === 'publicados' && !published) return false;
-      if (partnerVisibilityFilter === 'ocultos' && published) return false;
-      if (partnerIncompleteOnly && evaluatePartnerCompleteness(p).scorePct >= 80) return false;
-      if (!q) return true;
-      const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
-      return `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.tabelaValoresComissao} ${p.descricaoPublica} ${sealsText}`
-        .toLowerCase()
-        .includes(q);
-    });
-    return sortAdminPartners(filtered, partnerSortBy);
-  }, [
-    partners,
-    partnerSearch,
-    partnerPaisFilter,
-    partnerTipoFilter,
-    partnerCatFilter,
-    partnerMacroFilter,
-    partnerVisibilityFilter,
-    partnerIncompleteOnly,
-    partnerSortBy,
-  ]);
+  const filteredPartners = useMemo(
+    () =>
+      filterAdminPartners(partners, {
+        search: partnerSearch,
+        pais: partnerPaisFilter,
+        categoria: partnerCatFilter,
+        tipoParceiro: partnerTipoFilter,
+        macroGroup: partnerMacroFilter,
+        statusHomologacao: partnerStatusFilter,
+        visibility: partnerVisibilityFilter,
+        incompleteOnly: partnerIncompleteOnly,
+        sortBy: partnerSortBy,
+      }),
+    [
+      partners,
+      partnerSearch,
+      partnerPaisFilter,
+      partnerCatFilter,
+      partnerTipoFilter,
+      partnerMacroFilter,
+      partnerStatusFilter,
+      partnerVisibilityFilter,
+      partnerIncompleteOnly,
+      partnerSortBy,
+    ],
+  );
 
   const filteredProposals = useMemo(
     () =>
@@ -275,8 +283,17 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         search: proposalSearch,
         status: proposalStatusFilter,
         pais: proposalPaisFilter,
+        macroGroup: proposalMacroFilter,
+        sortBy: proposalSortBy,
       }),
-    [partnerProposals, proposalSearch, proposalStatusFilter, proposalPaisFilter],
+    [
+      partnerProposals,
+      proposalSearch,
+      proposalStatusFilter,
+      proposalPaisFilter,
+      proposalMacroFilter,
+      proposalSortBy,
+    ],
   );
 
   const selectedPartners = useMemo(
@@ -292,6 +309,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     () => (inspectingPartnerId ? partners.find((p) => p.id === inspectingPartnerId) || null : null),
     [partners, inspectingPartnerId],
   );
+
+  const originProposalForInspecting = useMemo(() => {
+    if (!inspectingPartner) return null;
+    return partnerProposals.find((p) => p.partnerIdVinculado === inspectingPartner.id) || null;
+  }, [inspectingPartner, partnerProposals]);
 
   const validationMediaPartner = useMemo(
     () => (validationMediaPartnerId ? partners.find((p) => p.id === validationMediaPartnerId) || null : null),
@@ -316,13 +338,13 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     );
   }
 
-  // Helpers de Filtro e Criação
   const clearAllDirectoryFilters = () => {
     setPartnerSearch('');
     setPartnerPaisFilter('Todos');
     setPartnerCatFilter('Todas');
     setPartnerTipoFilter('Todos');
     setPartnerMacroFilter('Todos');
+    setPartnerStatusFilter('Todos');
     setPartnerVisibilityFilter('Todos');
     setPartnerIncompleteOnly(false);
   };
@@ -345,7 +367,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   };
 
   const handleCreateFromQuickTemplate = (tpl: PartnerQuickTemplate) => {
-    setQuickTemplateOpen(false);
+    setActionsMenuOpen(false);
     setActiveTab('diretorio');
     setConvertingProposal(null);
     setPartnerModal({
@@ -379,7 +401,6 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     setActiveTab('diretorio');
   };
 
-  // Seleção em lote
   const toggleSelectPartner = (partnerId: string) => {
     setSelectedPartnerIds((prev) =>
       prev.includes(partnerId) ? prev.filter((id) => id !== partnerId) : [...prev, partnerId],
@@ -397,7 +418,6 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     }
   };
 
-  // Ações de Parceiros
   const handleTogglePartnerPublic = async (partner: Partner) => {
     if (togglingPartnerId) return;
     setTogglingPartnerId(partner.id);
@@ -411,8 +431,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       await syncPartnerAndPublic(updated, false, role);
       setFeedback(
         currentlyPublished
-          ? `Parceiro "${partner.nome}" desabilitado e removido da página pública (/parceiros).`
-          : `Parceiro "${partner.nome}" aprovado e publicado imediatamente em /parceiros.`,
+          ? `Parceiro "${partner.nome}" ocultado da vitrine pública (/parceiros).`
+          : `Parceiro "${partner.nome}" publicado na vitrine pública (/parceiros).`,
       );
       await Promise.all([onRefresh(), onRefreshPublic()]);
     } catch (err) {
@@ -441,7 +461,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       setFeedback(
         nextStatus === 'Ativo/Indicado'
           ? `Status de "${partner.nome}" atualizado para Ativo/Indicado.`
-          : `Status de "${partner.nome}" alterado para ${nextStatus} (oculto da vitrine pública).`,
+          : `Status de "${partner.nome}" alterado para ${nextStatus} (oculto da vitrine).`,
       );
       await Promise.all([onRefresh(), onRefreshPublic()]);
     } catch (err) {
@@ -479,8 +499,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       setValidationMediaPartnerId(null);
       setFeedback(
         options.approveAndPublish
-          ? `Selos, foto profissional e aprovação pública salvos para "${updated.nome}" (/parceiros atualizado).`
-          : `Selos de validação e foto profissional de "${updated.nome}" atualizados com sucesso.`,
+          ? `Selos, foto profissional e aprovação pública salvos para "${updated.nome}".`
+          : `Selos de validação e foto profissional de "${updated.nome}" atualizados.`,
       );
       await Promise.all([onRefresh(), onRefreshPublic()]);
     } finally {
@@ -502,8 +522,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       }
       setFeedback(
         approve
-          ? `${selectedPartners.length} parceiro(s) aprovado(s) e publicado(s) na vitrine /parceiros.`
-          : `${selectedPartners.length} parceiro(s) desabilitado(s) e ocultado(s) de /parceiros.`,
+          ? `${selectedPartners.length} parceiro(s) publicado(s) na vitrine /parceiros.`
+          : `${selectedPartners.length} parceiro(s) ocultado(s) da vitrine /parceiros.`,
       );
       setSelectedPartnerIds([]);
       await Promise.all([onRefresh(), onRefreshPublic()]);
@@ -557,6 +577,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   };
 
   const handleExportPartnersCsv = () => {
+    setActionsMenuOpen(false);
     const list = filteredPartners.length > 0 ? filteredPartners : partners;
     if (list.length === 0) {
       setErrorMsg('Nenhum parceiro na lista atual para exportar.');
@@ -627,9 +648,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         await navigator.clipboard.writeText(text);
       }
       setCopiedReferralId(partner.id);
-      setFeedback(
-        `Texto de indicação de "${partner.nome}" copiado (com aviso de escopo exclusivo de Visto e RUT).`,
-      );
+      setFeedback(`Texto de indicação de "${partner.nome}" copiado.`);
       window.setTimeout(() => {
         setCopiedReferralId((prev) => (prev === partner.id ? null : prev));
       }, 2600);
@@ -641,6 +660,12 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const handleSavePartner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!partnerModal || savingPartner) return;
+    const validation = validatePartnerFormDraft(partnerModal);
+    if (!validation.valid) {
+      setErrorMsg(validation.errors[0]);
+      return;
+    }
+
     setSavingPartner(true);
     setErrorMsg(null);
     try {
@@ -699,7 +724,6 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     }
   };
 
-  // Ações de Propostas B2B (Fluxo de Aprovação em Tempo Real no Firestore)
   const handleChangeProposalStatus = async (
     prop: PartnerProposal,
     nextStatus: PartnerProposalStatus,
@@ -726,7 +750,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         actorName: userProfile.nome || userProfile.email,
         motivoArquivamento: options?.motivoArquivamento,
       });
-      setFeedback(`Status de "${prop.nome_empresa}" atualizado para ${nextStatus} em tempo real.`);
+      setFeedback(`Status de "${prop.nome_empresa}" atualizado para ${nextStatus}.`);
       if (!proposalsLiveSynced) {
         await onRefresh();
       }
@@ -759,8 +783,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         role,
         'atualizar_notas_proposta',
       );
-      setFeedback(`Notas internas e síntese de "${prop.nome_empresa}" salvas.`);
-      await onRefresh();
+      setFeedback(`Notas internas de "${prop.nome_empresa}" salvas.`);
+      if (!proposalsLiveSynced) {
+        await onRefresh();
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar as notas da proposta.');
     } finally {
@@ -821,11 +847,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         role,
         'parecer_ia_proposta',
       );
-      setFeedback(
-        res.fallback || res.origem === 'regras'
-          ? `${res.origemLabel || 'Assistente de Regras SERMIG/BCN'}. ${res.mensagemUsuario || ''}`
-          : `Parecer gerado pela IA para "${prop.nome_empresa}". Revise antes de aprovar.`,
-      );
+      setFeedback(`Parecer gerado para "${prop.nome_empresa}". Revise antes de aprovar.`);
       if (!proposalsLiveSynced) {
         await onRefresh();
       }
@@ -848,6 +870,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         : undefined;
       let linkedPartnerId = existingLinked?.id;
       let approvedName = existingLinked?.nome || prop.nome_empresa;
+      let createdNewPartner = false;
 
       if (!linkedPartnerId) {
         const partnerId = makeId('part');
@@ -855,15 +878,16 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         await syncPartnerAndPublic(newPartner, true, role);
         linkedPartnerId = partnerId;
         approvedName = newPartner.nome;
+        createdNewPartner = true;
       }
 
       await updatePartnerProposalStatusAudited(prop, 'Aprovado', role, {
         actorName: userProfile.nome || userProfile.email,
         partnerIdVinculado: linkedPartnerId,
       });
-      setFeedback(`Parceiro "${approvedName}" aprovado e sincronizado em tempo real.`);
+      setFeedback(`Parceiro "${approvedName}" aprovado e publicado em /parceiros.`);
       await Promise.all([
-        proposalsLiveSynced ? Promise.resolve() : onRefresh(),
+        createdNewPartner || !proposalsLiveSynced ? onRefresh() : Promise.resolve(),
         onRefreshPublic(),
       ]);
     } catch (err) {
@@ -900,79 +924,101 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         await deletePartnerProposalAudited(prop, role);
         if (reviewingProposalId === prop.id) setReviewingProposalId(null);
         setFeedback(`Proposta de "${prop.nome_empresa}" excluída.`);
-        await onRefresh();
+        if (!proposalsLiveSynced) {
+          await onRefresh();
+        }
       },
     });
   };
 
   return (
     <div className="space-y-5">
-      {/* Header Executivo */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      {/* Header Executivo Enxuto (1 CTA principal + 1 menu de ações secundárias) */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
             Rede de Parceiros &amp; Propostas
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Curadoria de parceiros independentes, cobertura por ecossistema, triagem B2B e comissões isoladas da vitrine
+            Curadoria de parceiros independentes, cobertura por pilar e triagem de propostas B2B
           </p>
         </div>
 
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
-          <a
-            href="#/parceiros"
-            title="Abrir Vitrine Pública de Parceiros"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
-          >
-            <Globe className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-            Vitrine
-          </a>
-          <a
-            href="#/seja-parceiro"
-            title="Abrir Página B2B de Candidatura"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
-          >
-            Página B2B
-          </a>
-          <button
-            type="button"
-            onClick={handleExportPartnersCsv}
-            title="Exportar parceiros filtrados em CSV"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            CSV
-          </button>
-
-          <div ref={quickTemplateRef} className="relative">
+        <div className="flex items-center gap-2 shrink-0">
+          {role === 'admin' && onOpenProspectionB2B && (
             <button
               type="button"
-              aria-expanded={quickTemplateOpen}
-              onClick={() => setQuickTemplateOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
+              onClick={onOpenProspectionB2B}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#C9A86A]/60 bg-[#C9A86A]/10 text-xs font-semibold text-[#8C6D14] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#C9A86A]" />
-              Modelos
+              <Send className="w-3.5 h-3.5" />
+              Prospecção B2B
+            </button>
+          )}
+
+          <div ref={actionsMenuRef} className="relative">
+            <button
+              type="button"
+              aria-expanded={actionsMenuOpen}
+              onClick={() => setActionsMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
+            >
+              Ações
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
-            {quickTemplateOpen && (
-              <div className="absolute right-0 mt-1.5 w-72 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0D1422] shadow-xl z-30 p-1.5 space-y-1">
-                <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Pré-preencher ficha por perfil
-                </p>
-                {PARTNER_QUICK_TEMPLATES.map((tpl) => (
+
+            {actionsMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-72 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0D1422] shadow-xl z-30 divide-y divide-slate-100 dark:divide-[#1E293B] overflow-hidden">
+                <div className="p-1.5 space-y-0.5">
+                  <p className="px-2.5 py-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Modelos rápidos de cadastro
+                  </p>
+                  {PARTNER_QUICK_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => handleCreateFromQuickTemplate(tpl)}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] transition-colors flex items-start gap-2"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#C9A86A] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {tpl.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {tpl.categoria} · {tpl.pais}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="p-1.5 space-y-0.5">
                   <button
-                    key={tpl.id}
                     type="button"
-                    onClick={() => handleCreateFromQuickTemplate(tpl)}
-                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] transition-colors"
+                    onClick={handleExportPartnersCsv}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
                   >
-                    <p className="text-xs font-semibold text-slate-900 dark:text-white">{tpl.label}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {tpl.categoria} · {tpl.pais} · {tpl.moedaNegociacao}
-                    </p>
+                    <Download className="w-3.5 h-3.5 text-slate-400" />
+                    Exportar lista atual (CSV)
                   </button>
-                ))}
+                  <a
+                    href="#/parceiros"
+                    onClick={() => setActionsMenuOpen(false)}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                    Abrir Vitrine Pública (/parceiros)
+                  </a>
+                  <a
+                    href="#/seja-parceiro"
+                    onClick={() => setActionsMenuOpen(false)}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                    Abrir Página B2B (/seja-parceiro)
+                  </a>
+                </div>
               </div>
             )}
           </div>
@@ -983,8 +1029,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
               setActiveTab('diretorio');
               openBlankPartnerModal();
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
-            style={{ backgroundColor: 'var(--color-primary)' }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-xs font-semibold text-white whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Novo Parceiro
@@ -992,8 +1037,8 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         </div>
       </div>
 
-      {/* KPI Strip Executivo (4 cards interativos) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* KPI Strip Unificado (superfície única com divisórias hairline) */}
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-xl overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#1E293B]">
         <button
           type="button"
           onClick={() => {
@@ -1001,18 +1046,18 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setPartnerVisibilityFilter('publicados');
             setPartnerIncompleteOnly(false);
           }}
-          className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-4 transition-colors ${
+          className={`text-left px-4 py-3.5 transition-colors ${
             activeTab === 'diretorio' && partnerVisibilityFilter === 'publicados'
-              ? 'border-[#146B43] dark:border-emerald-500'
-              : 'border-slate-200 dark:border-[#1E293B] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
+              ? 'bg-emerald-50/50 dark:bg-emerald-950/20'
+              : 'hover:bg-slate-50 dark:hover:bg-[#111C30]'
           }`}
         >
           <p className="text-xs text-slate-500 dark:text-slate-400">Publicados na Vitrine</p>
-          <p className="text-2xl font-bold text-[#146B43] dark:text-emerald-400 font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#146B43] dark:text-emerald-400 font-mono tabular-nums mt-0.5">
             {partnerMetrics.publishedCount}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-            {partnerMetrics.hiddenCount} oculto(s) · {partnerMetrics.totalPartners} no total
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+            {partnerMetrics.hiddenCount} oculto(s) · {partnerMetrics.totalPartners} total
           </p>
         </button>
 
@@ -1022,17 +1067,17 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setActiveTab('propostas');
             setProposalStatusFilter(proposalCounts.Pendente > 0 ? 'Pendente' : 'Todas');
           }}
-          className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-4 transition-colors ${
+          className={`text-left px-4 py-3.5 transition-colors ${
             activeTab === 'propostas'
-              ? 'border-[#0F3D91] dark:border-[#60A5FA]'
-              : 'border-slate-200 dark:border-[#1E293B] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
+              ? 'bg-[#0F3D91]/5 dark:bg-[#0F3D91]/20'
+              : 'hover:bg-slate-50 dark:hover:bg-[#111C30]'
           }`}
         >
           <p className="text-xs text-slate-500 dark:text-slate-400">Propostas em Aberto</p>
-          <p className="text-2xl font-bold text-[#0F3D91] dark:text-[#60A5FA] font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-[#0F3D91] dark:text-[#60A5FA] font-mono tabular-nums mt-0.5">
             {proposalCounts.openCount}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             {proposalCounts.Pendente} pendente(s) · {proposalCounts['Em Análise']} em análise
           </p>
         </button>
@@ -1040,17 +1085,17 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         <button
           type="button"
           onClick={() => setActiveTab('ecossistema')}
-          className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-4 transition-colors ${
+          className={`text-left px-4 py-3.5 transition-colors ${
             activeTab === 'ecossistema'
-              ? 'border-[#8C6D14] dark:border-[#E5C77B]'
-              : 'border-slate-200 dark:border-[#1E293B] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
+              ? 'bg-amber-50/40 dark:bg-amber-950/20'
+              : 'hover:bg-slate-50 dark:hover:bg-[#111C30]'
           }`}
         >
           <p className="text-xs text-slate-500 dark:text-slate-400">Cobertura do Ecossistema</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
             {activePillarsCount}/{ecosystemCoverage.length}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             {ecosystemCoverage.length - activePillarsCount === 0
               ? 'Todos os pilares ativos'
               : `${ecosystemCoverage.length - activePillarsCount} lacuna(s) sem vitrine`}
@@ -1064,20 +1109,20 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setPartnerVisibilityFilter('Todos');
             setPartnerIncompleteOnly(incompletePartnersCount > 0);
           }}
-          className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-4 transition-colors ${
+          className={`text-left px-4 py-3.5 transition-colors ${
             activeTab === 'diretorio' && partnerIncompleteOnly
-              ? 'border-amber-500'
-              : 'border-slate-200 dark:border-[#1E293B] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
+              ? 'bg-amber-50/40 dark:bg-amber-950/20'
+              : 'hover:bg-slate-50 dark:hover:bg-[#111C30]'
           }`}
         >
-          <p className="text-xs text-slate-500 dark:text-slate-400">Qualidade &amp; Completude</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400">Qualidade das Fichas</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
             {avgPartnerCompleteness}%
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
             {incompletePartnersCount > 0
-              ? `${incompletePartnersCount} ficha(s) < 80%`
-              : 'Fichas padronizadas'}
+              ? `${incompletePartnersCount} ficha(s) abaixo de 80%`
+              : 'Todas padronizadas'}
           </p>
         </button>
       </div>
@@ -1117,7 +1162,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
               onClick={() => setActiveTab(item.id)}
               className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors tabular-nums ${
                 active
-                  ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#60A5FA] dark:border-[#60A5FA]'
+                  ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0F3D91] dark:text-[#60A5FA]'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -1169,6 +1214,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           partnerCatFilter={partnerCatFilter}
           partnerTipoFilter={partnerTipoFilter}
           partnerMacroFilter={partnerMacroFilter}
+          partnerStatusFilter={partnerStatusFilter}
           partnerVisibilityFilter={partnerVisibilityFilter}
           partnerSortBy={partnerSortBy}
           partnerViewMode={partnerViewMode}
@@ -1183,6 +1229,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onPaisFilterChange={setPartnerPaisFilter}
           onCatFilterChange={setPartnerCatFilter}
           onTipoFilterChange={setPartnerTipoFilter}
+          onStatusFilterChange={setPartnerStatusFilter}
           onClearMacroFilter={() => setPartnerMacroFilter('Todos')}
           onVisibilityFilterChange={setPartnerVisibilityFilter}
           onSortByChange={setPartnerSortBy}
@@ -1208,12 +1255,6 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
           onCopyReferral={(p) => void handleCopyReferralMessage(p)}
           onDeletePartner={requestDeletePartner}
-          onCreateHrPartner={() =>
-            openBlankPartnerModal({
-              categoria: 'Recrutamento / RH',
-              tipoParceiro: 'Recrutamento/RH',
-            })
-          }
         />
       )}
 
@@ -1223,12 +1264,12 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           totalCount={partnerProposals.length}
           filteredProposals={filteredProposals}
           pipelineCounts={proposalCounts}
-          liveSynced={proposalsLiveSynced}
-          lastSyncedAt={proposalsLastSyncedAt}
           viewMode={proposalViewMode}
           search={proposalSearch}
           statusFilter={proposalStatusFilter}
           paisFilter={proposalPaisFilter}
+          macroFilter={proposalMacroFilter}
+          sortBy={proposalSortBy}
           aiPropLoadingId={aiPropLoadingId}
           aiPropProgress={aiPropProgress}
           approvingPropId={approvingPropId}
@@ -1237,10 +1278,13 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onSearchChange={setProposalSearch}
           onStatusFilterChange={setProposalStatusFilter}
           onPaisFilterChange={setProposalPaisFilter}
+          onClearMacroFilter={() => setProposalMacroFilter('Todos')}
+          onSortByChange={setProposalSortBy}
           onClearFilters={() => {
             setProposalSearch('');
             setProposalStatusFilter('Todas');
             setProposalPaisFilter('Todos');
+            setProposalMacroFilter('Todos');
           }}
           onInspectProposal={(prop) => setReviewingProposalId(prop.id)}
           onChangeStatus={(prop, nextStatus) => void handleChangeProposalStatus(prop, nextStatus)}
@@ -1262,6 +1306,23 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setPartnerMacroFilter(groupId);
             setActiveTab('diretorio');
           }}
+          onFilterDirectoryByCountry={(pais) => {
+            clearAllDirectoryFilters();
+            setPartnerPaisFilter(pais);
+            setActiveTab('diretorio');
+          }}
+          onFilterProposalsByPillar={(groupId) => {
+            setProposalSearch('');
+            setProposalStatusFilter('Todas');
+            setProposalPaisFilter('Todos');
+            setProposalMacroFilter(groupId);
+            setActiveTab('propostas');
+          }}
+          onViewAllIncomplete={() => {
+            clearAllDirectoryFilters();
+            setPartnerIncompleteOnly(true);
+            setActiveTab('diretorio');
+          }}
           onCreateForGap={(groupId) => {
             setActiveTab('diretorio');
             openBlankPartnerModal(buildEcosystemGapDraft(groupId, makeId('part')));
@@ -1274,10 +1335,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         />
       )}
 
-      {/* Drawer de Inspeção Rápida do Parceiro */}
+      {/* Drawer de Inspeção Rápida */}
       {inspectingPartner && (
         <PartnerDetailDrawer
           partner={inspectingPartner}
+          originProposal={originProposalForInspecting}
           hideCommissions={hideCommissions}
           canDelete={canDeletePartners}
           togglingPublic={togglingPartnerId === inspectingPartner.id}
@@ -1300,25 +1362,26 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         />
       )}
 
-      {/* Modal de Triagem B2B de Proposta */}
+      {/* Modal de Triagem B2B */}
       {reviewingProposal && (
         <ProposalReviewModal
           proposal={reviewingProposal}
           role={role}
           linkedPartner={linkedPartnerForReview}
-          liveSynced={proposalsLiveSynced}
           analyzingAi={aiPropLoadingId === reviewingProposal.id}
           aiProgress={aiPropProgress}
           updatingStatus={updatingProposalId === reviewingProposal.id}
           approving={approvingPropId !== null}
           savingNotes={savingProposalNotes}
           onClose={() => setReviewingProposalId(null)}
-          onChangeStatus={(p, nextStatus) => void handleChangeProposalStatus(p, nextStatus)}
+          onChangeStatus={(p, nextStatus, motivo) =>
+            void handleChangeProposalStatus(p, nextStatus, { motivoArquivamento: motivo })
+          }
           onAnalyzeAi={(p) => void handleAnalyzeProposalIa(p, Boolean(p.parecerIa))}
           onSaveNotes={handleSaveProposalNotes}
           onApproveImmediate={(p) => void handleApproveProposalImmediate(p)}
           onConvertAndEdit={handleConvertAndEditProposal}
-          onArchive={(p) => void handleArchiveProposal(p)}
+          onArchive={(p, motivo) => void handleArchiveProposal(p, motivo)}
           onDelete={requestDeleteProposal}
           onInspectLinkedPartner={(partner) => {
             setActiveTab('diretorio');
@@ -1327,10 +1390,11 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         />
       )}
 
-      {/* Modal de Cadastro / Edição / Conversão de Parceiro */}
+      {/* Modal de Cadastro / Edição */}
       {partnerModal && (
         <PartnerFormModal
           partner={partnerModal}
+          existingPartners={partners}
           isExisting={partners.some((p) => p.id === partnerModal.id)}
           sourceProposal={convertingProposal}
           role={role}
@@ -1344,6 +1408,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           }}
           onSubmit={handleSavePartner}
           onRequestDelete={requestDeletePartner}
+          onInspectExisting={(existing) => setInspectingPartnerId(existing.id)}
         />
       )}
 
@@ -1359,7 +1424,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         />
       )}
 
-      {/* Confirmação Segura de Exclusão / Recusa */}
+      {/* Confirmação Segura */}
       <ConfirmActionModal
         open={Boolean(confirmModal)}
         title={confirmModal?.title || 'Confirmar'}

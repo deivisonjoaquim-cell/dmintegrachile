@@ -23,6 +23,7 @@ import {
   RefreshCw,
   Scale,
   Search,
+  Send,
   Settings,
   Sun,
   UserCheck,
@@ -87,6 +88,9 @@ const PainelLembretesConfigAdmin = lazyWithRetry(() =>
 );
 const PainelParceirosLegal = lazyWithRetry(() =>
   import('../components/painel/PainelParceirosLegal').then((m) => ({ default: m.PainelParceirosLegal })),
+);
+const AdminB2BProspectionTab = lazyWithRetry(() =>
+  import('../components/painel/AdminB2BProspectionTab').then((m) => ({ default: m.AdminB2BProspectionTab })),
 );
 import { subscribeStaffDocumentChat } from '../services/chatService';
 import { reportAppError } from '../services/errorService';
@@ -1091,6 +1095,24 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                           setMobileMenuOpen(false);
                         },
                       },
+                      ...(role === 'admin'
+                        ? [
+                            {
+                              id: 'prospeccao_b2b',
+                              label: 'Prospecção B2B',
+                              title: 'Busca de empresas reais no Chile, rascunhos em espanhol e disparo sequencial com PDF',
+                              icon: <Send className="w-4 h-4 shrink-0" />,
+                              active: activeHub === 'config' && configTab === 'prospeccao_b2b',
+                              badge: 0,
+                              onClick: () => {
+                                setActiveHub('config');
+                                setConfigTab('prospeccao_b2b');
+                                setSelectedCaseId(null);
+                                setMobileMenuOpen(false);
+                              },
+                            },
+                          ]
+                        : []),
                       {
                         id: 'legal',
                         label: 'Base Legal',
@@ -1680,6 +1702,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                         </span>
                         {hubBadges.parceiros > 0 && <span className="font-mono tabular-nums">{hubBadges.parceiros}</span>}
                       </button>
+                      {role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveHub('config');
+                            setConfigTab('prospeccao_b2b');
+                            setSelectedCaseId(null);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                            activeHub === 'config' && configTab === 'prospeccao_b2b'
+                              ? 'text-white'
+                              : 'text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                          }`}
+                          style={
+                            activeHub === 'config' && configTab === 'prospeccao_b2b'
+                              ? { backgroundColor: 'var(--color-primary)' }
+                              : undefined
+                          }
+                        >
+                          <span className="flex items-center gap-2">
+                            <Send className="w-4 h-4 shrink-0" />
+                            <span>Prospecção B2B</span>
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -2197,8 +2245,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     onRefresh={handleRefreshAll}
                     onRefreshPublic={refreshPublicData}
                     onOpenCase={handleOpenCase}
+                    onOpenProspectionB2B={
+                      role === 'admin'
+                        ? () => {
+                            setActiveHub('config');
+                            setConfigTab('prospeccao_b2b');
+                            setSelectedCaseId(null);
+                          }
+                        : undefined
+                    }
                   />
                 )}
+
+              {activeHub === 'config' && configTab === 'prospeccao_b2b' && role === 'admin' && (
+                <AdminB2BProspectionTab
+                  role={userProfile.role}
+                  userProfile={userProfile}
+                  partners={effectiveWorkspace.partners}
+                  onRefresh={handleRefreshAll}
+                  onRefreshPublic={refreshPublicData}
+                  onOpenPartners={() => {
+                    setActiveHub('config');
+                    setConfigTab('parceiros');
+                    setSelectedCaseId(null);
+                  }}
+                />
+              )}
 
               {activeHub === 'config' && configTab === 'admin_lembretes' && role === 'admin' && (
                 <PainelLembretesConfigAdmin
