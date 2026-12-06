@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildB2BHistoryCsv,
+  buildGmailComposeUrl,
+  buildMailtoUrl,
   buildPartnerFromB2BProspect,
   buildProspectDocumentId,
+  buildSpanishFollowUpB2BEmail,
   buildStandardSpanishB2BEmail,
   computeB2BQueueCounts,
   deduplicateProspectBatch,
@@ -10,6 +14,7 @@ import {
   isRealBusinessEmail,
   MANDATORY_B2B_SIGNATURE,
   mapNicheToPartnerCategory,
+  parseBulkProspectText,
 } from './b2bProspection';
 
 test('isRealBusinessEmail accepts valid corporate emails and blocks invented/placeholder addresses', () => {
@@ -132,14 +137,81 @@ test('mapNicheToPartnerCategory, buildProspectDocumentId, buildPartnerFromB2BPro
     { status: 'Pendente' },
     { status: 'Rascunho Pronto' },
     { status: 'Enviado' },
-    { status: 'Enviado' },
+    { status: 'Respondeu', partnerIdConvertido: 'part_123' },
     { status: 'Pulado' },
   ]);
   assert.deepEqual(counts, {
     total: 5,
     Pendente: 1,
     'Rascunho Pronto': 1,
-    Enviado: 2,
+    Enviado: 1,
+    Respondeu: 1,
     Pulado: 1,
+    convertidos: 1,
   });
+});
+
+test('follow-up Spanish draft, Gmail/mailto links, bulk paste parser, and CSV export work securely', () => {
+  const followUp = buildSpanishFollowUpB2BEmail({
+    empresa: 'Sur Propiedades SpA',
+    responsavel: 'Carolina Vega',
+    regiao: 'Valdivia',
+    nicho: 'Corredoras de Propiedades',
+  });
+  assert.match(followUp.subject, /Seguimiento/);
+  assert.match(followUp.body, /Estimado\/a Carolina Vega,/);
+  assert.ok(followUp.body.endsWith(MANDATORY_B2B_SIGNATURE));
+
+  const gmailUrl = buildGmailComposeUrl({
+    to: 'contacto@surpropiedades.cl',
+    cc: 'copia@dmintegrachile.com',
+    subject: 'Alianza B2B',
+    body: 'Hola equipo',
+  });
+  assert.ok(gmailUrl.startsWith('https://mail.google.com/mail/?'));
+  assert.match(gmailUrl, /view=cm/);
+  assert.match(gmailUrl, /to=contacto%40surpropiedades\.cl/);
+
+  const mailtoUrl = buildMailtoUrl({
+    to: 'contacto@surpropiedades.cl',
+    subject: 'Alianza B2B',
+    body: 'Hola',
+  });
+  assert.ok(mailtoUrl.startsWith('mailto:contacto%40surpropiedades.cl?'));
+
+  const parsed = parseBulkProspectText(
+    [
+      'Empresa;Email;Regiao;Site',
+      'Lago Propiedades;ventas@lagopropiedades.cl;Villarrica;https://lagopropiedades.cl',
+      'contacto@andessur.cl',
+      'Duplicada;existente@duplicada.cl;Temuco',
+    ].join('\n'),
+    { regiao: 'Pucón', nicho: 'Corredoras de Propiedades' },
+    ['existente@duplicada.cl'],
+  );
+  assert.equal(parsed.accepted.length, 2);
+  assert.equal(parsed.discardedDuplicates, 1);
+  assert.equal(parsed.accepted[0].empresa, 'Lago Propiedades');
+  assert.equal(parsed.accepted[1].empresa, 'Andessur');
+
+  const csv = buildB2BHistoryCsv([
+    {
+      id: 'b2b_1',
+      empresa: '=HYPERLINK("http://evil")',
+      responsavel: 'Ana',
+      regiao: 'Temuco',
+      nicho: 'Imobiliária',
+      email: 'ana@real.cl',
+      siteOuRede: 'https://real.cl',
+      fonteVerificada: 'https://real.cl',
+      status: 'Respondeu',
+      transportUsado: 'gmail_web',
+      notasInternas: '+56 9 1234 5678',
+      createdAt: '2026-12-01T10:00:00Z',
+      updatedAt: '2026-12-01T12:00:00Z',
+    },
+  ]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.match(csv, /"'\+56 9 1234 5678"/);
 });

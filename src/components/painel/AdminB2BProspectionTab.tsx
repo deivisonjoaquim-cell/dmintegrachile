@@ -3,15 +3,24 @@ import {
   AlertCircle,
   ArrowRight,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Copy,
+  Download,
   ExternalLink,
+  Eye,
+  FileSpreadsheet,
   FileText,
   Globe,
   History,
+  Info,
   Loader2,
   Mail,
+  MessageSquareReply,
   Paperclip,
+  PenLine,
   Plus,
   RefreshCw,
   Search,
@@ -26,6 +35,7 @@ import {
 } from 'lucide-react';
 import {
   deleteB2BProspect,
+  downloadPinnedB2BPdf,
   fetchB2BProspects,
   fetchB2BServerStatus,
   generateB2BDraftViaGemini,
@@ -33,6 +43,7 @@ import {
   saveB2BProspect,
   searchB2BLeadsViaGemini,
   sendB2BEmailViaServer,
+  sendB2BTestEmailViaServer,
   uploadPinnedB2BPdf,
   type B2BEngineStatus,
   type B2BGroundingSource,
@@ -40,6 +51,7 @@ import {
 } from '../../services/b2bProspectionClient';
 import { makeId, syncPartnerAndPublic } from '../../services/firestoreService';
 import type {
+  B2BDeliveryTransport,
   B2BProspect,
   B2BProspectStatus,
   B2BProspectionAttachmentConfig,
@@ -48,8 +60,12 @@ import type {
   UserRole,
 } from '../../types/domain';
 import {
+  buildB2BHistoryCsv,
+  buildGmailComposeUrl,
+  buildMailtoUrl,
   buildPartnerFromB2BProspect,
   buildProspectDocumentId,
+  buildSpanishFollowUpB2BEmail,
   buildStandardSpanishB2BEmail,
   CHILE_NICHE_PRESETS,
   CHILE_REGION_PRESETS,
@@ -57,6 +73,7 @@ import {
   ensureMandatoryB2BSignature,
   isRealBusinessEmail,
   normalizeProspectEmail,
+  parseBulkProspectText,
 } from '../../utils/b2bProspection';
 
 interface AdminB2BProspectionTabProps {
@@ -69,6 +86,7 @@ interface AdminB2BProspectionTabProps {
 }
 
 type B2BViewTab = 'fila' | 'historico';
+type AddDrawerMode = 'single' | 'bulk';
 
 const STATUS_BADGE_STYLES: Record<B2BProspectStatus, string> = {
   Pendente:
@@ -77,8 +95,18 @@ const STATUS_BADGE_STYLES: Record<B2BProspectStatus, string> = {
     'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
   Enviado:
     'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
+  Respondeu:
+    'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/60',
   Pulado:
     'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700',
+};
+
+const TRANSPORT_LABELS: Record<B2BDeliveryTransport, string> = {
+  smtp: 'SMTP',
+  brevo: 'Brevo',
+  resend: 'Resend',
+  gmail_web: 'Gmail Web',
+  mailto: 'App E-mail',
 };
 
 function formatFileSize(bytes: number): string {
@@ -123,6 +151,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [engineStatus, setEngineStatus] = useState<B2BEngineStatus | null>(null);
   const [pinnedAttachment, setPinnedAttachment] = useState<B2BProspectionAttachmentConfig | null>(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [testingMail, setTestingMail] = useState(false);
+  const [showMailSetupGuide, setShowMailSetupGuide] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // Search form state
@@ -140,8 +170,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   } | null>(null);
   const [showSources, setShowSources] = useState(false);
 
-  // Manual lead drawer
+  // Manual & Bulk lead drawer
   const [showManualForm, setShowManualForm] = useState(false);
+  const [addDrawerMode, setAddDrawerMode] = useState<AddDrawerMode>('single');
   const [manualDraft, setManualDraft] = useState({
     empresa: '',
     responsavel: '',
@@ -150,6 +181,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     nicho: CHILE_NICHE_PRESETS[0],
     siteOuRede: '',
   });
+  const [bulkText, setBulkText] = useState('');
   const [savingManual, setSavingManual] = useState(false);
 
   // Queue & Review Studio state
@@ -159,10 +191,13 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [draftCc, setDraftCc] = useState('');
   const [draftSubject, setDraftSubject] = useState('');
   const [draftBody, setDraftBody] = useState('');
+  const [draftNotes, setDraftNotes] = useState('');
+  const [previewMode, setPreviewMode] = useState(false);
   const [attachPdfEnabled, setAttachPdfEnabled] = useState(true);
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // History filters
   const [historyQuery, setHistoryQuery] = useState('');
@@ -209,6 +244,13 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
   const counts = useMemo(() => computeB2BQueueCounts(prospects), [prospects]);
 
+  const funnelStats = useMemo(() => {
+    const naFila = counts.Pendente + counts['Rascunho Pronto'];
+    const enviadosTotal = counts.Enviado + counts.Respondeu;
+    const responseRate = enviadosTotal > 0 ? Math.round((counts.Respondeu / enviadosTotal) * 100) : 0;
+    return { naFila, enviadosTotal, responseRate };
+  }, [counts]);
+
   const selectedProspect = useMemo(
     () => prospects.find((p) => p.id === selectedId) || null,
     [prospects, selectedId],
@@ -238,16 +280,58 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         p.email.toLowerCase().includes(q) ||
         p.regiao.toLowerCase().includes(q) ||
         p.nicho.toLowerCase().includes(q) ||
-        (p.responsavel || '').toLowerCase().includes(q)
+        (p.responsavel || '').toLowerCase().includes(q) ||
+        (p.notasInternas || '').toLowerCase().includes(q)
       );
     });
   }, [prospects, historyQuery, historyStatus, historyRegion]);
 
-  // Populate editor when selecting a prospect; auto-generate Spanish draft if pending and empty
+  // Compose URLs for zero-config instant delivery via Gmail Web or native Mail app
+  const ensuredBodyPreview = useMemo(
+    () => ensureMandatoryB2BSignature(draftBody),
+    [draftBody],
+  );
+
+  const gmailComposeUrl = useMemo(
+    () =>
+      buildGmailComposeUrl({
+        to: draftTo,
+        cc: draftCc,
+        subject: draftSubject,
+        body: ensuredBodyPreview,
+      }),
+    [draftTo, draftCc, draftSubject, ensuredBodyPreview],
+  );
+
+  const mailtoComposeUrl = useMemo(
+    () =>
+      buildMailtoUrl({
+        to: draftTo,
+        cc: draftCc,
+        subject: draftSubject,
+        body: ensuredBodyPreview,
+      }),
+    [draftTo, draftCc, draftSubject, ensuredBodyPreview],
+  );
+
+  const copyToClipboard = async (text: string, key: string, message: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setFeedback(message);
+      setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2200);
+    } catch {
+      setErrorMsg('Não foi possível copiar para a área de transferência.');
+    }
+  };
+
+  // Populate editor when selecting a prospect; auto-generate Spanish draft if pending and cloud AI ready
   const hydrateEditorForProspect = useCallback(
     async (prospect: B2BProspect, autoAiIfEmpty: boolean) => {
       setDraftTo(prospect.email);
       setDraftCc(prospect.cc || '');
+      setDraftNotes(prospect.notasInternas || '');
+      setPreviewMode(false);
 
       if (prospect.assuntoRascunho && prospect.corpoRascunho) {
         setDraftSubject(prospect.assuntoRascunho);
@@ -307,6 +391,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setDraftCc('');
       setDraftSubject('');
       setDraftBody('');
+      setDraftNotes('');
       return;
     }
     if (lastHydratedIdRef.current === selectedProspect.id) return;
@@ -329,7 +414,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     [],
   );
 
-  // Smart Lead Search via Gemini + Google Search Grounding
+  // Smart Lead Search (Gemini + Free Live Chilean Directories fallback)
   const handleSearchLeads = async (e: React.FormEvent) => {
     e.preventDefault();
     if (searching) return;
@@ -439,14 +524,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         empresa: manualDraft.empresa.trim(),
         responsavel: manualDraft.responsavel.trim(),
         regiao: manualDraft.regiao.trim() || 'Chile',
-        nicho: manualDraft.nicho.trim() || 'Corredora de Propiedades',
+        nicho: manualDraft.nicho.trim() || 'Corredoras de Propiedades',
       });
       const saved = await saveB2BProspect({
         id: buildProspectDocumentId(cleanEmail),
         empresa: manualDraft.empresa.trim(),
         responsavel: manualDraft.responsavel.trim() || 'Equipo Directivo',
         regiao: manualDraft.regiao.trim() || 'Chile',
-        nicho: manualDraft.nicho.trim() || 'Corredora de Propiedades',
+        nicho: manualDraft.nicho.trim() || 'Corredoras de Propiedades',
         email: cleanEmail,
         siteOuRede: manualDraft.siteOuRede.trim(),
         fonteVerificada: manualDraft.siteOuRede.trim() || 'Curadoria manual do administrador',
@@ -471,6 +556,78 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setFeedback(`Empresa "${saved.empresa}" adicionada à fila sequencial.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao adicionar empresa manualmente.');
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const handleBulkImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setFeedback(null);
+    if (!bulkText.trim()) {
+      setErrorMsg('Cole pelo menos uma linha com e-mail comercial para importar.');
+      return;
+    }
+
+    const existingEmails = prospects.map((p) => normalizeProspectEmail(p.email));
+    const parsed = parseBulkProspectText(
+      bulkText,
+      { regiao: regiao || 'Chile', nicho: nicho || 'Corredoras de Propiedades' },
+      existingEmails,
+    );
+
+    if (parsed.accepted.length === 0) {
+      setErrorMsg(
+        parsed.discardedDuplicates > 0
+          ? `Todos os ${parsed.discardedDuplicates} e-mail(s) colados já constam no histórico (trava anti-duplicidade).`
+          : 'Nenhum e-mail comercial válido foi encontrado no texto colado.',
+      );
+      return;
+    }
+
+    setSavingManual(true);
+    try {
+      const now = new Date().toISOString();
+      const created: B2BProspect[] = [];
+      for (const item of parsed.accepted) {
+        const standard = buildStandardSpanishB2BEmail({
+          empresa: item.empresa,
+          responsavel: item.responsavel,
+          regiao: item.regiao,
+          nicho: item.nicho,
+        });
+        const saved = await saveB2BProspect({
+          id: buildProspectDocumentId(item.email),
+          empresa: item.empresa,
+          responsavel: item.responsavel,
+          regiao: item.regiao,
+          nicho: item.nicho,
+          email: item.email,
+          siteOuRede: item.siteOuRede,
+          fonteVerificada: item.fonteVerificada,
+          status: 'Pendente',
+          assuntoRascunho: standard.subject,
+          corpoRascunho: standard.body,
+          createdAt: now,
+          updatedAt: now,
+        });
+        created.push(saved);
+      }
+
+      if (created.length > 0) {
+        setProspects((prev) => [...created, ...prev]);
+        lastHydratedIdRef.current = null;
+        setSelectedId(created[0].id);
+        setActiveView('fila');
+      }
+      setBulkText('');
+      setShowManualForm(false);
+      setFeedback(
+        `${created.length} empresa(s) importada(s) para a fila (${parsed.discardedDuplicates} duplicada(s), ${parsed.discardedInvalid} inválida(s)).`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao importar lista de empresas.');
     } finally {
       setSavingManual(false);
     }
@@ -509,6 +666,31 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
+  const handleDownloadPinnedPdf = async () => {
+    if (!pinnedAttachment) return;
+    setErrorMsg(null);
+    try {
+      await downloadPinnedB2BPdf(pinnedAttachment.filename);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao baixar PDF institucional.');
+    }
+  };
+
+  const handleTestMailTransport = async () => {
+    if (testingMail) return;
+    setErrorMsg(null);
+    setFeedback(null);
+    setTestingMail(true);
+    try {
+      const res = await sendB2BTestEmailViaServer(userProfile.email || undefined);
+      setFeedback(res.message);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha no teste de envio de e-mail.');
+    } finally {
+      setTestingMail(false);
+    }
+  };
+
   const handleRegenerateDraftAi = async () => {
     if (!selectedProspect || generatingDraft) return;
     setErrorMsg(null);
@@ -526,10 +708,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setDraftBody(ensuredBody);
       const saved = await saveB2BProspect({
         ...selectedProspect,
-        status: selectedProspect.status === 'Enviado' ? 'Enviado' : 'Rascunho Pronto',
+        status:
+          selectedProspect.status === 'Enviado' || selectedProspect.status === 'Respondeu'
+            ? selectedProspect.status
+            : 'Rascunho Pronto',
         assuntoRascunho: aiDraft.subject,
         corpoRascunho: ensuredBody,
         cc: draftCc.trim() || undefined,
+        notasInternas: draftNotes.trim() || undefined,
       });
       setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
       setFeedback(
@@ -554,7 +740,20 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     });
     setDraftSubject(tpl.subject);
     setDraftBody(tpl.body);
-    setFeedback('Modelo institucional padrão em espanhol aplicado com assinatura fixa.');
+    setFeedback('Modelo de 1º contato em espanhol aplicado com assinatura fixa.');
+  };
+
+  const handleApplyFollowUpTemplate = () => {
+    if (!selectedProspect) return;
+    const tpl = buildSpanishFollowUpB2BEmail({
+      empresa: selectedProspect.empresa,
+      responsavel: selectedProspect.responsavel,
+      regiao: selectedProspect.regiao,
+      nicho: selectedProspect.nicho,
+    });
+    setDraftSubject(tpl.subject);
+    setDraftBody(tpl.body);
+    setFeedback('Modelo de Follow-up gentil em espanhol aplicado com assinatura fixa.');
   };
 
   const handleSaveDraftOnly = async () => {
@@ -569,10 +768,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         cc: draftCc.trim() || undefined,
         assuntoRascunho: draftSubject.trim(),
         corpoRascunho: bodyWithSig,
-        status: selectedProspect.status === 'Enviado' ? 'Enviado' : 'Rascunho Pronto',
+        notasInternas: draftNotes.trim() || undefined,
+        status:
+          selectedProspect.status === 'Enviado' || selectedProspect.status === 'Respondeu'
+            ? selectedProspect.status
+            : 'Rascunho Pronto',
       });
       setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
-      setFeedback('Rascunho salvo.');
+      setFeedback('Rascunho e notas salvos.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Não foi possível salvar o rascunho.');
     }
@@ -584,6 +787,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     try {
       const saved = await saveB2BProspect({
         ...selectedProspect,
+        notasInternas: draftNotes.trim() || undefined,
         status: 'Pulado',
       });
       const updated = prospects.map((item) => (item.id === saved.id ? saved : item));
@@ -595,6 +799,72 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
+  const handleMarkResponded = async (prospect: B2BProspect) => {
+    setErrorMsg(null);
+    try {
+      const nextStatus: B2BProspectStatus =
+        prospect.status === 'Respondeu' ? 'Enviado' : 'Respondeu';
+      const saved = await saveB2BProspect({
+        ...prospect,
+        ...(selectedProspect?.id === prospect.id ? { notasInternas: draftNotes.trim() || undefined } : {}),
+        status: nextStatus,
+      });
+      setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+      setFeedback(
+        nextStatus === 'Respondeu'
+          ? `"${saved.empresa}" marcada como Respondeu! Você já pode convertê-la em Parceiro Oficial.`
+          : `Status de "${saved.empresa}" retornado para Enviado.`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao atualizar status de resposta.');
+    }
+  };
+
+  // Register assisted send (Gmail Web / Mailto) in Firestore and advance queue
+  const handleMarkAssistedSent = async (channel: 'gmail_web' | 'mailto') => {
+    if (!selectedProspect || sendingEmail) return;
+    setErrorMsg(null);
+    setFeedback(null);
+
+    const targetEmail = normalizeProspectEmail(draftTo);
+    if (!isRealBusinessEmail(targetEmail)) {
+      setErrorMsg('Informe um e-mail destinatário comercial válido antes de registrar o envio.');
+      return;
+    }
+
+    const ensuredBody = ensureMandatoryB2BSignature(draftBody);
+    setDraftBody(ensuredBody);
+    setSendingEmail(true);
+    try {
+      const isFollowUp = Boolean(selectedProspect.enviadoEm);
+      const saved = await saveB2BProspect({
+        ...selectedProspect,
+        email: targetEmail,
+        cc: draftCc.trim() || undefined,
+        assuntoRascunho: draftSubject.trim(),
+        corpoRascunho: ensuredBody,
+        notasInternas: draftNotes.trim() || undefined,
+        status: selectedProspect.status === 'Respondeu' ? 'Respondeu' : 'Enviado',
+        enviadoEm: new Date().toISOString(),
+        enviadoPor: userProfile.email || userProfile.nome || 'admin',
+        transportUsado: channel,
+        anexoNome: attachPdfEnabled && pinnedAttachment ? pinnedAttachment.filename : undefined,
+        followUpCount: isFollowUp ? (selectedProspect.followUpCount || 0) + 1 : selectedProspect.followUpCount || 0,
+      });
+      const updated = prospects.map((item) => (item.id === saved.id ? saved : item));
+      setProspects(updated);
+      setFeedback(
+        `Envio via ${TRANSPORT_LABELS[channel]} registrado para ${saved.empresa} (${saved.email}). Avançando para o próximo contato.`,
+      );
+      selectNextPending(updated, saved.id);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao registrar envio no histórico.');
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  // Automatic server-side send (SMTP / Brevo / Resend) with pinned PDF attached
   const handleSendProposal = async () => {
     if (!selectedProspect || sendingEmail) return;
     setErrorMsg(null);
@@ -619,30 +889,37 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         attachPinnedPdf: Boolean(attachPdfEnabled && pinnedAttachment),
       });
 
+      const isFollowUp = Boolean(selectedProspect.enviadoEm);
       const saved = await saveB2BProspect({
         ...selectedProspect,
         email: targetEmail,
         cc: draftCc.trim() || undefined,
         assuntoRascunho: draftSubject.trim(),
         corpoRascunho: ensuredBody,
-        status: 'Enviado',
+        notasInternas: draftNotes.trim() || undefined,
+        status: selectedProspect.status === 'Respondeu' ? 'Respondeu' : 'Enviado',
         enviadoEm: result.sentAt,
         enviadoPor: userProfile.email || userProfile.nome || 'admin',
         transportUsado: result.transport,
         messageId: result.messageId,
         anexoNome: result.attachedFilename || undefined,
+        followUpCount: isFollowUp ? (selectedProspect.followUpCount || 0) + 1 : selectedProspect.followUpCount || 0,
       });
 
       const updated = prospects.map((item) => (item.id === saved.id ? saved : item));
       setProspects(updated);
       setFeedback(
-        `Proposta enviada para ${saved.empresa} (${saved.email})${
+        `Proposta enviada automaticamente (${TRANSPORT_LABELS[result.transport]}) para ${saved.empresa} (${saved.email})${
           result.attachedFilename ? ` com anexo ${result.attachedFilename}` : ''
         }. Avançando para o próximo contato.`,
       );
       selectNextPending(updated, saved.id);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Falha ao enviar proposta B2B.');
+      const msg = err instanceof Error ? err.message : 'Falha ao enviar proposta B2B.';
+      setErrorMsg(msg);
+      if (msg.includes('Secrets') || msg.includes('SMTP')) {
+        setShowMailSetupGuide(true);
+      }
     } finally {
       setSendingEmail(false);
     }
@@ -671,6 +948,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
       const saved = await saveB2BProspect({
         ...prospect,
+        status: 'Respondeu',
         partnerIdConvertido: partnerId,
       });
       setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
@@ -705,6 +983,21 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
+  const handleExportCsv = () => {
+    if (historyFiltered.length === 0) return;
+    const csv = buildB2BHistoryCsv(historyFiltered);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `prospeccao-b2b-dm-integra-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setFeedback(`Exportados ${historyFiltered.length} registro(s) em CSV.`);
+  };
+
   if (role !== 'admin') {
     return (
       <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
@@ -714,7 +1007,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   }
 
   return (
-    <div className="space-y-5" data-testid="b2b-prospection-workspace">
+    <div className="space-y-4" data-testid="b2b-prospection-workspace">
       {/* Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
@@ -728,7 +1021,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Busque empresas reais no Chile (Gemini ou busca pública gratuita), revise propostas em espanhol uma a uma e envie com o PDF institucional anexado.
+            Descubra empresas reais no Chile gratuitamente, revise propostas em espanhol 1 a 1 e dispare via servidor (SMTP/Brevo/Resend) ou em 1 clique pelo Gmail.
           </p>
         </div>
 
@@ -746,9 +1039,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           >
             <Send className="w-3.5 h-3.5 shrink-0" />
             Fila de Disparo
-            <span className="font-mono tabular-nums opacity-85">
-              ({counts.Pendente + counts['Rascunho Pronto']})
-            </span>
+            <span className="font-mono tabular-nums opacity-85">({funnelStats.naFila})</span>
           </button>
           <button
             type="button"
@@ -764,6 +1055,60 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             Histórico de Envios
             <span className="font-mono tabular-nums opacity-85">({counts.total})</span>
           </button>
+        </div>
+      </div>
+
+      {/* Compact Executive Funnel KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Na Fila para Envio</p>
+          <div className="flex items-baseline justify-between mt-1">
+            <span className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">
+              {funnelStats.naFila}
+            </span>
+            <span className="text-[11px] text-amber-700 dark:text-amber-300 tabular-nums">
+              {counts.Pendente} pendentes
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Propostas Enviadas</p>
+          <div className="flex items-baseline justify-between mt-1">
+            <span className="text-xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              {funnelStats.enviadosTotal}
+            </span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              de {counts.total} leads
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Empresas que Responderam</p>
+          <div className="flex items-baseline justify-between mt-1">
+            <span className="text-xl font-bold text-violet-700 dark:text-violet-300 tabular-nums">
+              {counts.Respondeu}
+            </span>
+            <span className="text-[11px] text-violet-700 dark:text-violet-300 tabular-nums">
+              {funnelStats.responseRate}% resposta
+            </span>
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Parceiros Oficiais</p>
+          <div className="flex items-baseline justify-between mt-1">
+            <span className="text-xl font-bold text-[#8C6D14] dark:text-[#E5C77B] tabular-nums">
+              {counts.convertidos}
+            </span>
+            {onOpenPartners && (
+              <button
+                type="button"
+                onClick={onOpenPartners}
+                className="text-[11px] font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
+              >
+                Abrir rede →
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -813,80 +1158,169 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         </div>
       )}
 
-      {/* Compact Institutional PDF + Mail Transport Bar */}
-      <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl border border-[#C9A86A]/40 bg-[#C9A86A]/10 flex items-center justify-center text-[#8C6D14] dark:text-[#E5C77B] shrink-0">
-            <Paperclip className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                Anexo Institucional Fixo
-              </span>
-              {pinnedAttachment ? (
-                <span
-                  data-testid="b2b-pinned-pdf-badge"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium border border-[#C9A86A]/50 bg-[#C9A86A]/15 text-[#7A5D10] dark:text-[#E5C77B] truncate max-w-xs sm:max-w-md"
-                >
-                  <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{pinnedAttachment.filename}</span>
-                  <span className="font-mono text-[11px] opacity-75 shrink-0">
-                    ({formatFileSize(pinnedAttachment.sizeBytes)})
-                  </span>
-                </span>
-              ) : (
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Nenhum PDF fixado — envie DM Integra Chile - Alianza B2B (ES).pdf
-                </span>
-              )}
+      {/* Institutional PDF + Mail Transport Bar */}
+      <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
+        <div className="px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl border border-[#C9A86A]/40 bg-[#C9A86A]/10 flex items-center justify-center text-[#8C6D14] dark:text-[#E5C77B] shrink-0">
+              <Paperclip className="w-4 h-4" />
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              {mailStatus?.ready
-                ? `${mailStatus.hint} Remetente: ${mailStatus.fromLabel}`
-                : mailStatus?.hint || 'Envio real configurado via SMTP (Gmail App Password) ou Resend.'}
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                  Anexo Institucional & Canal de Disparo
+                </span>
+                {pinnedAttachment ? (
+                  <span
+                    data-testid="b2b-pinned-pdf-badge"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium border border-[#C9A86A]/50 bg-[#C9A86A]/15 text-[#7A5D10] dark:text-[#E5C77B] truncate max-w-xs sm:max-w-md"
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{pinnedAttachment.filename}</span>
+                    <span className="font-mono text-[11px] opacity-75 shrink-0">
+                      ({formatFileSize(pinnedAttachment.sizeBytes)})
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Nenhum PDF fixado — envie DM Integra Chile - Alianza B2B (ES).pdf
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                <span
+                  data-testid="b2b-mail-status-label"
+                  className={`text-[11px] font-medium ${
+                    mailStatus?.ready
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {mailStatus?.ready
+                    ? `${mailStatus.hint} Remetente: ${mailStatus.fromLabel}`
+                    : 'Envio via Gmail Web pronto agora (1 clique) · Envio automático pelo servidor opcional'}
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <input
-            ref={pdfInputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            className="hidden"
-            onChange={(e) => void handleUploadPinnedPdf(e.target.files?.[0])}
-          />
-          <button
-            type="button"
-            disabled={uploadingPdf}
-            onClick={() => pdfInputRef.current?.click()}
-            data-testid="b2b-upload-pdf-btn"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#172640] disabled:opacity-50"
-          >
-            {uploadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-            {pinnedAttachment ? 'Trocar PDF' : 'Fixar PDF Institucional'}
-          </button>
-          {pinnedAttachment && (
+          <div className="flex items-center flex-wrap gap-2 shrink-0">
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(e) => void handleUploadPinnedPdf(e.target.files?.[0])}
+            />
             <button
               type="button"
-              onClick={() => void handleRemovePinnedPdf()}
-              title="Remover PDF fixo"
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
+              disabled={uploadingPdf}
+              onClick={() => pdfInputRef.current?.click()}
+              data-testid="b2b-upload-pdf-btn"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#172640] disabled:opacity-50"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              {uploadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              {pinnedAttachment ? 'Trocar PDF' : 'Fixar PDF'}
             </button>
-          )}
+            {pinnedAttachment && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadPinnedPdf()}
+                  title="Baixar PDF institucional"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#152238]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Baixar PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRemovePinnedPdf()}
+                  title="Remover PDF fixo"
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+
+            {mailStatus?.ready ? (
+              <button
+                type="button"
+                disabled={testingMail}
+                onClick={() => void handleTestMailTransport()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 disabled:opacity-50"
+              >
+                {testingMail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                Testar Envio
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="b2b-toggle-mail-guide"
+                onClick={() => setShowMailSetupGuide((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20"
+              >
+                <Info className="w-3.5 h-3.5" />
+                Ativar envio automático
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMailSetupGuide ? 'rotate-180' : ''}`} />
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Collapsible Guided Automatic Mail Setup Reference (no secret inputs in UI) */}
+        {showMailSetupGuide && !mailStatus?.ready && (
+          <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-[#1A2A42] bg-slate-50/70 dark:bg-[#09111F] text-xs space-y-2.5">
+            <p className="text-slate-700 dark:text-slate-200 font-medium">
+              Você já pode enviar todas as propostas agora clicando em <strong>Abrir no Gmail</strong> (abaixo) + <strong>Registrar Enviado</strong>. Se quiser que o servidor dispare automaticamente com o PDF anexado, adicione <strong>apenas uma</strong> das opções gratuitas abaixo em <strong>Settings &gt; Secrets</strong>:
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  1. Gmail Direto (Grátis · até 500/dia)
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Gere uma Senha de App (16 dígitos) em Conta Google &gt; Segurança &gt; Senhas de app e defina:
+                </p>
+                <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
+                  GMAIL_USER · GMAIL_APP_PASSWORD
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  2. Brevo API (Grátis · 300/dia)
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Crie conta gratuita em brevo.com, gere sua chave SMTP/API e defina:
+                </p>
+                <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
+                  BREVO_API_KEY · BREVO_FROM
+                </p>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  3. Resend API (Grátis · 100/dia)
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Crie conta em resend.com com domínio verificado e defina:
+                </p>
+                <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
+                  RESEND_API_KEY · RESEND_FROM
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Smart Lead Finder (Gemini API + Google Search Grounding) */}
+      {/* Smart Lead Finder */}
       <form
         onSubmit={handleSearchLeads}
         className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Sparkles className="w-4 h-4 text-[#B48A3E] dark:text-[#E5C77B]" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               Buscador Inteligente de Empresas no Chile
@@ -894,7 +1328,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {engineStatus?.activeSearchLabel ||
                 'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap)'}{' '}
-              · Trava anti-duplicidade ativa ({counts.total} registrados)
+              · Trava anti-duplicidade ({counts.total})
             </span>
           </div>
           <button
@@ -904,7 +1338,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-[#E5C77B]"
           >
             <Plus className="w-3.5 h-3.5" />
-            {showManualForm ? 'Fechar cadastro manual' : 'Adicionar lead manual'}
+            {showManualForm ? 'Fechar cadastro/importação' : 'Adicionar manual / Importar lista'}
           </button>
         </div>
 
@@ -996,7 +1430,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           </div>
         </div>
 
-        {/* Last Search Grounding Summary */}
+        {/* Last Search Summary */}
         {lastSearchSummary && (
           <div className="pt-2.5 border-t border-slate-100 dark:border-[#1B2B44] space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1046,17 +1480,38 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         )}
       </form>
 
-      {/* Manual Lead Quick Drawer */}
+      {/* Manual Single Lead & Bulk CSV/Paste Import Drawer */}
       {showManualForm && (
-        <form
-          onSubmit={handleAddManualLead}
+        <div
           data-testid="b2b-manual-lead-form"
           className="rounded-2xl border border-[#C9A86A]/45 bg-amber-50/40 dark:bg-[#111B2E] p-4 space-y-3"
         >
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-              Inserir Empresa Verificada Manualmente na Fila
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddDrawerMode('single')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                  addDrawerMode === 'single'
+                    ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
+                }`}
+              >
+                Adicionar 1 empresa
+              </button>
+              <button
+                type="button"
+                data-testid="b2b-bulk-mode-tab"
+                onClick={() => setAddDrawerMode('bulk')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                  addDrawerMode === 'bulk'
+                    ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
+                }`}
+              >
+                Importar lista / CSV em lote
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setShowManualForm(false)}
@@ -1065,66 +1520,101 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <input
-              required
-              value={manualDraft.empresa}
-              onChange={(e) => setManualDraft((d) => ({ ...d, empresa: e.target.value }))}
-              placeholder="Nome da empresa / corretora *"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-            <input
-              value={manualDraft.responsavel}
-              onChange={(e) => setManualDraft((d) => ({ ...d, responsavel: e.target.value }))}
-              placeholder="Responsável ou equipe"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-            <input
-              required
-              type="email"
-              value={manualDraft.email}
-              onChange={(e) => setManualDraft((d) => ({ ...d, email: e.target.value }))}
-              placeholder="E-mail comercial verificado *"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-            <input
-              value={manualDraft.regiao}
-              onChange={(e) => setManualDraft((d) => ({ ...d, regiao: e.target.value }))}
-              placeholder="Cidade / Região no Chile"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-            <input
-              value={manualDraft.nicho}
-              onChange={(e) => setManualDraft((d) => ({ ...d, nicho: e.target.value }))}
-              placeholder="Nicho / Rubro"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-            <input
-              value={manualDraft.siteOuRede}
-              onChange={(e) => setManualDraft((d) => ({ ...d, siteOuRede: e.target.value }))}
-              placeholder="Site ou rede social verificada (https://...)"
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowManualForm(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={savingManual}
-              data-testid="b2b-manual-lead-save-btn"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold disabled:opacity-50"
-            >
-              {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-              Adicionar à Fila
-            </button>
-          </div>
-        </form>
+
+          {addDrawerMode === 'single' ? (
+            <form onSubmit={handleAddManualLead} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <input
+                  required
+                  value={manualDraft.empresa}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, empresa: e.target.value }))}
+                  placeholder="Nome da empresa / corretora *"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+                <input
+                  value={manualDraft.responsavel}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, responsavel: e.target.value }))}
+                  placeholder="Responsável ou equipe"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+                <input
+                  required
+                  type="email"
+                  value={manualDraft.email}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, email: e.target.value }))}
+                  placeholder="E-mail comercial verificado *"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+                <input
+                  value={manualDraft.regiao}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, regiao: e.target.value }))}
+                  placeholder="Cidade / Região no Chile"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+                <input
+                  value={manualDraft.nicho}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, nicho: e.target.value }))}
+                  placeholder="Nicho / Rubro"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+                <input
+                  value={manualDraft.siteOuRede}
+                  onChange={(e) => setManualDraft((d) => ({ ...d, siteOuRede: e.target.value }))}
+                  placeholder="Site ou rede social verificada (https://...)"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManualForm(false)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingManual}
+                  data-testid="b2b-manual-lead-save-btn"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold disabled:opacity-50"
+                >
+                  {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  Adicionar à Fila
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleBulkImport} className="space-y-2.5">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                Cole uma empresa por linha no formato <span className="font-mono">Empresa; email@empresa.cl; Cidade; Nicho; https://site.cl</span> (ou apenas os e-mails). A trava anti-duplicidade remove contatos já abordados automaticamente.
+              </p>
+              <textarea
+                rows={5}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={'Andes Propiedades; contacto@andespropiedades.cl; Pucón; Corredoras de Propiedades; https://andespropiedades.cl\nSur Contabilidad; info@surcontabilidad.cl; Puerto Varas; Contabilidad'}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs font-mono text-slate-900 dark:text-slate-100"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManualForm(false)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingManual}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold disabled:opacity-50"
+                >
+                  {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+                  Importar para a Fila
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       )}
 
       {/* MAIN SUB-VIEW 1: SEQUENTIAL DISPATCH QUEUE + REVIEW STUDIO */}
@@ -1154,6 +1644,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     { id: 'Pendente', label: 'Pendente', count: counts.Pendente },
                     { id: 'Rascunho Pronto', label: 'Rascunho', count: counts['Rascunho Pronto'] },
                     { id: 'Enviado', label: 'Enviado', count: counts.Enviado },
+                    { id: 'Respondeu', label: 'Respondeu', count: counts.Respondeu },
                     { id: 'Pulado', label: 'Pulado', count: counts.Pulado },
                   ] as const
                 ).map((item) => (
@@ -1173,7 +1664,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               </div>
             </div>
 
-            <div className="max-h-[600px] overflow-y-auto divide-y divide-slate-100 dark:divide-[#18263D]">
+            <div className="max-h-[650px] overflow-y-auto divide-y divide-slate-100 dark:divide-[#18263D]">
               {loadingList ? (
                 <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-col items-center gap-2">
                   <Loader2 className="w-5 h-5 animate-spin text-[#C9A86A]" />
@@ -1186,7 +1677,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     Nenhum contato nesta visualização
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Use o buscador acima para descobrir empresas reais no Chile ou adicione um lead manual.
+                    Use o buscador acima para descobrir empresas reais no Chile ou importe uma lista.
                   </p>
                 </div>
               ) : (
@@ -1238,7 +1729,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   Selecione um contato ou busque um novo lote no Chile
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  No modo sequencial, a IA personaliza a proposta em espanhol para cada empresa da fila e você revisa, ajusta e aprova antes de disparar.
+                  No modo sequencial, você revisa a proposta em espanhol de uma empresa por vez, dispara pelo servidor ou em 1 clique no Gmail e avança automaticamente para o próximo contato.
                 </p>
               </div>
             ) : (
@@ -1255,6 +1746,11 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                       >
                         {selectedProspect.status}
                       </span>
+                      {selectedProspect.transportUsado && (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132036] text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                          via {TRANSPORT_LABELS[selectedProspect.transportUsado]}
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
                       {selectedProspect.responsavel || 'Equipo Directivo'} · {selectedProspect.regiao} ·{' '}
@@ -1288,38 +1784,70 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {/* Template & Preview Actions */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       disabled={generatingDraft}
                       onClick={() => void handleRegenerateDraftAi()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 disabled:opacity-50"
                     >
                       {generatingDraft ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Sparkles className="w-3.5 h-3.5" />
                       )}
-                      {generatingDraft ? 'Gerando em espanhol...' : 'Personalizar com IA'}
+                      {generatingDraft ? 'Gerando...' : 'Personalizar'}
                     </button>
                     <button
                       type="button"
                       onClick={handleApplyStandardTemplate}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Modelo padrão
+                      <RefreshCw className="w-3 h-3" />
+                      1º Contato
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyFollowUpTemplate}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]"
+                    >
+                      Follow-up
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                        previewMode
+                          ? 'border-[#0B1F33] bg-[#0B1F33] text-white dark:border-[#C9A86A] dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                          : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]'
+                      }`}
+                    >
+                      {previewMode ? <PenLine className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      {previewMode ? 'Editar' : 'Prévia'}
                     </button>
                   </div>
                 </div>
 
-                {/* Editable Email Composer */}
+                {/* Editable Email Composer OR Formatted Preview */}
                 <div className="p-4 sm:p-5 space-y-3.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                        Para (E-mail comercial verificado)
-                      </label>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                          Para (E-mail comercial verificado)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyToClipboard(draftTo, 'email', 'E-mail copiado para a área de transferência.')
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#0B1F33] dark:text-slate-400 dark:hover:text-[#E5C77B]"
+                        >
+                          {copiedKey === 'email' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                          Copiar
+                        </button>
+                      </div>
                       <input
                         type="email"
                         value={draftTo}
@@ -1344,9 +1872,25 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                      Assunto
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                        Assunto
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyToClipboard(
+                            `${draftSubject}\n\n${ensuredBodyPreview}`,
+                            'full',
+                            'Assunto e corpo da proposta copiados.',
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#0B1F33] dark:text-slate-400 dark:hover:text-[#E5C77B]"
+                      >
+                        {copiedKey === 'full' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        Copiar proposta completa
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={draftSubject}
@@ -1356,57 +1900,94 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                        Corpo do E-mail (Espanhol · assinatura oficial garantida)
+                  {previewMode ? (
+                    <div className="rounded-xl border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#08101D] p-4 sm:p-5">
+                      <div className="max-w-2xl mx-auto rounded-lg border border-slate-200 bg-white text-slate-900 overflow-hidden shadow-sm">
+                        <div className="h-1 bg-gradient-to-r from-[#0B1F33] via-[#C9A86A] to-[#0B1F33]" />
+                        <div className="p-5 space-y-3 text-xs leading-relaxed">
+                          <p className="font-semibold text-slate-900 border-b border-slate-100 pb-2">
+                            {draftSubject}
+                          </p>
+                          {ensuredBodyPreview.split(/\n{2,}/).map((paragraph, idx) => (
+                            <p key={idx} className="whitespace-pre-line text-slate-800">
+                              {paragraph}
+                            </p>
+                          ))}
+                          {attachPdfEnabled && pinnedAttachment && (
+                            <div className="pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-600">
+                              <Paperclip className="w-3.5 h-3.5 text-[#B48A3E]" />
+                              <span>Anexo: {pinnedAttachment.filename}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                          Corpo do E-mail (Espanhol · assinatura oficial garantida)
+                        </label>
+                        {generatingDraft && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-[#B48A3E] dark:text-[#E5C77B]">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Adaptando saudação e região...
+                          </span>
+                        )}
+                      </div>
+                      <textarea
+                        rows={13}
+                        value={draftBody}
+                        onChange={(e) => setDraftBody(e.target.value)}
+                        data-testid="b2b-draft-body"
+                        className="w-full px-3.5 py-3 rounded-xl border border-slate-300 dark:border-[#2C3F5E] bg-slate-50/70 dark:bg-[#08101D] text-xs leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+                      />
+                    </div>
+                  )}
+
+                  {/* Internal Notes & Attachment Row */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        Notas internas / retorno da empresa (opcional)
                       </label>
-                      {generatingDraft && (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#B48A3E] dark:text-[#E5C77B]">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Adaptando saudação e região...
+                      <input
+                        type="text"
+                        value={draftNotes}
+                        onChange={(e) => setDraftNotes(e.target.value)}
+                        placeholder="Ex.: Respondeu pedindo reunião na terça às 15h..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#243652] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0A1220] px-3.5 py-2 text-xs self-end">
+                      {pinnedAttachment ? (
+                        <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={attachPdfEnabled}
+                            onChange={(e) => setAttachPdfEnabled(e.target.checked)}
+                            className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
+                          />
+                          <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B] shrink-0" />
+                          <span className="font-medium truncate">{pinnedAttachment.filename}</span>
+                        </label>
+                      ) : (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Fixe o PDF no topo para anexar automaticamente.
+                        </span>
+                      )}
+
+                      {selectedProspect.enviadoEm && (
+                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums shrink-0">
+                          Enviado: {formatSentTimestamp(selectedProspect.enviadoEm)}
                         </span>
                       )}
                     </div>
-                    <textarea
-                      rows={15}
-                      value={draftBody}
-                      onChange={(e) => setDraftBody(e.target.value)}
-                      data-testid="b2b-draft-body"
-                      className="w-full px-3.5 py-3 rounded-xl border border-slate-300 dark:border-[#2C3F5E] bg-slate-50/70 dark:bg-[#08101D] text-xs leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
-                    />
-                  </div>
-
-                  {/* Attachment Toggle Row */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0A1220] px-3.5 py-2.5 text-xs">
-                    {pinnedAttachment ? (
-                      <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200">
-                        <input
-                          type="checkbox"
-                          checked={attachPdfEnabled}
-                          onChange={(e) => setAttachPdfEnabled(e.target.checked)}
-                          className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                        />
-                        <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B]" />
-                        <span className="font-medium">
-                          Anexar automaticamente: {pinnedAttachment.filename}
-                        </span>
-                      </label>
-                    ) : (
-                      <span className="text-slate-500 dark:text-slate-400">
-                        Nenhum PDF institucional fixado ainda. Fixe o PDF no topo para anexar automaticamente.
-                      </span>
-                    )}
-
-                    {selectedProspect.enviadoEm && (
-                      <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                        Último envio: {formatSentTimestamp(selectedProspect.enviadoEm)}
-                      </span>
-                    )}
                   </div>
                 </div>
 
-                {/* Review & Dispatch Action Footer */}
+                {/* Dual-Mode Review & Dispatch Footer (Works With or Without Server SMTP!) */}
                 <div className="px-4 sm:px-5 py-3.5 border-t border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#0A111F] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -1423,8 +2004,22 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                       onClick={() => void handleSaveDraftOnly()}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]"
                     >
-                      Salvar rascunho
+                      Salvar
                     </button>
+                    {(selectedProspect.status === 'Enviado' || selectedProspect.status === 'Respondeu') && (
+                      <button
+                        type="button"
+                        onClick={() => void handleMarkResponded(selectedProspect)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                          selectedProspect.status === 'Respondeu'
+                            ? 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+                            : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]'
+                        }`}
+                      >
+                        <MessageSquareReply className="w-3.5 h-3.5" />
+                        {selectedProspect.status === 'Respondeu' ? 'Respondeu ✓' : 'Marcar Respondeu'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => selectNextPending(prospects, selectedProspect.id)}
@@ -1435,25 +2030,78 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={sendingEmail || generatingDraft}
-                    onClick={() => void handleSendProposal()}
-                    data-testid="b2b-send-proposal-btn"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] shadow-sm transition-colors disabled:opacity-50"
-                  >
-                    {sendingEmail ? (
+                  {/* Primary Dispatch Controls */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={mailtoComposeUrl}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036]"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      App E-mail
+                    </a>
+
+                    {mailStatus?.ready ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        Enviando proposta...
+                        <a
+                          href={gmailComposeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="b2b-open-gmail-link"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Abrir no Gmail
+                        </a>
+                        <button
+                          type="button"
+                          disabled={sendingEmail || generatingDraft}
+                          onClick={() => void handleSendProposal()}
+                          data-testid="b2b-send-proposal-btn"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] shadow-sm transition-colors disabled:opacity-50"
+                        >
+                          {sendingEmail ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              Enviando...
+                            </>
+                          ) : (
+                            <>
+                              <Send className="w-3.5 h-3.5" />
+                              Enviar Direto (Send)
+                            </>
+                          )}
+                        </button>
                       </>
                     ) : (
                       <>
-                        <Send className="w-3.5 h-3.5" />
-                        Enviar Proposta (Send)
+                        <a
+                          href={gmailComposeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="b2b-open-gmail-link"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] shadow-sm transition-colors"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          Abrir no Gmail (Preenchido)
+                          <ExternalLink className="w-3 h-3 opacity-80" />
+                        </a>
+                        <button
+                          type="button"
+                          disabled={sendingEmail}
+                          onClick={() => void handleMarkAssistedSent('gmail_web')}
+                          data-testid="b2b-mark-sent-next-btn"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-[#05120D] dark:hover:bg-emerald-400 transition-colors disabled:opacity-50"
+                        >
+                          {sendingEmail ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          Registrar Enviado & Próximo
+                        </button>
                       </>
                     )}
-                  </button>
+                  </div>
                 </div>
               </>
             )}
@@ -1469,12 +2117,12 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         >
           {/* Search & Filter Toolbar */}
           <div className="p-4 border-b border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-            <div className="md:col-span-5 relative">
+            <div className="md:col-span-4 relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={historyQuery}
                 onChange={(e) => setHistoryQuery(e.target.value)}
-                placeholder="Pesquisar empresa, e-mail, responsável ou nicho..."
+                placeholder="Pesquisar empresa, e-mail, nota ou nicho..."
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
               />
             </div>
@@ -1487,6 +2135,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               >
                 <option value="Todos">Status: Todos ({counts.total})</option>
                 <option value="Enviado">Enviado ({counts.Enviado})</option>
+                <option value="Respondeu">Respondeu ({counts.Respondeu})</option>
                 <option value="Rascunho Pronto">Rascunho Pronto ({counts['Rascunho Pronto']})</option>
                 <option value="Pendente">Pendente ({counts.Pendente})</option>
                 <option value="Pulado">Pulado ({counts.Pulado})</option>
@@ -1508,8 +2157,17 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-1 text-right text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              {historyFiltered.length} item(ns)
+            <div className="md:col-span-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={historyFiltered.length === 0}
+                onClick={handleExportCsv}
+                data-testid="b2b-export-csv-btn"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] disabled:opacity-40 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar CSV
+              </button>
             </div>
           </div>
 
@@ -1520,9 +2178,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   <th className="py-3 px-4">Empresa</th>
                   <th className="py-3 px-4">E-mail</th>
                   <th className="py-3 px-4">Região</th>
-                  <th className="py-3 px-4">Data de Envio</th>
+                  <th className="py-3 px-4">Envio / Canal</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Fonte Verificada</th>
+                  <th className="py-3 px-4">Fonte</th>
                   <th className="py-3 px-4 text-right">Ações</th>
                 </tr>
               </thead>
@@ -1541,22 +2199,32 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                         key={item.id}
                         className="hover:bg-slate-50/70 dark:hover:bg-[#101C30] transition-colors"
                       >
-                        <td className="py-3 px-4">
-                          <p className="font-semibold text-slate-900 dark:text-white">
+                        <td className="py-3 px-4 max-w-[230px]">
+                          <p className="font-semibold text-slate-900 dark:text-white truncate">
                             {item.empresa}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {item.responsavel || 'Equipo Directivo'} · {item.nicho}
                           </p>
+                          {item.notasInternas && (
+                            <p className="text-[11px] text-[#8C6D14] dark:text-[#E5C77B] truncate mt-0.5">
+                              Nota: {item.notasInternas}
+                            </p>
+                          )}
                         </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                        <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-200 max-w-[210px] truncate">
                           {item.email}
                         </td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300 max-w-[160px] truncate">
                           {item.regiao}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                          {formatSentTimestamp(item.enviadoEm)}
+                          <div>{formatSentTimestamp(item.enviadoEm)}</div>
+                          {item.transportUsado && (
+                            <div className="text-[10px] text-slate-400">
+                              {TRANSPORT_LABELS[item.transportUsado]}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span
@@ -1565,7 +2233,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                             {item.status}
                           </span>
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 whitespace-nowrap">
                           {sourceUrl ? (
                             <a
                               href={sourceUrl}
@@ -1573,7 +2241,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-[#0B1F33] dark:text-[#E5C77B] hover:underline font-medium"
                             >
-                              Abrir fonte
+                              Fonte
                               <ExternalLink className="w-3 h-3" />
                             </a>
                           ) : (
@@ -1584,6 +2252,20 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {(item.status === 'Enviado' || item.status === 'Respondeu') && !item.partnerIdConvertido && (
+                              <button
+                                type="button"
+                                onClick={() => void handleMarkResponded(item)}
+                                title={item.status === 'Respondeu' ? 'Desmarcar resposta' : 'Marcar como Respondeu'}
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors ${
+                                  item.status === 'Respondeu'
+                                    ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
+                                    : 'border-slate-200 dark:border-[#243652] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#172640]'
+                                }`}
+                              >
+                                {item.status === 'Respondeu' ? 'Respondeu ✓' : 'Respondeu'}
+                              </button>
+                            )}
                             {item.partnerIdConvertido ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 <UserCheck className="w-3.5 h-3.5" />
@@ -1602,7 +2284,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                                 ) : (
                                   <UserCheck className="w-3.5 h-3.5" />
                                 )}
-                                Converter em Parceiro Oficial
+                                Converter em Parceiro
                               </button>
                             )}
                             <button
@@ -1620,7 +2302,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                               type="button"
                               onClick={() => void handleDeleteProspect(item)}
                               title="Remover registro"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-[#243652] text-slate-400 hover:text-red-600 dark:hover:text-red-400"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

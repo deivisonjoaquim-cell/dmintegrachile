@@ -95,6 +95,7 @@ import {
   MAX_B2B_PDF_BYTES,
   savePinnedB2BAttachment,
   sendB2BProposalEmail,
+  sendB2BTestEmail,
 } from './server/b2bProspectionService.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
@@ -1515,6 +1516,43 @@ app.delete('/api/b2b/attachment', requireAuth, requireRole(['admin']), (_req: Au
   clearPinnedB2BAttachment(UPLOAD_DIR);
   res.json({ ok: true });
 });
+
+app.get('/api/b2b/attachment/download', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
+  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
+  if (!pinned.config || !pinned.filePath) {
+    res.status(404).json({ error: 'Nenhum PDF institucional fixado no servidor.' });
+    return;
+  }
+  const safeName = pinned.config.filename.replace(/["\\\r\n]/g, '');
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(pinned.filePath);
+});
+
+app.post(
+  '/api/b2b/test-mail',
+  requireAuth,
+  requireRole(['admin']),
+  b2bSearchRateLimit,
+  async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body || {}) as { to?: unknown };
+      const target =
+        typeof body.to === 'string' && body.to.trim()
+          ? body.to.trim()
+          : req.authUser?.email || '';
+      const result = await sendB2BTestEmail({
+        to: target,
+        uploadDir: UPLOAD_DIR,
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha ao enviar e-mail de teste.';
+      res.status(400).json({ error: message });
+    }
+  },
+);
 
 app.post(
   '/api/b2b/send',

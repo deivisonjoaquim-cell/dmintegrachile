@@ -6,6 +6,7 @@ import { assertPathInsideBaseDir } from './imagePreprocessor.ts';
 import {
   createNodemailerTransporter,
   getSmtpConfigFromEnv,
+  isValidEmailAddress,
 } from './emailReminderService.ts';
 
 export const MAX_B2B_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -78,7 +79,10 @@ export function getPinnedB2BAttachment(uploadDir: string): {
 
   try {
     const raw = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as B2BProspectionAttachmentConfig;
-    const resolvedPdf = assertPathInsideBaseDir(path.join(dir, path.basename(raw.storedPath || STORED_PDF_FILENAME)), dir);
+    const resolvedPdf = assertPathInsideBaseDir(
+      path.join(dir, path.basename(raw.storedPath || STORED_PDF_FILENAME)),
+      dir,
+    );
     if (!fs.existsSync(resolvedPdf)) return { config: null, filePath: null };
     return { config: raw, filePath: resolvedPdf };
   } catch {
@@ -98,30 +102,58 @@ export function clearPinnedB2BAttachment(uploadDir: string): void {
   }
 }
 
-export function getB2BMailTransportStatus(): {
+export interface B2BMailTransportStatus {
   ready: boolean;
-  provider: 'smtp' | 'resend' | 'none';
+  provider: 'smtp' | 'brevo' | 'resend' | 'none';
   fromLabel: string;
   hint: string;
-} {
-  const smtp = getSmtpConfigFromEnv();
+  missingVars: string[];
+}
+
+export function getB2BMailTransportStatus(
+  env: Record<string, string | undefined> = process.env,
+): B2BMailTransportStatus {
+  const smtp = getSmtpConfigFromEnv(env);
   if (smtp.configured) {
     return {
       ready: true,
       provider: 'smtp',
       fromLabel: smtp.from,
-      hint: `Envio real via SMTP (${smtp.host}:${smtp.port}).`,
+      hint: `Envio automático ativo via SMTP (${smtp.host}:${smtp.port}).`,
+      missingVars: [],
     };
   }
 
-  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = (env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
+    const from = (
+      env.BREVO_FROM ||
+      env.SMTP_FROM ||
+      env.GMAIL_USER ||
+      'D&M Integra Chile <contato@dmintegrachile.com>'
+    ).trim();
+    return {
+      ready: true,
+      provider: 'brevo',
+      fromLabel: from,
+      hint: 'Envio automático ativo via Brevo API (até 300 e-mails/dia gratuitos).',
+      missingVars: [],
+    };
+  }
+
+  const resendKey = (env.RESEND_API_KEY || '').trim();
   if (resendKey) {
-    const from = (process.env.RESEND_FROM || process.env.SMTP_FROM || 'D&M Integra Chile <contato@dmintegrachile.com>').trim();
+    const from = (
+      env.RESEND_FROM ||
+      env.SMTP_FROM ||
+      'D&M Integra Chile <contato@dmintegrachile.com>'
+    ).trim();
     return {
       ready: true,
       provider: 'resend',
       fromLabel: from,
-      hint: 'Envio real via Resend API.',
+      hint: 'Envio automático ativo via Resend API.',
+      missingVars: [],
     };
   }
 
@@ -129,7 +161,8 @@ export function getB2BMailTransportStatus(): {
     ready: false,
     provider: 'none',
     fromLabel: '',
-    hint: 'Configure SMTP_HOST, SMTP_USER e SMTP_PASS (Gmail App Password) ou RESEND_API_KEY nos Secrets do servidor para disparar e-mails reais.',
+    hint: 'Envio assistido via Gmail Web pronto agora. Para envio automático direto com PDF anexado, configure SMTP_USER + SMTP_PASS (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.',
+    missingVars: smtp.missingVars,
   };
 }
 
@@ -147,6 +180,21 @@ function parseCcList(rawCc?: string): string[] {
   return Array.from(new Set(items)).slice(0, 5);
 }
 
+function parseSenderNameAndEmail(rawFrom: string): { name: string; email: string } {
+  const trimmed = rawFrom.trim();
+  const match = trimmed.match(/^(.+?)\s*<([^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>$/);
+  if (match) {
+    return {
+      name: match[1].replace(/^["']|["']$/g, '').trim() || 'D&M Integra Chile',
+      email: match[2].trim().toLowerCase(),
+    };
+  }
+  if (isValidEmailAddress(trimmed)) {
+    return { name: 'D&M Integra Chile', email: trimmed.toLowerCase() };
+  }
+  return { name: 'D&M Integra Chile', email: 'contato@dmintegrachile.com' };
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -156,7 +204,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function plainTextToExecutiveHtml(body: string): string {
+export function plainTextToExecutiveHtml(body: string): string {
   const escaped = escapeHtml(body);
   const linked = escaped.replace(
     /(https?:\/\/[^\s<]+)/g,
@@ -164,17 +212,37 @@ function plainTextToExecutiveHtml(body: string): string {
   );
   const paragraphs = linked
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px 0;line-height:1.6;">${p.replace(/\n/g, '<br/>')}</p>`)
+    .map((p) => `<p style="margin:0 0 14px 0;line-height:1.65;">${p.replace(/\n/g, '<br/>')}</p>`)
     .join('');
 
   return `<!doctype html>
 <html lang="es">
   <body style="margin:0;padding:24px;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;font-size:14px;">
-    <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:28px;">
-      ${paragraphs}
+    <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+      <div style="height:4px;background:linear-gradient(90deg,#0B1F33 0%,#C9A86A 50%,#0B1F33 100%);"></div>
+      <div style="padding:28px;">
+        ${paragraphs}
+      </div>
     </div>
   </body>
 </html>`;
+}
+
+function formatSmtpDispatchError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('535') ||
+    lower.includes('invalid login') ||
+    lower.includes('username and password not accepted') ||
+    lower.includes('eauth')
+  ) {
+    return 'Autenticação SMTP recusada pelo Gmail/servidor. Use uma Senha de App (16 dígitos) em Conta Google > Segurança > Senhas de app no segredo SMTP_PASS (a senha normal do Gmail não é aceita).';
+  }
+  if (lower.includes('etimedout') || lower.includes('econnrefused') || lower.includes('enotfound')) {
+    return `Não foi possível conectar ao servidor SMTP (${raw}). Verifique SMTP_HOST e SMTP_PORT (para Gmail use smtp.gmail.com e porta 465).`;
+  }
+  return raw || 'Falha ao enviar e-mail pelo servidor SMTP.';
 }
 
 export async function sendB2BProposalEmail(params: {
@@ -184,13 +252,18 @@ export async function sendB2BProposalEmail(params: {
   body: string;
   uploadDir: string;
   attachPinnedPdf?: boolean;
+  env?: Record<string, string | undefined>;
+  fetchFn?: typeof fetch;
 }): Promise<{
   ok: true;
-  transport: 'smtp' | 'resend';
+  transport: 'smtp' | 'brevo' | 'resend';
   messageId: string;
   sentAt: string;
   attachedFilename: string | null;
 }> {
+  const env = params.env ?? process.env;
+  const doFetch = params.fetchFn ?? fetch;
+
   const to = String(params.to || '').trim().toLowerCase();
   if (!isRealBusinessEmail(to)) {
     throw new Error('Informe um e-mail destinatário comercial válido antes de enviar.');
@@ -215,44 +288,98 @@ export async function sendB2BProposalEmail(params: {
     }
   }
 
-  const smtp = getSmtpConfigFromEnv();
+  // 1. SMTP (supports auto-detected Gmail App Password or any custom SMTP)
+  const smtp = getSmtpConfigFromEnv(env);
   if (smtp.configured) {
-    const transporter = createNodemailerTransporter(smtp);
-    const info = await transporter.sendMail({
-      from: smtp.from,
-      to,
-      ...(ccList.length > 0 ? { cc: ccList.join(', ') } : {}),
-      ...(smtp.replyTo ? { replyTo: smtp.replyTo } : {}),
+    try {
+      const transporter = createNodemailerTransporter(smtp);
+      const info = await transporter.sendMail({
+        from: smtp.from,
+        to,
+        ...(ccList.length > 0 ? { cc: ccList.join(', ') } : {}),
+        ...(smtp.replyTo ? { replyTo: smtp.replyTo } : {}),
+        subject,
+        text: body,
+        html,
+        ...(attachmentBuffer && attachedFilename
+          ? {
+              attachments: [
+                {
+                  filename: attachedFilename,
+                  content: attachmentBuffer,
+                  contentType: 'application/pdf',
+                },
+              ],
+            }
+          : {}),
+      });
+
+      return {
+        ok: true,
+        transport: 'smtp',
+        messageId: String(info?.messageId || `smtp_${Date.now()}`),
+        sentAt: new Date().toISOString(),
+        attachedFilename,
+      };
+    } catch (err) {
+      throw new Error(formatSmtpDispatchError(err));
+    }
+  }
+
+  // 2. Brevo Transactional Email API (300 free emails/day, supports PDF attachments)
+  const brevoKey = (env.BREVO_API_KEY || '').trim();
+  if (brevoKey) {
+    const sender = parseSenderNameAndEmail(
+      env.BREVO_FROM || env.SMTP_FROM || env.GMAIL_USER || 'D&M Integra Chile <contato@dmintegrachile.com>',
+    );
+    const payload: Record<string, unknown> = {
+      sender,
+      to: [{ email: to }],
+      ...(ccList.length > 0 ? { cc: ccList.map((email) => ({ email })) } : {}),
       subject,
-      text: body,
-      html,
-      ...(attachmentBuffer && attachedFilename
-        ? {
-            attachments: [
-              {
-                filename: attachedFilename,
-                content: attachmentBuffer,
-                contentType: 'application/pdf',
-              },
-            ],
-          }
-        : {}),
+      htmlContent: html,
+      textContent: body,
+    };
+
+    if (attachmentBuffer && attachedFilename) {
+      payload.attachment = [
+        {
+          name: attachedFilename,
+          content: attachmentBuffer.toString('base64'),
+        },
+      ];
+    }
+
+    const resp = await doFetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
     });
+
+    const data = (await resp.json().catch(() => ({}))) as { messageId?: string; message?: string };
+    if (!resp.ok) {
+      throw new Error(data.message || `Falha no envio via Brevo (HTTP ${resp.status}).`);
+    }
 
     return {
       ok: true,
-      transport: 'smtp',
-      messageId: String(info?.messageId || `smtp_${Date.now()}`),
+      transport: 'brevo',
+      messageId: String(data.messageId || `brevo_${Date.now()}`),
       sentAt: new Date().toISOString(),
       attachedFilename,
     };
   }
 
-  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  // 3. Resend API (100 free emails/day, supports PDF attachments)
+  const resendKey = (env.RESEND_API_KEY || '').trim();
   if (resendKey) {
     const from = (
-      process.env.RESEND_FROM ||
-      process.env.SMTP_FROM ||
+      env.RESEND_FROM ||
+      env.SMTP_FROM ||
       'D&M Integra Chile <contato@dmintegrachile.com>'
     ).trim();
 
@@ -274,7 +401,7 @@ export async function sendB2BProposalEmail(params: {
       ];
     }
 
-    const resp = await fetch('https://api.resend.com/emails', {
+    const resp = await doFetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${resendKey}`,
@@ -298,6 +425,50 @@ export async function sendB2BProposalEmail(params: {
   }
 
   throw new Error(
-    'Nenhum serviço de e-mail configurado no servidor. Defina SMTP_HOST, SMTP_USER e SMTP_PASS (Gmail App Password) ou RESEND_API_KEY nos Secrets.',
+    'Envio automático ainda não ativado nos Secrets (SMTP_USER + SMTP_PASS do Gmail, BREVO_API_KEY ou RESEND_API_KEY). Você já pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".',
   );
+}
+
+export async function sendB2BTestEmail(params: {
+  to: string;
+  uploadDir: string;
+  env?: Record<string, string | undefined>;
+}): Promise<{
+  ok: true;
+  transport: 'smtp' | 'brevo' | 'resend';
+  messageId: string;
+  attachedFilename: string | null;
+  message: string;
+}> {
+  const to = String(params.to || '').trim().toLowerCase();
+  if (!isValidEmailAddress(to)) {
+    throw new Error('Informe um e-mail válido para receber o teste de disparo B2B.');
+  }
+
+  const res = await sendB2BProposalEmail({
+    to,
+    subject: '[Teste] Prospecção B2B · D&M Integra Chile',
+    body: [
+      'Olá,',
+      '',
+      'Este é um e-mail de validação do módulo de Prospecção B2B da D&M Integra Chile.',
+      'Se você recebeu esta mensagem (e o PDF institucional anexado, caso esteja fixado), o envio automático está 100% operacional.',
+      '',
+      'Atentamente,',
+      'D&M Integra Chile',
+    ].join('\n'),
+    uploadDir: params.uploadDir,
+    attachPinnedPdf: true,
+    env: params.env,
+  });
+
+  return {
+    ok: true,
+    transport: res.transport,
+    messageId: res.messageId,
+    attachedFilename: res.attachedFilename,
+    message: `E-mail de teste enviado com sucesso para ${to} via ${res.transport.toUpperCase()}${
+      res.attachedFilename ? ` (anexo: ${res.attachedFilename})` : ''
+    }.`,
+  };
 }

@@ -26,9 +26,10 @@ import { safeGetDocs } from '../utils/firestoreQuotaGuard';
 
 export interface B2BMailStatus {
   ready: boolean;
-  provider: 'smtp' | 'resend' | 'none';
+  provider: 'smtp' | 'brevo' | 'resend' | 'none';
   fromLabel: string;
   hint: string;
+  missingVars?: string[];
 }
 
 export interface B2BEngineStatus {
@@ -67,10 +68,18 @@ export interface B2BSearchLeadsResult {
 
 export interface B2BSendEmailResult {
   ok: true;
-  transport: 'smtp' | 'resend';
+  transport: 'smtp' | 'brevo' | 'resend';
   messageId: string;
   sentAt: string;
   attachedFilename: string | null;
+}
+
+export interface B2BTestEmailResult {
+  ok: true;
+  transport: 'smtp' | 'brevo' | 'resend';
+  messageId: string;
+  attachedFilename: string | null;
+  message: string;
 }
 
 const B2B_PROSPECTS_COLLECTION = 'b2bProspects';
@@ -133,6 +142,9 @@ export async function saveB2BProspect(prospect: B2BProspect): Promise<B2BProspec
     nicho: prospect.nicho.trim().slice(0, 140),
     siteOuRede: (prospect.siteOuRede || '').trim().slice(0, 500),
     fonteVerificada: (prospect.fonteVerificada || '').trim().slice(0, 500),
+    ...(prospect.notasInternas !== undefined
+      ? { notasInternas: prospect.notasInternas.trim().slice(0, 1500) }
+      : {}),
     createdAt: prospect.createdAt || now,
     updatedAt: now,
   };
@@ -285,4 +297,32 @@ export async function sendB2BEmailViaServer(params: {
     body: JSON.stringify(params),
   });
   return parseJsonOrThrow<B2BSendEmailResult>(res);
+}
+
+export async function sendB2BTestEmailViaServer(to?: string): Promise<B2BTestEmailResult> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/test-mail', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ to }),
+  });
+  return parseJsonOrThrow<B2BTestEmailResult>(res);
+}
+
+export async function downloadPinnedB2BPdf(filename: string): Promise<void> {
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/attachment/download', { headers });
+  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(payload.error || 'Não foi possível baixar o PDF institucional.');
+  }
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename || 'DM Integra Chile - Alianza B2B (ES).pdf';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
 }

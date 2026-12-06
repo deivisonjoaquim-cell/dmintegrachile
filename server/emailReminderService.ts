@@ -122,13 +122,22 @@ export interface SmtpVerificationResult {
 }
 
 export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = process.env): SmtpRuntimeConfig {
-  const host = (env.SMTP_HOST || '').trim();
-  const portRaw = Number(env.SMTP_PORT || '587');
-  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 587;
+  const user = (env.SMTP_USER || env.GMAIL_USER || '').trim();
+  const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
+  const rawHost = (env.SMTP_HOST || '').trim();
+  const host = rawHost || (isGmailUser ? 'smtp.gmail.com' : '');
+  const isGmailHost = host.toLowerCase().includes('gmail.com');
+
+  const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
+  const portRaw = Number(env.SMTP_PORT || String(defaultPort));
+  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : defaultPort;
   const secureEnv = (env.SMTP_SECURE || '').trim().toLowerCase();
   const secure = secureEnv === 'true' || secureEnv === '1' || port === 465;
-  const user = (env.SMTP_USER || '').trim();
-  const pass = (env.SMTP_PASS || '').trim();
+
+  const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || '').trim();
+  // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
+  const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
+
   const from = (
     env.SMTP_FROM ||
     (user ? `D&M Integra Chile <${user}>` : 'D&M Integra Chile <noreply@dmintegrachile.com>')

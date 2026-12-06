@@ -299,24 +299,206 @@ export function buildPartnerFromB2BProspect(prospect: B2BProspect, partnerId: st
   };
 }
 
-export function computeB2BQueueCounts(prospects: Array<{ status: B2BProspectStatus }>): {
+export function buildSpanishFollowUpB2BEmail(input: {
+  empresa: string;
+  responsavel?: string;
+  regiao: string;
+  nicho: string;
+}): { subject: string; body: string } {
+  const empresa = input.empresa.trim();
+  const responsavel = (input.responsavel || '').trim();
+  const regiao = input.regiao.trim() || 'Chile';
+  const hasNamedPerson =
+    responsavel.length >= 2 &&
+    !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(
+      responsavel,
+    );
+
+  const greeting = hasNamedPerson
+    ? `Estimado/a ${responsavel},`
+    : `Estimado equipo de ${empresa},`;
+
+  const subject = `Seguimiento · Alianza B2B sin costo en ${regiao} (D&M Integra Chile & ${empresa})`;
+
+  const body = [
+    greeting,
+    '',
+    `Espero que se encuentren muy bien. Retomo brevemente mi correo anterior para saber si tuvieron oportunidad de revisar nuestra propuesta de alianza de Referidos Seleccionados y Recíprocos para atender a clientes brasileños que se están trasladando a ${regiao}.`,
+    '',
+    'Solo para resumir en dos líneas:',
+    '• Sin costo de incorporación ni exclusividad, manteniendo 100% de su autonomía comercial y tarifaria.',
+    '• Nosotros nos encargamos exclusivamente de la parte migratoria (SERMIG y RUT) y derivamos clientes ya precalificados hacia su equipo.',
+    '',
+    'Pueden revisar nuestra vitrina de aliados en https://dmintegrachile.vercel.app/parceiros o confirmar interés directamente en https://dmintegrachile.vercel.app/seja-parceiro.',
+    '',
+    '¿Les acomodaría una llamada breve de 10 minutos esta semana o prefieren que les envíe algún detalle adicional por aquí?',
+    '',
+    MANDATORY_B2B_SIGNATURE,
+  ].join('\n');
+
+  return { subject, body };
+}
+
+export function buildGmailComposeUrl(params: {
+  to: string;
+  cc?: string;
+  subject: string;
+  body: string;
+}): string {
+  const qs = new URLSearchParams();
+  qs.set('view', 'cm');
+  qs.set('fs', '1');
+  if (params.to.trim()) qs.set('to', params.to.trim());
+  if (params.cc?.trim()) qs.set('cc', params.cc.trim());
+  if (params.subject.trim()) qs.set('su', params.subject.trim().slice(0, 220));
+  if (params.body.trim()) qs.set('body', params.body.trim().slice(0, 3200));
+  return `https://mail.google.com/mail/?${qs.toString()}`;
+}
+
+export function buildMailtoUrl(params: {
+  to: string;
+  cc?: string;
+  subject: string;
+  body: string;
+}): string {
+  const to = encodeURIComponent(params.to.trim());
+  const parts: string[] = [];
+  if (params.cc?.trim()) parts.push(`cc=${encodeURIComponent(params.cc.trim())}`);
+  if (params.subject.trim()) parts.push(`subject=${encodeURIComponent(params.subject.trim().slice(0, 220))}`);
+  if (params.body.trim()) parts.push(`body=${encodeURIComponent(params.body.trim().slice(0, 2400))}`);
+  return `mailto:${to}${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
+}
+
+export function parseBulkProspectText(
+  rawText: string,
+  defaults: { regiao: string; nicho: string },
+  existingEmails: Iterable<string>,
+): DeduplicateProspectResult {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const rawCandidates: RawProspectCandidate[] = [];
+  for (const line of lines) {
+    // Skip header rows
+    if (/^(empresa|nombre|company)[\t,;]/i.test(line)) continue;
+
+    const emailMatch = line.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24}/);
+    if (!emailMatch) continue;
+
+    const email = normalizeProspectEmail(emailMatch[0]);
+    const delimiter = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
+    const cols = line.split(delimiter).map((c) => c.trim().replace(/^["']|["']$/g, ''));
+
+    const emailIdx = cols.findIndex((c) => c.toLowerCase().includes(email));
+    let empresa = '';
+    if (emailIdx > 0 && cols[0]) {
+      empresa = cols[0];
+    } else if (cols.length > 1 && emailIdx === 0 && cols[1]) {
+      empresa = cols[1];
+    } else {
+      // Derive readable company name from domain when only an email is pasted
+      const domainBase = (email.split('@')[1] || '').split('.')[0] || 'Empresa Chile';
+      empresa = domainBase
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    }
+
+    const urlMatch = line.match(/https?:\/\/[^\s,;]+/i);
+    const nonEmailCols = cols.filter(
+      (c, idx) => idx !== emailIdx && c && c !== empresa && !/^https?:\/\//i.test(c),
+    );
+    const regiao = nonEmailCols[0] || defaults.regiao || 'Chile';
+    const nicho = nonEmailCols[1] || defaults.nicho || 'Corredoras de Propiedades';
+    const siteOuRede = urlMatch ? urlMatch[0] : `https://${email.split('@')[1]}`;
+
+    rawCandidates.push({
+      empresa,
+      responsavel: 'Equipo Directivo',
+      regiao,
+      nicho,
+      email,
+      siteOuRede,
+      fonteVerificada: urlMatch ? urlMatch[0] : `https://${email.split('@')[1]}`,
+    });
+  }
+
+  return deduplicateProspectBatch(rawCandidates, existingEmails, defaults, 50);
+}
+
+function escapeCsvCell(raw?: string | number | null): string {
+  const str = String(raw ?? '');
+  // Guard against spreadsheet formula injection
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildB2BHistoryCsv(prospects: B2BProspect[]): string {
+  const header = [
+    'Empresa',
+    'Responsável',
+    'E-mail',
+    'Região',
+    'Nicho',
+    'Status',
+    'Data de Envio',
+    'Canal',
+    'Parceiro Convertido',
+    'Fonte Verificada',
+    'Notas Internas',
+  ]
+    .map(escapeCsvCell)
+    .join(';');
+
+  const rows = prospects.map((p) =>
+    [
+      p.empresa,
+      p.responsavel || 'Equipo Directivo',
+      p.email,
+      p.regiao,
+      p.nicho,
+      p.status,
+      p.enviadoEm || '',
+      p.transportUsado || '',
+      p.partnerIdConvertido ? 'Sim' : 'Não',
+      p.fonteVerificada || p.siteOuRede || '',
+      p.notasInternas || '',
+    ]
+      .map(escapeCsvCell)
+      .join(';'),
+  );
+
+  return `\uFEFF${[header, ...rows].join('\r\n')}`;
+}
+
+export function computeB2BQueueCounts(
+  prospects: Array<{ status: B2BProspectStatus; partnerIdConvertido?: string }>,
+): {
   total: number;
   Pendente: number;
   'Rascunho Pronto': number;
   Enviado: number;
+  Respondeu: number;
   Pulado: number;
+  convertidos: number;
 } {
   const counts = {
     total: prospects.length,
     Pendente: 0,
     'Rascunho Pronto': 0,
     Enviado: 0,
+    Respondeu: 0,
     Pulado: 0,
+    convertidos: 0,
   };
   for (const p of prospects) {
-    if (p.status in counts) {
-      counts[p.status]++;
-    }
+    if (p.status === 'Pendente') counts.Pendente++;
+    else if (p.status === 'Rascunho Pronto') counts['Rascunho Pronto']++;
+    else if (p.status === 'Enviado') counts.Enviado++;
+    else if (p.status === 'Respondeu') counts.Respondeu++;
+    else if (p.status === 'Pulado') counts.Pulado++;
+    if (p.partnerIdConvertido) counts.convertidos++;
   }
   return counts;
 }

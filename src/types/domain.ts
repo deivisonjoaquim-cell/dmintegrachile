@@ -1352,7 +1352,9 @@ export interface EmailReminderSchedulePolicy {
   updatedAt: string;
 }
 
-export type B2BProspectStatus = 'Pendente' | 'Rascunho Pronto' | 'Enviado' | 'Pulado';
+export type B2BProspectStatus = 'Pendente' | 'Rascunho Pronto' | 'Enviado' | 'Respondeu' | 'Pulado';
+
+export type B2BDeliveryTransport = 'smtp' | 'resend' | 'brevo' | 'gmail_web' | 'mailto';
 
 export interface B2BProspect {
   id: string;
@@ -1370,9 +1372,11 @@ export interface B2BProspect {
   anexoNome?: string;
   enviadoEm?: string;
   enviadoPor?: string;
-  transportUsado?: 'smtp' | 'resend';
+  transportUsado?: B2BDeliveryTransport;
   messageId?: string;
   partnerIdConvertido?: string;
+  notasInternas?: string;
+  followUpCount?: number;
   createdAt: string;
   updatedAt: string;
 }

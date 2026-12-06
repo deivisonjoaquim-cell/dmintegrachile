@@ -1068,7 +1068,8 @@ service cloud.firestore {
           'id', 'empresa', 'responsavel', 'regiao', 'nicho', 'email',
           'siteOuRede', 'fonteVerificada', 'status', 'assuntoRascunho', 'corpoRascunho',
           'cc', 'anexoNome', 'enviadoEm', 'enviadoPor', 'transportUsado',
-          'messageId', 'partnerIdConvertido', 'createdAt', 'updatedAt'
+          'messageId', 'partnerIdConvertido', 'notasInternas', 'followUpCount',
+          'createdAt', 'updatedAt'
         ])
         && isReqString(data, 'id', 1, 128)
         && data.id.matches('^[a-zA-Z0-9_\\-]+$')
@@ -1079,16 +1080,18 @@ service cloud.firestore {
         && isReqString(data, 'email', 5, 200)
         && isOptString(data, 'siteOuRede', 500)
         && isOptString(data, 'fonteVerificada', 500)
-        && data.status in ['Pendente', 'Rascunho Pronto', 'Enviado', 'Pulado']
+        && data.status in ['Pendente', 'Rascunho Pronto', 'Enviado', 'Respondeu', 'Pulado']
         && isOptString(data, 'assuntoRascunho', 260)
         && isOptString(data, 'corpoRascunho', 12000)
         && isOptString(data, 'cc', 400)
         && isOptString(data, 'anexoNome', 200)
         && isOptString(data, 'enviadoEm', 64)
         && isOptString(data, 'enviadoPor', 200)
-        && (!('transportUsado' in data) || data.transportUsado == null || data.transportUsado in ['smtp', 'resend'])
+        && (!('transportUsado' in data) || data.transportUsado == null || data.transportUsado in ['smtp', 'resend', 'brevo', 'gmail_web', 'mailto'])
         && isOptString(data, 'messageId', 240)
         && isOptString(data, 'partnerIdConvertido', 128)
+        && isOptString(data, 'notasInternas', 1500)
+        && (!('followUpCount' in data) || data.followUpCount == null || (data.followUpCount is number && data.followUpCount >= 0 && data.followUpCount <= 50))
         && isReqString(data, 'createdAt', 10, 64)
         && isReqString(data, 'updatedAt', 10, 64);
     }
