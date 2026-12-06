@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,13 +11,16 @@
     <meta property="og:site_name" content="D&amp;M Integra Chile" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:locale:alternate" content="es_CL" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="fr_FR" />
+    <meta property="og:locale:alternate" content="it_IT" />
     <meta property="og:image" content="/assets/aistudio/logo-dm-integra-completa-clara_c33baf15.png" />
     <meta property="og:image:alt" content="D&amp;M Integra Chile – Assessoria de Imigração e Relocation Brasil–Chile" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="D&amp;M Integra Chile – Relocation &amp; Assessoria" />
     <meta name="twitter:description" content="Assessoria de imigração para brasileiros no Chile: Diagnóstico SERMIG, 9 ferramentas gratuitas, câmbio ao vivo e Portal do Cliente." />
     <meta name="twitter:image" content="/assets/aistudio/logo-dm-integra-completa-clara_c33baf15.png" />
-    <meta name="theme-color" content="#0B1628" />
+    <meta name="theme-color" content="#070B12" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -31,7 +34,7 @@
         "name": "D&M Integra Chile – Relocation & Assessoria",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Web, iOS, Android",
-        "inLanguage": ["pt-BR", "es-CL"],
+        "inLanguage": ["pt-BR", "es-CL", "en-US", "fr-FR", "it-IT"],
         "description": "Plataforma de assessoria migratória para brasileiros no Chile com diagnóstico SERMIG, simuladores de custo familiar e visto, rede de parceiros verificados e Portal do Cliente.",
         "offers": {
           "@type": "Offer",
@@ -49,15 +52,18 @@
     <script>
       (function () {
         try {
-          var saved = window.localStorage.getItem('dm_integra_theme_v1') || window.localStorage.getItem('theme');
-          if (saved === 'dark') {
-            document.documentElement.classList.add('dark');
-            document.documentElement.dataset.theme = 'dark';
-          } else {
+          var saved = window.localStorage.getItem('dm_integra_theme_v2');
+          if (saved === 'light') {
             document.documentElement.classList.remove('dark');
             document.documentElement.dataset.theme = 'light';
+          } else {
+            document.documentElement.classList.add('dark');
+            document.documentElement.dataset.theme = 'dark';
           }
-        } catch (e) {}
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+          document.documentElement.dataset.theme = 'dark';
+        }
       })();
     </script>
   </head>

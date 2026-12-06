@@ -12,17 +12,17 @@ interface HomePageProps {
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const { empresa, siteContent, partnersPublic, legalSources } = useApp();
-  const { isEsCL, t } = useLanguage();
+  const { isPtBR, t } = useLanguage();
   const [lawModalOpen, setLawModalOpen] = useState(false);
   const [calendlyOpen, setCalendlyOpen] = useState(false);
 
   const heroSec = siteContent.find((s) => s.secao === 'hero');
 
   useSeoMetadata({
-    title: isEsCL
+    title: !isPtBR
       ? t.seo.homeTitle(empresa.nome_empresa)
       : heroSec?.seoTitulo || empresa.seoTituloPadrao || empresa.nome_empresa,
-    description: isEsCL
+    description: !isPtBR
       ? t.seo.homeDescription
       : heroSec?.seoDescricao || empresa.seoDescricaoPadrao || t.seo.homeDescription,
     orgName: empresa.nome_empresa,

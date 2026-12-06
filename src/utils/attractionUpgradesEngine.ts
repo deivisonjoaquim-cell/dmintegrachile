@@ -1,4 +1,5 @@
 import type { CurrencyCode, PartnerCategory, PartnerPublic } from '../types/domain';
+import type { SiteLocale } from './i18n';
 
 // =============================================================================
 // 1. Simulador de Potencial de Parceria B2B (Receita, CAC Zero & Jornada)
@@ -267,7 +268,7 @@ export function recommendConsultancyModality(
 // =============================================================================
 export function buildVipMultiPartnerIntroMessage(
   partners: Pick<PartnerPublic, 'nome' | 'categoria' | 'cidadeRegiao' | 'pais'>[],
-  locale: 'pt-BR' | 'es-CL' = 'pt-BR',
+  locale: SiteLocale = 'pt-BR',
 ): string {
   const safeList = partners.slice(0, 8);
   if (safeList.length === 0) {

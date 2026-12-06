@@ -16,8 +16,9 @@ import {
   type DossierDigitalSignatureInput,
 } from './immigrationDossierModel';
 import { resolveDirectorIdentity } from './contractSignature';
+import type { SiteLocale } from './i18n';
 
-export type DiagnosticPdfLocale = 'pt-BR' | 'es-CL';
+export type DiagnosticPdfLocale = SiteLocale;
 
 export interface ResolvedPdfLogoAsset {
   dataUrl: string;

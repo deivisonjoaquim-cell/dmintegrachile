@@ -46,22 +46,38 @@ const PageLoader: React.FC = () => (
 );
 
 const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
-  const { isEsCL } = useLanguage();
+  const { pickLocale } = useLanguage();
   return (
     <div className="py-16 sm:py-24 px-4">
       <div className="max-w-lg mx-auto bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl overflow-hidden text-center shadow-[0_12px_36px_rgba(11,31,51,0.06)]">
         <BrandRibbon className="h-[3px] w-full" />
         <div className="p-8 sm:p-10 space-y-4">
           <p className="brand-kicker">
-            {isEsCL ? 'Error 404 · Página no encontrada' : 'Erro 404 · Página não encontrada'}
+            {pickLocale({
+              'pt-BR': 'Erro 404 · Página não encontrada',
+              'es-CL': 'Error 404 · Página no encontrada',
+              'en-US': 'Error 404 · Page not found',
+              'fr-FR': 'Erreur 404 · Page introuvable',
+              'it-IT': 'Errore 404 · Pagina non trovata',
+            })}
           </p>
           <h1 className="font-display text-3xl font-bold text-[#0B1F33] dark:text-white text-balance">
-            {isEsCL ? 'Esta dirección no está disponible.' : 'Este endereço não está disponível.'}
+            {pickLocale({
+              'pt-BR': 'Este endereço não está disponível.',
+              'es-CL': 'Esta dirección no está disponible.',
+              'en-US': 'This address is not available.',
+              'fr-FR': 'Cette adresse n’est pas disponible.',
+              'it-IT': 'Questo indirizzo non è disponibile.',
+            })}
           </h1>
           <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-            {isEsCL
-              ? 'La ruta que buscas fue movida o ya no existe. Vuelve al inicio o elige uno de los accesos principales.'
-              : 'O caminho acessado foi movido ou não existe mais. Retorne à página inicial ou escolha um dos atalhos principais.'}
+            {pickLocale({
+              'pt-BR': 'O caminho acessado foi movido ou não existe mais. Retorne à página inicial ou escolha um dos atalhos principais.',
+              'es-CL': 'La ruta que buscas fue movida o ya no existe. Vuelve al inicio o elige uno de los accesos principales.',
+              'en-US': 'The route you requested was moved or no longer exists. Return home or jump to one of the main sections below.',
+              'fr-FR': 'Le lien demandé a été déplacé ou n’existe plus. Revenez à l’accueil ou utilisez l’un des accès principaux.',
+              'it-IT': 'Il percorso richiesto è stato spostato o non esiste più. Torna alla home o scegli una delle sezioni principali.',
+            })}
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <button
@@ -69,14 +85,26 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
               onClick={() => onNavigate('/')}
               className="px-5 py-2.5 rounded-lg text-xs font-semibold text-white bg-[#0B1628] dark:bg-[#E5C77B] dark:text-[#070E1C] hover:opacity-95 transition-opacity whitespace-nowrap"
             >
-              {isEsCL ? 'Volver al Inicio' : 'Voltar ao Início'}
+              {pickLocale({
+                'pt-BR': 'Voltar ao Início',
+                'es-CL': 'Volver al Inicio',
+                'en-US': 'Back to Home',
+                'fr-FR': 'Retour à l’Accueil',
+                'it-IT': 'Torna alla Home',
+              })}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('/diagnostico')}
               className="px-5 py-2.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] hover:bg-[#F1EDE4] dark:hover:bg-[#183350] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 transition-colors whitespace-nowrap"
             >
-              {isEsCL ? 'Hacer Diagnóstico Gratuito' : 'Fazer Diagnóstico Gratuito'}
+              {pickLocale({
+                'pt-BR': 'Fazer Diagnóstico Gratuito',
+                'es-CL': 'Hacer Diagnóstico Gratuito',
+                'en-US': 'Start Free Diagnostic',
+                'fr-FR': 'Lancer le Diagnostic Gratuit',
+                'it-IT': 'Inizia Diagnosi Gratuita',
+              })}
             </button>
           </div>
           <div className="pt-4 border-t border-[#E5DFD2] dark:border-[#1C324B] flex flex-wrap justify-center gap-4 text-xs">
@@ -85,7 +113,13 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
               onClick={() => onNavigate('/ferramentas')}
               className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
             >
-              {isEsCL ? '9 Herramientas Gratuitas' : '9 Ferramentas Gratuitas'}
+              {pickLocale({
+                'pt-BR': '9 Ferramentas Gratuitas',
+                'es-CL': '9 Herramientas Gratuitas',
+                'en-US': '9 Free Tools',
+                'fr-FR': '9 Outils Gratuits',
+                'it-IT': '9 Strumenti Gratuiti',
+              })}
             </button>
             <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
             <button
@@ -93,7 +127,13 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
               onClick={() => onNavigate('/parceiros')}
               className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
             >
-              {isEsCL ? 'Aliados Acreditados' : 'Parceiros Credenciados'}
+              {pickLocale({
+                'pt-BR': 'Parceiros Credenciados',
+                'es-CL': 'Aliados Acreditados',
+                'en-US': 'Accredited Partners',
+                'fr-FR': 'Partenaires Agréés',
+                'it-IT': 'Partner Accreditati',
+              })}
             </button>
             <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
             <button
@@ -101,7 +141,13 @@ const NotFoundView: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavi
               onClick={() => onNavigate('/acompanhar')}
               className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
             >
-              {isEsCL ? 'Portal del Cliente' : 'Portal do Cliente'}
+              {pickLocale({
+                'pt-BR': 'Portal do Cliente',
+                'es-CL': 'Portal del Cliente',
+                'en-US': 'Client Portal',
+                'fr-FR': 'Portail Client',
+                'it-IT': 'Portale Clienti',
+              })}
             </button>
           </div>
         </div>

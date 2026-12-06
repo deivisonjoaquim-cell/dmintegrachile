@@ -1,3 +1,5 @@
+import type { SiteLocale } from './i18n';
+
 export type HeroQuickProfileId =
   | 'mercosul'
   | 'trabalho'
@@ -263,18 +265,18 @@ const JOURNEY_ES: JourneyPhaseItem[] = [
   },
 ];
 
-export function getHeroQuickProfiles(locale: 'pt-BR' | 'es-CL'): HeroQuickProfile[] {
+export function getHeroQuickProfiles(locale: SiteLocale): HeroQuickProfile[] {
   return locale === 'es-CL' ? PROFILES_ES : PROFILES_PT;
 }
 
 export function getHeroQuickProfileById(
   id: HeroQuickProfileId,
-  locale: 'pt-BR' | 'es-CL',
+  locale: SiteLocale,
 ): HeroQuickProfile {
   const list = getHeroQuickProfiles(locale);
   return list.find((item) => item.id === id) || list[0];
 }
 
-export function getJourneyPhases(locale: 'pt-BR' | 'es-CL'): JourneyPhaseItem[] {
+export function getJourneyPhases(locale: SiteLocale): JourneyPhaseItem[] {
   return locale === 'es-CL' ? JOURNEY_ES : JOURNEY_PT;
 }

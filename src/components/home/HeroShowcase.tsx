@@ -48,8 +48,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   heroDestaques,
   onNavigateAction,
 }) => {
-  const { locale } = useLanguage();
-  const isEs = locale === 'es-CL';
+  const { pickLocale } = useLanguage();
   const resolvedHeroImg = imagemUrl?.trim() || DEFAULT_HERO_PHOTO;
   const { rate: liveRate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeMilestone, setActiveMilestone] = useState<number>(0);
@@ -59,75 +58,173 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   const convertedClp = Math.round(quickBrlAmount * liveRate.brlToClp);
   const convertedUf = liveRate.ufClp > 0 ? convertedClp / liveRate.ufClp : 0;
 
-  const credentials = isEs
-    ? [
-        { value: '16 Rotas', label: 'Subcategorías migratorias', note: 'Decreto Supremo Nº 177/2022' },
-        { value: 'Visto → RUT', label: 'Alcance directo claro', note: 'SERMIG, Estampado y Cédula (RUT)' },
-        { value: 'Red Aliada', label: 'Especialistas indicados', note: 'Vivienda, traducciones y SII' },
-        { value: 'Ley 21.325', label: 'Base jurídica chilena', note: 'Protocolo oficial SERMIG' },
-      ]
-    : [
-        { value: '16 Rotas', label: 'Subcategorias analisadas', note: 'Mercosul, Trabalho, Família e Renda' },
-        { value: 'Visto → RUT', label: 'Escopo direto transparente', note: 'SERMIG, Estampado e Cédula (RUT)' },
-        { value: 'Rede Indicada', label: 'Parceiros independentes', note: 'Imóveis, traduções, cartório e SpA' },
-        { value: 'Ley 21.325', label: 'Segurança jurídica real', note: 'Conformidade total com o SERMIG' },
-      ];
+  const credentials = pickLocale({
+    'pt-BR': [
+      { value: '16 Rotas', label: 'Subcategorias analisadas', note: 'Mercosul, Trabalho, Família e Renda' },
+      { value: 'Visto → RUT', label: 'Escopo direto transparente', note: 'SERMIG, Estampado e Cédula (RUT)' },
+      { value: 'Rede Indicada', label: 'Parceiros independentes', note: 'Imóveis, traduções, cartório e SpA' },
+      { value: 'Ley 21.325', label: 'Segurança jurídica real', note: 'Conformidade total com o SERMIG' },
+    ],
+    'es-CL': [
+      { value: '16 Rutas', label: 'Subcategorías migratorias', note: 'Decreto Supremo Nº 177/2022' },
+      { value: 'Visa → RUT', label: 'Alcance directo claro', note: 'SERMIG, Estampado y Cédula (RUT)' },
+      { value: 'Red Aliada', label: 'Especialistas indicados', note: 'Vivienda, traducciones y SII' },
+      { value: 'Ley 21.325', label: 'Base jurídica chilena', note: 'Protocolo oficial SERMIG' },
+    ],
+    'en-US': [
+      { value: '16 Routes', label: 'Visa subcategories reviewed', note: 'Mercosur, Work, Family & Income' },
+      { value: 'Visa → RUT', label: 'Clear dedicated scope', note: 'SERMIG, Estampado & Chilean RUT' },
+      { value: 'Vetted Network', label: 'Independent specialists', note: 'Housing, translations, notary & SpA' },
+      { value: 'Law 21.325', label: 'Chilean legal compliance', note: 'Aligned with official SERMIG rules' },
+    ],
+    'fr-FR': [
+      { value: '16 Voies', label: 'Sous-catégories analysées', note: 'Mercosur, Travail, Famille & Rente' },
+      { value: 'Visa → RUT', label: 'Périmètre transparent', note: 'SERMIG, Estampado & Carte RUT' },
+      { value: 'Réseau Vérifié', label: 'Partenaires indépendants', note: 'Immobilier, traductions & SpA' },
+      { value: 'Loi 21.325', label: 'Conformité juridique', note: 'Aligné sur le portail SERMIG' },
+    ],
+    'it-IT': [
+      { value: '16 Rotte', label: 'Sottocategorie analizzate', note: 'Mercosur, Lavoro, Famiglia & Rendita' },
+      { value: 'Visto → RUT', label: 'Ambito trasparente', note: 'SERMIG, Estampado & Cédula (RUT)' },
+      { value: 'Rete Verificata', label: 'Partner indipendenti', note: 'Immobili, traduzioni, notai & SpA' },
+      { value: 'Legge 21.325', label: 'Sicurezza giuridica', note: 'Piena conformità al SERMIG' },
+    ],
+  });
 
   const showSecondaryHtml = shouldRenderHeroSecondaryCopy(heroSubtitle, heroHtml);
 
-  const scopeMilestones = isEs
-    ? [
-        {
-          step: '01',
-          stageTag: 'Desde Brasil',
-          title: 'Diagnóstico & Estrategia Legal',
-          desc: 'Definimos tu visa ideal, checklist apostillado y cronograma exacto antes de viajar.',
-          actionLabel: 'Iniciar diagnóstico',
-          actionPath: '/diagnostico',
-        },
-        {
-          step: '02',
-          stageTag: 'Portal SERMIG',
-          title: 'Protocolo SERMIG & Estampado',
-          desc: 'Revisión técnica rigurosa, seguimiento de plazos y acompañamiento hasta el Estampado Electrónico.',
-          actionLabel: 'Ver checklist y tasas',
-          actionPath: '/ferramentas?tool=checklist',
-        },
-        {
-          step: '03',
-          stageTag: 'En Chile',
-          title: 'Emisión de Cédula (RUT)',
-          desc: 'Orientación completa para PDI, agendamiento en Registro Civil y emisión de tu RUT chileno.',
-          actionLabel: 'Explorar red aliada',
-          actionPath: '/parceiros',
-        },
-      ]
-    : [
-        {
-          step: '01',
-          stageTag: 'No Brasil',
-          title: 'Diagnóstico & Rota Legal',
-          desc: 'Definimos o visto ideal, checklist apostilado e cronograma documental antes do embarque.',
-          actionLabel: 'Iniciar diagnóstico',
-          actionPath: '/diagnostico',
-        },
-        {
-          step: '02',
-          stageTag: 'Portal SERMIG',
-          title: 'Protocolo SERMIG & Estampado',
-          desc: 'Conferência técnica rigorosa e acompanhamento contínuo até o Estampado Electrónico.',
-          actionLabel: 'Ver checklist e taxas',
-          actionPath: '/ferramentas?tool=checklist',
-        },
-        {
-          step: '03',
-          stageTag: 'No Chile',
-          title: 'Emissão da Cédula (RUT)',
-          desc: 'Orientação completa para registro na PDI, agendamento no Registro Civil e emissão do seu RUT.',
-          actionLabel: 'Explorar rede parceira',
-          actionPath: '/parceiros',
-        },
-      ];
+  const scopeMilestones = pickLocale({
+    'pt-BR': [
+      {
+        step: '01',
+        stageTag: 'No Brasil',
+        title: 'Diagnóstico & Rota Legal',
+        desc: 'Definimos o visto ideal, checklist apostilado e cronograma documental antes do embarque.',
+        actionLabel: 'Iniciar diagnóstico',
+        actionPath: '/diagnostico',
+      },
+      {
+        step: '02',
+        stageTag: 'Portal SERMIG',
+        title: 'Protocolo SERMIG & Estampado',
+        desc: 'Conferência técnica rigorosa e acompanhamento contínuo até o Estampado Electrónico.',
+        actionLabel: 'Ver checklist e taxas',
+        actionPath: '/ferramentas?tool=checklist',
+      },
+      {
+        step: '03',
+        stageTag: 'No Chile',
+        title: 'Emissão da Cédula (RUT)',
+        desc: 'Orientação completa para registro na PDI, agendamento no Registro Civil e emissão do seu RUT.',
+        actionLabel: 'Explorar rede parceira',
+        actionPath: '/parceiros',
+      },
+    ],
+    'es-CL': [
+      {
+        step: '01',
+        stageTag: 'Desde el Exterior',
+        title: 'Diagnóstico y Estrategia Legal',
+        desc: 'Definimos tu visa ideal, checklist apostillado y cronograma exacto antes de viajar.',
+        actionLabel: 'Iniciar diagnóstico',
+        actionPath: '/diagnostico',
+      },
+      {
+        step: '02',
+        stageTag: 'Portal SERMIG',
+        title: 'Protocolo SERMIG y Estampado',
+        desc: 'Revisión técnica rigurosa, seguimiento de plazos y acompañamiento hasta el Estampado Electrónico.',
+        actionLabel: 'Ver checklist y tasas',
+        actionPath: '/ferramentas?tool=checklist',
+      },
+      {
+        step: '03',
+        stageTag: 'En Chile',
+        title: 'Emisión de Cédula (RUT)',
+        desc: 'Orientación completa para PDI, agendamiento en Registro Civil y emisión de tu RUT chileno.',
+        actionLabel: 'Explorar red aliada',
+        actionPath: '/parceiros',
+      },
+    ],
+    'en-US': [
+      {
+        step: '01',
+        stageTag: 'From Abroad',
+        title: 'Diagnostic & Legal Route',
+        desc: 'We define your ideal visa, apostilled checklist, and document calendar before departure.',
+        actionLabel: 'Start diagnostic',
+        actionPath: '/diagnostico',
+      },
+      {
+        step: '02',
+        stageTag: 'SERMIG Portal',
+        title: 'SERMIG Filing & Estampado',
+        desc: 'Rigorous technical review and continuous tracking through your Estampado Electrónico.',
+        actionLabel: 'View checklist & fees',
+        actionPath: '/ferramentas?tool=checklist',
+      },
+      {
+        step: '03',
+        stageTag: 'In Chile',
+        title: 'Chilean ID (RUT) Issuance',
+        desc: 'Step-by-step guidance for PDI registration, Civil Registry booking, and receiving your RUT.',
+        actionLabel: 'Explore partner network',
+        actionPath: '/parceiros',
+      },
+    ],
+    'fr-FR': [
+      {
+        step: '01',
+        stageTag: 'Depuis l’Étranger',
+        title: 'Diagnostic & Voie Légale',
+        desc: 'Nous définissons le visa idéal, la checklist apostillée et le calendrier avant le départ.',
+        actionLabel: 'Lancer le diagnostic',
+        actionPath: '/diagnostico',
+      },
+      {
+        step: '02',
+        stageTag: 'Portail SERMIG',
+        title: 'Dépôt SERMIG & Estampado',
+        desc: 'Vérification rigoureuse et suivi continu jusqu’à l’Estampado Electrónico.',
+        actionLabel: 'Voir checklist & frais',
+        actionPath: '/ferramentas?tool=checklist',
+      },
+      {
+        step: '03',
+        stageTag: 'Au Chili',
+        title: 'Émission de la Carte RUT',
+        desc: 'Accompagnement complet pour PDI, Registro Civil et obtention de votre RUT chilien.',
+        actionLabel: 'Explorer le réseau',
+        actionPath: '/parceiros',
+      },
+    ],
+    'it-IT': [
+      {
+        step: '01',
+        stageTag: 'Dall’Estero',
+        title: 'Diagnosi & Rotta Legale',
+        desc: 'Definiamo il visto ideale, la checklist apostillata e il calendario prima della partenza.',
+        actionLabel: 'Inizia diagnosi',
+        actionPath: '/diagnostico',
+      },
+      {
+        step: '02',
+        stageTag: 'Portale SERMIG',
+        title: 'Invio SERMIG & Estampado',
+        desc: 'Verifica tecnica rigorosa e monitoraggio continuo fino all’Estampado Electrónico.',
+        actionLabel: 'Vedi checklist e tasse',
+        actionPath: '/ferramentas?tool=checklist',
+      },
+      {
+        step: '03',
+        stageTag: 'In Cile',
+        title: 'Rilascio Cédula (RUT)',
+        desc: 'Guida completa per registrazione PDI, Registro Civil ed emissione del tuo RUT cileno.',
+        actionLabel: 'Esplora i partner',
+        actionPath: '/parceiros',
+      },
+    ],
+  });
 
   return (
     <section className="relative bg-[#070E1C] text-white overflow-hidden">
@@ -240,12 +337,22 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-white/10">
                   <div className="space-y-1">
                     <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
-                      {isEs ? 'Alcance Exclusivo · Inmigración' : 'Atuação Exclusiva · Imigração'}
+                      {pickLocale({
+                        'pt-BR': 'Atuação Exclusiva · Imigração',
+                        'es-CL': 'Alcance Exclusivo · Inmigración',
+                        'en-US': 'Dedicated Scope · Immigration',
+                        'fr-FR': 'Périmètre Exclusif · Immigration',
+                        'it-IT': 'Ambito Esclusivo · Immigrazione',
+                      })}
                     </p>
                     <h2 className="font-display text-lg font-bold text-white leading-snug">
-                      {isEs
-                        ? 'Ruta Brasil → Chile hasta Visa y RUT'
-                        : 'Rota Brasil → Chile até Visto e RUT'}
+                      {pickLocale({
+                        'pt-BR': 'Rota Brasil → Chile até Visto e RUT',
+                        'es-CL': 'Ruta Brasil → Chile hasta Visa y RUT',
+                        'en-US': 'Roadmap to Chile Visa & RUT',
+                        'fr-FR': 'Parcours vers votre Visa & RUT',
+                        'it-IT': 'Percorso fino a Visto e RUT in Cile',
+                      })}
                     </h2>
                   </div>
                   <div className="w-9 h-9 rounded-lg bg-[#C9A86A]/15 border border-[#C9A86A]/35 flex items-center justify-center shrink-0">
@@ -313,7 +420,13 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
                       <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
-                      {isEs ? 'Cambio CLP/BRL en tiempo real' : 'Câmbio CLP/BRL em tempo real'}
+                      {pickLocale({
+                        'pt-BR': 'Câmbio CLP/BRL em tempo real',
+                        'es-CL': 'Cambio CLP/BRL en tiempo real',
+                        'en-US': 'Live CLP/BRL exchange rate',
+                        'fr-FR': 'Taux CLP/BRL en temps réel',
+                        'it-IT': 'Cambio CLP/BRL in tempo reale',
+                      })}
                     </span>
                     <button
                       type="button"
@@ -321,7 +434,13 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                       onClick={() => onNavigateAction('/ferramentas?tool=cidades')}
                       className="text-[11px] font-semibold text-[#60A5FA] hover:text-white transition-colors whitespace-nowrap shrink-0"
                     >
-                      {isEs ? 'Simular costos →' : 'Simular custos →'}
+                      {pickLocale({
+                        'pt-BR': 'Simular custos →',
+                        'es-CL': 'Simular costos →',
+                        'en-US': 'Simulate costs →',
+                        'fr-FR': 'Simuler coûts →',
+                        'it-IT': 'Simula costi →',
+                      })}
                     </button>
                   </div>
 
@@ -339,7 +458,13 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <div
                       role="group"
-                      aria-label={isEs ? 'Simulación rápida en reales' : 'Conversão rápida em reais'}
+                      aria-label={pickLocale({
+                        'pt-BR': 'Conversão rápida em reais',
+                        'es-CL': 'Simulación rápida en reales',
+                        'en-US': 'Quick BRL conversion presets',
+                        'fr-FR': 'Conversion rapide en reais',
+                        'it-IT': 'Conversione rapida in reais',
+                      })}
                       className="inline-flex items-center gap-1"
                     >
                       {quickPresets.map((amount) => {
@@ -374,9 +499,13 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 <div className="flex items-center gap-2 text-[11px] text-slate-300 min-w-0">
                   <Handshake className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
                   <span className="truncate">
-                    {isEs
-                      ? 'Red curada de aliados inmobiliarios y contables'
-                      : 'Indicação curada de parceiros imobiliários e contábeis'}
+                    {pickLocale({
+                      'pt-BR': 'Indicação curada de parceiros imobiliários e contábeis',
+                      'es-CL': 'Red curada de aliados inmobiliarios y contables',
+                      'en-US': 'Curated real-estate & accounting partner referrals',
+                      'fr-FR': 'Réseau sélectionné immobilier et comptabilité',
+                      'it-IT': 'Rete selezionata immobiliare e contabile',
+                    })}
                   </span>
                 </div>
                 <button
@@ -385,7 +514,13 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                   onClick={() => onNavigateAction('/parceiros')}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C77B] hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  {isEs ? 'Ver red' : 'Parceiros'}
+                  {pickLocale({
+                    'pt-BR': 'Parceiros',
+                    'es-CL': 'Ver red',
+                    'en-US': 'Partners',
+                    'fr-FR': 'Partenaires',
+                    'it-IT': 'Partner',
+                  })}
                   <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </button>
               </div>

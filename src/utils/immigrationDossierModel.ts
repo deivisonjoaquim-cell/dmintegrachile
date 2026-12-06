@@ -1,5 +1,6 @@
 import type { BasicDiagnosticSummary } from './portalAccess';
 import type { DiagnosticResult } from './diagnosticEngine';
+import type { SiteLocale } from './i18n';
 
 export interface VisaRutMilestone {
   step: string;
@@ -26,7 +27,7 @@ export interface ImmigrationDossierHighlights {
 export function buildImmigrationDossierHighlights(params: {
   summary: BasicDiagnosticSummary;
   result?: DiagnosticResult;
-  locale?: 'pt-BR' | 'es-CL';
+  locale?: SiteLocale;
 }): ImmigrationDossierHighlights {
   const { summary, result, locale = 'pt-BR' } = params;
   const isEs = locale === 'es-CL';
@@ -174,7 +175,7 @@ export function buildDossierConsultantValidation(params: {
   subcategoriaNome: string;
   empresaResponsavel?: string;
   empresaNome?: string;
-  locale?: 'pt-BR' | 'es-CL';
+  locale?: SiteLocale;
   consultantNotes?: DossierConsultantNotesInput | null;
   digitalSignature?: DossierDigitalSignatureInput | null;
 }): ResolvedDossierValidationBlock {

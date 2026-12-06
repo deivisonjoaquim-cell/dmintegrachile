@@ -1,3 +1,5 @@
+import type { SiteLocale } from './i18n';
+
 export type OutsourcedPartnerVerticalId = 'imobiliario' | 'rh' | 'juridico' | 'cambio';
 export type OutsourcedPartnerFilter = 'todos' | OutsourcedPartnerVerticalId;
 
@@ -236,7 +238,7 @@ export function filterOutsourcedVerticals(
 
 export function buildOutsourcedReferralWhatsAppMessage(
   vertical: OutsourcedPartnerVertical,
-  locale: 'pt-BR' | 'es-CL' = 'pt-BR',
+  locale: SiteLocale = 'pt-BR',
 ): string {
   if (locale === 'es-CL') {
     return `¡Hola! Vi la Red de Aliados Curada en D&M Integra Chile y quiero solicitar ${vertical.whatsappTopicEs}. Entiendo que D&M actúa exclusivamente como consultoría de inmigración (Visa y RUT) y que la contratación del servicio tercerizado es directa e independiente.`;

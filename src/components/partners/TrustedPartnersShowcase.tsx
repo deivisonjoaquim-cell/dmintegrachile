@@ -30,12 +30,13 @@ import {
   buildPartnerValidationSeals,
   resolvePartnerDisplayPhoto,
 } from '../../utils/trustedPartnersShowcase';
+import type { SiteLocale } from '../../utils/i18n';
 import { OptimizedImage } from '../OptimizedImage';
 import { CuratedPartnerNetwork } from './CuratedPartnerNetwork';
 
 interface TrustedPartnersShowcaseProps {
   variant: 'home' | 'directory';
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
   whatsapp: string;
   partnersPublic: PartnerPublic[];
   sectionPad?: string;

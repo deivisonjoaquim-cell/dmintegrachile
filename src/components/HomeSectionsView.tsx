@@ -63,7 +63,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
   onOpenCalendly,
   previewMode = false,
 }) => {
-  const { locale, t, translateText } = useLanguage();
+  const { locale, t, translateText, pickLocale } = useLanguage();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [expandAllFaq, setExpandAllFaq] = useState(false);
   const [faqQuery, setFaqQuery] = useState('');
@@ -166,9 +166,13 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
         sectionPad={sectionPad}
         eyebrow={
           translateText(String(meta.eyebrow || '')) ||
-          (locale === 'es-CL'
-            ? 'Aliados de Confianza · Puente de Derivación'
-            : 'Parceiros de Confiança · Ponte de Indicação Curada')
+          pickLocale({
+            'pt-BR': 'Parceiros de Confiança · Ponte de Indicação Curada',
+            'es-CL': 'Aliados de Confianza · Puente de Derivación',
+            'en-US': 'Trusted Partners · Curated Referral Bridge',
+            'fr-FR': 'Partenaires de Confiance · Réseau Sélectionné',
+            'it-IT': 'Partner di Fiducia · Rete Selezionata',
+          })
         }
         title={translateText(sec.titulo)}
         subtitle={translateText(sec.subtitulo)}
@@ -573,14 +577,20 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           src: '/src/assets/images/founder_advisory_boardroom_1795718965144.jpg',
           alt: 'Planejamento estratégico de mudança e análise de dossiê no escritório',
           num: '01.',
-          title:
-            locale === 'es-CL'
-              ? 'Planificación estratégica y dossier a medida'
-              : 'Planejamento estratégico e dossiê sob medida',
-          caption:
-            locale === 'es-CL'
-              ? 'Definimos tu visa y hoja de ruta antes de viajar.'
-              : 'Definimos sua rota legal e prazos antes mesmo de embarcar.',
+          title: pickLocale({
+            'pt-BR': 'Planejamento estratégico e dossiê sob medida',
+            'es-CL': 'Planificación estratégica y dossier a medida',
+            'en-US': 'Strategic planning & tailored dossier',
+            'fr-FR': 'Planification stratégique et dossier sur mesure',
+            'it-IT': 'Pianificazione strategica e fascicolo su misura',
+          }),
+          caption: pickLocale({
+            'pt-BR': 'Definimos sua rota legal e prazos antes mesmo de embarcar.',
+            'es-CL': 'Definimos tu visa y hoja de ruta antes de viajar.',
+            'en-US': 'We define your visa route and deadlines before you travel.',
+            'fr-FR': 'Nous définissons votre visa et vos délais avant le départ.',
+            'it-IT': 'Definiamo visto e tempistiche prima ancora della partenza.',
+          }),
           span: 'lg:col-span-6',
           pos: 'object-[50%_20%]',
         },
@@ -588,14 +598,20 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           src: '/src/assets/images/founder_office_client_call_1795706903356.jpg',
           alt: 'Reunião de consultoria migratória online com clientes',
           num: '02.',
-          title:
-            locale === 'es-CL'
-              ? 'Sesiones individuales Brasil–Chile'
-              : 'Conversas individuais em português',
-          caption:
-            locale === 'es-CL'
-              ? 'Acompañamiento directo para alinear visa, familia y plazos.'
-              : 'Atendimento direto para alinhar visto, documentos, prazos e indicações.',
+          title: pickLocale({
+            'pt-BR': 'Conversas individuais em português',
+            'es-CL': 'Sesiones individuales Brasil–Chile',
+            'en-US': '1-on-1 advisory sessions',
+            'fr-FR': 'Sessions individuelles dédiées',
+            'it-IT': 'Consulenze individuali dedicate',
+          }),
+          caption: pickLocale({
+            'pt-BR': 'Atendimento direto para alinhar visto, documentos, prazos e indicações.',
+            'es-CL': 'Acompañamiento directo para alinear visa, familia y plazos.',
+            'en-US': 'Direct support aligning your visa, family documents, and milestones.',
+            'fr-FR': 'Suivi direct pour aligner visa, famille et échéances.',
+            'it-IT': 'Assistenza diretta per allineare visto, famiglia e scadenze.',
+          }),
           span: 'lg:col-span-6',
           pos: 'object-[55%_20%]',
         },
@@ -603,14 +619,20 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           src: '/src/assets/images/founder_office_document_review_1795706904668.jpg',
           alt: 'Auditoria documental e revisão de dossiês no escritório',
           num: '03.',
-          title:
-            locale === 'es-CL'
-              ? 'Revisión técnica de certificados y apostillas'
-              : 'Auditoria de certidões, apostilas e contratos',
-          caption:
-            locale === 'es-CL'
-              ? 'Cada documento validado antes de ingresar al SERMIG.'
-              : 'Cada certidão e cláusula conferida antes do protocolo.',
+          title: pickLocale({
+            'pt-BR': 'Auditoria de certidões, apostilas e contratos',
+            'es-CL': 'Revisión técnica de certificados y apostillas',
+            'en-US': 'Technical audit of certificates & apostilles',
+            'fr-FR': 'Audit technique des actes et apostilles',
+            'it-IT': 'Verifica tecnica di certificati e apostille',
+          }),
+          caption: pickLocale({
+            'pt-BR': 'Cada certidão e cláusula conferida antes do protocolo.',
+            'es-CL': 'Cada documento validado antes de ingresar al SERMIG.',
+            'en-US': 'Every certificate verified before official SERMIG submission.',
+            'fr-FR': 'Chaque document vérifié avant le dépôt officiel SERMIG.',
+            'it-IT': 'Ogni documento verificato prima dell’invio ufficiale SERMIG.',
+          }),
           span: 'lg:col-span-6',
           pos: 'object-[55%_18%]',
         },
@@ -618,14 +640,20 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           src: '/src/assets/images/founder_office_desk_work_1795706900230.jpg',
           alt: 'Gestão digital de processos SERMIG no escritório',
           num: '04.',
-          title:
-            locale === 'es-CL'
-              ? 'Seguimiento continuo en SERMIG y RUT'
-              : 'Controle ativo de prazos no SERMIG e RUT',
-          caption:
-            locale === 'es-CL'
-              ? 'Monitoreo hasta tu Estampado Electrónico y residencia.'
-              : 'Acompanhamento de perto até seu visto aprovado e RUT em mãos.',
+          title: pickLocale({
+            'pt-BR': 'Controle ativo de prazos no SERMIG e RUT',
+            'es-CL': 'Seguimiento continuo en SERMIG y RUT',
+            'en-US': 'Active SERMIG & RUT deadline tracking',
+            'fr-FR': 'Suivi actif des délais SERMIG & RUT',
+            'it-IT': 'Monitoraggio attivo di SERMIG e RUT',
+          }),
+          caption: pickLocale({
+            'pt-BR': 'Acompanhamento de perto até seu visto aprovado e RUT em mãos.',
+            'es-CL': 'Monitoreo hasta tu Estampado Electrónico y residencia.',
+            'en-US': 'Continuous tracking through your Estampado Electrónico and Chilean RUT.',
+            'fr-FR': 'Suivi continu jusqu’à votre Estampado Electrónico et votre RUT.',
+            'it-IT': 'Assistenza continua fino all’Estampado Electrónico e al tuo RUT.',
+          }),
           span: 'lg:col-span-6',
           pos: 'object-[55%_18%]',
         },
@@ -658,32 +686,62 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl">
                   <div>
                     <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                      {locale === 'es-CL' ? 'Formación Jurídica' : 'Formação Jurídica'}
+                      {pickLocale({
+                        'pt-BR': 'Formação Jurídica',
+                        'es-CL': 'Formación Jurídica',
+                        'en-US': 'Legal Background',
+                        'fr-FR': 'Formation Juridique',
+                        'it-IT': 'Formazione Giuridica',
+                      })}
                     </p>
                     <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
-                      {locale === 'es-CL'
-                        ? 'Derecho y conformidad normativa'
-                        : 'Bacharel e Especialista em Direito'}
+                      {pickLocale({
+                        'pt-BR': 'Bacharel e Especialista em Direito',
+                        'es-CL': 'Derecho y conformidad normativa',
+                        'en-US': 'Law degree & regulatory compliance',
+                        'fr-FR': 'Droit & conformité réglementaire',
+                        'it-IT': 'Laurea in Giurisprudenza & compliance',
+                      })}
                     </p>
                   </div>
                   <div>
                     <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                      {locale === 'es-CL' ? 'Ley Nº 21.325' : 'Ley Nº 21.325'}
+                      {pickLocale({
+                        'pt-BR': 'Ley Nº 21.325',
+                        'es-CL': 'Ley Nº 21.325',
+                        'en-US': 'Law 21.325',
+                        'fr-FR': 'Loi Nº 21.325',
+                        'it-IT': 'Legge Nº 21.325',
+                      })}
                     </p>
                     <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
-                      {locale === 'es-CL'
-                        ? 'SERMIG, Mercosur y RUT'
-                        : 'SERMIG, Mercosul e RUT'}
+                      {pickLocale({
+                        'pt-BR': 'SERMIG, Mercosul e RUT',
+                        'es-CL': 'SERMIG, Mercosur y RUT',
+                        'en-US': 'SERMIG, Mercosur & RUT',
+                        'fr-FR': 'SERMIG, Mercosur & RUT',
+                        'it-IT': 'SERMIG, Mercosur & RUT',
+                      })}
                     </p>
                   </div>
                   <div>
                     <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                      {locale === 'es-CL' ? 'Trato Directo' : 'Atendimento Direto'}
+                      {pickLocale({
+                        'pt-BR': 'Atendimento Direto',
+                        'es-CL': 'Trato Directo',
+                        'en-US': 'Direct Advisory',
+                        'fr-FR': 'Suivi Direct',
+                        'it-IT': 'Assistenza Diretta',
+                      })}
                     </p>
                     <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
-                      {locale === 'es-CL'
-                        ? '100% en portugués y sigilo LGPD'
-                        : '100% em português e sigilo LGPD'}
+                      {pickLocale({
+                        'pt-BR': '100% em português e sigilo LGPD',
+                        'es-CL': '100% en portugués y sigilo LGPD',
+                        'en-US': 'Personal support & LGPD privacy',
+                        'fr-FR': 'Accompagnement dédié & confidentialité',
+                        'it-IT': 'Supporto dedicato e privacy LGPD',
+                      })}
                     </p>
                   </div>
                 </div>
@@ -722,9 +780,13 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                       </p>
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="text-slate-300">
-                          {locale === 'es-CL'
-                            ? 'Asesoría Jurídica y Relocation'
-                            : 'Assessoria Jurídica & Relocation'}
+                          {pickLocale({
+                            'pt-BR': 'Assessoria Jurídica & Relocation',
+                            'es-CL': 'Asesoría Jurídica y Relocation',
+                            'en-US': 'Immigration & Relocation Advisory',
+                            'fr-FR': 'Conseil Juridique & Mobilité',
+                            'it-IT': 'Consulenza Legale & Relocation',
+                          })}
                         </span>
                         <span className="font-mono text-[#C9A86A] whitespace-nowrap shrink-0">
                           Brasil · Chile
@@ -741,14 +803,22 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
-                    {locale === 'es-CL'
-                      ? 'En la Oficina · Trabajo Técnico Directo'
-                      : 'Na Prática · Como Cuidamos do Seu Processo'}
+                    {pickLocale({
+                      'pt-BR': 'Na Prática · Como Cuidamos do Seu Processo',
+                      'es-CL': 'En la Oficina · Trabajo Técnico Directo',
+                      'en-US': 'In Practice · How We Manage Your Case',
+                      'fr-FR': 'En Pratique · Comment Nous Gérons Votre Dossier',
+                      'it-IT': 'Nella Pratica · Come Seguiamo la Tua Pratica',
+                    })}
                   </p>
                   <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0B1628] dark:text-white">
-                    {locale === 'es-CL'
-                      ? 'Rigor documental y acompañamiento cercano en cada etapa'
-                      : 'Da conferência documental às reuniões de alinhamento com você'}
+                    {pickLocale({
+                      'pt-BR': 'Da conferência documental às reuniões de alinhamento com você',
+                      'es-CL': 'Rigor documental y acompañamiento cercano en cada etapa',
+                      'en-US': 'From technical document audits to 1-on-1 alignment sessions',
+                      'fr-FR': 'De l’audit documentaire aux réunions de suivi individuelles',
+                      'it-IT': 'Dalla revisione documentale agli incontri di allineamento',
+                    })}
                   </h3>
                 </div>
                 <button
@@ -757,7 +827,13 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   onClick={() => navigateAction('/quem-somos')}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#C9A86A] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
                 >
-                  {locale === 'es-CL' ? 'Ver galería y credenciales completas' : 'Ver galeria e trajetória completa'}
+                  {pickLocale({
+                    'pt-BR': 'Ver galeria e trajetória completa',
+                    'es-CL': 'Ver galería y credenciales completas',
+                    'en-US': 'View full story & credentials',
+                    'fr-FR': 'Voir notre histoire et nos références',
+                    'it-IT': 'Vedi storia e credenziali complete',
+                  })}
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -868,7 +944,6 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     if (key === 'faq') {
       const perguntas = (meta.perguntas as { pergunta: string; resposta: string }[] | undefined) || [];
       if (perguntas.length === 0) return null;
-      const isEs = locale === 'es-CL';
       const normalizedFaqQuery = faqQuery
         .trim()
         .toLowerCase()
@@ -928,15 +1003,33 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                       type="search"
                       value={faqQuery}
                       onChange={(e) => setFaqQuery(e.target.value)}
-                      aria-label={isEs ? 'Filtrar preguntas frecuentes' : 'Filtrar perguntas frequentes'}
-                      placeholder={isEs ? 'Filtrar dudas (ej.: RUT, plazo, visa)...' : 'Filtrar dúvidas (ex.: RUT, prazo, visto)...'}
+                      aria-label={pickLocale({
+                        'pt-BR': 'Filtrar perguntas frequentes',
+                        'es-CL': 'Filtrar preguntas frecuentes',
+                        'en-US': 'Filter frequently asked questions',
+                        'fr-FR': 'Filtrer les questions fréquentes',
+                        'it-IT': 'Filtra le domande frequenti',
+                      })}
+                      placeholder={pickLocale({
+                        'pt-BR': 'Filtrar dúvidas (ex.: RUT, prazo, visto)...',
+                        'es-CL': 'Filtrar dudas (ej.: RUT, plazo, visa)...',
+                        'en-US': 'Filter questions (e.g. RUT, visa, deadline)...',
+                        'fr-FR': 'Filtrer les questions (ex. : RUT, visa, délai)...',
+                        'it-IT': 'Filtra domande (es.: RUT, visto, scadenza)...',
+                      })}
                       className="w-full pl-9 pr-8 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-[#F7F8FA] dark:bg-[#111C30] text-xs text-[#0B1628] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#0F3D91] dark:focus:border-[#60A5FA]"
                     />
                     {faqQuery && (
                       <button
                         type="button"
                         onClick={() => setFaqQuery('')}
-                        aria-label={isEs ? 'Limpiar filtro' : 'Limpar filtro'}
+                        aria-label={pickLocale({
+                          'pt-BR': 'Limpar filtro',
+                          'es-CL': 'Limpiar filtro',
+                          'en-US': 'Clear filter',
+                          'fr-FR': 'Effacer le filtre',
+                          'it-IT': 'Cancella filtro',
+                        })}
                         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#0B1628] dark:hover:text-white"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -945,7 +1038,14 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-slate-400">
                     <span className="font-mono tabular-nums">
-                      {visiblePerguntas.length}/{perguntas.length} {isEs ? 'preguntas' : 'perguntas'}
+                      {visiblePerguntas.length}/{perguntas.length}{' '}
+                      {pickLocale({
+                        'pt-BR': 'perguntas',
+                        'es-CL': 'preguntas',
+                        'en-US': 'questions',
+                        'fr-FR': 'questions',
+                        'it-IT': 'domande',
+                      })}
                     </span>
                     <button
                       type="button"
@@ -959,12 +1059,20 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                       className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                     >
                       {expandAllFaq
-                        ? isEs
-                          ? 'Contraer todas'
-                          : 'Recolher todas'
-                        : isEs
-                          ? 'Expandir todas'
-                          : 'Expandir todas'}
+                        ? pickLocale({
+                            'pt-BR': 'Recolher todas',
+                            'es-CL': 'Contraer todas',
+                            'en-US': 'Collapse all',
+                            'fr-FR': 'Tout réduire',
+                            'it-IT': 'Comprimi tutte',
+                          })
+                        : pickLocale({
+                            'pt-BR': 'Expandir todas',
+                            'es-CL': 'Expandir todas',
+                            'en-US': 'Expand all',
+                            'fr-FR': 'Tout développer',
+                            'it-IT': 'Espandi tutte',
+                          })}
                     </button>
                   </div>
                 </div>
@@ -975,16 +1083,26 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               {visiblePerguntas.length === 0 ? (
                 <div className="py-8 space-y-3 text-sm text-[#4B5563] dark:text-slate-300">
                   <p>
-                    {isEs
-                      ? `No encontramos una pregunta exacta para "${faqQuery}". Pregunta abajo al asistente legal o escríbenos por WhatsApp.`
-                      : `Nenhuma pergunta exata encontrada para "${faqQuery}". Pergunte ao assistente legal abaixo ou fale direto no WhatsApp.`}
+                    {pickLocale({
+                      'pt-BR': `Nenhuma pergunta exata encontrada para "${faqQuery}". Pergunte ao assistente legal abaixo ou fale direto no WhatsApp.`,
+                      'es-CL': `No encontramos una pregunta exacta para "${faqQuery}". Pregunta abajo al asistente legal o escríbenos por WhatsApp.`,
+                      'en-US': `No exact match found for "${faqQuery}". Ask the legal assistant below or message us on WhatsApp.`,
+                      'fr-FR': `Aucune question exacte trouvée pour « ${faqQuery} ». Posez votre question ci-dessous ou contactez-nous sur WhatsApp.`,
+                      'it-IT': `Nessuna corrispondenza trovata per "${faqQuery}". Chiedi all’assistente qui sotto o scrivici su WhatsApp.`,
+                    })}
                   </p>
                   <button
                     type="button"
                     onClick={() => setFaqQuery('')}
                     className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
                   >
-                    {isEs ? 'Mostrar todas las preguntas' : 'Mostrar todas as perguntas'}
+                    {pickLocale({
+                      'pt-BR': 'Mostrar todas as perguntas',
+                      'es-CL': 'Mostrar todas las preguntas',
+                      'en-US': 'Show all questions',
+                      'fr-FR': 'Afficher toutes les questions',
+                      'it-IT': 'Mostra tutte le domande',
+                    })}
                   </button>
                 </div>
               ) : (
@@ -1030,16 +1148,26 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                               <a
                                 href={buildWhatsAppUrl(
                                   empresa.whatsapp,
-                                  isEs
-                                    ? `Hola, vi esta pregunta frecuente en el sitio ("${item.pergunta}") y me gustaría confirmar cómo aplica a mi caso.`
-                                    : `Olá! Li esta dúvida no site ("${item.pergunta}") e gostaria de confirmar como ela se aplica ao meu caso.`,
+                                  pickLocale({
+                                    'pt-BR': `Olá! Li esta dúvida no site ("${item.pergunta}") e gostaria de confirmar como ela se aplica ao meu caso.`,
+                                    'es-CL': `Hola, vi esta pregunta frecuente en el sitio ("${item.pergunta}") y me gustaría confirmar cómo aplica a mi caso.`,
+                                    'en-US': `Hello! I read this FAQ on your website ("${item.pergunta}") and would like to confirm how it applies to my case.`,
+                                    'fr-FR': `Bonjour ! J’ai lu cette question sur votre site (« ${item.pergunta} ») et j’aimerais vérifier comment elle s’applique à mon dossier.`,
+                                    'it-IT': `Ciao! Ho letto questa domanda sul sito ("${item.pergunta}") e vorrei confermare come si applica al mio caso.`,
+                                  }),
                                 )}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857] dark:text-emerald-400 hover:underline underline-offset-4"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                                {isEs ? 'Consultar esta duda por WhatsApp' : 'Confirmar essa dúvida no WhatsApp'}
+                                {pickLocale({
+                                  'pt-BR': 'Confirmar essa dúvida no WhatsApp',
+                                  'es-CL': 'Consultar esta duda por WhatsApp',
+                                  'en-US': 'Confirm this question on WhatsApp',
+                                  'fr-FR': 'Vérifier cette question sur WhatsApp',
+                                  'it-IT': 'Conferma questo dubbio su WhatsApp',
+                                })}
                               </a>
                             </div>
                           </motion.div>

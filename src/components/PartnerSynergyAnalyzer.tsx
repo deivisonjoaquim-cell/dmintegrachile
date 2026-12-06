@@ -22,6 +22,7 @@ import { OptimizedImage } from './OptimizedImage';
 import type { PartnerPublic } from '../types/domain';
 import { reportAiClientOutcome } from '../utils/aiHealthMonitor';
 import { buildWhatsAppUrl } from '../utils/formatters';
+import type { SiteLocale } from '../utils/i18n';
 import {
   sanitizePartnerImageUrl,
   translatePartnerCategory,
@@ -52,7 +53,7 @@ export interface PartnerSynergyResult {
 
 interface PartnerSynergyAnalyzerProps {
   partnersPublic: PartnerPublic[];
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
   onSelectPartner: (partner: PartnerPublic) => void;
   onResultChange?: (result: PartnerSynergyResult | null) => void;
 }

@@ -22,13 +22,14 @@ import {
   submitClientTestimonialPublic,
 } from '../services/firestoreService';
 import type { ClientTestimonial, PartnerCategory } from '../types/domain';
+import type { SiteLocale } from '../utils/i18n';
 import { PARTNER_CATEGORIES, translatePartnerCategory } from '../utils/partnerHelpers';
 
 const MAX_RECORD_SECONDS = 30;
 const MAX_VIDEO_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 interface ClientTestimonialsCarouselProps {
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
 }
 
 const VERIFIED_SHOWCASE_TESTIMONIALS: ClientTestimonial[] = [

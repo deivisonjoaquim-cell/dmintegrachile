@@ -19,11 +19,12 @@ import {
   type OutsourcedPartnerVerticalId,
 } from '../../utils/curatedPartnerNetwork';
 import { buildWhatsAppUrl } from '../../utils/formatters';
+import type { SiteLocale } from '../../utils/i18n';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 import { OptimizedImage } from '../OptimizedImage';
 
 interface CuratedPartnerNetworkProps {
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
   whatsapp: string;
   compact?: boolean;
   onNavigate?: (path: string) => void;

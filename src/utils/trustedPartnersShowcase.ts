@@ -1,4 +1,5 @@
 import type { Partner, PartnerPublic } from '../types/domain';
+import type { SiteLocale } from './i18n';
 import { isRecruitmentPartner, sanitizePartnerImageUrl } from './partnerHelpers';
 
 export interface CuratedTrustedPartnerProfile {
@@ -360,7 +361,7 @@ export function resolvePartnerDisplayPhoto(
 
 export function buildPartnerValidationSeals(
   partner: Pick<PartnerPublic, 'categoria' | 'pais' | 'avaliacao' | 'selosValidacao'>,
-  locale: 'pt-BR' | 'es-CL' = 'pt-BR',
+  locale: SiteLocale = 'pt-BR',
 ): string[] {
   const customSeals = Array.isArray(partner.selosValidacao)
     ? partner.selosValidacao

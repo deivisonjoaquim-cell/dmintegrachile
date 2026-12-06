@@ -1,6 +1,53 @@
+import {
+  EN_US_TRANSLATIONS,
+  FR_FR_TRANSLATIONS,
+  IT_IT_TRANSLATIONS,
+  SEED_EN_US_MAP,
+  SEED_ES_CL_EXTRA_MAP,
+  SEED_FR_FR_MAP,
+  SEED_IT_IT_MAP,
+} from './i18nExtraLocales';
 import { normalizePublicScopeText } from './publicScopeCopy';
 
-export type SiteLocale = 'pt-BR' | 'es-CL';
+export type SiteLocale = 'pt-BR' | 'es-CL' | 'en-US' | 'fr-FR' | 'it-IT';
+
+export const SUPPORTED_SITE_LOCALES: readonly SiteLocale[] = [
+  'pt-BR',
+  'es-CL',
+  'en-US',
+  'fr-FR',
+  'it-IT',
+] as const;
+
+export function isSupportedSiteLocale(value: unknown): value is SiteLocale {
+  return (
+    typeof value === 'string' &&
+    (SUPPORTED_SITE_LOCALES as readonly string[]).includes(value)
+  );
+}
+
+export function resolveSiteLocale(raw?: string | null): SiteLocale {
+  if (!raw) return 'pt-BR';
+  const trimmed = raw.trim();
+  if (isSupportedSiteLocale(trimmed)) return trimmed;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('es')) return 'es-CL';
+  if (lower.startsWith('en')) return 'en-US';
+  if (lower.startsWith('fr')) return 'fr-FR';
+  if (lower.startsWith('it')) return 'it-IT';
+  return 'pt-BR';
+}
+
+export function pickLocaleCopy<T>(
+  locale: SiteLocale,
+  copies: { 'pt-BR': T; 'es-CL': T; 'en-US'?: T; 'fr-FR'?: T; 'it-IT'?: T },
+): T {
+  if (locale === 'pt-BR') return copies['pt-BR'];
+  if (locale === 'es-CL') return copies['es-CL'];
+  if (locale === 'en-US') return copies['en-US'] ?? copies['es-CL'];
+  if (locale === 'fr-FR') return copies['fr-FR'] ?? copies['en-US'] ?? copies['es-CL'];
+  return copies['it-IT'] ?? copies['en-US'] ?? copies['es-CL'];
+}
 
 export interface LocalizedPlanCopy {
   kicker: string;
@@ -875,6 +922,9 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       contatoScheduleCta: 'Agendar Reunión',
     },
   },
+  'en-US': EN_US_TRANSLATIONS,
+  'fr-FR': FR_FR_TRANSLATIONS,
+  'it-IT': IT_IT_TRANSLATIONS,
 };
 
 /**
@@ -1135,10 +1185,38 @@ const LEGACY_PT_BR_COPY_UPGRADE_MAP: Record<string, string> = {
 export function translateSeedText(text: string | undefined, locale: SiteLocale): string {
   if (!text) return '';
   const trimmed = text.trim();
-  if (locale === 'pt-BR') {
-    const scopeNormalized = normalizePublicScopeText(trimmed);
-    return LEGACY_PT_BR_COPY_UPGRADE_MAP[scopeNormalized] ?? scopeNormalized;
-  }
   const normalizedPt = normalizePublicScopeText(trimmed);
-  return SEED_ES_CL_MAP[trimmed] ?? SEED_ES_CL_MAP[normalizedPt] ?? normalizedPt;
+  const upgradedPt = LEGACY_PT_BR_COPY_UPGRADE_MAP[normalizedPt] ?? normalizedPt;
+
+  if (locale === 'pt-BR') {
+    return upgradedPt;
+  }
+  if (locale === 'es-CL') {
+    return (
+      SEED_ES_CL_EXTRA_MAP[trimmed] ??
+      SEED_ES_CL_EXTRA_MAP[normalizedPt] ??
+      SEED_ES_CL_EXTRA_MAP[upgradedPt] ??
+      SEED_ES_CL_MAP[trimmed] ??
+      SEED_ES_CL_MAP[normalizedPt] ??
+      SEED_ES_CL_MAP[upgradedPt] ??
+      upgradedPt
+    );
+  }
+
+  const localeMap =
+    locale === 'en-US'
+      ? SEED_EN_US_MAP
+      : locale === 'fr-FR'
+        ? SEED_FR_FR_MAP
+        : SEED_IT_IT_MAP;
+
+  return (
+    localeMap[trimmed] ??
+    localeMap[normalizedPt] ??
+    localeMap[upgradedPt] ??
+    SEED_EN_US_MAP[trimmed] ??
+    SEED_EN_US_MAP[normalizedPt] ??
+    SEED_EN_US_MAP[upgradedPt] ??
+    upgradedPt
+  );
 }

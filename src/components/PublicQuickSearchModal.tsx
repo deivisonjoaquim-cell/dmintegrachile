@@ -63,15 +63,19 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
   onNavigate,
 }) => {
   const { diagnosticCache, partnersPublic, siteContent } = useApp();
-  const { locale, isEsCL } = useLanguage();
+  const { locale, isEsCL, pickLocale } = useLanguage();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
-  const quickTopics = isEsCL
-    ? ['Mercosur', 'Costo familiar', 'Impuestos', 'Inmobiliaria', 'RUT', 'Mapa']
-    : ['Mercosul', 'Custo familiar', 'Impostos', 'Imobiliária', 'RUT', 'Mapa'];
+  const quickTopics = pickLocale({
+    'pt-BR': ['Mercosul', 'Custo familiar', 'Impostos', 'Imobiliária', 'RUT', 'Mapa'],
+    'es-CL': ['Mercosur', 'Costo familiar', 'Impuestos', 'Inmobiliaria', 'RUT', 'Mapa'],
+    'en-US': ['Mercosur', 'Family cost', 'Taxes', 'Real estate', 'RUT', 'Map'],
+    'fr-FR': ['Mercosur', 'Coût familial', 'Impôts', 'Immobilier', 'RUT', 'Carte'],
+    'it-IT': ['Mercosur', 'Costo familiare', 'Tasse', 'Immobiliare', 'RUT', 'Mappa'],
+  });
 
   const activeDraft = diagnosticCache.draft && diagnosticCache.draft.completionPct > 0
     ? diagnosticCache.draft
@@ -96,79 +100,188 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
       {
         id: 'page_diagnostico',
         group: 'pagina',
-        title: isEsCL ? 'Diagnóstico Migratorio Gratuito' : 'Diagnóstico Migratório Gratuito',
-        subtitle: isEsCL
-          ? 'Evaluación completa de visa SERMIG, viabilidad y hoja de ruta en 2 minutos'
-          : 'Avaliação completa de visto SERMIG, viabilidade e plano de ação em 2 minutos',
-        meta: isEsCL ? 'Evaluación oficial' : 'Avaliação oficial',
+        title: pickLocale({
+          'pt-BR': 'Diagnóstico Migratório Gratuito',
+          'es-CL': 'Diagnóstico Migratorio Gratuito',
+          'en-US': 'Free Immigration Assessment',
+          'fr-FR': 'Diagnostic Migratoire Gratuit',
+          'it-IT': 'Diagnosi Migratoria Gratuita',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Avaliação completa de visto SERMIG, viabilidade e plano de ação em 2 minutos',
+          'es-CL': 'Evaluación completa de visa SERMIG, viabilidad y hoja de ruta en 2 minutos',
+          'en-US': 'Full SERMIG visa feasibility check and roadmap in 2 minutes',
+          'fr-FR': 'Évaluation complète de visa SERMIG, faisabilité et feuille de route en 2 minutes',
+          'it-IT': 'Valutazione completa del visto SERMIG, fattibilità e piano in 2 minuti',
+        }),
+        meta: pickLocale({
+          'pt-BR': 'Avaliação oficial',
+          'es-CL': 'Evaluación oficial',
+          'en-US': 'Official assessment',
+          'fr-FR': 'Évaluation officielle',
+          'it-IT': 'Valutazione ufficiale',
+        }),
         path: '/diagnostico',
-        keywords: 'diagnostico avaliacao triagem visto mercosul sermig gratuito formulario familia',
+        keywords:
+          'diagnostico avaliacao triagem visto mercosul sermig gratuito formulario familia assessment visa free diagnostic',
       },
       {
         id: 'page_ferramentas',
         group: 'pagina',
-        title: isEsCL ? 'Hub de 9 Herramientas Gratuitas' : 'Central das 9 Ferramentas Gratuitas',
-        subtitle: isEsCL
-          ? 'Simuladores de visa, costo familiar, impuestos, mapa de ciudades y cambio en vivo'
-          : 'Simuladores de visto, custo familiar, impostos, mapa de cidades e câmbio ao vivo',
-        meta: isEsCL ? '9 simuladores' : '9 simuladores',
+        title: pickLocale({
+          'pt-BR': 'Central das 9 Ferramentas Gratuitas',
+          'es-CL': 'Hub de 9 Herramientas Gratuitas',
+          'en-US': 'Hub of 9 Free Tools',
+          'fr-FR': 'Hub des 9 Outils Gratuits',
+          'it-IT': 'Hub dei 9 Strumenti Gratuiti',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Simuladores de visto, custo familiar, impostos, mapa de cidades e câmbio ao vivo',
+          'es-CL': 'Simuladores de visa, costo familiar, impuestos, mapa de ciudades y cambio en vivo',
+          'en-US': 'Visa, family cost, taxes, city map, and live exchange rate calculators',
+          'fr-FR': 'Simulateurs de visa, coût familial, impôts, carte des villes et taux en direct',
+          'it-IT': 'Simulatori di visto, costo familiare, tasse, mappa città e cambio in tempo reale',
+        }),
+        meta: pickLocale({
+          'pt-BR': '9 simuladores',
+          'es-CL': '9 simuladores',
+          'en-US': '9 simulators',
+          'fr-FR': '9 simulateurs',
+          'it-IT': '9 simulatori',
+        }),
         path: '/ferramentas',
-        keywords: 'ferramentas simuladores calculadoras gratis cambio clp brl',
+        keywords:
+          'ferramentas simuladores calculadoras gratis cambio clp brl tools family cost taxes map cout familial impots carte tasse mappa',
       },
       {
         id: 'page_acompanhar',
         group: 'pagina',
-        title: isEsCL ? 'Portal del Cliente' : 'Portal do Cliente',
-        subtitle: isEsCL
-          ? 'Documentos, guía de notaría, primeros 90 días y elegibilidad a Residencia Definitiva'
-          : 'Documentos, guia de cartório, primeiros 90 dias e elegibilidade à Residência Definitiva',
-        meta: isEsCL ? 'Área del cliente' : 'Área do cliente',
+        title: pickLocale({
+          'pt-BR': 'Portal do Cliente',
+          'es-CL': 'Portal del Cliente',
+          'en-US': 'Client Portal',
+          'fr-FR': 'Portail Client',
+          'it-IT': 'Portale Clienti',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Documentos, guia de cartório, primeiros 90 dias e elegibilidade à Residência Definitiva',
+          'es-CL': 'Documentos, guía de notaría, primeros 90 días y elegibilidad a Residencia Definitiva',
+          'en-US': 'Documents, notary guide, first 90 days, and Permanent Residency eligibility',
+          'fr-FR': 'Documents, guide notarial, 90 premiers jours et éligibilité à la Résidence Permanente',
+          'it-IT': 'Documenti, guida notarile, primi 90 giorni ed eleggibilità alla Residenza Definitiva',
+        }),
+        meta: pickLocale({
+          'pt-BR': 'Área do cliente',
+          'es-CL': 'Área del cliente',
+          'en-US': 'Client area',
+          'fr-FR': 'Espace client',
+          'it-IT': 'Area clienti',
+        }),
         path: '/acompanhar',
-        keywords: 'portal cliente acompanhar processo codigo acesso documentos rut pdi definitiva',
+        keywords: 'portal cliente acompanhar processo codigo acesso documentos rut pdi definitiva client area',
       },
       {
         id: 'page_parceiros',
         group: 'pagina',
-        title: isEsCL ? 'Red de Aliados en Chile y Brasil' : 'Diretório de Parceiros Brasil–Chile',
-        subtitle: isEsCL
-          ? 'Inmobiliarias, contabilidad fiscal, traductores juramentados y servicios verificados'
-          : 'Imobiliárias, contabilidade fiscal, tradutores juramentados e serviços curados',
-        meta: isEsCL ? 'Red curada' : 'Rede verificada',
+        title: pickLocale({
+          'pt-BR': 'Diretório de Parceiros Brasil–Chile',
+          'es-CL': 'Red de Aliados en Chile y Brasil',
+          'en-US': 'Brazil–Chile Partner Directory',
+          'fr-FR': 'Réseau de Partenaires Brésil–Chili',
+          'it-IT': 'Rete di Partner Brasile–Cile',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Imobiliárias, contabilidade fiscal, tradutores juramentados e serviços curados',
+          'es-CL': 'Inmobiliarias, contabilidad fiscal, traductores juramentados y servicios verificados',
+          'en-US': 'Real estate, tax accounting, sworn translators, and vetted services',
+          'fr-FR': 'Immobilier, comptabilité fiscale, traducteurs assermentés et services vérifiés',
+          'it-IT': 'Immobiliare, contabilità fiscale, traduttori giurati e servizi verificati',
+        }),
+        meta: pickLocale({
+          'pt-BR': 'Rede verificada',
+          'es-CL': 'Red curada',
+          'en-US': 'Verified network',
+          'fr-FR': 'Réseau vérifié',
+          'it-IT': 'Rete verificata',
+        }),
         path: '/parceiros',
-        keywords: 'parceiros imobiliaria contador tradutor juramentado mudanca cambio banco',
+        keywords:
+          'parceiros imobiliaria contador tradutor juramentado mudanca cambio banco real estate immobilier immobiliare partners',
       },
       {
         id: 'page_videos',
         group: 'pagina',
-        title: isEsCL ? 'Guías en Video' : 'Guias em Vídeo',
-        subtitle: isEsCL
-          ? 'Explicaciones prácticas sobre Mercosur, SERMIG, PDI, RUT y planificación'
-          : 'Explicações práticas sobre Mercosul, SERMIG, PDI, RUT e mudança para o Chile',
-        meta: isEsCL ? 'Contenido' : 'Conteúdo',
+        title: pickLocale({
+          'pt-BR': 'Guias em Vídeo',
+          'es-CL': 'Guías en Video',
+          'en-US': 'Video Guides',
+          'fr-FR': 'Guides Vidéo',
+          'it-IT': 'Guide Video',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Explicações práticas sobre Mercosul, SERMIG, PDI, RUT e mudança para o Chile',
+          'es-CL': 'Explicaciones prácticas sobre Mercosur, SERMIG, PDI, RUT y planificación',
+          'en-US': 'Practical guides on Mercosur, SERMIG, PDI, RUT, and moving to Chile',
+          'fr-FR': 'Guides pratiques sur Mercosur, SERMIG, PDI, RUT et installation au Chili',
+          'it-IT': 'Guide pratiche su Mercosur, SERMIG, PDI, RUT e trasferimento in Cile',
+        }),
+        meta: pickLocale({
+          'pt-BR': 'Conteúdo',
+          'es-CL': 'Contenido',
+          'en-US': 'Content',
+          'fr-FR': 'Contenu',
+          'it-IT': 'Contenuti',
+        }),
         path: '/videos',
         keywords: 'videos youtube aulas guias explicacao visto rut pdi',
       },
       {
         id: 'page_quem_somos',
         group: 'pagina',
-        title: isEsCL ? 'Quiénes Somos y Metodología' : 'Quem Somos & Metodologia',
-        subtitle: isEsCL
-          ? 'Conoce nuestra asesoría jurídica transparente bajo la Ley 21.325'
-          : 'Conheça nossa consultoria especializada em imigração sob a Ley 21.325',
-        meta: isEsCL ? 'Institucional' : 'Institucional',
+        title: pickLocale({
+          'pt-BR': 'Quem Somos & Metodologia',
+          'es-CL': 'Quiénes Somos y Metodología',
+          'en-US': 'About Us & Methodology',
+          'fr-FR': 'À Propos & Méthodologie',
+          'it-IT': 'Chi Siamo & Metodologia',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Conheça nossa consultoria especializada em imigração sob a Ley 21.325',
+          'es-CL': 'Conoce nuestra asesoría jurídica transparente bajo la Ley 21.325',
+          'en-US': 'Meet our specialized immigration consultancy under Law 21.325',
+          'fr-FR': 'Découvrez notre cabinet spécialisé en immigration selon la Loi 21.325',
+          'it-IT': 'Scopri la nostra consulenza specializzata in immigrazione ai sensi della Legge 21.325',
+        }),
+        meta: pickLocale({
+          'pt-BR': 'Institucional',
+          'es-CL': 'Institucional',
+          'en-US': 'Institutional',
+          'fr-FR': 'Institutionnel',
+          'it-IT': 'Istituzionale',
+        }),
         path: '/quem-somos',
-        keywords: 'quem somos empresa equipe metodologia ley 21325 historia contato',
+        keywords: 'quem somos empresa equipe metodologia ley 21325 historia contato about us a propos chi siamo',
       },
       {
         id: 'page_seja_parceiro',
         group: 'pagina',
-        title: isEsCL ? 'Quiero ser Aliado B2B' : 'Seja um Parceiro B2B',
-        subtitle: isEsCL
-          ? 'Postula tu empresa para atender brasileños en traslado a Chile'
-          : 'Cadastre sua empresa na rede de indicações da D&M Integra Chile',
+        title: pickLocale({
+          'pt-BR': 'Seja um Parceiro B2B',
+          'es-CL': 'Quiero ser Aliado B2B',
+          'en-US': 'Become a B2B Partner',
+          'fr-FR': 'Devenir Partenaire B2B',
+          'it-IT': 'Diventa Partner B2B',
+        }),
+        subtitle: pickLocale({
+          'pt-BR': 'Cadastre sua empresa na rede de indicações da D&M Integra Chile',
+          'es-CL': 'Postula tu empresa para atender brasileños en traslado a Chile',
+          'en-US': 'Apply to join the D&M Integra Chile referral network',
+          'fr-FR': 'Inscrivez votre entreprise au réseau de recommandations D&M Integra Chile',
+          'it-IT': 'Candida la tua azienda alla rete di referral D&M Integra Chile',
+        }),
         meta: 'B2B',
         path: '/seja-parceiro',
-        keywords: 'seja parceiro b2b candidatura parceria comercial',
+        keywords: 'seja parceiro b2b candidatura parceria comercial become partner',
       },
     ];
 
@@ -207,15 +320,29 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
           {
             id: 'resume_diagnostico_draft',
             group: 'pagina',
-            title: isEsCL
-              ? `Retomar mi diagnóstico (Paso ${activeDraft.step} de 6)`
-              : `Retomar meu diagnóstico (Etapa ${activeDraft.step} de 6)`,
-            subtitle: isEsCL
-              ? `${activeDraft.completionPct}% completado · Continúa exactamente donde lo dejaste`
-              : `${activeDraft.completionPct}% preenchido · Continue exatamente de onde parou`,
-            meta: isEsCL ? 'Borrador guardado' : 'Rascunho salvo',
+            title: pickLocale({
+              'pt-BR': `Retomar meu diagnóstico (Etapa ${activeDraft.step} de 6)`,
+              'es-CL': `Retomar mi diagnóstico (Paso ${activeDraft.step} de 6)`,
+              'en-US': `Resume my assessment (Step ${activeDraft.step} of 6)`,
+              'fr-FR': `Reprendre mon diagnostic (Étape ${activeDraft.step} sur 6)`,
+              'it-IT': `Riprendi la diagnosi (Fase ${activeDraft.step} di 6)`,
+            }),
+            subtitle: pickLocale({
+              'pt-BR': `${activeDraft.completionPct}% preenchido · Continue exatamente de onde parou`,
+              'es-CL': `${activeDraft.completionPct}% completado · Continúa exactamente donde lo dejaste`,
+              'en-US': `${activeDraft.completionPct}% completed · Pick up right where you left off`,
+              'fr-FR': `${activeDraft.completionPct}% rempli · Reprenez exactement où vous vous êtes arrêté`,
+              'it-IT': `${activeDraft.completionPct}% completato · Continua esattamente da dove hai lasciato`,
+            }),
+            meta: pickLocale({
+              'pt-BR': 'Rascunho salvo',
+              'es-CL': 'Borrador guardado',
+              'en-US': 'Saved draft',
+              'fr-FR': 'Brouillon enregistré',
+              'it-IT': 'Bozza salvata',
+            }),
             path: '/diagnostico',
-            keywords: 'retomar continuar rascunho diagnostico salvo andamento visto',
+            keywords: 'retomar continuar rascunho diagnostico salvo andamento visto resume draft',
           },
         ]
       : [];
@@ -228,7 +355,7 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
       ...partnerItems,
       ...videoItems,
     ];
-  }, [isEsCL, locale, activeDraft, partnersPublic, siteContent]);
+  }, [isEsCL, locale, pickLocale, activeDraft, partnersPublic, siteContent]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query.trim());
@@ -302,7 +429,13 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
       className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-sm flex items-start justify-center p-4 sm:pt-16"
       role="dialog"
       aria-modal="true"
-      aria-label={isEsCL ? 'Búsqueda rápida de herramientas y páginas' : 'Busca rápida de ferramentas e páginas'}
+      aria-label={pickLocale({
+        'pt-BR': 'Busca rápida de ferramentas e páginas',
+        'es-CL': 'Búsqueda rápida de herramientas y páginas',
+        'en-US': 'Quick search for tools and pages',
+        'fr-FR': 'Recherche rapide des outils et pages',
+        'it-IT': 'Ricerca rapida di strumenti e pagine',
+      })}
       onClick={onClose}
     >
       <div
@@ -317,17 +450,25 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              isEsCL
-                ? 'Buscar herramienta, visa, impuestos, costo familiar o página...'
-                : 'Buscar ferramenta, visto, impostos, custo familiar, apostila ou página...'
-            }
+            placeholder={pickLocale({
+              'pt-BR': 'Buscar ferramenta, visto, impostos, custo familiar, apostila ou página...',
+              'es-CL': 'Buscar herramienta, visa, impuestos, costo familiar o página...',
+              'en-US': 'Search tool, visa, taxes, family cost, or page...',
+              'fr-FR': 'Rechercher un outil, visa, impôts, coût familial ou une page...',
+              'it-IT': 'Cerca strumento, visto, tasse, costo familiare o pagina...',
+            })}
             className="flex-1 bg-transparent text-sm text-[#0B1F33] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            aria-label={isEsCL ? 'Cerrar búsqueda' : 'Fechar busca'}
+            aria-label={pickLocale({
+              'pt-BR': 'Fechar busca',
+              'es-CL': 'Cerrar búsqueda',
+              'en-US': 'Close search',
+              'fr-FR': 'Fermer la recherche',
+              'it-IT': 'Chiudi ricerca',
+            })}
             className="p-1.5 rounded-lg text-slate-400 hover:text-[#0B1F33] dark:hover:text-white hover:bg-[#F1F4F8] dark:hover:bg-[#162238] transition-colors"
           >
             <X className="w-4 h-4" />
@@ -338,7 +479,13 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
         {!query.trim() && (
           <div className="px-4 sm:px-5 py-2.5 bg-[#FAF9F6] dark:bg-[#0A101D] border-b border-[#ECE6DA] dark:border-[#1E2E47] flex items-center gap-1.5 overflow-x-auto">
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0 mr-1">
-              {isEsCL ? 'Populares:' : 'Mais buscados:'}
+              {pickLocale({
+                'pt-BR': 'Mais buscados:',
+                'es-CL': 'Populares:',
+                'en-US': 'Popular:',
+                'fr-FR': 'Populaires :',
+                'it-IT': 'Popolari:',
+              })}
             </span>
             {quickTopics.map((topic) => (
               <button
@@ -362,12 +509,22 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
             <div className="py-10 px-6 text-center space-y-2">
               <FileSearch className="w-7 h-7 text-slate-400 mx-auto" aria-hidden="true" />
               <p className="text-sm font-semibold text-[#0B1F33] dark:text-slate-100">
-                {isEsCL ? 'Sin resultados para esa búsqueda' : 'Nenhum resultado encontrado'}
+                {pickLocale({
+                  'pt-BR': 'Nenhum resultado encontrado',
+                  'es-CL': 'Sin resultados para esa búsqueda',
+                  'en-US': 'No results found',
+                  'fr-FR': 'Aucun résultat trouvé',
+                  'it-IT': 'Nessun risultato trovato',
+                })}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {isEsCL
-                  ? 'Prueba con "Mercosur", "impuestos", "costo", "mapa" o "diagnóstico".'
-                  : 'Tente termos como "Mercosul", "impostos", "custo familiar", "apostila" ou "mapa".'}
+                {pickLocale({
+                  'pt-BR': 'Tente termos como "Mercosul", "impostos", "custo familiar", "apostila" ou "mapa".',
+                  'es-CL': 'Prueba con "Mercosur", "impuestos", "costo", "mapa" o "diagnóstico".',
+                  'en-US': 'Try searching for "Mercosur", "taxes", "family cost", "map", or "visa".',
+                  'fr-FR': 'Essayez « Mercosur », « impôts », « coût familial », « carte » ou « visa ».',
+                  'it-IT': 'Prova con "Mercosur", "tasse", "costo familiare", "mappa" o "visto".',
+                })}
               </p>
             </div>
           ) : (
@@ -387,12 +544,36 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
                           : Compass;
               const groupLabel =
                 item.group === 'parceiro'
-                  ? `${isEsCL ? 'Aliado acreditado' : 'Parceiro credenciado'} · ${item.meta}`
+                  ? `${pickLocale({
+                      'pt-BR': 'Parceiro credenciado',
+                      'es-CL': 'Aliado acreditado',
+                      'en-US': 'Verified partner',
+                      'fr-FR': 'Partenaire vérifié',
+                      'it-IT': 'Partner verificato',
+                    })} · ${item.meta}`
                   : item.group === 'video'
-                    ? `${isEsCL ? 'Guía en video' : 'Guia em vídeo'} · ${item.meta}`
+                    ? `${pickLocale({
+                        'pt-BR': 'Guia em vídeo',
+                        'es-CL': 'Guía en video',
+                        'en-US': 'Video guide',
+                        'fr-FR': 'Guide vidéo',
+                        'it-IT': 'Guida video',
+                      })} · ${item.meta}`
                     : item.group === 'ferramenta'
-                      ? `${isEsCL ? 'Herramienta' : 'Ferramenta'} ${item.meta}`
-                      : `${isEsCL ? 'Página' : 'Página'} · ${item.meta}`;
+                      ? `${pickLocale({
+                          'pt-BR': 'Ferramenta',
+                          'es-CL': 'Herramienta',
+                          'en-US': 'Tool',
+                          'fr-FR': 'Outil',
+                          'it-IT': 'Strumento',
+                        })} ${item.meta}`
+                      : `${pickLocale({
+                          'pt-BR': 'Página',
+                          'es-CL': 'Página',
+                          'en-US': 'Page',
+                          'fr-FR': 'Page',
+                          'it-IT': 'Pagina',
+                        })} · ${item.meta}`;
               return (
                 <button
                   key={item.id}
@@ -448,10 +629,23 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
         {/* Rodapé discreto com dicas de teclado */}
         <div className="px-4 sm:px-5 py-2.5 bg-[#FAF9F6] dark:bg-[#0A101D] border-t border-[#ECE6DA] dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span className="font-mono tabular-nums">
-            {filtered.length} {isEsCL ? 'accesos disponibles' : 'atalhos disponíveis'}
+            {filtered.length}{' '}
+            {pickLocale({
+              'pt-BR': 'atalhos disponíveis',
+              'es-CL': 'accesos disponibles',
+              'en-US': 'shortcuts available',
+              'fr-FR': 'raccourcis disponibles',
+              'it-IT': 'scorciatoie disponibili',
+            })}
           </span>
           <span>
-            ↑↓ {isEsCL ? 'navegar' : 'navegar'} · Enter {isEsCL ? 'abrir' : 'abrir'} · Esc {isEsCL ? 'cerrar' : 'fechar'}
+            {pickLocale({
+              'pt-BR': '↑↓ navegar · Enter abrir · Esc fechar',
+              'es-CL': '↑↓ navegar · Enter abrir · Esc cerrar',
+              'en-US': '↑↓ navigate · Enter open · Esc close',
+              'fr-FR': '↑↓ naviguer · Entrée ouvrir · Échap fermer',
+              'it-IT': '↑↓ naviga · Invio apri · Esc chiudi',
+            })}
           </span>
         </div>
       </div>

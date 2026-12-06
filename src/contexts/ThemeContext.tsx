@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 export type ThemeMode = 'light' | 'dark';
 
-const THEME_STORAGE_KEY = 'dm_integra_theme_v1';
+const THEME_STORAGE_KEY = 'dm_integra_theme_v2';
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -13,21 +13,21 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function resolveInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'light';
+export function resolveInitialTheme(savedValue?: string | null): ThemeMode {
+  if (savedValue === 'light') return 'light';
+  if (savedValue === 'dark') return 'dark';
+  if (typeof window === 'undefined') return 'dark';
   try {
-    const saved =
-      window.localStorage.getItem(THEME_STORAGE_KEY) ||
-      window.localStorage.getItem('theme');
-    if (saved === 'dark' || saved === 'light') return saved;
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // Storage restricted
   }
-  return 'light';
+  return 'dark';
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>(resolveInitialTheme);
+  const [theme, setThemeState] = useState<ThemeMode>(() => resolveInitialTheme());
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -36,7 +36,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.dataset.theme = theme;
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-      window.localStorage.setItem('theme', theme);
     } catch {
       // Ignore quota or restricted storage errors
     }
@@ -45,7 +44,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== THEME_STORAGE_KEY && event.key !== 'theme') return;
+      if (event.key !== THEME_STORAGE_KEY) return;
       if (event.newValue === 'dark' || event.newValue === 'light') {
         setThemeState(event.newValue);
       }

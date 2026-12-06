@@ -1,4 +1,5 @@
 import type { Partner, PartnerCategory, PartnerProposal, PartnerPublic, PartnerTipo } from '../types/domain';
+import type { SiteLocale } from './i18n';
 
 export const PARTNER_CATEGORIES: readonly PartnerCategory[] = [
   'Escritório de Advocacia',
@@ -144,11 +145,45 @@ export function matchesPartnerMacroGroup(
 
 export function getPartnerMacroGroupLabel(
   macroGroup: PartnerMacroGroupId,
-  locale: 'pt-BR' | 'es-CL',
+  locale: SiteLocale,
 ): string {
   const group = PARTNER_MACRO_GROUPS.find((g) => g.id === macroGroup);
   if (!group) return macroGroup;
-  return locale === 'es-CL' ? group.labelEs : group.labelPt;
+  if (locale === 'pt-BR') return group.labelPt;
+  if (locale === 'es-CL') return group.labelEs;
+  const enLabels: Record<PartnerMacroGroupId, string> = {
+    Todos: 'All Areas',
+    Imobiliario: 'Real Estate & Housing',
+    RH: 'Recruitment & HR',
+    Juridico: 'Legal & Contracts',
+    Documental: 'Notaries & Translations',
+    Financeiro: 'Accounting & SpA',
+    SaudeEducacao: 'Health & Education',
+    Operacional: 'Relocation & Operations',
+  };
+  const frLabels: Record<PartnerMacroGroupId, string> = {
+    Todos: 'Tous les domaines',
+    Imobiliario: 'Immobilier & Logement',
+    RH: 'Recrutement & RH',
+    Juridico: 'Juridique & Contrats',
+    Documental: 'Notaires & Traductions',
+    Financeiro: 'Comptabilité & SpA',
+    SaudeEducacao: 'Santé & Éducation',
+    Operacional: 'Relocation & Logistique',
+  };
+  const itLabels: Record<PartnerMacroGroupId, string> = {
+    Todos: 'Tutte le aree',
+    Imobiliario: 'Immobiliare & Alloggi',
+    RH: 'Reclutamento & HR',
+    Juridico: 'Legale & Contratti',
+    Documental: 'Notai & Traduzioni',
+    Financeiro: 'Contabilità & SpA',
+    SaudeEducacao: 'Salute & Istruzione',
+    Operacional: 'Relocation & Logistica',
+  };
+  if (locale === 'fr-FR') return frLabels[macroGroup] || group.labelPt;
+  if (locale === 'it-IT') return itLabels[macroGroup] || group.labelPt;
+  return enLabels[macroGroup] || group.labelPt;
 }
 
 const CATEGORY_ES_CL_MAP: Record<string, string> = {
@@ -164,23 +199,82 @@ const CATEGORY_ES_CL_MAP: Record<string, string> = {
   Outro: 'Otros Servicios',
 };
 
+const CATEGORY_EN_US_MAP: Record<string, string> = {
+  'Escritório de Advocacia': 'Law Firm',
+  'Cartório / Apostilamento': 'Notary / Apostille',
+  'Tradutor Juramentado': 'Certified Translator',
+  'Seguradora / Saúde': 'Insurance / Health',
+  Imobiliária: 'Real Estate Brokerage',
+  'Recrutamento / RH': 'Recruitment / HR',
+  'Escola / Universidade': 'Schools / Universities',
+  Despachante: 'Document Filing Agent',
+  'Contabilidade / Abertura Empresa': 'Accounting / Company Setup',
+  Outro: 'Other Services',
+};
+
+const CATEGORY_FR_FR_MAP: Record<string, string> = {
+  'Escritório de Advocacia': 'Cabinet Juridique',
+  'Cartório / Apostilamento': 'Notaire / Apostille',
+  'Tradutor Juramentado': 'Traducteur Assermenté',
+  'Seguradora / Saúde': 'Assurances / Santé',
+  Imobiliária: 'Agence Immobilière',
+  'Recrutamento / RH': 'Recrutement / RH',
+  'Escola / Universidade': 'Écoles / Universités',
+  Despachante: 'Gestion Documentaire',
+  'Contabilidade / Abertura Empresa': 'Comptabilité / Création SpA',
+  Outro: 'Autres Services',
+};
+
+const CATEGORY_IT_IT_MAP: Record<string, string> = {
+  'Escritório de Advocacia': 'Studio Legale',
+  'Cartório / Apostilamento': 'Notaio / Apostilla',
+  'Tradutor Juramentado': 'Traduttore Giurato',
+  'Seguradora / Saúde': 'Assicurazioni / Salute',
+  Imobiliária: 'Agenzia Immobiliare',
+  'Recrutamento / RH': 'Reclutamento / HR',
+  'Escola / Universidade': 'Scuole / Università',
+  Despachante: 'Pratiche Documentali',
+  'Contabilidade / Abertura Empresa': 'Contabilità / Apertura SpA',
+  Outro: 'Altri Servizi',
+};
+
 const COUNTRY_ES_CL_MAP: Record<string, string> = {
   Brasil: 'Brasil',
   Chile: 'Chile',
   Ambos: 'Brasil y Chile',
 };
 
-export function translatePartnerCategory(category: string, locale: 'pt-BR' | 'es-CL'): string {
-  if (locale === 'es-CL') {
-    return CATEGORY_ES_CL_MAP[category] || category;
-  }
+const COUNTRY_EN_US_MAP: Record<string, string> = {
+  Brasil: 'Brazil',
+  Chile: 'Chile',
+  Ambos: 'Brazil & Chile',
+};
+
+const COUNTRY_FR_FR_MAP: Record<string, string> = {
+  Brasil: 'Brésil',
+  Chile: 'Chili',
+  Ambos: 'Brésil & Chili',
+};
+
+const COUNTRY_IT_IT_MAP: Record<string, string> = {
+  Brasil: 'Brasile',
+  Chile: 'Cile',
+  Ambos: 'Brasile & Cile',
+};
+
+export function translatePartnerCategory(category: string, locale: SiteLocale): string {
+  if (locale === 'es-CL') return CATEGORY_ES_CL_MAP[category] || category;
+  if (locale === 'en-US') return CATEGORY_EN_US_MAP[category] || category;
+  if (locale === 'fr-FR') return CATEGORY_FR_FR_MAP[category] || category;
+  if (locale === 'it-IT') return CATEGORY_IT_IT_MAP[category] || category;
   return category;
 }
 
-export function translatePartnerCountry(country: string, locale: 'pt-BR' | 'es-CL'): string {
-  if (locale === 'es-CL') {
-    return COUNTRY_ES_CL_MAP[country] || country;
-  }
+export function translatePartnerCountry(country: string, locale: SiteLocale): string {
+  if (locale === 'es-CL') return COUNTRY_ES_CL_MAP[country] || country;
+  if (locale === 'en-US') return COUNTRY_EN_US_MAP[country] || country;
+  if (locale === 'fr-FR') return COUNTRY_FR_FR_MAP[country] || country;
+  if (locale === 'it-IT') return COUNTRY_IT_IT_MAP[country] || country;
   return country === 'Ambos' ? 'Brasil & Chile' : country;
 }
 
@@ -458,7 +552,7 @@ export interface PartnerProposalValidationInput {
   siteOuInstagram?: string;
   logoUrl?: string;
   honeypot?: string;
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
 }
 
 export function validatePartnerProposalInput(

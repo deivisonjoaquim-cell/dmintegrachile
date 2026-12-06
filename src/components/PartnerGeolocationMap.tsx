@@ -41,9 +41,11 @@ import {
   type PartnerMacroGroupId,
 } from '../utils/partnerHelpers';
 
+import type { SiteLocale } from '../utils/i18n';
+
 export interface PartnerGeolocationMapProps {
   partners: PartnerPublic[];
-  locale: 'pt-BR' | 'es-CL';
+  locale: SiteLocale;
   externalMacroGroup?: PartnerMacroGroupId;
   onSelectPartner: (partner: PartnerPublic) => void;
   buildReferralMessage: (partner: PartnerPublic) => string;

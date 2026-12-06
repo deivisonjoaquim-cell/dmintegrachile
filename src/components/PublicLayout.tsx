@@ -30,14 +30,13 @@ const DEFAULT_NAV_LINKS = [
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavigate, children }) => {
   const { empresa, userProfile, hasDiagnosticDraft, diagnosticCache } = useApp();
-  const { locale, setLocale, t, translateText } = useLanguage();
+  const { locale, setLocale, t, translateText, pickLocale } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrollY, setScrollY] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const isEs = locale === 'es-CL';
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -130,7 +129,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             path: '/painel',
             label: 'Painel',
             visivel: true,
-            localizedLabel: isEs ? 'Panel' : 'Painel',
+            localizedLabel: pickLocale({
+              'pt-BR': 'Painel',
+              'es-CL': 'Panel',
+              'en-US': 'Admin',
+              'fr-FR': 'Espace',
+              'it-IT': 'Pannello',
+            }),
           },
         ]
       : []),
@@ -158,15 +163,24 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
       currentPath !== '/diagnostico',
   );
   const headerCtaDest = hasCustomPublicCta ? lc.destinoCtaCabecalho! : '/diagnostico';
+  const resumeLabel = pickLocale({
+    'pt-BR': 'Retomar',
+    'es-CL': 'Retomar',
+    'en-US': 'Resume',
+    'fr-FR': 'Reprendre',
+    'it-IT': 'Riprendi',
+  });
   const headerCtaLabel = hasCustomPublicCta
     ? translateText(lc.textoCtaCabecalho || t.headerCtaDiagnostic)
     : hasActiveResumeDraft
-      ? isEs
-        ? `Retomar (${diagnosticCache.draft!.completionPct}%)`
-        : `Retomar (${diagnosticCache.draft!.completionPct}%)`
-      : isEs
-        ? 'Diagnóstico Gratis'
-        : 'Diagnóstico Gratuito';
+      ? `${resumeLabel} (${diagnosticCache.draft!.completionPct}%)`
+      : pickLocale({
+          'pt-BR': 'Diagnóstico Gratuito',
+          'es-CL': 'Diagnóstico Gratis',
+          'en-US': 'Free Diagnostic',
+          'fr-FR': 'Diagnostic Gratuit',
+          'it-IT': 'Diagnosi Gratuita',
+        });
   const showFooterCtaBanner = currentPath !== '/' && currentPath !== '/diagnostico';
 
   const handleHeaderCtaClick = () => {
@@ -208,7 +222,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#0B1628] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
       >
-        {isEs ? 'Saltar al contenido principal' : 'Pular para o conteúdo principal'}
+        {pickLocale({
+          'pt-BR': 'Pular para o conteúdo principal',
+          'es-CL': 'Saltar al contenido principal',
+          'en-US': 'Skip to main content',
+          'fr-FR': 'Aller au contenu principal',
+          'it-IT': 'Vai al contenuto principale',
+        })}
       </a>
 
       <header className={headerClass}>
@@ -248,7 +268,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           {/* Zona 2: Navegação Principal Limpa */}
           <nav
             className="hidden lg:flex items-center justify-center gap-0.5 xl:gap-1"
-            aria-label={isEs ? 'Navegación principal' : 'Navegação principal'}
+            aria-label={pickLocale({
+              'pt-BR': 'Navegação principal',
+              'es-CL': 'Navegación principal',
+              'en-US': 'Main navigation',
+              'fr-FR': 'Navigation principale',
+              'it-IT': 'Navigazione principale',
+            })}
           >
             {desktopNavItems.map((item) => {
               const active = currentPath === item.path;
@@ -288,8 +314,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               type="button"
               data-testid="navbar-quick-search"
               onClick={() => setQuickSearchOpen(true)}
-              aria-label={isEs ? 'Buscar herramientas y páginas (Ctrl+K)' : 'Buscar ferramentas e páginas (Ctrl+K)'}
-              title={isEs ? 'Buscar (Ctrl+K)' : 'Buscar (Ctrl+K)'}
+              aria-label={pickLocale({
+                'pt-BR': 'Buscar ferramentas e páginas (Ctrl+K)',
+                'es-CL': 'Buscar herramientas y páginas (Ctrl+K)',
+                'en-US': 'Search tools and pages (Ctrl+K)',
+                'fr-FR': 'Rechercher outils et pages (Ctrl+K)',
+                'it-IT': 'Cerca strumenti e pagine (Ctrl+K)',
+              })}
+              title={pickLocale({
+                'pt-BR': 'Buscar (Ctrl+K)',
+                'es-CL': 'Buscar (Ctrl+K)',
+                'en-US': 'Search (Ctrl+K)',
+                'fr-FR': 'Rechercher (Ctrl+K)',
+                'it-IT': 'Cerca (Ctrl+K)',
+              })}
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
               <Search className="w-[17px] h-[17px]" aria-hidden="true" />
@@ -299,9 +337,41 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               type="button"
               data-testid="navbar-theme-toggle"
               onClick={toggleTheme}
-              aria-label={isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+              aria-label={
+                isDark
+                  ? pickLocale({
+                      'pt-BR': 'Alternar para tema claro',
+                      'es-CL': 'Cambiar a modo claro',
+                      'en-US': 'Switch to light mode',
+                      'fr-FR': 'Passer au mode clair',
+                      'it-IT': 'Passa alla modalità chiara',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Alternar para tema escuro',
+                      'es-CL': 'Cambiar a modo oscuro',
+                      'en-US': 'Switch to dark mode',
+                      'fr-FR': 'Passer au mode sombre',
+                      'it-IT': 'Passa alla modalità scura',
+                    })
+              }
               aria-pressed={isDark}
-              title={isDark ? (isEs ? 'Modo claro' : 'Modo claro') : isEs ? 'Modo oscuro' : 'Modo escuro'}
+              title={
+                isDark
+                  ? pickLocale({
+                      'pt-BR': 'Modo claro',
+                      'es-CL': 'Modo claro',
+                      'en-US': 'Light mode',
+                      'fr-FR': 'Mode clair',
+                      'it-IT': 'Modalità chiara',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Modo escuro',
+                      'es-CL': 'Modo oscuro',
+                      'en-US': 'Dark mode',
+                      'fr-FR': 'Mode sombre',
+                      'it-IT': 'Modalità scura',
+                    })
+              }
               className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors shrink-0"
             >
               {isDark ? (
@@ -439,7 +509,15 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     }}
                     className="font-medium text-slate-500 dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white"
                   >
-                    {isStaff ? (isEs ? 'Panel interno' : 'Abrir painel') : t.footer.teamArea}
+                    {isStaff
+                      ? pickLocale({
+                          'pt-BR': 'Abrir painel',
+                          'es-CL': 'Panel interno',
+                          'en-US': 'Open admin',
+                          'fr-FR': 'Ouvrir l’espace',
+                          'it-IT': 'Apri pannello',
+                        })
+                      : t.footer.teamArea}
                   </a>
                 </div>
               </div>
@@ -475,17 +553,31 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             <div className="rounded-2xl bg-white/[0.035] border border-white/[0.08] p-6 sm:p-8 mb-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-1.5 max-w-2xl">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E5C77B]">
-                  {isEs ? 'Planificación migratoria estructurada' : 'Planejamento migratório estruturado'}
+                  {pickLocale({
+                    'pt-BR': 'Planejamento migratório estruturado',
+                    'es-CL': 'Planificación migratoria estructurada',
+                    'en-US': 'Structured immigration planning',
+                    'fr-FR': 'Planification migratoire structurée',
+                    'it-IT': 'Pianificazione migratoria strutturata',
+                  })}
                 </p>
                 <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-                  {isEs
-                    ? '¿Listo para organizar tu mudanza o residencia en Chile con seguridad?'
-                    : 'Pronto para organizar sua mudança ou residência no Chile com segurança?'}
+                  {pickLocale({
+                    'pt-BR': 'Pronto para organizar sua mudança ou residência no Chile com segurança?',
+                    'es-CL': '¿Listo para organizar tu mudanza o residencia en Chile con seguridad?',
+                    'en-US': 'Ready to organize your move or residency in Chile with confidence?',
+                    'fr-FR': 'Prêt à organiser votre résidence ou installation au Chili sereinement ?',
+                    'it-IT': 'Pronto a organizzare trasferimento o residenza in Cile in sicurezza?',
+                  })}
                 </h2>
                 <p className="text-sm text-slate-400 leading-relaxed">
-                  {isEs
-                    ? 'Completa el diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo.'
-                    : 'Faça o diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe.'}
+                  {pickLocale({
+                    'pt-BR': 'Faça o diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe.',
+                    'es-CL': 'Completa el diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo.',
+                    'en-US': 'Complete the free 2-minute diagnostic or speak directly with our advisory team.',
+                    'fr-FR': 'Réalisez le diagnostic gratuit en 2 minutes ou échangez directement avec notre équipe.',
+                    'it-IT': 'Completa la diagnosi gratuita in 2 minuti o parla direttamente con il nostro team.',
+                  })}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -505,7 +597,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-white text-sm font-medium transition-colors"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                  {isEs ? 'WhatsApp directo' : 'Falar no WhatsApp'}
+                  {pickLocale({
+                    'pt-BR': 'Falar no WhatsApp',
+                    'es-CL': 'WhatsApp directo',
+                    'en-US': 'Chat on WhatsApp',
+                    'fr-FR': 'WhatsApp direct',
+                    'it-IT': 'Scrivi su WhatsApp',
+                  })}
                 </a>
               </div>
             </div>
@@ -544,7 +642,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             {/* Coluna 2: Plataforma */}
             <div className="lg:col-span-2">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 mb-4">
-                {isEs ? 'Plataforma' : 'Plataforma'}
+                {pickLocale({
+                  'pt-BR': 'Plataforma',
+                  'es-CL': 'Plataforma',
+                  'en-US': 'Platform',
+                  'fr-FR': 'Plateforme',
+                  'it-IT': 'Piattaforma',
+                })}
               </p>
               <ul className="space-y-2.5 text-sm">
                 {footerPlatformLinks.map((item) => (
@@ -583,7 +687,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             {/* Coluna 3: Clientes & Parceiros */}
             <div className="lg:col-span-3">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400 mb-4">
-                {isEs ? 'Clientes y Aliados' : 'Clientes & Parceiros'}
+                {pickLocale({
+                  'pt-BR': 'Clientes & Parceiros',
+                  'es-CL': 'Clientes y Aliados',
+                  'en-US': 'Clients & Partners',
+                  'fr-FR': 'Clients & Partenaires',
+                  'it-IT': 'Clienti & Partner',
+                })}
               </p>
               <ul className="space-y-2.5 text-sm">
                 <li>
@@ -596,7 +706,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     }}
                     className="text-slate-300/90 hover:text-white transition-colors"
                   >
-                    {t.nav['/acompanhar'] || (isEs ? 'Portal del Cliente' : 'Portal do Cliente')}
+                    {t.nav['/acompanhar']}
                   </a>
                 </li>
                 <li>
@@ -609,7 +719,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     }}
                     className="text-slate-300/90 hover:text-white transition-colors"
                   >
-                    {isEs ? 'Aliados Acreditados' : 'Parceiros Credenciados'}
+                    {pickLocale({
+                      'pt-BR': 'Parceiros Credenciados',
+                      'es-CL': 'Aliados Acreditados',
+                      'en-US': 'Accredited Partners',
+                      'fr-FR': 'Partenaires Agréés',
+                      'it-IT': 'Partner Accreditati',
+                    })}
                   </a>
                 </li>
                 <li>
@@ -635,7 +751,15 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     }}
                     className="text-xs text-slate-400 hover:text-slate-200 transition-colors"
                   >
-                    {isStaff ? (isEs ? 'Abrir panel interno' : 'Abrir painel da equipe') : t.footer.teamArea}
+                    {isStaff
+                      ? pickLocale({
+                          'pt-BR': 'Abrir painel da equipe',
+                          'es-CL': 'Abrir panel interno',
+                          'en-US': 'Open team dashboard',
+                          'fr-FR': 'Ouvrir l’espace équipe',
+                          'it-IT': 'Apri pannello team',
+                        })
+                      : t.footer.teamArea}
                   </a>
                 </li>
               </ul>
@@ -721,7 +845,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.09] text-xs font-medium text-slate-300 transition-colors cursor-pointer"
                 >
                   {isDark ? <Sun className="w-3.5 h-3.5 text-[#E5C77B]" /> : <Moon className="w-3.5 h-3.5 text-slate-400" />}
-                  {isDark ? 'Modo claro' : isEs ? 'Modo oscuro' : 'Modo escuro'}
+                  {isDark
+                    ? pickLocale({
+                        'pt-BR': 'Modo claro',
+                        'es-CL': 'Modo claro',
+                        'en-US': 'Light mode',
+                        'fr-FR': 'Mode clair',
+                        'it-IT': 'Modalità chiara',
+                      })
+                    : pickLocale({
+                        'pt-BR': 'Modo escuro',
+                        'es-CL': 'Modo oscuro',
+                        'en-US': 'Dark mode',
+                        'fr-FR': 'Mode sombre',
+                        'it-IT': 'Modalità scura',
+                      })}
                 </button>
               </div>
             </div>
@@ -747,12 +885,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           >
             <span className="truncate">
               {hasActiveResumeDraft
-                ? isEs
-                  ? `Retomar (${diagnosticCache.draft!.completionPct}%)`
-                  : `Retomar (${diagnosticCache.draft!.completionPct}%)`
-                : isEs
-                  ? 'Diagnóstico Gratis'
-                  : 'Diagnóstico Grátis'}
+                ? `${resumeLabel} (${diagnosticCache.draft!.completionPct}%)`
+                : pickLocale({
+                    'pt-BR': 'Diagnóstico Grátis',
+                    'es-CL': 'Diagnóstico Gratis',
+                    'en-US': 'Free Diagnostic',
+                    'fr-FR': 'Diagnostic Gratuit',
+                    'it-IT': 'Diagnosi Gratuita',
+                  })}
             </span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </button>
@@ -772,8 +912,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label={locale === 'es-CL' ? 'Volver arriba' : 'Voltar ao topo'}
-          title={locale === 'es-CL' ? 'Volver arriba' : 'Voltar ao topo'}
+          aria-label={pickLocale({
+            'pt-BR': 'Voltar ao topo',
+            'es-CL': 'Volver arriba',
+            'en-US': 'Back to top',
+            'fr-FR': 'Retour en haut',
+            'it-IT': 'Torna in alto',
+          })}
+          title={pickLocale({
+            'pt-BR': 'Voltar ao topo',
+            'es-CL': 'Volver arriba',
+            'en-US': 'Back to top',
+            'fr-FR': 'Retour en haut',
+            'it-IT': 'Torna in alto',
+          })}
           className={`fixed right-4 z-40 inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#D1D5DB] dark:border-[#263652] bg-white/95 dark:bg-[#0D1422]/95 text-[#0B1628] dark:text-slate-100 shadow-md hover:bg-[#F1F4F8] dark:hover:bg-[#16233B] transition-all no-print ${
             showMobileCtaBar ? 'bottom-16 md:bottom-6' : 'bottom-6'
           }`}
