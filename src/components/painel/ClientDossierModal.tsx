@@ -282,7 +282,7 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
   const handleSendInvite = async () => {
     const portalUrl = `${window.location.origin}/acompanhar`;
     const modality = normalizePaidModality(form.modalidadeConsultoria);
-    const msg = `Olá, ${form.nomeCompleto}! Seu Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse em ${portalUrl} usando seu e-mail Google (${form.email}).`;
+    const msg = `Olá, ${form.nomeCompleto}! Seu Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse em ${portalUrl} entrando com Google ou criando sua senha com o e-mail ${form.email}.`;
     openExternalSafe(buildWhatsAppUrl(form.whatsapp, msg));
     const now = new Date().toISOString();
     const res = await setClientPortalAccessAudited({

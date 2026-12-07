@@ -5,15 +5,27 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   Lock,
   LogIn,
+  Mail,
+  MailCheck,
   MessageCircle,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  UserPlus,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
+import {
+  evaluatePasswordStrength,
+  validateClientLoginInput,
+  validateClientSignupInput,
+  validatePasswordResetEmail,
+} from '../utils/clientEmailAuth';
 import { runDiagnosticEngine } from '../utils/diagnosticEngine';
 import { importModuleWithRetry } from '../utils/dynamicImportRecovery';
 import { buildWhatsAppUrl, formatDateBR } from '../utils/formatters';
@@ -35,6 +47,8 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     userProfile,
     authLoading,
     authError,
+    needsEmailVerification,
+    pendingVerificationEmail,
     portalLeads,
     portalAccess,
     portalStage,
@@ -44,6 +58,12 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     visaRequirements,
     legalSources,
     loginWithGoogle,
+    registerClientWithEmail,
+    loginWithEmail,
+    sendClientPasswordReset,
+    resendVerificationEmail,
+    checkEmailVerification,
+    clearAuthError,
     logout,
     refreshClientPortalAccess,
   } = useApp();
@@ -53,9 +73,32 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
+  // Fluxo de acesso e cadastro sem conta Google (E-mail e Senha) para o Portal do Cliente
+  const [clientAuthTab, setClientAuthTab] = useState<'login' | 'signup' | 'reset'>('signup');
+  const [signupNome, setSignupNome] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [lgpdAccepted, setLgpdAccepted] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [emailFormBusy, setEmailFormBusy] = useState(false);
+  const [emailFormError, setEmailFormError] = useState<string | null>(null);
+  const [emailFormSuccess, setEmailFormSuccess] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
+
   const checkingAccess = portalAccessLoading || manualChecking;
   const userLeads = portalLeads;
   const accessResolution = portalAccess;
+  const passwordStrength = evaluatePasswordStrength(passwordInput);
+
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldownSec((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldownSec]);
 
   // Transição centralizada pelo AppContext: equipe ativa -> /painel; cliente contratado -> /portal
   useEffect(() => {
@@ -71,9 +114,18 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     }
   }, [authLoading, userProfile, portalStage, onNavigate]);
 
+  const switchClientAuthTab = (nextTab: 'login' | 'signup' | 'reset') => {
+    setClientAuthTab(nextTab);
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    clearAuthError();
+  };
+
   const handleLogin = async () => {
     setSigningIn(true);
     setCheckMsg(null);
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
     try {
       const profile = await loginWithGoogle();
       if (profile) {
@@ -83,6 +135,140 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
       }
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleEmailSignupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    clearAuthError();
+
+    const check = validateClientSignupInput({
+      nome: signupNome,
+      email: emailInput,
+      password: passwordInput,
+      confirmPassword: confirmPasswordInput,
+      lgpdAceito: lgpdAccepted,
+    });
+    if (!check.valid || !check.normalized) {
+      setEmailFormError(check.error || 'Verifique os campos informados.');
+      return;
+    }
+
+    setEmailFormBusy(true);
+    try {
+      const res = await registerClientWithEmail(check.normalized);
+      if (!res.ok) {
+        setEmailFormError(res.error || 'Não foi possível concluir seu cadastro.');
+        return;
+      }
+      if (res.needsVerification) {
+        setResendCooldownSec(45);
+        setPasswordInput('');
+        setConfirmPasswordInput('');
+      }
+    } finally {
+      setEmailFormBusy(false);
+    }
+  };
+
+  const handleEmailLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    clearAuthError();
+
+    const check = validateClientLoginInput({
+      email: emailInput,
+      password: passwordInput,
+    });
+    if (!check.valid || !check.normalized) {
+      setEmailFormError(check.error || 'Verifique seu e-mail e senha.');
+      return;
+    }
+
+    setEmailFormBusy(true);
+    try {
+      const res = await loginWithEmail(check.normalized);
+      if (!res.ok) {
+        setEmailFormError(res.error || 'Não foi possível entrar.');
+        return;
+      }
+      if (
+        res.profile &&
+        (res.profile.role === 'admin' || res.profile.role === 'consultor' || res.profile.role === 'assistente') &&
+        res.profile.status === 'ativo'
+      ) {
+        onNavigate('/painel');
+      }
+    } finally {
+      setEmailFormBusy(false);
+    }
+  };
+
+  const handlePasswordResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    clearAuthError();
+
+    const check = validatePasswordResetEmail(emailInput);
+    if (!check.valid || !check.normalized) {
+      setEmailFormError(check.error || 'Informe um e-mail válido.');
+      return;
+    }
+
+    setEmailFormBusy(true);
+    try {
+      const res = await sendClientPasswordReset(check.normalized.email);
+      if (!res.ok) {
+        setEmailFormError(res.error || 'Não foi possível enviar o link de recuperação.');
+        return;
+      }
+      setEmailFormSuccess(
+        `Enviamos um link de redefinição de senha para ${check.normalized.email}. Confira sua caixa de entrada e o spam.`,
+      );
+    } finally {
+      setEmailFormBusy(false);
+    }
+  };
+
+  const handleCheckEmailVerified = async () => {
+    setVerifyBusy(true);
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    try {
+      const res = await checkEmailVerification();
+      if (res.error) {
+        setEmailFormError(res.error);
+        return;
+      }
+      if (!res.verified) {
+        setEmailFormError(
+          'Ainda não detectamos a confirmação do seu e-mail. Abra o link enviado na sua caixa de entrada (ou spam) e clique novamente.',
+        );
+      }
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (resendCooldownSec > 0 || verifyBusy) return;
+    setVerifyBusy(true);
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    try {
+      const res = await resendVerificationEmail();
+      if (!res.ok) {
+        setEmailFormError(res.error || 'Não foi possível reenviar o e-mail de confirmação.');
+        return;
+      }
+      setResendCooldownSec(60);
+      setEmailFormSuccess('Novo link de confirmação enviado! Verifique sua caixa de entrada e a pasta de spam.');
+    } finally {
+      setVerifyBusy(false);
     }
   };
 
@@ -358,73 +544,500 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                 </div>
               </div>
 
-              {/* Coluna Direita: Autenticação Google (Firebase Auth) */}
-              <div className="lg:col-span-7 p-8 sm:p-12 flex flex-col justify-center">
+              {/* Coluna Direita: Autenticação Google ou Cadastro por E-mail e Senha */}
+              <div className="lg:col-span-7 p-8 sm:p-11 flex flex-col justify-center">
                 <div className="max-w-md mx-auto w-full space-y-5">
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
-                      {mode === 'equipe' ? 'Acesso Restrito' : 'Autenticação do Titular'}
-                    </p>
-                    <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white">
-                      {mode === 'equipe' ? 'Entrar com conta corporativa' : 'Acesse seu processo'}
-                    </h2>
-                    <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                      {mode === 'equipe'
-                        ? 'Entre com a conta Google corporativa previamente habilitada pela administração.'
-                        : 'Entre com a mesma conta Google utilizada no seu diagnóstico gratuito ou informada na contratação da consultoria.'}
-                    </p>
-                  </div>
+                  {mode === 'cliente' && needsEmailVerification ? (
+                    <div data-testid="client-email-verification-card" className="space-y-5">
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B] flex items-center gap-1.5">
+                          <MailCheck className="w-4 h-4 shrink-0" />
+                          Confirmação de E-mail Obrigatória
+                        </p>
+                        <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white">
+                          Confirme seu e-mail para liberar seu acesso
+                        </h2>
+                        <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                          Enviamos um link de confirmação para{' '}
+                          <strong className="text-[#0B1628] dark:text-white">
+                            {pendingVerificationEmail || emailInput}
+                          </strong>
+                          . Abra seu e-mail (verifique também a caixa de spam), clique no link de validação e depois confirme abaixo.
+                        </p>
+                      </div>
 
-                  {authError && (
-                    <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-xs text-[#B91C1C] dark:text-red-300">
-                      {authError}
+                      {emailFormError && (
+                        <div
+                          role="alert"
+                          className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-xs text-[#B91C1C] dark:text-red-300"
+                        >
+                          {emailFormError}
+                        </div>
+                      )}
+
+                      {emailFormSuccess && (
+                        <div
+                          role="status"
+                          className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200"
+                        >
+                          {emailFormSuccess}
+                        </div>
+                      )}
+
+                      <div className="space-y-2.5">
+                        <button
+                          type="button"
+                          disabled={verifyBusy}
+                          data-testid="verify-email-confirm-btn"
+                          onClick={() => void handleCheckEmailVerified()}
+                          className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          {verifyBusy ? 'Verificando confirmação...' : 'Já confirmei meu e-mail — entrar agora'}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={verifyBusy || resendCooldownSec > 0}
+                          data-testid="verify-email-resend-btn"
+                          onClick={() => void handleResendVerification()}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] hover:bg-slate-50 dark:hover:bg-[#1A2842] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50 transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          {resendCooldownSec > 0
+                            ? `Reenviar e-mail em ${resendCooldownSec}s`
+                            : 'Reenviar e-mail de confirmação'}
+                        </button>
+                      </div>
+
+                      <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[#4B5563] dark:text-slate-400">Cadastrou o e-mail errado?</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEmailFormError(null);
+                            setEmailFormSuccess(null);
+                            void logout();
+                          }}
+                          className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                        >
+                          Sair e usar outro e-mail
+                        </button>
+                      </div>
                     </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
+                          {mode === 'equipe' ? 'Acesso Restrito' : 'Autenticação do Titular'}
+                        </p>
+                        <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white">
+                          {mode === 'equipe' ? 'Entrar com conta corporativa' : 'Acesse seu processo'}
+                        </h2>
+                        <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                          {mode === 'equipe'
+                            ? 'Entre com a conta Google corporativa previamente habilitada pela administração.'
+                            : 'Entre em 1 clique com Google ou faça seu cadastro com e-mail e senha para usar o Portal do Cliente.'}
+                        </p>
+                      </div>
+
+                      {(emailFormError || authError) && (
+                        <div
+                          role="alert"
+                          data-testid="auth-gate-error"
+                          className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-xs text-[#B91C1C] dark:text-red-300"
+                        >
+                          {emailFormError || authError}
+                        </div>
+                      )}
+
+                      {emailFormSuccess && (
+                        <div
+                          role="status"
+                          data-testid="auth-gate-success"
+                          className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200"
+                        >
+                          {emailFormSuccess}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={signingIn || emailFormBusy}
+                        data-testid="auth-google-btn"
+                        onClick={handleLogin}
+                        className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:hover:bg-slate-200 disabled:opacity-50 transition-colors"
+                      >
+                        <LogIn className="w-4 h-4" />
+                        {signingIn ? 'Conectando...' : 'Continuar com Google'}
+                      </button>
+
+                      {mode === 'cliente' && (
+                        <div className="space-y-4 pt-1">
+                          <div className="relative flex items-center">
+                            <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E2E47]" />
+                            <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B] dark:text-slate-400">
+                              Não usa Google? Use e-mail e senha
+                            </span>
+                            <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E2E47]" />
+                          </div>
+
+                          {/* Alternância entre Criar cadastro e Entrar com e-mail */}
+                          <div
+                            role="tablist"
+                            aria-label="Acesso por e-mail e senha"
+                            className="grid grid-cols-2 border-b border-[#E5E7EB] dark:border-[#1E2E47]"
+                          >
+                            <button
+                              type="button"
+                              role="tab"
+                              data-testid="auth-tab-signup"
+                              aria-selected={clientAuthTab === 'signup'}
+                              onClick={() => switchClientAuthTab('signup')}
+                              className={`pb-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                                clientAuthTab === 'signup'
+                                  ? 'border-[#0F3D91] dark:border-[#E5C77B] text-[#0B1628] dark:text-[#E5C77B]'
+                                  : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-slate-200'
+                              }`}
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              Criar cadastro
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              data-testid="auth-tab-login"
+                              aria-selected={clientAuthTab === 'login' || clientAuthTab === 'reset'}
+                              onClick={() => switchClientAuthTab('login')}
+                              className={`pb-2.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                                clientAuthTab === 'login' || clientAuthTab === 'reset'
+                                  ? 'border-[#0F3D91] dark:border-[#E5C77B] text-[#0B1628] dark:text-[#E5C77B]'
+                                  : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-slate-200'
+                              }`}
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                              Já tenho cadastro
+                            </button>
+                          </div>
+
+                          {clientAuthTab === 'signup' && (
+                            <form
+                              onSubmit={handleEmailSignupSubmit}
+                              className="space-y-3.5"
+                              data-testid="client-email-signup-form"
+                              noValidate
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="portal-signup-nome"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  Nome completo *
+                                </label>
+                                <input
+                                  id="portal-signup-nome"
+                                  data-testid="portal-signup-nome"
+                                  type="text"
+                                  required
+                                  autoComplete="name"
+                                  value={signupNome}
+                                  onChange={(e) => setSignupNome(e.target.value)}
+                                  placeholder="Ex.: Mariana Oliveira"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="portal-signup-email"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  E-mail *
+                                </label>
+                                <input
+                                  id="portal-signup-email"
+                                  data-testid="portal-signup-email"
+                                  type="email"
+                                  required
+                                  autoComplete="email"
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="voce@email.com"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                                <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                                  Use o mesmo e-mail informado no diagnóstico ou na contratação para vincular seu processo automaticamente.
+                                </p>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor="portal-signup-password"
+                                    className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                  >
+                                    Criar senha *
+                                  </label>
+                                  <div className="relative">
+                                    <input
+                                      id="portal-signup-password"
+                                      data-testid="portal-signup-password"
+                                      type={showPassword ? 'text' : 'password'}
+                                      required
+                                      autoComplete="new-password"
+                                      value={passwordInput}
+                                      onChange={(e) => setPasswordInput(e.target.value)}
+                                      placeholder="Mín. 6 caracteres"
+                                      className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowPassword((prev) => !prev)}
+                                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                    >
+                                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor="portal-signup-confirm"
+                                    className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                  >
+                                    Confirmar senha *
+                                  </label>
+                                  <input
+                                    id="portal-signup-confirm"
+                                    data-testid="portal-signup-confirm"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    autoComplete="new-password"
+                                    value={confirmPasswordInput}
+                                    onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                                    placeholder="Repita a senha"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                  />
+                                </div>
+                              </div>
+
+                              {passwordInput.length > 0 && (
+                                <div className="space-y-1">
+                                  <div className="grid grid-cols-4 gap-1.5">
+                                    {[1, 2, 3, 4].map((step) => (
+                                      <div
+                                        key={step}
+                                        className={`h-1 rounded-full transition-colors ${
+                                          passwordStrength.score >= step
+                                            ? passwordStrength.score >= 3
+                                              ? 'bg-emerald-500'
+                                              : passwordStrength.score === 2
+                                                ? 'bg-amber-500'
+                                                : 'bg-rose-500'
+                                            : 'bg-slate-200 dark:bg-slate-700'
+                                        }`}
+                                      />
+                                    ))}
+                                  </div>
+                                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                                    Força da senha: <span className="font-medium text-[#0B1628] dark:text-slate-200">{passwordStrength.label}</span>
+                                  </p>
+                                </div>
+                              )}
+
+                              <label className="flex items-start gap-2 text-xs text-[#4B5563] dark:text-slate-300 cursor-pointer pt-0.5">
+                                <input
+                                  type="checkbox"
+                                  data-testid="portal-signup-lgpd"
+                                  checked={lgpdAccepted}
+                                  onChange={(e) => setLgpdAccepted(e.target.checked)}
+                                  className="mt-0.5 rounded accent-[#0F3D91] dark:accent-[#E5C77B]"
+                                />
+                                <span className="leading-relaxed">
+                                  Concordo com o tratamento seguro dos meus dados conforme a LGPD para acesso ao Portal do Cliente.
+                                </span>
+                              </label>
+
+                              <button
+                                type="submit"
+                                disabled={emailFormBusy || signingIn}
+                                data-testid="portal-signup-submit-btn"
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                              >
+                                <UserPlus className="w-4 h-4" />
+                                {emailFormBusy ? 'Criando sua conta...' : 'Criar conta no Portal do Cliente'}
+                              </button>
+                            </form>
+                          )}
+
+                          {clientAuthTab === 'login' && (
+                            <form
+                              onSubmit={handleEmailLoginSubmit}
+                              className="space-y-3.5"
+                              data-testid="client-email-login-form"
+                              noValidate
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="portal-login-email"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  E-mail cadastrado
+                                </label>
+                                <input
+                                  id="portal-login-email"
+                                  data-testid="portal-login-email"
+                                  type="email"
+                                  required
+                                  autoComplete="email"
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="voce@email.com"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label
+                                    htmlFor="portal-login-password"
+                                    className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                  >
+                                    Senha
+                                  </label>
+                                  <button
+                                    type="button"
+                                    data-testid="portal-forgot-password-btn"
+                                    onClick={() => switchClientAuthTab('reset')}
+                                    className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                                  >
+                                    Esqueci minha senha
+                                  </button>
+                                </div>
+                                <div className="relative">
+                                  <input
+                                    id="portal-login-password"
+                                    data-testid="portal-login-password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    autoComplete="current-password"
+                                    value={passwordInput}
+                                    onChange={(e) => setPasswordInput(e.target.value)}
+                                    placeholder="Digite sua senha"
+                                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                  >
+                                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <button
+                                type="submit"
+                                disabled={emailFormBusy || signingIn}
+                                data-testid="portal-login-submit-btn"
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                              >
+                                <LogIn className="w-4 h-4" />
+                                {emailFormBusy ? 'Entrando...' : 'Entrar com e-mail e senha'}
+                              </button>
+                            </form>
+                          )}
+
+                          {clientAuthTab === 'reset' && (
+                            <form
+                              onSubmit={handlePasswordResetSubmit}
+                              className="space-y-3.5"
+                              data-testid="client-password-reset-form"
+                              noValidate
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="portal-reset-email"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  E-mail da sua conta
+                                </label>
+                                <input
+                                  id="portal-reset-email"
+                                  data-testid="portal-reset-email"
+                                  type="email"
+                                  required
+                                  autoComplete="email"
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="voce@email.com"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                                <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                                  Enviaremos um link seguro para você criar uma nova senha.
+                                </p>
+                              </div>
+
+                              <button
+                                type="submit"
+                                disabled={emailFormBusy}
+                                data-testid="portal-reset-submit-btn"
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                                {emailFormBusy ? 'Enviando link...' : 'Enviar link de recuperação'}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => switchClientAuthTab('login')}
+                                className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                              >
+                                Voltar para entrar com e-mail e senha
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                        {mode === 'equipe'
+                          ? 'Sessão protegida via Firebase Authentication (Google OAuth).'
+                          : 'Sessão criptografada via Firebase Authentication com validação de e-mail.'}
+                      </p>
+
+                      <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3 text-xs">
+                        {mode === 'cliente' ? (
+                          <>
+                            <span className="text-[#4B5563] dark:text-slate-400">Ainda não fez sua avaliação inicial?</span>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/diagnostico')}
+                              className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                            >
+                              Fazer Diagnóstico Gratuito
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-[#4B5563] dark:text-slate-400">É cliente da consultoria?</span>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/acompanhar')}
+                              className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                            >
+                              Ir para Portal do Cliente
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </>
                   )}
-
-                  <button
-                    type="button"
-                    disabled={signingIn}
-                    onClick={handleLogin}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:hover:bg-slate-200 disabled:opacity-50 transition-colors"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    {signingIn ? 'Conectando...' : 'Continuar com Google'}
-                  </button>
-
-                  <p className="text-xs text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                    {mode === 'equipe'
-                      ? 'Sessão protegida via Firebase Authentication (Google OAuth).'
-                      : 'Sessão protegida com autenticação segura via conta Google.'}
-                  </p>
-
-                  <div className="pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3 text-xs">
-                    {mode === 'cliente' ? (
-                      <>
-                        <span className="text-[#4B5563] dark:text-slate-400">Ainda não fez sua avaliação inicial?</span>
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('/diagnostico')}
-                          className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
-                        >
-                          Fazer Diagnóstico Gratuito
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-[#4B5563] dark:text-slate-400">É cliente da consultoria?</span>
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('/acompanhar')}
-                          className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
-                        >
-                          Ir para Portal do Cliente
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
                 </div>
               </div>
             </div>
@@ -557,6 +1170,14 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               <div className="flex flex-wrap justify-center gap-3 pt-2">
                 <button
                   type="button"
+                  onClick={() => onNavigate('/portal')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors"
+                >
+                  Abrir Painel do Cliente
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('/diagnostico')}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
@@ -592,6 +1213,14 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               )}
 
               <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/portal')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] whitespace-nowrap transition-colors"
+                >
+                  Abrir Painel do Cliente
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleManualVerify()}
@@ -633,9 +1262,9 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-amber-950 dark:text-amber-100 text-sm flex items-start gap-2.5 text-left">
                 <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Cadastro ainda não localizado</p>
+                  <p className="font-semibold">Conta ativa — vínculo de processo pendente</p>
                   <p className="text-xs mt-1 leading-relaxed">
-                    Olá, {userProfile.nome} ({userProfile.email}). Ainda não encontramos um diagnóstico ou contrato vinculado a este e-mail. Faça seu diagnóstico gratuito ou confirme com o consultor o e-mail informado na contratação.
+                    Olá, {userProfile.nome} ({userProfile.email}). Sua conta já está pronta! Você pode abrir o Painel do Cliente agora para usar o simulador de custos, enviar seus documentos de identidade e consultar parceiros, ou fazer seu diagnóstico gratuito.
                   </p>
                 </div>
               </div>
@@ -651,6 +1280,14 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               </div>
 
               <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/portal')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors"
+                >
+                  Abrir Painel do Cliente
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleManualVerify()}

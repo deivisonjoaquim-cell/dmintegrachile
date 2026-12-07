@@ -1,7 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../firebase';
+import {
+  mapFirebaseEmailAuthErrorPT,
+  normalizeAuthEmail,
+  normalizeAuthName,
+  shouldRequireEmailVerification,
+} from '../utils/clientEmailAuth';
 import { useTheme } from './ThemeContext';
 import {
   clearAdminVerificationCache,
@@ -98,6 +114,8 @@ interface AppContextValue {
   userProfile: UserProfile | null;
   authLoading: boolean;
   authError: string | null;
+  needsEmailVerification: boolean;
+  pendingVerificationEmail: string | null;
   portalClient: Client | null;
   portalLeads: Lead[];
   portalAccess: PortalAccessResolution | null;
@@ -119,6 +137,18 @@ interface AppContextValue {
   syncingOffline: boolean;
   lastSyncFeedback: string | null;
   loginWithGoogle: () => Promise<UserProfile | null>;
+  registerClientWithEmail: (input: {
+    nome: string;
+    email: string;
+    password: string;
+  }) => Promise<{ ok: boolean; needsVerification: boolean; profile?: UserProfile | null; error?: string }>;
+  loginWithEmail: (input: {
+    email: string;
+    password: string;
+  }) => Promise<{ ok: boolean; needsVerification: boolean; profile?: UserProfile | null; error?: string }>;
+  sendClientPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  resendVerificationEmail: () => Promise<{ ok: boolean; error?: string }>;
+  checkEmailVerification: () => Promise<{ verified: boolean; profile?: UserProfile | null; error?: string }>;
   logout: () => Promise<void>;
   clearAuthError: () => void;
   refreshPublicData: (options?: { force?: boolean }) => Promise<void>;
@@ -172,6 +202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
 
   // Estado centralizado do Portal do Cliente (transição Gratuito ↔ Pendente ↔ Contratado)
   const [portalClient, setPortalClient] = useState<Client | null>(null);
@@ -906,6 +937,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         portalSyncSeqRef.current += 1;
         lastSyncedPortalUidRef.current = null;
         attemptedClientLinkKeysRef.current.clear();
+        setNeedsEmailVerification(false);
         setUserProfile(null);
         setPortalClientIfChanged(null);
         setPortalLeads([]);
@@ -914,6 +946,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAuthLoading(false);
         return;
       }
+
+      if (shouldRequireEmailVerification(user, false)) {
+        clearAdminVerificationCache();
+        portalSyncSeqRef.current += 1;
+        lastSyncedPortalUidRef.current = null;
+        attemptedClientLinkKeysRef.current.clear();
+        setNeedsEmailVerification(true);
+        setUserProfile(null);
+        setPortalClientIfChanged(null);
+        setPortalLeads([]);
+        setPortalLinkAttemptExhausted(false);
+        setPortalAccessLoading(false);
+        setAuthError(null);
+        setAuthLoading(false);
+        return;
+      }
+
+      setNeedsEmailVerification(false);
       setAuthLoading(true);
       try {
         const p = await syncUserDocument(user);
@@ -945,6 +995,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const profile = getDevE2eAuthProfile();
       setFirebaseUser(createDevE2eFirebaseUser() as unknown as User);
       setUserProfile(profile);
+      setNeedsEmailVerification(false);
       return profile;
     }
     try {
@@ -952,6 +1003,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const seq = ++authSyncSeqRef.current;
       attemptedClientLinkKeysRef.current.clear();
       setPortalLinkAttemptExhausted(false);
+      setNeedsEmailVerification(false);
       setAuthLoading(true);
       const profile = await syncUserDocument(result.user);
       if (seq === authSyncSeqRef.current) {
@@ -970,6 +1022,173 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthError(msg);
       reportAppError(err, { source: 'auth-google-login' });
       return null;
+    }
+  }, [syncUserDocument, syncClientPortalState]);
+
+  const registerClientWithEmail = useCallback(
+    async (input: {
+      nome: string;
+      email: string;
+      password: string;
+    }): Promise<{ ok: boolean; needsVerification: boolean; profile?: UserProfile | null; error?: string }> => {
+      setAuthError(null);
+      const normalizedEmail = normalizeAuthEmail(input.email);
+      const normalizedName = normalizeAuthName(input.nome);
+      try {
+        const result = await createUserWithEmailAndPassword(auth, normalizedEmail, input.password);
+        const seq = ++authSyncSeqRef.current;
+        attemptedClientLinkKeysRef.current.clear();
+        setPortalLinkAttemptExhausted(false);
+
+        if (normalizedName) {
+          await updateProfile(result.user, { displayName: normalizedName }).catch(() => undefined);
+        }
+
+        if (shouldRequireEmailVerification(result.user, false)) {
+          await sendEmailVerification(result.user).catch(() => undefined);
+          if (seq === authSyncSeqRef.current) {
+            setFirebaseUser(result.user);
+            setNeedsEmailVerification(true);
+            setUserProfile(null);
+            setAuthLoading(false);
+          }
+          return { ok: true, needsVerification: true, profile: null };
+        }
+
+        setNeedsEmailVerification(false);
+        setAuthLoading(true);
+        const profile = await syncUserDocument(result.user);
+        if (seq === authSyncSeqRef.current) {
+          setUserProfile(profile);
+        }
+        if (profile.role === 'cliente') {
+          await syncClientPortalState(profile);
+        }
+        if (seq === authSyncSeqRef.current) {
+          setAuthLoading(false);
+        }
+        return { ok: true, needsVerification: false, profile };
+      } catch (err) {
+        setAuthLoading(false);
+        const msg = mapFirebaseEmailAuthErrorPT(err, 'signup');
+        setAuthError(msg);
+        return { ok: false, needsVerification: false, error: msg };
+      }
+    },
+    [syncUserDocument, syncClientPortalState],
+  );
+
+  const loginWithEmail = useCallback(
+    async (input: {
+      email: string;
+      password: string;
+    }): Promise<{ ok: boolean; needsVerification: boolean; profile?: UserProfile | null; error?: string }> => {
+      setAuthError(null);
+      const normalizedEmail = normalizeAuthEmail(input.email);
+      try {
+        const result = await signInWithEmailAndPassword(auth, normalizedEmail, input.password);
+        const seq = ++authSyncSeqRef.current;
+        attemptedClientLinkKeysRef.current.clear();
+        setPortalLinkAttemptExhausted(false);
+
+        if (shouldRequireEmailVerification(result.user, false)) {
+          if (seq === authSyncSeqRef.current) {
+            setFirebaseUser(result.user);
+            setNeedsEmailVerification(true);
+            setUserProfile(null);
+            setAuthLoading(false);
+          }
+          return { ok: true, needsVerification: true, profile: null };
+        }
+
+        setNeedsEmailVerification(false);
+        setAuthLoading(true);
+        const profile = await syncUserDocument(result.user);
+        if (seq === authSyncSeqRef.current) {
+          setUserProfile(profile);
+        }
+        if (profile.role === 'cliente') {
+          await syncClientPortalState(profile);
+        }
+        if (seq === authSyncSeqRef.current) {
+          setAuthLoading(false);
+        }
+        return { ok: true, needsVerification: false, profile };
+      } catch (err) {
+        setAuthLoading(false);
+        const msg = mapFirebaseEmailAuthErrorPT(err, 'login');
+        setAuthError(msg);
+        return { ok: false, needsVerification: false, error: msg };
+      }
+    },
+    [syncUserDocument, syncClientPortalState],
+  );
+
+  const sendClientPasswordReset = useCallback(
+    async (email: string): Promise<{ ok: boolean; error?: string }> => {
+      setAuthError(null);
+      try {
+        await sendPasswordResetEmail(auth, normalizeAuthEmail(email));
+        return { ok: true };
+      } catch (err) {
+        const msg = mapFirebaseEmailAuthErrorPT(err, 'reset');
+        return { ok: false, error: msg };
+      }
+    },
+    [],
+  );
+
+  const resendVerificationEmail = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { ok: false, error: 'Nenhuma sessão encontrada. Faça login novamente.' };
+    }
+    try {
+      await sendEmailVerification(current);
+      return { ok: true };
+    } catch (err) {
+      const msg = mapFirebaseEmailAuthErrorPT(err, 'verify');
+      return { ok: false, error: msg };
+    }
+  }, []);
+
+  const checkEmailVerification = useCallback(async (): Promise<{
+    verified: boolean;
+    profile?: UserProfile | null;
+    error?: string;
+  }> => {
+    const current = auth.currentUser;
+    if (!current) {
+      return { verified: false, error: 'Sessão expirada. Entre novamente com seu e-mail e senha.' };
+    }
+    try {
+      await current.reload();
+      await current.getIdToken(true);
+      const refreshed = auth.currentUser;
+      if (!refreshed || !refreshed.emailVerified) {
+        return { verified: false };
+      }
+      const seq = ++authSyncSeqRef.current;
+      attemptedClientLinkKeysRef.current.clear();
+      setPortalLinkAttemptExhausted(false);
+      setFirebaseUser(refreshed);
+      setNeedsEmailVerification(false);
+      setAuthLoading(true);
+      const profile = await syncUserDocument(refreshed);
+      if (seq === authSyncSeqRef.current) {
+        setUserProfile(profile);
+      }
+      if (profile.role === 'cliente') {
+        await syncClientPortalState(profile);
+      }
+      if (seq === authSyncSeqRef.current) {
+        setAuthLoading(false);
+      }
+      return { verified: true, profile };
+    } catch (err) {
+      setAuthLoading(false);
+      const msg = mapFirebaseEmailAuthErrorPT(err, 'verify');
+      return { verified: false, error: msg };
     }
   }, [syncUserDocument, syncClientPortalState]);
 
@@ -1002,6 +1221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPortalLeads([]);
     setPortalLinkAttemptExhausted(false);
     setPortalAccessLoading(false);
+    setNeedsEmailVerification(false);
     setUserProfile(null);
     setFirebaseUser(null);
     await new Promise<void>((resolve) => {
@@ -1025,6 +1245,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         userProfile,
         authLoading,
         authError,
+        needsEmailVerification,
+        pendingVerificationEmail: needsEmailVerification ? firebaseUser?.email || null : null,
         portalClient,
         portalLeads,
         portalAccess,
@@ -1046,6 +1268,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncingOffline,
         lastSyncFeedback,
         loginWithGoogle,
+        registerClientWithEmail,
+        loginWithEmail,
+        sendClientPasswordReset,
+        resendVerificationEmail,
+        checkEmailVerification,
         logout,
         clearAuthError,
         refreshPublicData,

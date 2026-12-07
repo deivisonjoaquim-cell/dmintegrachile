@@ -813,7 +813,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const handleSendPortalInvite = async (cl: Client) => {
     const portalUrl = `${window.location.origin}/acompanhar`;
     const modality = normalizePaidModality(cl.modalidadeConsultoria);
-    const msg = `Olá, ${cl.nomeCompleto}! Seu acesso ao Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse com o e-mail Google ${cl.email} em: ${portalUrl}`;
+    const msg = `Olá, ${cl.nomeCompleto}! Seu acesso ao Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse em ${portalUrl} entrando com Google ou criando sua senha com o e-mail ${cl.email}.`;
     if (cl.whatsapp) {
       openExternalSafe(buildWhatsAppUrl(cl.whatsapp, msg));
     }

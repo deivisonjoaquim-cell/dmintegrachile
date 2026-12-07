@@ -208,6 +208,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const {
     firebaseUser,
     userProfile,
+    needsEmailVerification,
+    pendingVerificationEmail,
     portalClient,
     portalLeads,
     portalAccess,
@@ -734,6 +736,43 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     );
   }
 
+  if (needsEmailVerification) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F8FA] dark:bg-[#070B12]">
+        <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden max-w-md w-full text-center shadow-[0_12px_36px_rgba(7,14,28,0.08)]">
+          <BrandRibbon className="h-[3px] w-full" />
+          <div className="p-8 space-y-4">
+            <p className="brand-kicker">Confirmação de E-mail</p>
+            <h1 className="font-display text-2xl font-bold text-[#0B1628] dark:text-white">
+              Confirme seu e-mail para continuar
+            </h1>
+            <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+              Enviamos um link de confirmação para{' '}
+              <strong className="text-[#0B1628] dark:text-white">{pendingVerificationEmail || 'seu e-mail'}</strong>.
+              Valide o link recebido para liberar o Portal do Cliente.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('/acompanhar')}
+                className="px-5 py-2.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors"
+              >
+                Confirmar e acessar Portal
+              </button>
+              <button
+                type="button"
+                onClick={logout}
+                className="px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]"
+              >
+                Trocar conta
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!userProfile || userProfile.role !== 'cliente' || portalStage === 'unauthenticated') {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F8FA] dark:bg-[#070B12]">
@@ -742,14 +781,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           <div className="p-8 space-y-4">
             <h1 className="font-display text-2xl font-bold text-[#0B1628] dark:text-white">Portal do Cliente</h1>
             <p className="text-sm text-[#475569] dark:text-slate-300">
-              Faça login com sua conta Google para acompanhar seu diagnóstico ou processo contratado.
+              Entre com sua conta Google ou faça seu cadastro com e-mail e senha para acompanhar seu diagnóstico ou processo contratado.
             </p>
             <button
               type="button"
               onClick={() => onNavigate('/acompanhar')}
               className="px-5 py-2.5 rounded-lg text-sm font-semibold text-white bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] transition-colors"
             >
-              Entrar no Portal do Cliente
+              Entrar ou Criar Cadastro
             </button>
           </div>
         </div>
@@ -776,7 +815,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 onClick={logout}
                 className="px-4 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]"
               >
-                Trocar conta Google
+                Trocar conta
               </button>
             </div>
           </div>
