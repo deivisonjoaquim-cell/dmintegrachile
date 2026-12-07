@@ -320,14 +320,65 @@ export function valorPorExtenso(valor: number, moeda: CurrencyCode = 'BRL'): str
   return base;
 }
 
+export function getSafeHref(
+  rawUrl?: string | null,
+  options?: { allowRelativeUpload?: boolean; allowSafeDataUrl?: boolean; allowMailto?: boolean },
+): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  // Reject control characters or whitespace-obfuscated schemes
+  // eslint-disable-next-line no-control-regex
+  const compact = trimmed.replace(/[\u0000-\u0020]+/g, '');
+  if (/^(javascript|vbscript|file):/i.test(compact)) return null;
+
+  if (options?.allowRelativeUpload !== false && /^\/(uploads|assets)\/[a-zA-Z0-9._/%+-]+(\?[a-zA-Z0-9=&._%-]+)?$/.test(trimmed)) {
+    if (trimmed.includes('..')) return null;
+    return trimmed;
+  }
+
+  if (options?.allowSafeDataUrl && /^data:(application\/pdf|image\/(png|jpeg|jpg|webp));base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (options?.allowMailto && /^mailto:[^\s@]+@[^\s@]+\.[^\s@]+(\?.*)?$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (/^blob:https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Allow domain-less social links only if they clearly look like a domain (e.g. instagram.com/...)
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i.test(trimmed)) {
+      try {
+        const parsed = new URL(`https://${trimmed}`);
+        if (parsed.protocol === 'https:') return parsed.toString();
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 export function openExternalSafe(url: string): void {
   if (typeof document === 'undefined' || !url) return;
-  const trimmed = url.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return;
+  const safe = getSafeHref(url, { allowRelativeUpload: false, allowMailto: true });
+  if (!safe) return;
   const anchor = document.createElement('a');
-  anchor.href = trimmed;
-  anchor.target = '_blank';
-  anchor.rel = 'noopener noreferrer';
+  anchor.href = safe;
+  if (!safe.startsWith('mailto:')) {
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+  }
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

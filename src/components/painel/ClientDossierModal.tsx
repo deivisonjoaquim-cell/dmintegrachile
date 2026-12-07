@@ -57,6 +57,7 @@ import {
   formatDateBR,
   formatDateTimeBR,
   formatStandardDocFilename,
+  getSafeHref,
   isValidCPF,
   maskCPF,
   maskPhoneBR,
@@ -854,30 +855,34 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                             </p>
                           </div>
                         </div>
-                        {d.arquivoUrl && (
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void logSensitiveDocumentAccess(d, 'visualizar', role);
-                                setPreviewCaseDoc(d);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              Visualizar
-                            </button>
-                            <a
-                              href={d.arquivoUrl}
-                              download={d.arquivoNome || formatStandardDocFilename(d.pessoa, d.nomeDocumento, d.dataEmissao, isImg ? 'webp' : 'pdf')}
-                              onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              Baixar
-                            </a>
-                          </div>
-                        )}
+                        {(() => {
+                          const safeDocHref = getSafeHref(d.arquivoUrl, { allowSafeDataUrl: true });
+                          if (!safeDocHref) return null;
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void logSensitiveDocumentAccess(d, 'visualizar', role);
+                                  setPreviewCaseDoc(d);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                Visualizar
+                              </button>
+                              <a
+                                href={safeDocHref}
+                                download={d.arquivoNome || formatStandardDocFilename(d.pessoa, d.nomeDocumento, d.dataEmissao, isImg ? 'webp' : 'pdf')}
+                                onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                Baixar
+                              </a>
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -909,21 +914,31 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       </button>
                     </div>
                     <div className="p-4 bg-slate-950 flex-1 overflow-auto flex items-center justify-center min-h-[260px]">
-                      {(previewCaseDoc.arquivoMimeType || '').toLowerCase().startsWith('image/') ||
-                      previewCaseDoc.arquivoUrl.toLowerCase().startsWith('data:image/') ||
-                      /\.(webp|png|jpe?g|gif)(\?|#|$)/i.test(previewCaseDoc.arquivoUrl) ? (
-                        <img
-                          src={previewCaseDoc.arquivoUrl}
-                          alt={previewCaseDoc.nomeDocumento}
-                          className="max-h-[64vh] w-auto object-contain rounded-lg"
-                        />
-                      ) : (
-                        <iframe
-                          src={previewCaseDoc.arquivoUrl}
-                          title={previewCaseDoc.nomeDocumento}
-                          className="w-full h-[64vh] rounded-lg bg-white dark:bg-[#0D1422]"
-                        />
-                      )}
+                      {(() => {
+                        const safeDocHref = getSafeHref(previewCaseDoc.arquivoUrl, { allowSafeDataUrl: true });
+                        if (!safeDocHref) {
+                          return (
+                            <p className="text-xs text-slate-300">
+                              URL de arquivo inválida ou bloqueada por política de segurança.
+                            </p>
+                          );
+                        }
+                        return (previewCaseDoc.arquivoMimeType || '').toLowerCase().startsWith('image/') ||
+                          safeDocHref.toLowerCase().startsWith('data:image/') ||
+                          /\.(webp|png|jpe?g|gif)(\?|#|$)/i.test(safeDocHref) ? (
+                          <img
+                            src={safeDocHref}
+                            alt={previewCaseDoc.nomeDocumento}
+                            className="max-h-[64vh] w-auto object-contain rounded-lg"
+                          />
+                        ) : (
+                          <iframe
+                            src={safeDocHref}
+                            title={previewCaseDoc.nomeDocumento}
+                            className="w-full h-[64vh] rounded-lg bg-white dark:bg-[#0D1422]"
+                          />
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -1011,7 +1026,9 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       if (commCanal === 'WhatsApp' && form.whatsapp) {
                         openExternalSafe(buildWhatsAppUrl(form.whatsapp, commMsg));
                       } else if (commCanal === 'E-mail' && form.email) {
-                        window.location.href = `mailto:${form.email}?subject=${encodeURIComponent('D&M Integra Chile — Acompanhamento')}&body=${encodeURIComponent(commMsg)}`;
+                        openExternalSafe(
+                          `mailto:${form.email.trim()}?subject=${encodeURIComponent('D&M Integra Chile — Acompanhamento')}&body=${encodeURIComponent(commMsg)}`,
+                        );
                       }
                       await onLogWhatsApp(client.id, clientCases[0]?.id, `${commCanal} — ${form.nomeCompleto}`, commMsg);
                       setCommMsg('');

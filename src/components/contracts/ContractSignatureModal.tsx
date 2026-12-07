@@ -19,7 +19,7 @@ import { UiButton } from '../ui/DesignSystem';
 import { ContractDocumentSheet } from './ContractDocumentSheet';
 import { SignaturePadCanvas } from './SignaturePadCanvas';
 import { SignatureCertificateCard } from './SignatureCertificateCard';
-import { formatDateTimeBR } from '../../utils/formatters';
+import { formatDateTimeBR, getSafeHref } from '../../utils/formatters';
 import {
   computeDocumentContentHash,
   formatSignatureHashShort,
@@ -810,22 +810,26 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
                         />
                       </label>
 
-                      {doc.assinaturaLinkExterno && (
-                        <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111C30] flex items-center justify-between gap-2 text-xs">
-                          <span className="text-slate-600 dark:text-slate-300">
-                            Link externo de assinatura configurado:
-                          </span>
-                          <a
-                            href={doc.assinaturaLinkExterno}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
-                          >
-                            Abrir Gov.br / Externo
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
-                      )}
+                      {(() => {
+                        const safeExternalLink = getSafeHref(doc.assinaturaLinkExterno);
+                        if (!safeExternalLink) return null;
+                        return (
+                          <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111C30] flex items-center justify-between gap-2 text-xs">
+                            <span className="text-slate-600 dark:text-slate-300">
+                              Link externo de assinatura configurado:
+                            </span>
+                            <a
+                              href={safeExternalLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                            >
+                              Abrir Gov.br / Externo
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 

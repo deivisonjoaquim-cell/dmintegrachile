@@ -2,16 +2,531 @@
 import "dotenv/config";
 import express from "express";
 import crypto4 from "node:crypto";
-import fs6 from "node:fs";
+import fs8 from "node:fs";
 import http from "node:http";
-import os from "node:os";
-import path6 from "node:path";
+import os2 from "node:os";
+import path8 from "node:path";
 import zlib from "node:zlib";
 import multer from "multer";
 
 // server/geminiRoutes.ts
+import fs2 from "node:fs";
+import path2 from "node:path";
+
+// server/localSqliteDb.ts
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+var DELETE_FIELD_SENTINEL = "__DM_DELETE_FIELD__";
+var SERVER_TIMESTAMP_SENTINEL = "__DM_SERVER_TIMESTAMP__";
+var PATH_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,180}$/;
+function normalizeDocPath(rawPath) {
+  const cleaned = String(rawPath || "").trim().replace(/^\/+|\/+$/g, "");
+  const segments = cleaned.split("/").filter(Boolean);
+  if (segments.length < 2 || segments.length % 2 !== 0) {
+    throw new Error("Caminho de documento inv\xE1lido.");
+  }
+  for (const seg of segments) {
+    if (seg === "." || seg === ".." || !PATH_SEGMENT_RE.test(seg)) {
+      throw new Error("Segmento de caminho inv\xE1lido.");
+    }
+  }
+  const docId = segments[segments.length - 1];
+  const collectionPath = segments.slice(0, -1).join("/");
+  return { collectionPath, docId, docPath: `${collectionPath}/${docId}` };
+}
+function normalizeCollectionPath(rawPath) {
+  const cleaned = String(rawPath || "").trim().replace(/^\/+|\/+$/g, "");
+  const segments = cleaned.split("/").filter(Boolean);
+  if (segments.length < 1 || segments.length % 2 !== 1) {
+    throw new Error("Caminho de cole\xE7\xE3o inv\xE1lido.");
+  }
+  for (const seg of segments) {
+    if (seg === "." || seg === ".." || !PATH_SEGMENT_RE.test(seg)) {
+      throw new Error("Segmento de cole\xE7\xE3o inv\xE1lido.");
+    }
+  }
+  return segments.join("/");
+}
+function isPlainObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function resolveSentinels(value, nowIso) {
+  if (value === SERVER_TIMESTAMP_SENTINEL) return nowIso;
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== DELETE_FIELD_SENTINEL).map((item) => resolveSentinels(item, nowIso));
+  }
+  if (isPlainObject(value)) {
+    if (value.__dmSentinel === "serverTimestamp") return nowIso;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === void 0 || v === DELETE_FIELD_SENTINEL) continue;
+      if (isPlainObject(v) && v.__dmSentinel === "deleteField") continue;
+      out[k] = resolveSentinels(v, nowIso);
+    }
+    return out;
+  }
+  return value;
+}
+function isDeleteSentinel(value) {
+  return value === DELETE_FIELD_SENTINEL || isPlainObject(value) && value.__dmSentinel === "deleteField";
+}
+function setNestedField(target, dottedKey, value, nowIso) {
+  const parts = dottedKey.split(".").filter(Boolean);
+  if (parts.length === 0) return;
+  let curr = target;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const part = parts[i];
+    if (part === "__proto__" || part === "constructor" || part === "prototype") return;
+    if (!isPlainObject(curr[part])) {
+      curr[part] = {};
+    }
+    curr = curr[part];
+  }
+  const leaf = parts[parts.length - 1];
+  if (leaf === "__proto__" || leaf === "constructor" || leaf === "prototype") return;
+  if (isDeleteSentinel(value)) {
+    delete curr[leaf];
+  } else if (value !== void 0) {
+    curr[leaf] = resolveSentinels(value, nowIso);
+  }
+}
+function applyMergePatch(existing, patch, mode, nowIso = (/* @__PURE__ */ new Date()).toISOString()) {
+  if (mode === "replace") {
+    const clean = resolveSentinels(patch, nowIso);
+    return isPlainObject(clean) ? clean : {};
+  }
+  const base = existing ? structuredClone(existing) : {};
+  for (const [key, rawVal] of Object.entries(patch)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (rawVal === void 0) continue;
+    if (key.includes(".")) {
+      setNestedField(base, key, rawVal, nowIso);
+      continue;
+    }
+    if (isDeleteSentinel(rawVal)) {
+      delete base[key];
+      continue;
+    }
+    if (mode === "merge" && isPlainObject(rawVal) && isPlainObject(base[key])) {
+      base[key] = applyMergePatch(
+        base[key],
+        rawVal,
+        "merge",
+        nowIso
+      );
+    } else {
+      base[key] = resolveSentinels(rawVal, nowIso);
+    }
+  }
+  return base;
+}
+function getFieldByPath(docData, docId, field) {
+  if (field === "__name__" || field === "id") {
+    return docData[field] !== void 0 ? docData[field] : docId;
+  }
+  if (!field.includes(".")) {
+    return docData[field];
+  }
+  const parts = field.split(".");
+  let curr = docData;
+  for (const part of parts) {
+    if (!isPlainObject(curr)) return void 0;
+    curr = curr[part];
+  }
+  return curr;
+}
+function compareValues(a, b) {
+  if (a === b) return 0;
+  if (a === void 0 || a === null) return -1;
+  if (b === void 0 || b === null) return 1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  if (typeof a === "boolean" && typeof b === "boolean") return Number(a) - Number(b);
+  return String(a).localeCompare(String(b));
+}
+function matchesWhereFilter(docData, docId, filter) {
+  const actual = getFieldByPath(docData, docId, filter.field);
+  const expected = filter.value;
+  switch (filter.op) {
+    case "==":
+      return actual === expected;
+    case "!=":
+      return actual !== expected;
+    case "<":
+      return actual !== void 0 && actual !== null && compareValues(actual, expected) < 0;
+    case "<=":
+      return actual !== void 0 && actual !== null && compareValues(actual, expected) <= 0;
+    case ">":
+      return actual !== void 0 && actual !== null && compareValues(actual, expected) > 0;
+    case ">=":
+      return actual !== void 0 && actual !== null && compareValues(actual, expected) >= 0;
+    case "in":
+      return Array.isArray(expected) && expected.some((item) => item === actual);
+    case "not-in":
+      return Array.isArray(expected) && !expected.some((item) => item === actual);
+    case "array-contains":
+      return Array.isArray(actual) && actual.some((item) => item === expected);
+    case "array-contains-any":
+      return Array.isArray(actual) && Array.isArray(expected) && expected.some((item) => actual.includes(item));
+    default:
+      return false;
+  }
+}
+var LocalSqliteStore = class _LocalSqliteStore {
+  constructor(customPath) {
+    this.listeners = /* @__PURE__ */ new Set();
+    this.dbFilePath = customPath || _LocalSqliteStore.resolveDefaultDbPath();
+    if (this.dbFilePath !== ":memory:") {
+      const dir = path.dirname(this.dbFilePath);
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    this.db = new DatabaseSync(this.dbFilePath);
+    this.initSchema();
+  }
+  static resolveDefaultDbPath() {
+    const envPath = (process.env.LOCAL_DB_PATH || "").trim();
+    if (envPath) return path.resolve(envPath);
+    if (process.env.VERCEL) {
+      return path.join(os.tmpdir(), "dm-integra-data", "dm-integra.sqlite");
+    }
+    return path.resolve(process.cwd(), "data", "dm-integra.sqlite");
+  }
+  initSchema() {
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = 5000;
+
+      CREATE TABLE IF NOT EXISTS documents (
+        collection_path TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        doc_path TEXT NOT NULL UNIQUE,
+        data_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (collection_path, doc_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_documents_collection
+        ON documents (collection_path, updated_at DESC);
+    `);
+  }
+  getDbFilePath() {
+    return this.dbFilePath;
+  }
+  subscribeChanges(listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  emitChange(event) {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+      }
+    }
+  }
+  getDoc(rawPath) {
+    const { collectionPath, docId, docPath } = normalizeDocPath(rawPath);
+    const stmt = this.db.prepare(
+      `SELECT doc_id, doc_path, collection_path, data_json, updated_at
+       FROM documents
+       WHERE collection_path = ? AND doc_id = ?`
+    );
+    const row = stmt.get(collectionPath, docId);
+    if (!row) return null;
+    try {
+      const data = JSON.parse(row.data_json);
+      return {
+        id: row.doc_id,
+        path: docPath,
+        collectionPath: row.collection_path,
+        data,
+        updatedAt: row.updated_at
+      };
+    } catch {
+      return null;
+    }
+  }
+  listCollection(rawCollectionPath, options) {
+    const collectionPath = normalizeCollectionPath(rawCollectionPath);
+    const stmt = this.db.prepare(
+      `SELECT doc_id, doc_path, collection_path, data_json, updated_at
+       FROM documents
+       WHERE collection_path = ?`
+    );
+    const rows = stmt.all(collectionPath);
+    const filters = options?.where || [];
+    let docs = [];
+    for (const row of rows) {
+      let data;
+      try {
+        data = JSON.parse(row.data_json);
+      } catch {
+        continue;
+      }
+      if (filters.length > 0 && !filters.every((f) => matchesWhereFilter(data, row.doc_id, f))) {
+        continue;
+      }
+      docs.push({
+        id: row.doc_id,
+        path: row.doc_path,
+        collectionPath: row.collection_path,
+        data,
+        updatedAt: row.updated_at
+      });
+    }
+    const orderClauses = options?.orderBy || [];
+    if (orderClauses.length > 0) {
+      docs.sort((a, b) => {
+        for (const clause of orderClauses) {
+          const av = getFieldByPath(a.data, a.id, clause.field);
+          const bv = getFieldByPath(b.data, b.id, clause.field);
+          const cmp = compareValues(av, bv);
+          if (cmp !== 0) {
+            return clause.direction === "desc" ? -cmp : cmp;
+          }
+        }
+        return a.id.localeCompare(b.id);
+      });
+    }
+    if (options?.limit && options.limit > 0 && docs.length > options.limit) {
+      docs = docs.slice(0, options.limit);
+    }
+    return docs;
+  }
+  setDoc(rawPath, data, options) {
+    const { collectionPath, docId, docPath } = normalizeDocPath(rawPath);
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const existing = options?.merge ? this.getDoc(docPath) : null;
+    const nextData = applyMergePatch(
+      existing?.data || null,
+      data,
+      options?.merge ? "merge" : "replace",
+      nowIso
+    );
+    const serialized = JSON.stringify(nextData);
+    if (Buffer.byteLength(serialized, "utf8") > 18e5) {
+      throw new Error("Documento excede o tamanho m\xE1ximo permitido (1,8 MB).");
+    }
+    const stmt = this.db.prepare(
+      `INSERT INTO documents (collection_path, doc_id, doc_path, data_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(collection_path, doc_id)
+       DO UPDATE SET data_json = excluded.data_json, updated_at = excluded.updated_at`
+    );
+    stmt.run(collectionPath, docId, docPath, serialized, nowIso, nowIso);
+    if (!options?.silent) {
+      this.emitChange({
+        collectionPath,
+        docPath,
+        docId,
+        op: "set",
+        ts: Date.now()
+      });
+    }
+    return {
+      id: docId,
+      path: docPath,
+      collectionPath,
+      data: nextData,
+      updatedAt: nowIso
+    };
+  }
+  updateDoc(rawPath, patch, options) {
+    const { collectionPath, docId, docPath } = normalizeDocPath(rawPath);
+    const existing = this.getDoc(docPath);
+    if (!existing) {
+      throw new Error(`not-found: Documento n\xE3o encontrado (${docPath}).`);
+    }
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    const nextData = applyMergePatch(existing.data, patch, "update", nowIso);
+    const serialized = JSON.stringify(nextData);
+    if (Buffer.byteLength(serialized, "utf8") > 18e5) {
+      throw new Error("Documento excede o tamanho m\xE1ximo permitido (1,8 MB).");
+    }
+    const stmt = this.db.prepare(
+      `UPDATE documents
+       SET data_json = ?, updated_at = ?
+       WHERE collection_path = ? AND doc_id = ?`
+    );
+    stmt.run(serialized, nowIso, collectionPath, docId);
+    if (!options?.silent) {
+      this.emitChange({
+        collectionPath,
+        docPath,
+        docId,
+        op: "update",
+        ts: Date.now()
+      });
+    }
+    return {
+      id: docId,
+      path: docPath,
+      collectionPath,
+      data: nextData,
+      updatedAt: nowIso
+    };
+  }
+  deleteDoc(rawPath, options) {
+    const { collectionPath, docId, docPath } = normalizeDocPath(rawPath);
+    const stmt = this.db.prepare(
+      `DELETE FROM documents WHERE collection_path = ? AND doc_id = ?`
+    );
+    const res = stmt.run(collectionPath, docId);
+    const deleted = Number(res.changes || 0) > 0;
+    if (!options?.silent) {
+      this.emitChange({
+        collectionPath,
+        docPath,
+        docId,
+        op: "delete",
+        ts: Date.now()
+      });
+    }
+    return deleted;
+  }
+  runBatch(ops) {
+    if (ops.length === 0) return 0;
+    if (ops.length > 500) {
+      throw new Error("Lote excede o limite de 500 opera\xE7\xF5es por transa\xE7\xE3o.");
+    }
+    const events = [];
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const op of ops) {
+        const { collectionPath, docId, docPath } = normalizeDocPath(op.path);
+        if (op.type === "set") {
+          this.setDoc(docPath, op.data || {}, { merge: Boolean(op.merge), silent: true });
+          events.push({ collectionPath, docPath, docId, op: "set", ts: Date.now() });
+        } else if (op.type === "update") {
+          this.updateDoc(docPath, op.data || {}, { silent: true });
+          events.push({ collectionPath, docPath, docId, op: "update", ts: Date.now() });
+        } else if (op.type === "delete") {
+          this.deleteDoc(docPath, { silent: true });
+          events.push({ collectionPath, docPath, docId, op: "delete", ts: Date.now() });
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+      }
+      throw err;
+    }
+    for (const ev of events) {
+      this.emitChange(ev);
+    }
+    return ops.length;
+  }
+  getStats() {
+    const stmt = this.db.prepare(
+      `SELECT collection_path, COUNT(*) AS cnt
+       FROM documents
+       GROUP BY collection_path
+       ORDER BY collection_path ASC`
+    );
+    const rows = stmt.all();
+    const collections = {};
+    let totalDocuments = 0;
+    for (const row of rows) {
+      const c = Number(row.cnt || 0);
+      collections[row.collection_path] = c;
+      totalDocuments += c;
+    }
+    let dbSizeBytes = 0;
+    if (this.dbFilePath !== ":memory:") {
+      try {
+        dbSizeBytes = fs.statSync(this.dbFilePath).size;
+      } catch {
+        dbSizeBytes = 0;
+      }
+    }
+    return { totalDocuments, collections, dbSizeBytes };
+  }
+  exportAllCollections() {
+    const stmt = this.db.prepare(
+      `SELECT collection_path, doc_id, data_json FROM documents ORDER BY collection_path, doc_id`
+    );
+    const rows = stmt.all();
+    const out = {};
+    for (const row of rows) {
+      if (!out[row.collection_path]) out[row.collection_path] = {};
+      try {
+        out[row.collection_path][row.doc_id] = JSON.parse(row.data_json);
+      } catch {
+      }
+    }
+    return out;
+  }
+  importCollections(payload, options) {
+    const merge = options?.merge ?? true;
+    let importedCollections = 0;
+    let importedDocuments = 0;
+    const touchedCollections = /* @__PURE__ */ new Set();
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const [rawCol, rawItems] of Object.entries(payload)) {
+        const colPath = normalizeCollectionPath(rawCol);
+        let colCount = 0;
+        if (Array.isArray(rawItems)) {
+          for (let i = 0; i < rawItems.length; i++) {
+            const item = rawItems[i];
+            if (!isPlainObject(item)) continue;
+            const docId = typeof item.id === "string" && item.id.trim() ? item.id.trim() : typeof item.uid === "string" && item.uid.trim() ? item.uid.trim() : `imp_${i + 1}`;
+            this.setDoc(`${colPath}/${docId}`, item, { merge, silent: true });
+            colCount++;
+            importedDocuments++;
+          }
+        } else if (isPlainObject(rawItems)) {
+          for (const [docId, item] of Object.entries(rawItems)) {
+            if (!isPlainObject(item)) continue;
+            this.setDoc(`${colPath}/${docId}`, item, { merge, silent: true });
+            colCount++;
+            importedDocuments++;
+          }
+        }
+        if (colCount > 0) {
+          importedCollections++;
+          touchedCollections.add(colPath);
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (err) {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+      }
+      throw err;
+    }
+    for (const colPath of touchedCollections) {
+      this.emitChange({
+        collectionPath: colPath,
+        docPath: `${colPath}/_import`,
+        docId: "_import",
+        op: "set",
+        ts: Date.now()
+      });
+    }
+    return { importedCollections, importedDocuments };
+  }
+  close() {
+    this.db.close();
+  }
+};
+var singletonStore = null;
+function getLocalSqliteStore() {
+  if (!singletonStore) {
+    singletonStore = new LocalSqliteStore();
+  }
+  return singletonStore;
+}
+
+// server/geminiRoutes.ts
 import { Type } from "@google/genai";
 
 // server/sermigLegalService.ts
@@ -2142,7 +2657,7 @@ async function recordAiAuditLog({ projectId, databaseId, user, audit }) {
   console.info(
     `[AI_AUDIT] rota=${audit.rota} modelo=${audit.modeloTipo}(${audit.modeloNome}) tentativas=${audit.tentativas} resultado=${audit.resultado} motivo=${audit.statusMotivo}`
   );
-  if (!user?.rawToken || !projectId) return;
+  if (!user?.uid) return;
   try {
     const docId = `audit_ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const entityId = audit.rota.replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+/, "") || "api_ai";
@@ -2154,27 +2669,17 @@ async function recordAiAuditLog({ projectId, databaseId, user, audit }) {
       tentativas: audit.tentativas,
       resultado: audit.resultado
     });
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/auditLogs?documentId=${encodeURIComponent(docId)}`;
-    await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${user.rawToken}`
-      },
-      body: JSON.stringify({
-        fields: {
-          id: { stringValue: docId },
-          actorUid: { stringValue: user.uid },
-          actorEmail: { stringValue: user.email },
-          actorRole: { stringValue: user.role },
-          acao: { stringValue: "chamada_ia" },
-          entidade: { stringValue: "ia" },
-          entidadeId: { stringValue: entityId.slice(0, 128) },
-          campo: { stringValue: audit.modeloTipo },
-          depois: { stringValue: depois.slice(0, 4e3) },
-          createdAt: { stringValue: createdAt }
-        }
-      })
+    getLocalSqliteStore().setDoc(`auditLogs/${docId}`, {
+      id: docId,
+      actorUid: user.uid,
+      actorEmail: user.email,
+      actorRole: user.role,
+      acao: "chamada_ia",
+      entidade: "ia",
+      entidadeId: entityId.slice(0, 128),
+      campo: audit.modeloTipo,
+      depois: depois.slice(0, 4e3),
+      createdAt
     });
   } catch {
   }
@@ -2194,12 +2699,12 @@ function resolveAttachmentFromUploadUrl(uploadDir, arquivoUrl) {
   if (!arquivoUrl.startsWith("/uploads/")) return null;
   const rel = arquivoUrl.slice("/uploads/".length).split("?")[0];
   if (!rel || rel.includes("..") || rel.includes("/") || rel.includes("\\")) return null;
-  const resolved = path.resolve(uploadDir, rel);
-  if (!resolved.startsWith(uploadDir + path.sep)) return null;
-  if (!fs.existsSync(resolved)) return null;
-  const stat = fs.statSync(resolved);
+  const resolved = path2.resolve(uploadDir, rel);
+  if (!resolved.startsWith(uploadDir + path2.sep)) return null;
+  if (!fs2.existsSync(resolved)) return null;
+  const stat = fs2.statSync(resolved);
   if (stat.size <= 0 || stat.size > 10 * 1024 * 1024) return null;
-  const ext = path.extname(resolved).toLowerCase();
+  const ext = path2.extname(resolved).toLowerCase();
   const mimeMap = {
     ".pdf": "application/pdf",
     ".jpg": "image/jpeg",
@@ -2209,7 +2714,7 @@ function resolveAttachmentFromUploadUrl(uploadDir, arquivoUrl) {
   };
   const mimeType = mimeMap[ext];
   if (!mimeType) return null;
-  const buf = fs.readFileSync(resolved);
+  const buf = fs2.readFileSync(resolved);
   return { fileBase64: buf.toString("base64"), mimeType };
 }
 var ALLOWED_REMOTE_ATTACHMENT_HOSTS = /* @__PURE__ */ new Set([
@@ -2244,22 +2749,32 @@ async function enrichBodyWithRemoteAttachment(body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6e3);
   try {
-    const resp = await fetch(parsedUrl.toString(), {
-      method: "GET",
-      redirect: "follow",
-      signal: controller.signal
-    });
-    if (!resp.ok) return body;
-    if (resp.url) {
-      try {
-        const finalUrl = new URL(resp.url);
-        if (finalUrl.protocol !== "https:" || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(finalUrl.hostname)) {
+    let currentUrl = parsedUrl;
+    let resp = null;
+    for (let hop = 0; hop <= 2; hop += 1) {
+      resp = await fetch(currentUrl.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get("location");
+        if (!location || hop === 2) return body;
+        let nextUrl;
+        try {
+          nextUrl = new URL(location, currentUrl);
+        } catch {
           return body;
         }
-      } catch {
-        return body;
+        if (nextUrl.protocol !== "https:" || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(nextUrl.hostname)) {
+          return body;
+        }
+        currentUrl = nextUrl;
+        continue;
       }
+      break;
     }
+    if (!resp || !resp.ok) return body;
     const headerMime = (resp.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     const fallbackMime = /\.pdf(\?|$)/i.test(rawUrl) ? "application/pdf" : /\.png(\?|$)/i.test(rawUrl) ? "image/png" : /\.webp(\?|$)/i.test(rawUrl) ? "image/webp" : /\.jpe?g(\?|$)/i.test(rawUrl) ? "image/jpeg" : "";
     const mimeType = ALLOWED_REMOTE_ATTACHMENT_MIMES.has(headerMime) ? headerMime : fallbackMime;
@@ -2999,8 +3514,8 @@ Verifique se existem atualiza\xE7\xF5es normativas recentes, resolu\xE7\xF5es ex
 }
 
 // server/firebaseServerConfig.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
+import fs3 from "node:fs";
+import path3 from "node:path";
 var FALLBACK_CONFIG = {
   projectId: "gen-lang-client-0947959506",
   firestoreDatabaseId: "ai-studio-9fb61fde-cee1-40db-bb8b-ce86ef2d5c98",
@@ -3013,13 +3528,13 @@ var cachedConfig = null;
 function loadFirebaseServerConfig() {
   if (cachedConfig) return cachedConfig;
   const candidates = [
-    path2.resolve(process.cwd(), "firebase-applet-config.json"),
-    path2.resolve(process.cwd(), "src", "firebase-applet-config.json")
+    path3.resolve(process.cwd(), "firebase-applet-config.json"),
+    path3.resolve(process.cwd(), "src", "firebase-applet-config.json")
   ];
   for (const candidate of candidates) {
     try {
-      if (fs2.existsSync(candidate)) {
-        const raw = fs2.readFileSync(candidate, "utf8");
+      if (fs3.existsSync(candidate)) {
+        const raw = fs3.readFileSync(candidate, "utf8");
         const parsed = JSON.parse(raw);
         if (parsed.projectId) {
           cachedConfig = {
@@ -3085,24 +3600,19 @@ function buildProcessNotificationMessage(input) {
   return { title: safeTitle, body: safeBody, data };
 }
 var cachedAdminApp = null;
-var cachedAdminDb = null;
 var cachedAdminMessaging = null;
-async function getAdminServices() {
-  const [{ getApp, getApps, initializeApp }, { getFirestore }, { getMessaging }] = await Promise.all([
+async function getAdminMessaging() {
+  const [{ getApp, getApps, initializeApp }, { getMessaging }] = await Promise.all([
     import("firebase-admin/app"),
-    import("firebase-admin/firestore"),
     import("firebase-admin/messaging")
   ]);
   if (!cachedAdminApp) {
     cachedAdminApp = getApps().length ? getApp() : initializeApp({ projectId: firebaseConfig.projectId });
   }
-  if (!cachedAdminDb) {
-    cachedAdminDb = getFirestore(cachedAdminApp, firebaseConfig.firestoreDatabaseId);
-  }
   if (!cachedAdminMessaging) {
     cachedAdminMessaging = getMessaging(cachedAdminApp);
   }
-  return { adminDb: cachedAdminDb, adminMessaging: cachedAdminMessaging };
+  return cachedAdminMessaging;
 }
 async function dispatchProcessPushNotification(input) {
   if (!input.clientId || !input.clientId.trim()) {
@@ -3116,18 +3626,27 @@ async function dispatchProcessPushNotification(input) {
     };
   }
   try {
-    const { adminDb, adminMessaging } = await getAdminServices();
-    const tokenSnap = await adminDb.collection("fcmTokens").where("clientId", "==", input.clientId.trim()).where("ativo", "==", true).get();
-    if (tokenSnap.empty) {
+    const store = getLocalSqliteStore();
+    const tokenRows = store.listCollection("fcmTokens", {
+      where: [
+        { field: "clientId", op: "==", value: input.clientId.trim() },
+        { field: "ativo", op: "==", value: true }
+      ]
+    });
+    if (tokenRows.length === 0) {
       if (input.notificationId) {
-        await adminDb.collection("clientNotifications").doc(input.notificationId).set(
-          {
-            pushEnviado: false,
-            pushEnviadosQtd: 0,
-            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-          },
-          { merge: true }
-        ).catch(() => void 0);
+        try {
+          store.setDoc(
+            `clientNotifications/${input.notificationId}`,
+            {
+              pushEnviado: false,
+              pushEnviadosQtd: 0,
+              updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+            },
+            { merge: true }
+          );
+        } catch {
+        }
       }
       return {
         ok: true,
@@ -3138,10 +3657,10 @@ async function dispatchProcessPushNotification(input) {
         warning: "Cliente ainda n\xE3o ativou notifica\xE7\xF5es push no navegador; alerta registrado no Portal do Cliente."
       };
     }
-    const tokenDocs = tokenSnap.docs.map((docSnap) => {
-      const data = docSnap.data();
+    const tokenDocs = tokenRows.map((row) => {
+      const data = row.data;
       return {
-        docId: docSnap.id,
+        docId: row.id,
         token: typeof data.token === "string" ? data.token.trim() : "",
         preferencias: data.preferencias
       };
@@ -3158,6 +3677,7 @@ async function dispatchProcessPushNotification(input) {
         warning: "Cliente optou por n\xE3o receber alertas push desta categoria; aviso registrado no Portal do Cliente."
       };
     }
+    const adminMessaging = await getAdminMessaging();
     const msg = buildProcessNotificationMessage(input);
     const batchResp = await adminMessaging.sendEachForMulticast({
       tokens: tokenDocs.map((t) => t.token),
@@ -3179,26 +3699,32 @@ async function dispatchProcessPushNotification(input) {
     });
     let deactivatedTokens = 0;
     const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    await Promise.all(
-      batchResp.responses.map(async (resp, idx) => {
-        if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
-          const targetDocId = tokenDocs[idx]?.docId;
-          if (targetDocId) {
-            deactivatedTokens += 1;
-            await adminDb.collection("fcmTokens").doc(targetDocId).set({ ativo: false, updatedAt: nowIso }, { merge: true }).catch(() => void 0);
+    for (let idx = 0; idx < batchResp.responses.length; idx++) {
+      const resp = batchResp.responses[idx];
+      if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
+        const targetDocId = tokenDocs[idx]?.docId;
+        if (targetDocId) {
+          deactivatedTokens += 1;
+          try {
+            store.setDoc(`fcmTokens/${targetDocId}`, { ativo: false, updatedAt: nowIso }, { merge: true });
+          } catch {
           }
         }
-      })
-    );
+      }
+    }
     if (input.notificationId) {
-      await adminDb.collection("clientNotifications").doc(input.notificationId).set(
-        {
-          pushEnviado: batchResp.successCount > 0,
-          pushEnviadosQtd: batchResp.successCount,
-          updatedAt: nowIso
-        },
-        { merge: true }
-      ).catch(() => void 0);
+      try {
+        store.setDoc(
+          `clientNotifications/${input.notificationId}`,
+          {
+            pushEnviado: batchResp.successCount > 0,
+            pushEnviadosQtd: batchResp.successCount,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        );
+      } catch {
+      }
     }
     return {
       ok: true,
@@ -3470,13 +3996,18 @@ function renderEmailTemplatePreview(params) {
 
 // server/emailReminderService.ts
 function getSmtpConfigFromEnv(env = process.env) {
-  const host = (env.SMTP_HOST || "").trim();
-  const portRaw = Number(env.SMTP_PORT || "587");
-  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : 587;
+  const user = (env.SMTP_USER || env.GMAIL_USER || "").trim();
+  const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
+  const rawHost = (env.SMTP_HOST || "").trim();
+  const host = rawHost || (isGmailUser ? "smtp.gmail.com" : "");
+  const isGmailHost = host.toLowerCase().includes("gmail.com");
+  const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
+  const portRaw = Number(env.SMTP_PORT || String(defaultPort));
+  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : defaultPort;
   const secureEnv = (env.SMTP_SECURE || "").trim().toLowerCase();
   const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
-  const user = (env.SMTP_USER || "").trim();
-  const pass = (env.SMTP_PASS || "").trim();
+  const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || "").trim();
+  const pass = isGmailHost ? rawPass.replace(/\s+/g, "") : rawPass;
   const from = (env.SMTP_FROM || (user ? `D&M Integra Chile <${user}>` : "D&M Integra Chile <noreply@dmintegrachile.com>")).trim();
   const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
   const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
@@ -3853,34 +4384,26 @@ async function sendTestExpirationEmail(params) {
   }
 }
 async function persistCommunicationLogViaRest(params) {
-  const { log, rawToken, projectId, databaseId } = params;
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/communicationLogs?documentId=${encodeURIComponent(log.id)}`;
-  const fields = {
-    id: { stringValue: log.id },
-    canal: { stringValue: "E-mail" },
-    assunto: { stringValue: log.assunto.slice(0, 250) },
-    mensagem: { stringValue: log.mensagem.slice(0, 5e3) },
-    lidaPelaEquipe: { booleanValue: true },
-    lidaPeloCliente: { booleanValue: false },
-    createdAt: { stringValue: log.createdAt }
+  const { log } = params;
+  const record = {
+    id: log.id,
+    canal: "E-mail",
+    assunto: log.assunto.slice(0, 250),
+    mensagem: log.mensagem.slice(0, 5e3),
+    lidaPelaEquipe: true,
+    lidaPeloCliente: false,
+    createdAt: log.createdAt
   };
-  if (log.clientId) fields.clientId = { stringValue: log.clientId };
-  if (log.caseId) fields.caseId = { stringValue: log.caseId };
-  if (log.autorNome) fields.autorNome = { stringValue: log.autorNome.slice(0, 200) };
-  if (log.origem) fields.origem = { stringValue: log.origem };
-  if (log.remetenteUid) fields.remetenteUid = { stringValue: log.remetenteUid };
-  if (log.documentId) fields.documentId = { stringValue: log.documentId };
-  if (log.documentNome) fields.documentNome = { stringValue: log.documentNome.slice(0, 250) };
+  if (log.clientId) record.clientId = log.clientId;
+  if (log.caseId) record.caseId = log.caseId;
+  if (log.autorNome) record.autorNome = log.autorNome.slice(0, 200);
+  if (log.origem) record.origem = log.origem;
+  if (log.remetenteUid) record.remetenteUid = log.remetenteUid;
+  if (log.documentId) record.documentId = log.documentId;
+  if (log.documentNome) record.documentNome = log.documentNome.slice(0, 250);
   try {
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${rawToken}`
-      },
-      body: JSON.stringify({ fields })
-    });
-    return resp.ok;
+    getLocalSqliteStore().setDoc(`communicationLogs/${log.id}`, record);
+    return true;
   } catch {
     return false;
   }
@@ -4377,8 +4900,8 @@ var EmailReminderScheduler = class {
 };
 
 // server/imagePreprocessor.ts
-import fs3 from "node:fs";
-import path3 from "node:path";
+import fs4 from "node:fs";
+import path4 from "node:path";
 var cachedSharp = null;
 async function getSharp() {
   if (!cachedSharp) {
@@ -4391,20 +4914,20 @@ var RASTER_IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", 
 var CONVERTIBLE_RASTER_MIMES = /* @__PURE__ */ new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 var MAX_INPUT_PIXELS = 64e6;
 function assertPathInsideBaseDir(targetPath, baseDir) {
-  const resolvedBase = path3.resolve(baseDir);
-  const resolvedTarget = path3.resolve(targetPath);
-  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path3.sep)) {
+  const resolvedBase = path4.resolve(baseDir);
+  const resolvedTarget = path4.resolve(targetPath);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path4.sep)) {
     throw new Error("Caminho de arquivo fora do diret\xF3rio permitido.");
   }
   return resolvedTarget;
 }
 function isRasterImageUpload(mimeType, filename) {
   const normalizedMime = (mimeType || "").trim().toLowerCase();
-  const ext = path3.extname(filename || "").toLowerCase();
+  const ext = path4.extname(filename || "").toLowerCase();
   return CONVERTIBLE_RASTER_MIMES.has(normalizedMime) || RASTER_IMAGE_EXTENSIONS.has(ext);
 }
 function getCompanionMobileWebpFilename(filename) {
-  const safeName = path3.basename(filename || "");
+  const safeName = path4.basename(filename || "");
   if (!safeName.toLowerCase().endsWith(".webp") || safeName.toLowerCase().endsWith("-640w.webp")) {
     return null;
   }
@@ -4412,23 +4935,23 @@ function getCompanionMobileWebpFilename(filename) {
   return `${base}-640w.webp`;
 }
 async function preprocessUploadedImageToWebp(params) {
-  const uploadDir = path3.resolve(params.uploadDir);
+  const uploadDir = path4.resolve(params.uploadDir);
   const resolvedInput = assertPathInsideBaseDir(params.inputPath, uploadDir);
   const maxWidth = params.maxWidth ?? 1280;
   const mobileWidth = params.mobileWidth ?? 640;
   const quality = params.quality ?? 82;
   const mobileQuality = params.mobileQuality ?? 80;
-  if (!fs3.existsSync(resolvedInput)) {
+  if (!fs4.existsSync(resolvedInput)) {
     throw new Error("Arquivo de imagem enviado n\xE3o encontrado para pr\xE9-processamento.");
   }
-  const originalStat = fs3.statSync(resolvedInput);
+  const originalStat = fs4.statSync(resolvedInput);
   const originalSizeBytes = originalStat.size;
-  const inputExt = path3.extname(resolvedInput).toLowerCase();
-  const baseName = path3.basename(resolvedInput, inputExt).replace(/-640w$/i, "");
+  const inputExt = path4.extname(resolvedInput).toLowerCase();
+  const baseName = path4.basename(resolvedInput, inputExt).replace(/-640w$/i, "");
   const finalFilename = `${baseName}.webp`;
-  const finalOutputPath = assertPathInsideBaseDir(path3.join(uploadDir, finalFilename), uploadDir);
+  const finalOutputPath = assertPathInsideBaseDir(path4.join(uploadDir, finalFilename), uploadDir);
   const tempOutputPath = assertPathInsideBaseDir(
-    path3.join(uploadDir, `${baseName}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`),
+    path4.join(uploadDir, `${baseName}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`),
     uploadDir
   );
   let mobileFilename;
@@ -4453,7 +4976,7 @@ async function preprocessUploadedImageToWebp(params) {
     }).toFile(tempOutputPath);
     if (desktopInfo.width > mobileWidth) {
       mobileFilename = `${baseName}-640w.webp`;
-      mobileOutputPath = assertPathInsideBaseDir(path3.join(uploadDir, mobileFilename), uploadDir);
+      mobileOutputPath = assertPathInsideBaseDir(path4.join(uploadDir, mobileFilename), uploadDir);
       await sharp(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
         width: mobileWidth,
         withoutEnlargement: true,
@@ -4465,11 +4988,11 @@ async function preprocessUploadedImageToWebp(params) {
         smartSubsample: true
       }).toFile(mobileOutputPath);
     }
-    fs3.renameSync(tempOutputPath, finalOutputPath);
-    if (resolvedInput !== finalOutputPath && fs3.existsSync(resolvedInput)) {
-      fs3.unlinkSync(resolvedInput);
+    fs4.renameSync(tempOutputPath, finalOutputPath);
+    if (resolvedInput !== finalOutputPath && fs4.existsSync(resolvedInput)) {
+      fs4.unlinkSync(resolvedInput);
     }
-    const finalStat = fs3.statSync(finalOutputPath);
+    const finalStat = fs4.statSync(finalOutputPath);
     const savedPercent = originalSizeBytes > 0 ? Math.max(0, Math.round((originalSizeBytes - finalStat.size) / originalSizeBytes * 100)) : 0;
     return {
       outputFilename: finalFilename,
@@ -4488,9 +5011,9 @@ async function preprocessUploadedImageToWebp(params) {
     };
   } catch (err) {
     for (const candidate of [tempOutputPath, mobileOutputPath, resolvedInput]) {
-      if (candidate && fs3.existsSync(candidate)) {
+      if (candidate && fs4.existsSync(candidate)) {
         try {
-          fs3.unlinkSync(candidate);
+          fs4.unlinkSync(candidate);
         } catch {
         }
       }
@@ -6431,8 +6954,8 @@ async function answerFaqFromLegalBase(options) {
 
 // server/testimonialVideoService.ts
 import crypto2 from "node:crypto";
-import fs4 from "node:fs";
-import path4 from "node:path";
+import fs5 from "node:fs";
+import path5 from "node:path";
 var MAX_TESTIMONIAL_VIDEO_BYTES = 8 * 1024 * 1024;
 var ALLOWED_VIDEO_MIMES = /* @__PURE__ */ new Set([
   "video/webm",
@@ -6502,17 +7025,17 @@ function saveValidatedTestimonialVideo(params) {
     return { ok: false, error: detected.error, statusCode: 400 };
   }
   const testimonialsDir = assertPathInsideBaseDir(
-    path4.join(uploadDir, "testimonials"),
+    path5.join(uploadDir, "testimonials"),
     uploadDir
   );
-  fs4.mkdirSync(testimonialsDir, { recursive: true });
+  fs5.mkdirSync(testimonialsDir, { recursive: true });
   const randomToken = crypto2.randomBytes(6).toString("hex");
   const filename = `depoimento_${Date.now()}_${randomToken}${detected.ext}`;
   const targetPath = assertPathInsideBaseDir(
-    path4.join(testimonialsDir, filename),
+    path5.join(testimonialsDir, filename),
     testimonialsDir
   );
-  fs4.writeFileSync(targetPath, buffer);
+  fs5.writeFileSync(targetPath, buffer);
   return {
     ok: true,
     url: `/uploads/testimonials/${filename}`,
@@ -6524,8 +7047,8 @@ function saveValidatedTestimonialVideo(params) {
 
 // server/explainerVideoService.ts
 import crypto3 from "node:crypto";
-import fs5 from "node:fs";
-import path5 from "node:path";
+import fs6 from "node:fs";
+import path6 from "node:path";
 var MAX_EXPLAINER_VIDEO_BYTES = 25 * 1024 * 1024;
 function isAllowedExplainerVideoMime(rawMime) {
   return isAllowedTestimonialVideoMime(rawMime);
@@ -6547,17 +7070,17 @@ function saveValidatedExplainerVideo(params) {
     return { ok: false, error: detected.error, statusCode: 400 };
   }
   const explainersDir = assertPathInsideBaseDir(
-    path5.join(uploadDir, "explainers"),
+    path6.join(uploadDir, "explainers"),
     uploadDir
   );
-  fs5.mkdirSync(explainersDir, { recursive: true });
+  fs6.mkdirSync(explainersDir, { recursive: true });
   const randomToken = crypto3.randomBytes(6).toString("hex");
   const filename = `guia_${Date.now()}_${randomToken}${detected.ext}`;
   const targetPath = assertPathInsideBaseDir(
-    path5.join(explainersDir, filename),
+    path6.join(explainersDir, filename),
     explainersDir
   );
-  fs5.writeFileSync(targetPath, buffer);
+  fs6.writeFileSync(targetPath, buffer);
   return {
     ok: true,
     url: `/uploads/explainers/${filename}`,
@@ -6567,20 +7090,2108 @@ function saveValidatedExplainerVideo(params) {
   };
 }
 function deleteValidatedExplainerVideo(params) {
-  const safeName = path5.basename(params.filename || "");
+  const safeName = path6.basename(params.filename || "");
   if (!safeName || safeName !== params.filename || safeName.includes("..")) {
     throw new Error("Nome de arquivo de v\xEDdeo inv\xE1lido.");
   }
   const explainersDir = assertPathInsideBaseDir(
-    path5.join(params.uploadDir, "explainers"),
+    path6.join(params.uploadDir, "explainers"),
     params.uploadDir
   );
-  const fullPath = assertPathInsideBaseDir(path5.join(explainersDir, safeName), explainersDir);
-  if (!fs5.existsSync(fullPath)) {
+  const fullPath = assertPathInsideBaseDir(path6.join(explainersDir, safeName), explainersDir);
+  if (!fs6.existsSync(fullPath)) {
     return false;
   }
-  fs5.unlinkSync(fullPath);
+  fs6.unlinkSync(fullPath);
   return true;
+}
+
+// server/localDbAuthz.ts
+var PUBLIC_READ_COLLECTIONS = /* @__PURE__ */ new Set([
+  "siteContent",
+  "partnersPublic",
+  "legalSources",
+  "visaCategories",
+  "visaRequirements",
+  "diagnosticRuleVersions",
+  "mediaAssets"
+]);
+var STAFF_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
+  "partners",
+  "partnerProposals",
+  "ruleEngineDecisionLogs",
+  "messageTemplates",
+  "documentTemplates",
+  "auditLogs"
+]);
+var ADMIN_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
+  "b2bProspects"
+]);
+var FINANCIAL_STAFF_COLLECTIONS = /* @__PURE__ */ new Set([
+  "caseFinancials",
+  "budgets"
+]);
+var CLIENT_OWNED_COLLECTIONS = /* @__PURE__ */ new Set([
+  "dependents",
+  "cases",
+  "caseDocuments",
+  "deadlines",
+  "tasks",
+  "appointments",
+  "clientNotifications"
+]);
+function isActiveStaff(actor) {
+  return actor.authenticated && actor.status === "ativo" && (actor.role === "admin" || actor.role === "consultor" || actor.role === "assistente");
+}
+function isActiveAdmin(actor) {
+  return actor.authenticated && (actor.isPrimaryAdmin || actor.status === "ativo" && actor.role === "admin");
+}
+function isActiveAdminOrConsultor(actor) {
+  return isActiveAdmin(actor) || actor.authenticated && actor.status === "ativo" && actor.role === "consultor";
+}
+function resolveDbActor(store, tokenUser, adminEmails) {
+  if (!tokenUser) {
+    return {
+      authenticated: false,
+      uid: "",
+      email: "",
+      role: "anon",
+      status: "anon",
+      clientId: null,
+      isPrimaryAdmin: false
+    };
+  }
+  const email = (tokenUser.email || "").trim().toLowerCase();
+  const isPrimaryAdmin = Boolean(email && adminEmails.has(email));
+  const userDoc = store.getDoc(`users/${tokenUser.uid}`);
+  const rawRole = typeof userDoc?.data?.role === "string" ? userDoc.data.role.trim().toLowerCase() : "";
+  const rawStatus = typeof userDoc?.data?.status === "string" ? userDoc.data.status.trim().toLowerCase() : "";
+  const clientId = typeof userDoc?.data?.clientId === "string" && userDoc.data.clientId.trim() ? userDoc.data.clientId.trim() : null;
+  if (isPrimaryAdmin) {
+    return {
+      authenticated: true,
+      uid: tokenUser.uid,
+      email,
+      role: "admin",
+      status: "ativo",
+      clientId,
+      isPrimaryAdmin: true
+    };
+  }
+  const validRole = rawRole === "admin" || rawRole === "consultor" || rawRole === "assistente" || rawRole === "cliente" ? rawRole : "cliente";
+  const validStatus = rawStatus === "ativo" || rawStatus === "pendente" || rawStatus === "inativo" ? rawStatus : "ativo";
+  return {
+    authenticated: true,
+    uid: tokenUser.uid,
+    email,
+    role: validRole,
+    status: validStatus,
+    clientId,
+    isPrimaryAdmin: false
+  };
+}
+function actorOwnsClientId(store, actor, targetClientId) {
+  if (!actor.authenticated || typeof targetClientId !== "string" || !targetClientId.trim()) {
+    return false;
+  }
+  const cid = targetClientId.trim();
+  if (actor.clientId && actor.clientId === cid) return true;
+  const clientDoc = store.getDoc(`clients/${cid}`);
+  if (!clientDoc) return false;
+  const cUid = typeof clientDoc.data.userId === "string" ? clientDoc.data.userId : "";
+  const cEmail = typeof clientDoc.data.email === "string" ? clientDoc.data.email.trim().toLowerCase() : "";
+  return cUid !== "" && cUid === actor.uid || actor.email !== "" && cEmail === actor.email;
+}
+function splitPath(p) {
+  return p.split("/").filter(Boolean);
+}
+function canReadDocument(store, actor, docPath, docData) {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) {
+    if (root === "siteContent" && docData && docData.ativo === false && !isActiveStaff(actor)) {
+      return { allowed: false, reason: "Conte\xFAdo inativo." };
+    }
+    return { allowed: true };
+  }
+  if (collectionPath === "config") {
+    if (docId === "empresa") return { allowed: true };
+    if (docId === "bancario") return { allowed: false, reason: "Somente administradores podem ler dados banc\xE1rios." };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Permiss\xE3o restrita \xE0 equipe." };
+  }
+  if (collectionPath === "diagnosticSessions") {
+    return { allowed: true };
+  }
+  if (collectionPath === "clientTestimonials") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: true };
+    return docData.aprovado === true && docData.autorizado === true ? { allowed: true } : { allowed: false, reason: "Depoimento aguardando modera\xE7\xE3o." };
+  }
+  if (collectionPath === "users") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este perfil." };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: "Acesso negado a registros privados de outro usu\xE1rio." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs administrativos restritos \xE0 equipe." };
+  }
+  if (root === "clientBackups" || segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Recurso restrito a administradores." };
+  }
+  if (segs.length === 1 && FINANCIAL_STAFF_COLLECTIONS.has(root)) {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (root === "budgets" && docData && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Dados financeiros restritos a administradores e consultores." };
+  }
+  if (collectionPath === "financialRecords") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Lan\xE7amento financeiro restrito." };
+  }
+  if (collectionPath === "generatedDocuments") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (isActiveStaff(actor)) {
+      return !docData || docData.financeiro !== true ? { allowed: true } : { allowed: false, reason: "Documento financeiro restrito." };
+    }
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Documento n\xE3o liberado." };
+  }
+  if (collectionPath === "viabilityAssessments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Parecer n\xE3o liberado." };
+  }
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Recurso restrito \xE0 equipe." };
+  }
+  if (collectionPath === "leads") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
+    const leadEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
+    if (actor.authenticated && actor.email && leadEmail === actor.email) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este lead." };
+  }
+  if (collectionPath === "clients") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docId)) return { allowed: true };
+    if (docData) {
+      const cUid = typeof docData.userId === "string" ? docData.userId : "";
+      const cEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
+      if (actor.authenticated && (cUid && cUid === actor.uid || actor.email && cEmail === actor.email)) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este cliente." };
+  }
+  if (collectionPath === "communicationLogs") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
+    if (actor.authenticated && docData.remetenteUid === actor.uid) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Mensagem restrita." };
+  }
+  if (collectionPath === "fcmTokens") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actor.authenticated && docData.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Token restrito." };
+  }
+  if (segs.length === 1 && CLIENT_OWNED_COLLECTIONS.has(root)) {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Registro restrito ao titular." };
+  }
+  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Acesso negado para esta cole\xE7\xE3o." };
+}
+function filterReadableDocs(store, actor, rawCollectionPath, docs) {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  if (isActiveAdmin(actor)) return docs;
+  const segs = splitPath(collectionPath);
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(segs[0]) && segs[0] !== "siteContent") {
+    return docs;
+  }
+  return docs.filter((item) => canReadDocument(store, actor, item.path, item.data).allowed);
+}
+function canQueryCollection(actor, rawCollectionPath) {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root) || collectionPath === "clientTestimonials" || collectionPath === "diagnosticSessions") {
+    return { allowed: true };
+  }
+  if (root === "clientBackups" || segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Recurso restrito a administradores." };
+  }
+  if (collectionPath === "config") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Configura\xE7\xF5es restritas \xE0 equipe." };
+  }
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Cole\xE7\xE3o restrita \xE0 equipe." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Auditoria restrita \xE0 equipe." };
+  }
+  if (collectionPath === "caseFinancials") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Financeiro restrito a administradores e consultores." };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    return actor.authenticated && actor.uid === segs[1] ? { allowed: true } : { allowed: false, reason: "Acesso negado." };
+  }
+  if (!actor.authenticated) {
+    return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria para listar esta cole\xE7\xE3o." };
+  }
+  return { allowed: true };
+}
+function canWriteDocument(store, actor, op, docPath, payload) {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  const existing = store.getDoc(docPath);
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (collectionPath === "config") {
+    return { allowed: false, reason: "Somente administradores podem alterar configura\xE7\xF5es." };
+  }
+  if (root === "clientBackups" || segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Somente administradores podem gerenciar este recurso." };
+  }
+  if (collectionPath === "users") {
+    if (op === "delete") {
+      return { allowed: false, reason: "Somente administradores podem remover usu\xE1rios." };
+    }
+    if (!actor.authenticated || docId !== actor.uid) {
+      return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar seu pr\xF3prio perfil." };
+    }
+    const attemptedRole = typeof payload?.role === "string" ? payload.role.trim().toLowerCase() : null;
+    const attemptedStatus = typeof payload?.status === "string" ? payload.status.trim().toLowerCase() : null;
+    const hasClientIdProp = Boolean(payload && Object.prototype.hasOwnProperty.call(payload, "clientId"));
+    const attemptedClientId = typeof payload?.clientId === "string" ? payload.clientId.trim() : payload?.clientId ?? null;
+    if (!existing) {
+      if (attemptedRole && attemptedRole !== "cliente") {
+        return { allowed: false, reason: "N\xE3o \xE9 permitido atribuir perfil privilegiado." };
+      }
+      if (attemptedStatus && attemptedStatus !== "pendente" && attemptedStatus !== "ativo") {
+        return { allowed: false, reason: "Status inicial inv\xE1lido para cadastro pr\xF3prio." };
+      }
+      if (hasClientIdProp && attemptedClientId) {
+        if (!actorOwnsClientId(store, actor, attemptedClientId)) {
+          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular perfil a outro cliente." };
+        }
+      }
+      return { allowed: true };
+    }
+    const existingRole = typeof existing.data.role === "string" ? existing.data.role.trim().toLowerCase() : "cliente";
+    if (attemptedRole && attemptedRole !== existingRole) {
+      return { allowed: false, reason: "Somente administradores podem alterar perfis de acesso." };
+    }
+    const existingStatus = typeof existing.data.status === "string" ? existing.data.status.trim().toLowerCase() : "ativo";
+    if (attemptedStatus && attemptedStatus !== existingStatus) {
+      return { allowed: false, reason: "Somente administradores podem alterar o status da conta." };
+    }
+    const existingClientId = typeof existing.data.clientId === "string" ? existing.data.clientId.trim() : "";
+    if (hasClientIdProp && String(attemptedClientId || "") !== existingClientId) {
+      if (existingClientId || !attemptedClientId || !actorOwnsClientId(store, actor, attemptedClientId)) {
+        return { allowed: false, reason: "Somente administradores podem alterar o v\xEDnculo de cliente." };
+      }
+    }
+    return { allowed: true };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: "Voc\xEA s\xF3 pode gerenciar seus pr\xF3prios registros privados." };
+  }
+  if (collectionPath === "diagnosticSessions") {
+    return op === "delete" && !isActiveStaff(actor) ? { allowed: false, reason: "Permiss\xE3o insuficiente." } : { allowed: true };
+  }
+  if (collectionPath === "leads") {
+    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir leads." };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!existing && op === "set") return { allowed: true };
+    if (existing && actor.authenticated) {
+      const leadEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
+      if (leadEmail && leadEmail === actor.email) return { allowed: true };
+    }
+    if (existing && payload?.sessionToken && payload.sessionToken === existing.data.sessionToken) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este diagn\xF3stico." };
+  }
+  if (collectionPath === "partnerProposals") {
+    if (!existing && op === "set") return { allowed: true };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de propostas restrita \xE0 equipe." };
+  }
+  if (collectionPath === "ruleEngineDecisionLogs") {
+    if (!existing && op === "set") return { allowed: true };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs de decis\xE3o s\xE3o somente leitura." };
+  }
+  if (collectionPath === "clientTestimonials") {
+    if (!existing && op === "set" && payload?.aprovado !== true) return { allowed: true };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Modera\xE7\xE3o de depoimentos restrita \xE0 equipe." };
+  }
+  if (collectionPath === "caseFinancials" || collectionPath === "budgets" || collectionPath === "financialRecords") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
+  }
+  if (collectionPath === "clients") {
+    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir clientes." };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (existing && op === "update" && actor.authenticated) {
+      const cEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
+      if (actor.email && cEmail === actor.email && payload && Object.keys(payload).every((k) => k === "userId" || k === "updatedAt")) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: "Altera\xE7\xE3o de clientes restrita \xE0 equipe." };
+  }
+  if (collectionPath === "partners" || collectionPath === "partnersPublic") {
+    if (op === "delete" && !isActiveAdmin(actor)) {
+      return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de parceiros restrita \xE0 equipe." };
+    }
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de parceiros restrita \xE0 equipe." };
+  }
+  if (collectionPath === "caseDocuments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op !== "delete" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este documento." };
+  }
+  if (collectionPath === "generatedDocuments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op !== "delete" && existing && existing.data.liberadoAoCliente === true && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para assinar este documento." };
+  }
+  if (collectionPath === "tasks") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar tarefas." };
+  }
+  if (collectionPath === "communicationLogs") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
+    if (op === "set" && !existing) {
+      if (payload?.remetenteUid === actor.uid && payload?.canal === "Chat Portal") {
+        return { allowed: true };
+      }
+    }
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar esta comunica\xE7\xE3o." };
+  }
+  if (collectionPath === "clientNotifications") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar notifica\xE7\xF5es." };
+  }
+  if (collectionPath === "fcmTokens") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
+    if (!existing && payload?.uid === actor.uid) return { allowed: true };
+    if (existing && existing.data.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para este token." };
+  }
+  if (collectionPath === "auditLogs") {
+    if (op === "set" && !existing && actor.authenticated) return { allowed: true };
+    return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Logs de auditoria s\xE3o imut\xE1veis." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    if (op === "set" && !existing && isActiveStaff(actor)) return { allowed: true };
+    return { allowed: false, reason: "Logs administrativos s\xE3o imut\xE1veis." };
+  }
+  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "A\xE7\xE3o restrita \xE0 equipe autorizada." };
+}
+
+// server/geminiB2BSearch.ts
+import { GoogleGenAI as GoogleGenAI4, ThinkingLevel as ThinkingLevel4 } from "@google/genai";
+
+// src/utils/partnerHelpers.ts
+function normalizePartnerExternalUrl(raw) {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return null;
+  }
+  let candidate = trimmed;
+  if (candidate.startsWith("@")) {
+    const handle = candidate.slice(1).replace(/[^a-zA-Z0-9._]/g, "");
+    if (!handle) return null;
+    candidate = `https://instagram.com/${handle}`;
+  } else if (!/^https?:\/\//i.test(candidate)) {
+    if (candidate.includes(" ") || !candidate.includes(".")) {
+      return null;
+    }
+    candidate = `https://${candidate}`;
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    if (!parsed.hostname || !parsed.hostname.includes(".")) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+// src/utils/trustedPartnersShowcase.ts
+var PARTNER_PORTRAIT_BY_SPECIALTY = {
+  imobiliaria: "/src/assets/images/partner_realtor_santiago_1795859850837.jpg",
+  traducao: "/src/assets/images/partner_translator_legal_1795859849850.jpg",
+  contabilidade: "/src/assets/images/partner_accountant_spa_1795859851403.jpg",
+  advocacia: "/src/assets/images/partner_lawyer_binational_1795859853922.jpg",
+  cambio: "/src/assets/images/partner_fx_exchange_chile_1795862396281.jpg",
+  rh: "/src/assets/images/partners_executive_santiago_1795383896419.jpg"
+};
+var PARTNER_STUDIO_PORTRAIT_PRESETS = [
+  {
+    id: "studio_rh",
+    label: "Recrutamento & RH Executivo",
+    categoryHint: "Recrutamento / RH",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.rh
+  },
+  {
+    id: "studio_imob",
+    label: "Corretor / Imobili\xE1ria Santiago",
+    categoryHint: "Imobili\xE1ria",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.imobiliaria
+  },
+  {
+    id: "studio_adv",
+    label: "Advocacia Binacional",
+    categoryHint: "Escrit\xF3rio de Advocacia",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.advocacia
+  },
+  {
+    id: "studio_cont",
+    label: "Contabilidade & SpA Chile",
+    categoryHint: "Contabilidade / Abertura Empresa",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.contabilidade
+  },
+  {
+    id: "studio_trad",
+    label: "Tradu\xE7\xE3o & Documental",
+    categoryHint: "Tradutor Juramentado",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.traducao
+  },
+  {
+    id: "studio_cambio",
+    label: "C\xE2mbio & Remessas",
+    categoryHint: "Contabilidade / Abertura Empresa",
+    url: PARTNER_PORTRAIT_BY_SPECIALTY.cambio
+  }
+];
+var CURATED_TRUSTED_PARTNER_PROFILES = [
+  {
+    id: "parceiro-imobiliario-chile",
+    category: "Imobili\xE1ria",
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.imobiliaria,
+    portraitAltPt: "Especialista imobili\xE1ria parceira em Santiago do Chile com vista para a Cordilheira",
+    portraitAltEs: "Especialista inmobiliaria aliada en Santiago de Chile con vista a la Cordillera",
+    sealCodePt: "Selo Curadoria D&M \xB7 Imobili\xE1rio",
+    sealCodeEs: "Sello Curadur\xEDa D&M \xB7 Inmobiliario",
+    kickerPt: "Indica\xE7\xE3o Imobili\xE1ria Curada",
+    kickerEs: "Derivaci\xF3n Inmobiliaria Curada",
+    titlePt: "Corretores & Imobili\xE1rias de Confian\xE7a",
+    titleEs: "Corredores e Inmobiliarias de Confianza",
+    regionPt: "Santiago (Providencia, Las Condes, \xD1u\xF1oa) & Regi\xF5es",
+    regionEs: "Santiago (Providencia, Las Condes, \xD1u\xF1oa) y Regiones",
+    summaryPt: "Profissionais independentes no mercado imobili\xE1rio chileno indicados para orientar busca de apartamentos, visitas e leitura de requisitos locais.",
+    summaryEs: "Profesionales independientes del mercado inmobiliario chileno recomendados para orientar b\xFAsqueda de vivienda, visitas y requisitos locales.",
+    bridgeNotePt: "Atuamos como ponte de indica\xE7\xE3o direta para parceiros imobili\xE1rios independentes, com an\xE1lise, visitas e contrata\xE7\xE3o conduzidas diretamente entre cliente e corretor.",
+    bridgeNoteEs: "Actuamos como puente de derivaci\xF3n directa hacia aliados inmobiliarios independientes, con b\xFAsqueda, visitas y contrataci\xF3n directa entre cliente y corredor.",
+    validationChecksPt: [
+      "Hist\xF3rico e \xE9tica comercial verificados",
+      "Experi\xEAncia real com rec\xE9m-chegados brasileiros",
+      "Contrata\xE7\xE3o e proposta 100% diretas"
+    ],
+    validationChecksEs: [
+      "Historial y \xE9tica comercial verificados",
+      "Experiencia real con brasile\xF1os reci\xE9n llegados",
+      "Contrataci\xF3n y propuesta 100% directas"
+    ],
+    whatsappTopicPt: "indica\xE7\xE3o de parceiro imobili\xE1rio de confian\xE7a no Chile",
+    whatsappTopicEs: "derivaci\xF3n a un aliado inmobiliario de confianza en Chile"
+  },
+  {
+    id: "parceiro-traducao-juramentada",
+    category: "Tradutor Juramentado",
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.traducao,
+    portraitAltPt: "Tradutora juramentada parceira conferindo certid\xF5es oficiais em escrit\xF3rio",
+    portraitAltEs: "Traductora jurada aliada revisando certificados oficiales en su estudio",
+    sealCodePt: "Selo Curadoria D&M \xB7 Documental",
+    sealCodeEs: "Sello Curadur\xEDa D&M \xB7 Documental",
+    kickerPt: "Documenta\xE7\xE3o & Tradu\xE7\xE3o Oficial",
+    kickerEs: "Documentaci\xF3n y Traducci\xF3n Oficial",
+    titlePt: "Tradutores Juramentados PT\u2013ES",
+    titleEs: "Traductores Jurados PT\u2013ES",
+    regionPt: "Atendimento Digital Brasil & Chile",
+    regionEs: "Atenci\xF3n Digital Brasil y Chile",
+    summaryPt: "Tradutores p\xFAblicos habilitados indicados para tradu\xE7\xE3o juramentada de certid\xF5es civis, diplomas, procura\xE7\xF5es e documentos exigidos.",
+    summaryEs: "Traductores p\xFAblicos habilitados recomendados para traducci\xF3n oficial de certificados civiles, diplomas y documentos exigidos.",
+    bridgeNotePt: "A D&M orienta quais documentos exigem tradu\xE7\xE3o no seu visto; a contrata\xE7\xE3o do tradutor e o or\xE7amento s\xE3o feitos diretamente com o profissional.",
+    bridgeNoteEs: "D&M orienta qu\xE9 documentos requieren traducci\xF3n en tu visa; la contrataci\xF3n y el presupuesto se acuerdan directamente con el traductor.",
+    validationChecksPt: [
+      "Registro oficial em Junta Comercial / credenciamento",
+      "Padr\xE3o t\xE9cnico aceito nos tr\xE2mites migrat\xF3rios",
+      "Or\xE7amento direto sem intermedi\xE1rios"
+    ],
+    validationChecksEs: [
+      "Registro oficial y habilitaci\xF3n verificada",
+      "Est\xE1ndar t\xE9cnico aceptado en tr\xE1mites migratorios",
+      "Presupuesto directo sin intermediarios"
+    ],
+    whatsappTopicPt: "indica\xE7\xE3o de tradutor juramentado PT\u2013ES",
+    whatsappTopicEs: "derivaci\xF3n a traductor jurado PT\u2013ES"
+  },
+  {
+    id: "parceiro-contabilidade-spa",
+    category: "Contabilidade / Abertura Empresa",
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.contabilidade,
+    portraitAltPt: "Contador parceiro em escrit\xF3rio corporativo no centro financeiro de Santiago",
+    portraitAltEs: "Contador aliado en oficina corporativa del distrito financiero de Santiago",
+    sealCodePt: "Selo Curadoria D&M \xB7 Tribut\xE1rio",
+    sealCodeEs: "Sello Curadur\xEDa D&M \xB7 Tributario",
+    kickerPt: "Empresas & Tributa\xE7\xE3o no Chile",
+    kickerEs: "Empresas y Tributaci\xF3n en Chile",
+    titlePt: "Contadores & Especialistas SpA / SII",
+    titleEs: "Contadores y Especialistas SpA / SII",
+    regionPt: "Santiago & Atendimento Remoto Chile",
+    regionEs: "Santiago y Atenci\xF3n Remota Chile",
+    summaryPt: "Contadores independentes indicados para constitui\xE7\xE3o de empresa (SpA), in\xEDcio de atividades no SII e planejamento fiscal p\xF3s-RUT.",
+    summaryEs: "Contadores independientes recomendados para constituci\xF3n de empresa (SpA), inicio de actividades en el SII y planificaci\xF3n tributaria.",
+    bridgeNotePt: "Nossa assessoria encerra no Visto e RUT; para demandas cont\xE1beis e empresariais, fazemos a ponte com contadores selecionados.",
+    bridgeNoteEs: "Nuestra asesor\xEDa llega hasta Visa y RUT; para necesidades contables y societarias, hacemos el puente con contadores seleccionados.",
+    validationChecksPt: [
+      "Atua\xE7\xE3o regular junto ao SII chileno",
+      "Clareza em honor\xE1rios e obriga\xE7\xF5es mensais",
+      "V\xEDnculo contratual independente da D&M"
+    ],
+    validationChecksEs: [
+      "Pr\xE1ctica regular ante el SII chileno",
+      "Claridad en honorarios y obligaciones mensuales",
+      "V\xEDnculo contractual independiente de D&M"
+    ],
+    whatsappTopicPt: "indica\xE7\xE3o de contador parceiro no Chile (SpA / SII)",
+    whatsappTopicEs: "derivaci\xF3n a contador aliado en Chile (SpA / SII)"
+  },
+  {
+    id: "parceiro-advocacia-contratual",
+    category: "Escrit\xF3rio de Advocacia",
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.advocacia,
+    portraitAltPt: "Advogado parceiro binacional em escrit\xF3rio jur\xEDdico especializado em contratos",
+    portraitAltEs: "Abogado aliado binacional en estudio jur\xEDdico especializado en contratos",
+    sealCodePt: "Selo Curadoria D&M \xB7 Jur\xEDdico",
+    sealCodeEs: "Sello Curadur\xEDa D&M \xB7 Legal",
+    kickerPt: "Apoio Jur\xEDdico Complementar",
+    kickerEs: "Apoyo Jur\xEDdico Complementario",
+    titlePt: "Advocacia Contratual & Patrimonial",
+    titleEs: "Abogac\xEDa Contractual y Patrimonial",
+    regionPt: "Brasil & Chile \xB7 Atua\xE7\xE3o Binacional",
+    regionEs: "Brasil y Chile \xB7 Pr\xE1ctica Binacional",
+    summaryPt: "Escrit\xF3rios independentes indicados para revis\xE3o de contratos de loca\xE7\xE3o ou compra, demandas c\xEDveis, societ\xE1rias ou trabalhistas.",
+    summaryEs: "Estudios independientes recomendados para revisi\xF3n de contratos de arriendo o compraventa, asuntos civiles, societarios o laborales.",
+    bridgeNotePt: "Atuamos como ponte transparente quando surgem demandas jur\xEDdicas fora da assessoria administrativa de imigra\xE7\xE3o (SERMIG e RUT).",
+    bridgeNoteEs: "Actuamos como puente transparente cuando surgen asuntos legales fuera de la asesor\xEDa administrativa de inmigraci\xF3n (SERMIG y RUT).",
+    validationChecksPt: [
+      "Profissionais devidamente habilitados no pa\xEDs de atua\xE7\xE3o",
+      "An\xE1lise imparcial de contratos e riscos locais",
+      "Atendimento e procura\xE7\xE3o direta com o escrit\xF3rio"
+    ],
+    validationChecksEs: [
+      "Profesionales debidamente habilitados en su jurisdicci\xF3n",
+      "Revisi\xF3n imparcial de contratos y riesgos locales",
+      "Atenci\xF3n y mandato directo con el estudio"
+    ],
+    whatsappTopicPt: "indica\xE7\xE3o de advogado parceiro para demandas contratuais ou imobili\xE1rias",
+    whatsappTopicEs: "derivaci\xF3n a abogado aliado para contratos o asuntos patrimoniales"
+  },
+  {
+    id: "parceiro-rh-empregabilidade",
+    category: "Recrutamento / RH",
+    portraitUrl: PARTNER_PORTRAIT_BY_SPECIALTY.rh,
+    portraitAltPt: "Especialistas de recrutamento e recoloca\xE7\xE3o profissional parceiros em Santiago do Chile",
+    portraitAltEs: "Especialistas de reclutamiento y empleabilidad aliados en Santiago de Chile",
+    sealCodePt: "Selo Curadoria D&M \xB7 RH & Carreira",
+    sealCodeEs: "Sello Curadur\xEDa D&M \xB7 RR.HH. y Carrera",
+    kickerPt: "Empregabilidade & Recoloca\xE7\xE3o no Chile",
+    kickerEs: "Empleabilidad y Recolocaci\xF3n en Chile",
+    titlePt: "Consultorias de RH & Recrutamento Binacional",
+    titleEs: "Consultoras de RR.HH. y Reclutamiento Binacional",
+    regionPt: "Santiago, Regi\xF5es & Vagas Remotas",
+    regionEs: "Santiago, Regiones y Vacantes Remotas",
+    summaryPt: "Empresas de RH, headhunters e especialistas em carreira independentes para adapta\xE7\xE3o de curr\xEDculo ao padr\xE3o chileno, preparo para entrevistas e conex\xE3o com vagas locais.",
+    summaryEs: "Empresas de RR.HH., headhunters y especialistas de carrera independientes para adaptaci\xF3n de CV al est\xE1ndar chileno, preparaci\xF3n de entrevistas y conexi\xF3n con ofertas locales.",
+    bridgeNotePt: "A D&M cuida exclusivamente do seu Visto e RUT (habilita\xE7\xE3o legal para trabalhar). Empregabilidade e processos seletivos s\xE3o conduzidos de forma independente pelas empresas de RH parceiras, sem promessa de contrata\xE7\xE3o garantida.",
+    bridgeNoteEs: "D&M gestiona exclusivamente tu Visa y RUT (habilitaci\xF3n legal para trabajar). La empleabilidad y selecci\xF3n dependen de forma independiente de las empresas de RR.HH. aliadas, sin promesa de contrataci\xF3n garantizada.",
+    validationChecksPt: [
+      "Experi\xEAncia com inser\xE7\xE3o de profissionais estrangeiros no Chile",
+      "Orienta\xE7\xE3o pr\xE1tica para mercado local e entrevistas em espanhol",
+      "V\xEDnculo e contrata\xE7\xE3o 100% diretos com a consultoria de RH"
+    ],
+    validationChecksEs: [
+      "Experiencia en inserci\xF3n de talento extranjero en Chile",
+      "Gu\xEDa pr\xE1ctica para el mercado local y entrevistas laborales",
+      "V\xEDnculo y contrataci\xF3n 100% directos con la consultora de RR.HH."
+    ],
+    whatsappTopicPt: "indica\xE7\xE3o de empresa de RH / recrutamento parceira no Chile",
+    whatsappTopicEs: "derivaci\xF3n a empresa de RR.HH. / reclutamiento aliada en Chile"
+  }
+];
+
+// src/utils/b2bProspection.ts
+var MANDATORY_B2B_SIGNATURE = [
+  "Atentamente,",
+  "",
+  "Deivison Joaquim",
+  "Consultor T\xE9cnico | D&M Integra Chile",
+  "WhatsApp: +55 (21) 99872-3702",
+  "dmintegrachile.vercel.app"
+].join("\n");
+var BLOCKED_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
+  "example.com",
+  "example.cl",
+  "example.org",
+  "example.net",
+  "test.com",
+  "test.cl",
+  "dominio.cl",
+  "dominio.com",
+  "tudominio.cl",
+  "tuempresa.cl",
+  "empresa.cl",
+  "empresa.com",
+  "correo.cl",
+  "correo.com",
+  "email.com",
+  "email.cl",
+  "mail.com",
+  "placeholder.com",
+  "invalid.com",
+  "localhost",
+  "sentry.io",
+  "wixpress.com"
+]);
+var BLOCKED_LOCAL_PARTS = /* @__PURE__ */ new Set([
+  "noreply",
+  "no-reply",
+  "donotreply",
+  "do-not-reply",
+  "mailer-daemon",
+  "postmaster",
+  "example",
+  "ejemplo",
+  "usuario",
+  "tuemail",
+  "seuemail",
+  "test",
+  "teste",
+  "xxxx"
+]);
+function normalizeProspectEmail(raw) {
+  return String(raw || "").trim().toLowerCase();
+}
+function isRealBusinessEmail(raw) {
+  const email = normalizeProspectEmail(raw);
+  if (!email || email.length < 6 || email.length > 200) return false;
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,24}$/.test(email)) return false;
+  const [localPart, domain] = email.split("@");
+  if (!localPart || !domain) return false;
+  if (domain.includes("..") || localPart.startsWith(".") || localPart.endsWith(".")) return false;
+  if (BLOCKED_EMAIL_DOMAINS.has(domain)) return false;
+  if (BLOCKED_LOCAL_PARTS.has(localPart)) return false;
+  if (/(example|ejemplo|placeholder|ficticio|inventado|dominio|tuempresa)/i.test(domain)) {
+    return false;
+  }
+  return true;
+}
+function deduplicateProspectBatch(candidates, existingEmails, defaults, maxResults = 10) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const existing of existingEmails) {
+    const norm = normalizeProspectEmail(existing);
+    if (norm) seen.add(norm);
+  }
+  const accepted = [];
+  let discardedDuplicates = 0;
+  let discardedInvalid = 0;
+  for (const item of candidates) {
+    const empresa = String(item.empresa || "").trim().slice(0, 180);
+    const email = normalizeProspectEmail(item.email);
+    const normalizedSource = normalizePartnerExternalUrl(item.fonteVerificada) || normalizePartnerExternalUrl(item.siteOuRede);
+    const normalizedSite = normalizePartnerExternalUrl(item.siteOuRede) || normalizedSource;
+    if (empresa.length < 2 || !isRealBusinessEmail(email) || !normalizedSource) {
+      discardedInvalid++;
+      continue;
+    }
+    if (seen.has(email)) {
+      discardedDuplicates++;
+      continue;
+    }
+    seen.add(email);
+    accepted.push({
+      empresa,
+      responsavel: String(item.responsavel || "Equipo Directivo").trim().slice(0, 140) || "Equipo Directivo",
+      regiao: String(item.regiao || defaults.regiao).trim().slice(0, 140) || defaults.regiao,
+      nicho: String(item.nicho || defaults.nicho).trim().slice(0, 120) || defaults.nicho,
+      email,
+      siteOuRede: normalizedSite || normalizedSource,
+      fonteVerificada: normalizedSource
+    });
+    if (accepted.length >= maxResults) break;
+  }
+  return { accepted, discardedDuplicates, discardedInvalid };
+}
+function buildStandardSpanishB2BEmail(input) {
+  const empresa = input.empresa.trim();
+  const responsavel = (input.responsavel || "").trim();
+  const regiao = input.regiao.trim() || "Chile";
+  const hasNamedPerson = responsavel.length >= 2 && !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(
+    responsavel
+  );
+  const greeting = hasNamedPerson ? `Estimado/a ${responsavel} y equipo de ${empresa},` : `Estimado equipo de ${empresa},`;
+  const subject = `Propuesta de Alianza B2B \xB7 D&M Integra Chile & ${empresa} (${regiao})`;
+  const body = [
+    greeting,
+    "",
+    `Les escribo desde D&M Integra Chile \u2013 Relocation & Assessoria con el prop\xF3sito de proponer una alianza estrat\xE9gica de Referidos Seleccionados y Rec\xEDprocos para atender a familias, profesionales e inversionistas brasile\xF1os que est\xE1n estableci\xE9ndose en ${regiao}.`,
+    "",
+    "Nuestra metodolog\xEDa de trabajo est\xE1 dise\xF1ada para generar sinergia real sin fricciones comerciales:",
+    "\u2022 Foco exclusivo en migraci\xF3n: D&M Integra Chile act\xFAa exclusivamente en la asesor\xEDa migratoria (Visas SERMIG y obtenci\xF3n de RUT), sin competir en el rubro de nuestros socios.",
+    "\u2022 Clientes precalificados: Derivamos a clientes que ya pasaron por nuestro diagn\xF3stico t\xE9cnico y ecosistema digital, con situaci\xF3n migratoria y objetivos claros en Chile.",
+    "\u2022 Incorporaci\xF3n sin costo y 100% de autonomia: La contrataci\xF3n y negociaci\xF3n se realizan directamente entre el cliente y su empresa, preservando totalmente su independencia operativa y tarifaria.",
+    "\u2022 Cumplimiento normativo: Operamos con protocolos transparentes y respeto estricto a la LGPD (Brasil) y a la Ley 19.628 sobre Protecci\xF3n de la Vida Privada (Chile).",
+    "\u2022 Visibilidad verificada: Nuestros aliados homologados cuentan con perfil verificado en nuestra vitrina institucional: https://dmintegrachile.vercel.app/parceiros",
+    "",
+    "Adjunto nuestra presentaci\xF3n institucional con los detalles de la alianza. Si les resulta de inter\xE9s sumarse a nuestra red de socios en la regi\xF3n, pueden responder directamente este correo o registrar sus datos en:",
+    "https://dmintegrachile.vercel.app/seja-parceiro",
+    "",
+    "Quedo a total disposici\xF3n para coordinar una breve conversaci\xF3n esta semana.",
+    "",
+    MANDATORY_B2B_SIGNATURE
+  ].join("\n");
+  return { subject, body };
+}
+function ensureMandatoryB2BSignature(rawBody) {
+  const trimmed = String(rawBody || "").trim();
+  if (!trimmed) return MANDATORY_B2B_SIGNATURE;
+  const stripped = trimmed.replace(/\n*Atentamente,[\s\S]*$/i, "").replace(/\n*Saludos cordiales,[\s\S]*$/i, "").trim();
+  return `${stripped}
+
+${MANDATORY_B2B_SIGNATURE}`;
+}
+
+// server/freeChileB2BSearch.ts
+import dns from "node:dns/promises";
+import net from "node:net";
+var REQUEST_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+var OSM_UA = "DMIntegraChile-B2B-Prospection/1.0 (+https://dmintegrachile.vercel.app)";
+var MAX_HTML_BYTES = 26e4;
+var BLOCKED_DIRECTORY_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
+  "gurusoluciones.com",
+  "amarillas.cl",
+  "paginasamarillas.cl",
+  "yapo.cl",
+  "mercadolibre.cl",
+  "openstreetmap.org",
+  "w3.org",
+  "schema.org",
+  "google.com",
+  "gstatic.com",
+  "facebook.com",
+  "instagram.com",
+  "whatsapp.com",
+  "cloudflare.com"
+]);
+function normalizeText(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+function slugifyEs(value) {
+  return normalizeText(value).replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+function decodeHtmlEntities(raw) {
+  return raw.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_m, code) => String.fromCharCode(Number(code) || 32)).replace(/\s+/g, " ").trim();
+}
+function isPrivateOrReservedIp(ip) {
+  const clean = ip.trim().toLowerCase();
+  if (!clean) return true;
+  if (net.isIPv4(clean)) {
+    const parts = clean.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (clean === "::1" || clean === "::" || clean.startsWith("fe80:") || clean.startsWith("fc") || clean.startsWith("fd")) {
+      return true;
+    }
+    if (clean.startsWith("::ffff:")) {
+      return isPrivateOrReservedIp(clean.slice("::ffff:".length));
+    }
+    return false;
+  }
+  return true;
+}
+async function assertSafePublicHttpUrl(rawUrl, lookupFn = (h) => dns.lookup(h, { all: true })) {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (parsed.username || parsed.password) return null;
+    if (parsed.port && parsed.port !== "80" && parsed.port !== "443") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) {
+      return null;
+    }
+    if (net.isIP(host)) {
+      return isPrivateOrReservedIp(host) ? null : parsed;
+    }
+    const records = await lookupFn(host);
+    if (!records || records.length === 0) return null;
+    for (const rec of records) {
+      if (isPrivateOrReservedIp(rec.address)) return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+async function fetchTextWithLimits(url, options = {}) {
+  const doFetch = options.fetchFn || fetch;
+  const timeoutMs = options.timeoutMs ?? 5500;
+  const maxBytes = options.maxBytes ?? MAX_HTML_BYTES;
+  let currentUrl = url;
+  for (let hop = 0; hop <= 2; hop++) {
+    if (options.validateSsrf) {
+      const safe = await assertSafePublicHttpUrl(currentUrl, options.lookupFn);
+      if (!safe) return { ok: false, status: 0, finalUrl: currentUrl, text: "" };
+      currentUrl = safe.toString();
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await doFetch(currentUrl, {
+        method: options.method || "GET",
+        headers: options.headers,
+        body: options.body,
+        redirect: options.validateSsrf ? "manual" : "follow",
+        signal: controller.signal
+      });
+      if (options.validateSsrf && resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get("location");
+        if (!location) return { ok: false, status: resp.status, finalUrl: currentUrl, text: "" };
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+      if (!resp.ok) {
+        return { ok: false, status: resp.status, finalUrl: resp.url || currentUrl, text: "" };
+      }
+      const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+      if (contentType && !contentType.includes("text/") && !contentType.includes("json") && !contentType.includes("xml") && !contentType.includes("xhtml")) {
+        return { ok: false, status: resp.status, finalUrl: resp.url || currentUrl, text: "" };
+      }
+      const buf = await resp.arrayBuffer();
+      const sliced = buf.byteLength > maxBytes ? buf.slice(0, maxBytes) : buf;
+      const text = new TextDecoder("utf-8", { fatal: false }).decode(sliced);
+      return { ok: true, status: resp.status, finalUrl: resp.url || currentUrl, text };
+    } catch {
+      return { ok: false, status: 0, finalUrl: currentUrl, text: "" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, status: 0, finalUrl: currentUrl, text: "" };
+}
+function resolveNicheProfile(nicho) {
+  const norm = normalizeText(nicho);
+  if (/propiedad|inmobiliari|corredor.*prop|bienes raices|real estate/.test(norm)) {
+    return {
+      amarillasTerms: ["propiedades", "corredora-de-propiedades", "inmobiliaria"],
+      relevanceKeywords: [
+        "propiedad",
+        "inmobiliari",
+        "corredor",
+        "broker",
+        "bienes raices",
+        "arriendo",
+        "gestion inmobiliaria",
+        "real estate",
+        "parcela"
+      ],
+      osmOffices: ["estate_agent", "property_management"],
+      osmShops: ["estate_agent"]
+    };
+  }
+  if (/contab|tribut|contador|impuest|audit|finanz/.test(norm)) {
+    return {
+      amarillasTerms: ["contadores", "contabilidad", "asesoria-tributaria"],
+      relevanceKeywords: ["contab", "contador", "tribut", "auditor", "impuest", "sii", "finanz", "asesoria"],
+      osmOffices: ["accountant", "tax_advisor", "financial"],
+      osmShops: []
+    };
+  }
+  if (/relocat|movilidad|reubic|expatriad|mudanz/.test(norm)) {
+    return {
+      amarillasTerms: ["relocation", "mudanzas-internacionales", "asesoria-migratoria"],
+      relevanceKeywords: ["relocation", "movilidad", "mobility", "expatriad", "reubic", "mudanza", "internacional"],
+      osmOffices: ["consulting", "company", "travel_agency"],
+      osmShops: []
+    };
+  }
+  if (/segur|isapre|salud/.test(norm)) {
+    return {
+      amarillasTerms: ["corredores-de-seguros", "seguros"],
+      relevanceKeywords: ["segur", "poliza", "corredor", "isapre", "salud", "asegurad"],
+      osmOffices: ["insurance"],
+      osmShops: []
+    };
+  }
+  if (/abogad|jurid|legal|notari|estudio/.test(norm)) {
+    return {
+      amarillasTerms: ["abogados", "estudio-juridico"],
+      relevanceKeywords: ["abogad", "jurid", "legal", "ley", "notari", "estudio", "litig"],
+      osmOffices: ["lawyer", "notary"],
+      osmShops: []
+    };
+  }
+  if (/colegio|educac|escuela|idioma|universid/.test(norm)) {
+    return {
+      amarillasTerms: ["colegios", "institutos-de-idiomas"],
+      relevanceKeywords: ["colegio", "escuela", "educac", "instituto", "idioma", "academia", "bilingue"],
+      osmOffices: ["educational_institution"],
+      osmShops: []
+    };
+  }
+  if (/cambio|divisa|remesa|banco/.test(norm)) {
+    return {
+      amarillasTerms: ["casas-de-cambio", "cambio-de-moneda"],
+      relevanceKeywords: ["cambio", "divisa", "moneda", "remesa", "financier"],
+      osmOffices: ["financial"],
+      osmShops: ["money_lender"]
+    };
+  }
+  const baseSlug = slugifyEs(nicho).split("-").slice(0, 3).join("-") || "servicios";
+  const words = normalizeText(nicho).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+  return {
+    amarillasTerms: [baseSlug],
+    relevanceKeywords: words.length > 0 ? words : [baseSlug],
+    osmOffices: ["company", "consulting"],
+    osmShops: []
+  };
+}
+function extractTargetCitiesFromRegion(regiao) {
+  const raw = String(regiao || "").trim();
+  if (!raw) return ["santiago"];
+  const cities = [];
+  const pushUnique = (val) => {
+    const clean = val.trim();
+    if (!clean) return;
+    const norm = normalizeText(clean);
+    if (!norm || norm === "chile" || norm === "region" || norm === "metropolitana") return;
+    if (!cities.some((c) => normalizeText(c) === norm)) {
+      cities.push(clean);
+    }
+  };
+  const parenMatches = Array.from(raw.matchAll(/\(([^)]+)\)/g));
+  for (const match of parenMatches) {
+    for (const part of match[1].split(/[\/,;]+/)) {
+      pushUnique(part);
+    }
+  }
+  const outside = raw.replace(/\([^)]*\)/g, " ");
+  for (const part of outside.split(/[\/,;–-]+/)) {
+    const cleaned = part.replace(/^regi[oó]n\s+(?:de\s+(?:la\s+|los\s+)?)?/i, "").trim();
+    pushUnique(cleaned);
+  }
+  const normRaw = normalizeText(raw);
+  if (normRaw.includes("araucania")) {
+    pushUnique("Villarrica");
+    pushUnique("Puc\xF3n");
+    pushUnique("Temuco");
+  } else if (normRaw.includes("los lagos")) {
+    pushUnique("Puerto Varas");
+    pushUnique("Puerto Montt");
+    pushUnique("Osorno");
+  } else if (normRaw.includes("valparaiso")) {
+    pushUnique("Vi\xF1a del Mar");
+    pushUnique("Valpara\xEDso");
+    pushUnique("Conc\xF3n");
+  } else if (normRaw.includes("metropolitana") || normRaw.includes("santiago")) {
+    pushUnique("Santiago");
+    pushUnique("Las Condes");
+    pushUnique("Providencia");
+  } else if (normRaw.includes("biobio") || normRaw.includes("concepcion")) {
+    pushUnique("Concepci\xF3n");
+  } else if (normRaw.includes("coquimbo") || normRaw.includes("serena")) {
+    pushUnique("La Serena");
+    pushUnique("Coquimbo");
+  } else if (normRaw.includes("los rios") || normRaw.includes("valdivia")) {
+    pushUnique("Valdivia");
+  }
+  return cities.length > 0 ? cities.slice(0, 4) : ["Santiago"];
+}
+function isInChileGeo(geo) {
+  if (!geo) return null;
+  const lat = Number(geo.latitude);
+  const lon = Number(geo.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return lat <= -17.3 && lat >= -56.6 && lon <= -66.2 && lon >= -76.2;
+}
+function isAllowedPublicEmail(email) {
+  const clean = email.trim().toLowerCase();
+  if (!isRealBusinessEmail(clean)) return false;
+  const domain = clean.split("@")[1] || "";
+  if (BLOCKED_DIRECTORY_EMAIL_DOMAINS.has(domain)) return false;
+  for (const blocked of BLOCKED_DIRECTORY_EMAIL_DOMAINS) {
+    if (domain.endsWith(`.${blocked}`)) return false;
+  }
+  if (/\.(png|jpg|jpeg|gif|svg|webp|css|js)$/i.test(clean)) return false;
+  return true;
+}
+function extractPublicEmailsFromHtml(html) {
+  if (!html) return [];
+  const found = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (raw) => {
+    const clean = decodeHtmlEntities(raw).replace(/^mailto:/i, "").split("?")[0].trim().toLowerCase();
+    if (!clean || seen.has(clean)) return;
+    if (!isAllowedPublicEmail(clean)) return;
+    seen.add(clean);
+    found.push(clean);
+  };
+  for (const m of html.matchAll(/href\s*=\s*["']mailto:([^"'?#\s]+)["']/gi)) {
+    push(m[1]);
+  }
+  const visible = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
+  for (const m of visible.matchAll(/[a-zA-Z0-9._%+-]{2,}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g)) {
+    push(m[0]);
+  }
+  return found;
+}
+function parseAmarillasLocalBusinessJsonLd(html) {
+  const results = [];
+  const regex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = regex.exec(html)) !== null) {
+    const raw = (match[1] || "").trim();
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        if (!item || typeof item !== "object") continue;
+        const obj = item;
+        const typeVal = String(obj["@type"] || "");
+        if (!/LocalBusiness|Organization|ProfessionalService|RealEstateAgent/i.test(typeVal)) {
+          continue;
+        }
+        const name = decodeHtmlEntities(String(obj.name || "")).slice(0, 180);
+        if (name.length < 2) continue;
+        let address = "";
+        if (typeof obj.address === "string") {
+          address = decodeHtmlEntities(obj.address);
+        } else if (obj.address && typeof obj.address === "object") {
+          const a = obj.address;
+          address = decodeHtmlEntities(
+            [a.addressLocality, a.addressRegion].filter((x) => typeof x === "string" && x.trim()).join(", ")
+          );
+        }
+        const emailRaw = typeof obj.email === "string" ? obj.email.replace(/^mailto:/i, "").trim().toLowerCase() : "";
+        const fichaUrl = typeof obj.url === "string" && /^https?:\/\//i.test(obj.url) ? obj.url.trim() : "";
+        const description = decodeHtmlEntities(String(obj.description || "")).slice(0, 300);
+        const geo = obj.geo && typeof obj.geo === "object" ? obj.geo : void 0;
+        results.push({
+          name,
+          address,
+          email: emailRaw,
+          fichaUrl,
+          description,
+          inChile: isInChileGeo(geo)
+        });
+      }
+    } catch {
+    }
+  }
+  return results;
+}
+function scoreCandidateRelevance(item, nicheProfile, targetCities) {
+  const haystack = normalizeText(`${item.name} ${item.description} ${item.email.split("@")[1] || ""}`);
+  const addrNorm = normalizeText(item.address);
+  const nicheHits = nicheProfile.relevanceKeywords.filter((kw) => haystack.includes(normalizeText(kw))).length;
+  const regionMatched = targetCities.some((city) => {
+    const normCity = normalizeText(city);
+    return normCity.length >= 3 && (addrNorm.includes(normCity) || haystack.includes(normCity));
+  });
+  const nicheMatched = nicheHits > 0;
+  const domain = item.email.split("@")[1] || "";
+  const isWebmail = /^(gmail|hotmail|outlook|live|yahoo)\./i.test(domain);
+  let score = Math.min(20, nicheHits * 8) + (regionMatched ? 40 : 0);
+  if (!isWebmail) score += 8;
+  if (domain.endsWith(".cl")) score += 4;
+  return { nicheMatched, regionMatched, score };
+}
+async function discoverFromAmarillas(params) {
+  const slugs = [];
+  const pushSlug = (s) => {
+    const clean = slugifyEs(s);
+    if (clean && !slugs.includes(clean)) slugs.push(clean);
+  };
+  for (const city of params.targetCities.slice(0, 3)) {
+    for (const term of params.nicheProfile.amarillasTerms.slice(0, 2)) {
+      pushSlug(`${term}-${city}`);
+    }
+  }
+  pushSlug(`${params.nicheProfile.amarillasTerms[0]}-chile`);
+  pushSlug(params.nicheProfile.amarillasTerms[0]);
+  const urls = slugs.slice(0, 6).map((s) => `https://www.amarillas.cl/buscar/q/${s}/`);
+  const sources = [];
+  const seenKey = /* @__PURE__ */ new Set();
+  const candidates = [];
+  const responses = await Promise.all(
+    urls.map(async (url) => {
+      const res = await fetchTextWithLimits(url, {
+        headers: {
+          "User-Agent": REQUEST_UA,
+          "Accept-Language": "es-CL,es;q=0.9"
+        },
+        timeoutMs: 5500,
+        fetchFn: params.fetchFn
+      });
+      return { url, res };
+    })
+  );
+  for (const { url, res } of responses) {
+    if (!res.ok || !res.text) continue;
+    const listings = parseAmarillasLocalBusinessJsonLd(res.text);
+    if (listings.length > 0) {
+      sources.push({
+        title: `Amarillas.cl \xB7 ${url.split("/q/")[1]?.replace(/\/$/, "").replace(/-/g, " ") || params.nicho}`,
+        url
+      });
+    }
+    for (const item of listings) {
+      if (item.inChile === false) continue;
+      if (!item.email || !isAllowedPublicEmail(item.email)) continue;
+      if (params.existingEmailsSet.has(item.email)) continue;
+      const rel = scoreCandidateRelevance(item, params.nicheProfile, params.targetCities);
+      if (!rel.nicheMatched) continue;
+      const dedupeKey = `${item.email}`;
+      if (seenKey.has(dedupeKey)) continue;
+      seenKey.add(dedupeKey);
+      const cityLabel = item.address ? `${item.address}, Chile` : params.regiao;
+      candidates.push({
+        empresa: item.name,
+        responsavel: "Equipo Directivo",
+        regiao: cityLabel,
+        nicho: params.nicho,
+        email: item.email,
+        siteOuRede: item.fichaUrl || url,
+        fonteVerificada: item.fichaUrl || url,
+        _score: rel.score
+      });
+    }
+  }
+  return { candidates, sources };
+}
+async function extractEmailFromCompanyWebsite(websiteUrl, options = {}) {
+  const normalizedUrl = /^https?:\/\//i.test(websiteUrl) ? websiteUrl.trim() : `https://${websiteUrl.trim()}`;
+  const safeBase = await assertSafePublicHttpUrl(normalizedUrl, options.lookupFn);
+  if (!safeBase) return null;
+  const homeRes = await fetchTextWithLimits(safeBase.toString(), {
+    headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
+    timeoutMs: 3800,
+    validateSsrf: true,
+    fetchFn: options.fetchFn,
+    lookupFn: options.lookupFn
+  });
+  if (homeRes.ok && homeRes.text) {
+    const homeEmails = extractPublicEmailsFromHtml(homeRes.text);
+    if (homeEmails.length > 0) {
+      return { email: homeEmails[0], verifiedUrl: homeRes.finalUrl };
+    }
+    try {
+      const contactUrl = new URL("/contacto", safeBase.origin).toString();
+      const contactRes = await fetchTextWithLimits(contactUrl, {
+        headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
+        timeoutMs: 3500,
+        validateSsrf: true,
+        fetchFn: options.fetchFn,
+        lookupFn: options.lookupFn
+      });
+      if (contactRes.ok && contactRes.text) {
+        const contactEmails = extractPublicEmailsFromHtml(contactRes.text);
+        if (contactEmails.length > 0) {
+          return { email: contactEmails[0], verifiedUrl: contactRes.finalUrl };
+        }
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+var OVERPASS_ENDPOINTS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter"
+];
+async function discoverFromOpenStreetMap(params) {
+  const candidates = [];
+  const sources = [];
+  if (params.needed <= 0) return { candidates, sources };
+  const primaryCity = params.targetCities[0] || "Santiago";
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=cl&limit=1&q=${encodeURIComponent(
+    `${primaryCity}, Chile`
+  )}`;
+  const nomRes = await fetchTextWithLimits(nomUrl, {
+    headers: { "User-Agent": OSM_UA, "Accept-Language": "es-CL,es;q=0.9" },
+    timeoutMs: 4500,
+    fetchFn: params.fetchFn
+  });
+  let bbox = null;
+  if (nomRes.ok && nomRes.text) {
+    try {
+      const parsed = JSON.parse(nomRes.text);
+      const bb = parsed[0]?.boundingbox;
+      if (Array.isArray(bb) && bb.length === 4) {
+        const [south, north, west, east] = bb.map(Number);
+        if ([south, north, west, east].every(Number.isFinite)) {
+          const latMid = (south + north) / 2;
+          const lonMid = (west + east) / 2;
+          const halfLat = Math.min(0.45, Math.max(0.08, (north - south) / 2));
+          const halfLon = Math.min(0.45, Math.max(0.08, (east - west) / 2));
+          bbox = [latMid - halfLat, lonMid - halfLon, latMid + halfLat, lonMid + halfLon];
+        }
+      }
+    } catch {
+      bbox = null;
+    }
+  }
+  if (!bbox) return { candidates, sources };
+  const officePattern = params.nicheProfile.osmOffices.join("|") || "company";
+  const bbStr = bbox.map((n) => n.toFixed(4)).join(",");
+  const overpassQuery = `[out:json][timeout:8];(node["office"~"${officePattern}"]["name"](${bbStr});way["office"~"${officePattern}"]["name"](${bbStr}););out center tags 24;`;
+  let elements = [];
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    const res = await fetchTextWithLimits(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": OSM_UA
+      },
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+      timeoutMs: 6500,
+      fetchFn: params.fetchFn
+    });
+    if (!res.ok || !res.text || !res.text.trim().startsWith("{")) continue;
+    try {
+      const json = JSON.parse(res.text);
+      if (Array.isArray(json.elements) && json.elements.length > 0) {
+        elements = json.elements;
+        sources.push({
+          title: `OpenStreetMap \xB7 ${primaryCity}, Chile`,
+          url: `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${primaryCity}, Chile`)}`
+        });
+        break;
+      }
+    } catch {
+    }
+  }
+  if (elements.length === 0) return { candidates, sources };
+  const withWebsiteOnly = [];
+  for (const el of elements) {
+    const tags = el.tags || {};
+    const name = String(tags.name || "").trim().slice(0, 180);
+    if (name.length < 2) continue;
+    const city = String(tags["addr:city"] || primaryCity).trim();
+    const website = String(tags.website || tags["contact:website"] || "").trim();
+    const directEmail = String(tags.email || tags["contact:email"] || "").trim().toLowerCase();
+    if (directEmail && isAllowedPublicEmail(directEmail) && !params.existingEmailsSet.has(directEmail)) {
+      candidates.push({
+        empresa: name,
+        responsavel: "Equipo Directivo",
+        regiao: `${city}, Chile`,
+        nicho: params.nicho,
+        email: directEmail,
+        siteOuRede: website || `https://www.openstreetmap.org/node/${el.id || ""}`,
+        fonteVerificada: website || `https://www.openstreetmap.org/node/${el.id || ""}`,
+        _score: 28
+      });
+    } else if (website && withWebsiteOnly.length < 6) {
+      withWebsiteOnly.push({ name, city, website });
+    }
+  }
+  if (candidates.length < params.needed && withWebsiteOnly.length > 0) {
+    const scraped = await Promise.all(
+      withWebsiteOnly.slice(0, 5).map(async (entry) => {
+        const found = await extractEmailFromCompanyWebsite(entry.website, {
+          fetchFn: params.fetchFn,
+          lookupFn: params.lookupFn
+        });
+        return found ? { ...entry, ...found } : null;
+      })
+    );
+    for (const item of scraped) {
+      if (!item || params.existingEmailsSet.has(item.email)) continue;
+      candidates.push({
+        empresa: item.name,
+        responsavel: "Equipo Directivo",
+        regiao: `${item.city}, Chile`,
+        nicho: params.nicho,
+        email: item.email,
+        siteOuRede: item.website,
+        fonteVerificada: item.verifiedUrl,
+        _score: 30
+      });
+      sources.push({
+        title: item.name,
+        url: item.verifiedUrl
+      });
+    }
+  }
+  return { candidates, sources };
+}
+async function searchVerifiedChileB2BLeadsFree(params) {
+  const regiao = params.regiao.trim().slice(0, 140);
+  const nicho = params.nicho.trim().slice(0, 120);
+  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+  if (regiao.length < 2 || nicho.length < 2) {
+    throw new Error("Informe uma regi\xE3o/cidade no Chile e um nicho v\xE1lidos para a busca.");
+  }
+  const existingEmailsSet = new Set(params.existingEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const targetCities = extractTargetCitiesFromRegion(regiao);
+  const nicheProfile = resolveNicheProfile(nicho);
+  const amarillasRes = await discoverFromAmarillas({
+    regiao,
+    nicho,
+    targetCities,
+    nicheProfile,
+    existingEmailsSet,
+    fetchFn: params.fetchFn
+  });
+  const combined = [...amarillasRes.candidates];
+  const sources = [...amarillasRes.sources];
+  if (combined.length < quantidade) {
+    const osmRes = await discoverFromOpenStreetMap({
+      regiao,
+      nicho,
+      targetCities,
+      nicheProfile,
+      existingEmailsSet,
+      needed: quantidade - combined.length,
+      fetchFn: params.fetchFn,
+      lookupFn: params.lookupFn
+    });
+    combined.push(...osmRes.candidates);
+    sources.push(...osmRes.sources);
+  }
+  combined.sort((a, b) => b._score - a._score);
+  const deduped = deduplicateProspectBatch(
+    combined,
+    params.existingEmails,
+    { regiao, nicho },
+    quantidade
+  );
+  const uniqueSources = [];
+  const seenUrls = /* @__PURE__ */ new Set();
+  for (const s of sources) {
+    if (!s.url || seenUrls.has(s.url)) continue;
+    seenUrls.add(s.url);
+    uniqueSources.push(s);
+    if (uniqueSources.length >= 12) break;
+  }
+  return {
+    leads: deduped.accepted,
+    discardedDuplicates: deduped.discardedDuplicates,
+    discardedInvalid: deduped.discardedInvalid,
+    groundingSources: uniqueSources,
+    model: "free-chile-web-v1",
+    provider: "free_chile_web",
+    providerLabel: "Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap)"
+  };
+}
+
+// server/geminiB2BSearch.ts
+function getB2BGeminiModels() {
+  const primary = resolveGeminiModelFromEnv(process.env.GEMINI_MODEL_PRIMARY, DEFAULT_GEMINI_PRIMARY_MODEL);
+  const fallback = resolveGeminiModelFromEnv(process.env.GEMINI_MODEL_FALLBACK, DEFAULT_GEMINI_FALLBACK_MODEL);
+  return { primary, fallback };
+}
+function createGeminiClientIfConfigured() {
+  const apiKey = resolveGeminiApiKeyFromEnv();
+  if (!apiKey) return null;
+  return new GoogleGenAI4({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build"
+      }
+    }
+  });
+}
+function getB2BEngineStatus(env = process.env) {
+  const geminiReady = Boolean(resolveGeminiApiKeyFromEnv(env));
+  const altProviders = resolveAlternativeAiProvidersFromEnv(env);
+  const groq = altProviders.find((p) => p.id === "groq");
+  const openrouter = altProviders.find((p) => p.id === "openrouter");
+  const activeSearchEngine = geminiReady ? "gemini" : "free_chile_web";
+  const activeSearchLabel = geminiReady ? "Gemini + Google Search Grounding (com fallback p\xFAblico gratuito)" : "Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap \xB7 sem chave paga)";
+  const activeDraftEngine = geminiReady ? "gemini" : groq ? "groq" : openrouter ? "openrouter" : "template_es";
+  const activeDraftLabel = geminiReady ? "Gemini IA" : groq ? `Groq Gratuito (${groq.model})` : openrouter ? `OpenRouter Gratuito (${openrouter.model})` : "Motor Executivo em Espanhol (Gratuito)";
+  return {
+    geminiReady,
+    groqReady: Boolean(groq),
+    openRouterReady: Boolean(openrouter),
+    activeSearchEngine,
+    activeSearchLabel,
+    activeDraftEngine,
+    activeDraftLabel
+  };
+}
+function extractJsonArrayFromText(rawText) {
+  const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const tryParse = (candidate) => {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.leads)) {
+        return parsed.leads;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParse(cleaned);
+  if (direct) return direct;
+  const firstBracket = cleaned.indexOf("[");
+  const lastBracket = cleaned.lastIndexOf("]");
+  if (firstBracket !== -1 && lastBracket > firstBracket) {
+    const sliced = tryParse(cleaned.slice(firstBracket, lastBracket + 1));
+    if (sliced) return sliced;
+  }
+  return [];
+}
+function extractGroundingSources(response) {
+  const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+  const seen = /* @__PURE__ */ new Set();
+  const sources = [];
+  for (const chunk of chunks) {
+    const url = (chunk.web?.uri || "").trim();
+    if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    sources.push({
+      title: (chunk.web?.title || url).trim().slice(0, 140),
+      url
+    });
+  }
+  return sources.slice(0, 20);
+}
+async function runGeminiGroundedSearch(params) {
+  const { primary, fallback } = getB2BGeminiModels();
+  const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
+  const targetPool = Math.min(params.quantidade + 4, 15);
+  const excludeSnippet = params.existingEmails.length > 0 ? `N\xC3O inclua nenhum destes e-mails j\xE1 contatados anteriormente: ${params.existingEmails.slice(0, 60).join(", ")}.` : "";
+  const prompt = `
+Voc\xEA \xE9 um analista de prospec\xE7\xE3o B2B da consultoria D&M Integra Chile.
+Use a ferramenta de busca na web (Google Search) para localizar at\xE9 ${targetPool} empresas REAIS, ATIVAS e VERIFICADAS no Chile que correspondam a:
+- Regi\xE3o / Cidade alvo: ${params.regiao}
+- Nicho / Rubro: ${params.nicho}
+
+REGRAS OBRIGAT\xD3RIAS DE VERACIDADE:
+1. Retorne SOMENTE empresas reais cuja p\xE1gina oficial, diret\xF3rio comercial chileno ou rede social p\xFAblica contenha um E-MAIL COMERCIAL REAL publicado na web.
+2. \xC9 STRICTAMENTE PROIBIDO inventar, adivinhar ou deduzir e-mails (nunca crie contacto@..., info@..., ventas@... se o endere\xE7o exato n\xE3o apareceu publicamente na busca).
+3. Se uma empresa n\xE3o tiver e-mail p\xFAblico confirmado, descarte-a e busque outra empresa real da mesma regi\xE3o/nicho.
+4. Inclua a URL real exata (https://...) onde o e-mail/contato foi verificado em "fonteVerificada" e o site/rede principal em "siteOuRede".
+5. ${excludeSnippet}
+
+Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, sem markdown) neste formato exato:
+[
+  {
+    "empresa": "Nome oficial da empresa ou corretora",
+    "responsavel": "Nome do respons\xE1vel/corretor p\xFAblico ou 'Equipo Directivo'",
+    "regiao": "Cidade / Regi\xE3o no Chile",
+    "nicho": "${params.nicho}",
+    "email": "email_real_publicado@dominio.cl",
+    "siteOuRede": "https://site-oficial-ou-instagram",
+    "fonteVerificada": "https://url-exata-onde-o-email-apareceu"
+  }
+]
+`.trim();
+  let lastErr = null;
+  for (const model of modelsToTry) {
+    try {
+      const isGemini4 = /^gemini-4-/i.test(model);
+      const response = await params.ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          tools: [{ googleSearch: {} }],
+          ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.MEDIUM } } : {}
+        }
+      });
+      const text = (response.text || "").trim();
+      const groundingSources = extractGroundingSources(response);
+      const rawList = extractJsonArrayFromText(text);
+      const deduped = deduplicateProspectBatch(
+        rawList,
+        params.existingEmails,
+        { regiao: params.regiao, nicho: params.nicho },
+        params.quantidade
+      );
+      return {
+        leads: deduped.accepted,
+        discardedDuplicates: deduped.discardedDuplicates,
+        discardedInvalid: deduped.discardedInvalid,
+        groundingSources,
+        model,
+        provider: "gemini",
+        providerLabel: `Gemini + Google Search (${model})`
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Gemini Search indispon\xEDvel no momento.");
+}
+async function searchVerifiedChileB2BLeads(params) {
+  const regiao = params.regiao.trim().slice(0, 140);
+  const nicho = params.nicho.trim().slice(0, 120);
+  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+  if (regiao.length < 2 || nicho.length < 2) {
+    throw new Error("Informe uma regi\xE3o/cidade no Chile e um nicho v\xE1lidos para a busca.");
+  }
+  const ai = createGeminiClientIfConfigured();
+  let geminiFallbackReason = "";
+  if (ai) {
+    try {
+      const geminiResult = await runGeminiGroundedSearch({
+        ai,
+        regiao,
+        nicho,
+        quantidade,
+        existingEmails: params.existingEmails
+      });
+      if (geminiResult.leads.length > 0) {
+        return geminiResult;
+      }
+      geminiFallbackReason = "Gemini n\xE3o retornou empresas in\xE9ditas com e-mail p\xFAblico neste lote; complementado pela Busca P\xFAblica Gratuita no Chile.";
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("[B2B Search] Gemini indispon\xEDvel, ativando Busca P\xFAblica Gratuita do Chile:", msg.slice(0, 180));
+      geminiFallbackReason = "API Gemini indispon\xEDvel ou sem cota no momento \u2014 lote obtido automaticamente pela Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap).";
+    }
+  } else {
+    geminiFallbackReason = "Busca realizada no modo gratuito (Diret\xF3rios P\xFAblicos do Chile + OpenStreetMap), sem necessidade de GEMINI_API_KEY.";
+  }
+  const freeResult = await searchVerifiedChileB2BLeadsFree({
+    regiao,
+    nicho,
+    quantidade,
+    existingEmails: params.existingEmails
+  });
+  return {
+    ...freeResult,
+    fallbackNotice: geminiFallbackReason
+  };
+}
+async function generateDraftViaAlternativeProvider(provider, prompt, fallback, fetchFn = fetch) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 14e3);
+  try {
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${provider.apiKey}`
+    };
+    if (provider.id === "openrouter") {
+      headers["X-Title"] = "DM Integra Chile";
+    }
+    const resp = await fetchFn(provider.endpoint, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0.25,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: 'Eres un consultor B2B senior de D&M Integra Chile. Responde EXCLUSIVAMENTE con un objeto JSON v\xE1lido {"subject": "...", "body": "..."} en espa\xF1ol profesional.'
+          },
+          { role: "user", content: prompt }
+        ]
+      })
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const rawText = (data?.choices?.[0]?.message?.content || "").trim();
+    if (!rawText) return null;
+    const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    const parsed = JSON.parse(cleaned);
+    const subject = String(parsed.subject || fallback.subject).trim().slice(0, 220);
+    const body = ensureMandatoryB2BSignature(String(parsed.body || fallback.body));
+    return {
+      subject,
+      body,
+      model: `${provider.id}/${provider.model}`,
+      provider: provider.id
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function generateSpanishB2BDraft(params) {
+  const empresa = params.empresa.trim().slice(0, 180);
+  const responsavel = (params.responsavel || "").trim().slice(0, 140);
+  const regiao = params.regiao.trim().slice(0, 140) || "Chile";
+  const nicho = params.nicho.trim().slice(0, 120) || "Servicios Profesionales";
+  if (empresa.length < 2) {
+    throw new Error("Nome da empresa obrigat\xF3rio para gerar o rascunho em espanhol.");
+  }
+  const baseTemplate = buildStandardSpanishB2BEmail({
+    empresa,
+    responsavel,
+    regiao,
+    nicho
+  });
+  const prompt = `
+Redija um e-mail B2B formal, cordial, conciso e persuasivo em ESPANHOL CHILENO / NEUTRO corporativo para apresentar a D&M Integra Chile \u2013 Relocation & Assessoria a uma potencial empresa parceira no Chile.
+
+Dados do destinat\xE1rio:
+- Empresa: ${empresa}
+- Respons\xE1vel/Contato: ${responsavel || "Equipo Directivo"}
+- Regi\xE3o/Cidade no Chile: ${regiao}
+- Nicho/Rubro: ${nicho}
+${params.siteOuRede ? `- Site/Rede: ${params.siteOuRede}` : ""}
+
+PONTOS OBRIGAT\xD3RIOS QUE DEVEM CONSTAR NO CORPO:
+1. Sauda\xE7\xE3o personalizada para ${responsavel || `el equipo de ${empresa}`} mencionando brevemente a atua\xE7\xE3o em ${regiao} (${nicho}).
+2. Apresenta\xE7\xE3o da "D&M Integra Chile \u2013 Relocation & Assessoria".
+3. Modelo de "Referidos Seleccionados y Rec\xEDprocos":
+   - Foco exclusivo de D&M Integra Chile em assessoria migrat\xF3ria (SERMIG e RUT), sem competir com o servi\xE7o do parceiro.
+   - Clientes brasileiros precalificados pelo nosso ecossistema digital.
+   - Incorpora\xE7\xE3o sem custo e 100% de autonomia comercial e tarif\xE1ria.
+   - Conformidade rigorosa com LGPD (Brasil) e Ley 19.628 (Chile).
+   - Perfil verificado na vitrine: https://dmintegrachile.vercel.app/parceiros
+   - Chamada \xE0 a\xE7\xE3o (CTA) com men\xE7\xE3o ao PDF institucional anexado e link de cadastro: https://dmintegrachile.vercel.app/seja-parceiro
+4. Finalizar EXATAMENTE com a assinatura fixa abaixo (sem alterar nenhuma linha):
+${MANDATORY_B2B_SIGNATURE}
+
+Retorne EXCLUSIVAMENTE um objeto JSON v\xE1lido (sem markdown) no formato:
+{
+  "subject": "Assunto executivo em espanhol",
+  "body": "Corpo completo em texto puro com quebras de linha \\n"
+}
+`.trim();
+  const ai = createGeminiClientIfConfigured();
+  if (ai) {
+    const { primary, fallback } = getB2BGeminiModels();
+    const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
+    for (const model of modelsToTry) {
+      try {
+        const isGemini4 = /^gemini-4-/i.test(model);
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.LOW } } : {}
+          }
+        });
+        const rawText = (response.text || "").trim();
+        const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        const parsed = JSON.parse(cleaned);
+        const subject = String(parsed.subject || baseTemplate.subject).trim().slice(0, 220);
+        const body = ensureMandatoryB2BSignature(String(parsed.body || baseTemplate.body));
+        return { subject, body, model, provider: "gemini" };
+      } catch {
+      }
+    }
+  }
+  const altProviders = resolveAlternativeAiProvidersFromEnv();
+  for (const provider of altProviders) {
+    const altRes = await generateDraftViaAlternativeProvider(provider, prompt, baseTemplate);
+    if (altRes) return altRes;
+  }
+  return {
+    subject: baseTemplate.subject,
+    body: baseTemplate.body,
+    model: "template-es-executivo",
+    provider: "template_es"
+  };
+}
+
+// server/b2bProspectionService.ts
+import fs7 from "node:fs";
+import path7 from "node:path";
+var MAX_B2B_PDF_BYTES = 10 * 1024 * 1024;
+var META_FILENAME = "pinned-attachment.json";
+var STORED_PDF_FILENAME = "dm-integra-alianza-b2b.pdf";
+function getB2BAttachmentsDir(uploadDir) {
+  const dir = path7.resolve(uploadDir, "b2b-attachments");
+  try {
+    fs7.mkdirSync(dir, { recursive: true });
+  } catch {
+  }
+  return dir;
+}
+function isValidPdfBuffer(buf) {
+  if (!buf || buf.length < 5 || buf.length > MAX_B2B_PDF_BYTES) return false;
+  return buf.subarray(0, 5).toString("ascii") === "%PDF-";
+}
+function sanitizePdfDisplayFilename(rawName) {
+  const base = path7.basename(String(rawName || "").trim()).replace(/[^\w.\-\s()]/g, "");
+  if (!base || !base.toLowerCase().endsWith(".pdf")) {
+    return "DM Integra Chile - Alianza B2B (ES).pdf";
+  }
+  return base.slice(0, 140);
+}
+function savePinnedB2BAttachment(params) {
+  if (!isValidPdfBuffer(params.buffer)) {
+    throw new Error("Arquivo inv\xE1lido. Envie um PDF v\xE1lido (at\xE9 10 MB).");
+  }
+  const dir = getB2BAttachmentsDir(params.uploadDir);
+  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
+  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
+  fs7.writeFileSync(pdfPath, params.buffer);
+  const config = {
+    id: "default",
+    filename: sanitizePdfDisplayFilename(params.originalFilename),
+    storedPath: STORED_PDF_FILENAME,
+    sizeBytes: params.buffer.length,
+    uploadedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    uploadedBy: params.uploadedBy.slice(0, 180)
+  };
+  fs7.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
+  return config;
+}
+function getPinnedB2BAttachment(uploadDir) {
+  const dir = getB2BAttachmentsDir(uploadDir);
+  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
+  if (!fs7.existsSync(metaPath) || !fs7.existsSync(pdfPath)) {
+    return { config: null, filePath: null };
+  }
+  try {
+    const raw = JSON.parse(fs7.readFileSync(metaPath, "utf8"));
+    const resolvedPdf = assertPathInsideBaseDir(
+      path7.join(dir, path7.basename(raw.storedPath || STORED_PDF_FILENAME)),
+      dir
+    );
+    if (!fs7.existsSync(resolvedPdf)) return { config: null, filePath: null };
+    return { config: raw, filePath: resolvedPdf };
+  } catch {
+    return { config: null, filePath: null };
+  }
+}
+function clearPinnedB2BAttachment(uploadDir) {
+  const dir = getB2BAttachmentsDir(uploadDir);
+  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
+  try {
+    if (fs7.existsSync(metaPath)) fs7.unlinkSync(metaPath);
+    if (fs7.existsSync(pdfPath)) fs7.unlinkSync(pdfPath);
+  } catch {
+  }
+}
+function getB2BMailTransportStatus(env = process.env) {
+  const smtp = getSmtpConfigFromEnv(env);
+  if (smtp.configured) {
+    return {
+      ready: true,
+      provider: "smtp",
+      fromLabel: smtp.from,
+      hint: `Envio autom\xE1tico ativo via SMTP (${smtp.host}:${smtp.port}).`,
+      missingVars: []
+    };
+  }
+  const brevoKey = (env.BREVO_API_KEY || "").trim();
+  if (brevoKey) {
+    const from = (env.BREVO_FROM || env.SMTP_FROM || env.GMAIL_USER || "D&M Integra Chile <contato@dmintegrachile.com>").trim();
+    return {
+      ready: true,
+      provider: "brevo",
+      fromLabel: from,
+      hint: "Envio autom\xE1tico ativo via Brevo API (at\xE9 300 e-mails/dia gratuitos).",
+      missingVars: []
+    };
+  }
+  const resendKey = (env.RESEND_API_KEY || "").trim();
+  if (resendKey) {
+    const from = (env.RESEND_FROM || env.SMTP_FROM || "D&M Integra Chile <contato@dmintegrachile.com>").trim();
+    return {
+      ready: true,
+      provider: "resend",
+      fromLabel: from,
+      hint: "Envio autom\xE1tico ativo via Resend API.",
+      missingVars: []
+    };
+  }
+  return {
+    ready: false,
+    provider: "none",
+    fromLabel: "",
+    hint: "Envio assistido via Gmail Web pronto agora. Para envio autom\xE1tico direto com PDF anexado, configure SMTP_USER + SMTP_PASS (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.",
+    missingVars: smtp.missingVars
+  };
+}
+function parseCcList(rawCc) {
+  if (!rawCc || !rawCc.trim()) return [];
+  const items = rawCc.split(/[,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  for (const addr of items) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(addr)) {
+      throw new Error(`Endere\xE7o em CC inv\xE1lido: ${addr}`);
+    }
+  }
+  return Array.from(new Set(items)).slice(0, 5);
+}
+function parseSenderNameAndEmail(rawFrom) {
+  const trimmed = rawFrom.trim();
+  const match = trimmed.match(/^(.+?)\s*<([^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)>$/);
+  if (match) {
+    return {
+      name: match[1].replace(/^["']|["']$/g, "").trim() || "D&M Integra Chile",
+      email: match[2].trim().toLowerCase()
+    };
+  }
+  if (isValidEmailAddress(trimmed)) {
+    return { name: "D&M Integra Chile", email: trimmed.toLowerCase() };
+  }
+  return { name: "D&M Integra Chile", email: "contato@dmintegrachile.com" };
+}
+function escapeHtml2(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function plainTextToExecutiveHtml(body) {
+  const escaped = escapeHtml2(body);
+  const linked = escaped.replace(
+    /(https?:\/\/[^\s<]+)/g,
+    '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>'
+  );
+  const paragraphs = linked.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px 0;line-height:1.65;">${p.replace(/\n/g, "<br/>")}</p>`).join("");
+  return `<!doctype html>
+<html lang="es">
+  <body style="margin:0;padding:24px;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;font-size:14px;">
+    <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+      <div style="height:4px;background:linear-gradient(90deg,#0B1F33 0%,#C9A86A 50%,#0B1F33 100%);"></div>
+      <div style="padding:28px;">
+        ${paragraphs}
+      </div>
+    </div>
+  </body>
+</html>`;
+}
+function formatSmtpDispatchError(err) {
+  const raw = err instanceof Error ? err.message : String(err || "");
+  const lower = raw.toLowerCase();
+  if (lower.includes("535") || lower.includes("invalid login") || lower.includes("username and password not accepted") || lower.includes("eauth")) {
+    return "Autentica\xE7\xE3o SMTP recusada pelo Gmail/servidor. Use uma Senha de App (16 d\xEDgitos) em Conta Google > Seguran\xE7a > Senhas de app no segredo SMTP_PASS (a senha normal do Gmail n\xE3o \xE9 aceita).";
+  }
+  if (lower.includes("etimedout") || lower.includes("econnrefused") || lower.includes("enotfound")) {
+    return `N\xE3o foi poss\xEDvel conectar ao servidor SMTP (${raw}). Verifique SMTP_HOST e SMTP_PORT (para Gmail use smtp.gmail.com e porta 465).`;
+  }
+  return raw || "Falha ao enviar e-mail pelo servidor SMTP.";
+}
+async function sendB2BProposalEmail(params) {
+  const env = params.env ?? process.env;
+  const doFetch = params.fetchFn ?? fetch;
+  const to = String(params.to || "").trim().toLowerCase();
+  if (!isRealBusinessEmail(to)) {
+    throw new Error("Informe um e-mail destinat\xE1rio comercial v\xE1lido antes de enviar.");
+  }
+  const subject = String(params.subject || "").trim().slice(0, 240);
+  const body = String(params.body || "").trim().slice(0, 12e3);
+  if (subject.length < 3 || body.length < 20) {
+    throw new Error("Preencha assunto e corpo da proposta antes de enviar.");
+  }
+  const ccList = parseCcList(params.cc);
+  const html = plainTextToExecutiveHtml(body);
+  let attachmentBuffer = null;
+  let attachedFilename = null;
+  if (params.attachPinnedPdf !== false) {
+    const pinned = getPinnedB2BAttachment(params.uploadDir);
+    if (pinned.config && pinned.filePath) {
+      attachmentBuffer = fs7.readFileSync(pinned.filePath);
+      attachedFilename = pinned.config.filename;
+    }
+  }
+  const smtp = getSmtpConfigFromEnv(env);
+  if (smtp.configured) {
+    try {
+      const transporter = createNodemailerTransporter(smtp);
+      const info = await transporter.sendMail({
+        from: smtp.from,
+        to,
+        ...ccList.length > 0 ? { cc: ccList.join(", ") } : {},
+        ...smtp.replyTo ? { replyTo: smtp.replyTo } : {},
+        subject,
+        text: body,
+        html,
+        ...attachmentBuffer && attachedFilename ? {
+          attachments: [
+            {
+              filename: attachedFilename,
+              content: attachmentBuffer,
+              contentType: "application/pdf"
+            }
+          ]
+        } : {}
+      });
+      return {
+        ok: true,
+        transport: "smtp",
+        messageId: String(info?.messageId || `smtp_${Date.now()}`),
+        sentAt: (/* @__PURE__ */ new Date()).toISOString(),
+        attachedFilename
+      };
+    } catch (err) {
+      throw new Error(formatSmtpDispatchError(err));
+    }
+  }
+  const brevoKey = (env.BREVO_API_KEY || "").trim();
+  if (brevoKey) {
+    const sender = parseSenderNameAndEmail(
+      env.BREVO_FROM || env.SMTP_FROM || env.GMAIL_USER || "D&M Integra Chile <contato@dmintegrachile.com>"
+    );
+    const payload = {
+      sender,
+      to: [{ email: to }],
+      ...ccList.length > 0 ? { cc: ccList.map((email) => ({ email })) } : {},
+      subject,
+      htmlContent: html,
+      textContent: body
+    };
+    if (attachmentBuffer && attachedFilename) {
+      payload.attachment = [
+        {
+          name: attachedFilename,
+          content: attachmentBuffer.toString("base64")
+        }
+      ];
+    }
+    const resp = await doFetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoKey,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.message || `Falha no envio via Brevo (HTTP ${resp.status}).`);
+    }
+    return {
+      ok: true,
+      transport: "brevo",
+      messageId: String(data.messageId || `brevo_${Date.now()}`),
+      sentAt: (/* @__PURE__ */ new Date()).toISOString(),
+      attachedFilename
+    };
+  }
+  const resendKey = (env.RESEND_API_KEY || "").trim();
+  if (resendKey) {
+    const from = (env.RESEND_FROM || env.SMTP_FROM || "D&M Integra Chile <contato@dmintegrachile.com>").trim();
+    const payload = {
+      from,
+      to: [to],
+      ...ccList.length > 0 ? { cc: ccList } : {},
+      subject,
+      text: body,
+      html
+    };
+    if (attachmentBuffer && attachedFilename) {
+      payload.attachments = [
+        {
+          filename: attachedFilename,
+          content: attachmentBuffer.toString("base64")
+        }
+      ];
+    }
+    const resp = await doFetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.message || `Falha no envio via Resend (HTTP ${resp.status}).`);
+    }
+    return {
+      ok: true,
+      transport: "resend",
+      messageId: String(data.id || `resend_${Date.now()}`),
+      sentAt: (/* @__PURE__ */ new Date()).toISOString(),
+      attachedFilename
+    };
+  }
+  throw new Error(
+    'Envio autom\xE1tico ainda n\xE3o ativado nos Secrets (SMTP_USER + SMTP_PASS do Gmail, BREVO_API_KEY ou RESEND_API_KEY). Voc\xEA j\xE1 pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".'
+  );
+}
+async function sendB2BTestEmail(params) {
+  const to = String(params.to || "").trim().toLowerCase();
+  if (!isValidEmailAddress(to)) {
+    throw new Error("Informe um e-mail v\xE1lido para receber o teste de disparo B2B.");
+  }
+  const res = await sendB2BProposalEmail({
+    to,
+    subject: "[Teste] Prospec\xE7\xE3o B2B \xB7 D&M Integra Chile",
+    body: [
+      "Ol\xE1,",
+      "",
+      "Este \xE9 um e-mail de valida\xE7\xE3o do m\xF3dulo de Prospec\xE7\xE3o B2B da D&M Integra Chile.",
+      "Se voc\xEA recebeu esta mensagem (e o PDF institucional anexado, caso esteja fixado), o envio autom\xE1tico est\xE1 100% operacional.",
+      "",
+      "Atentamente,",
+      "D&M Integra Chile"
+    ].join("\n"),
+    uploadDir: params.uploadDir,
+    attachPinnedPdf: true,
+    env: params.env
+  });
+  return {
+    ok: true,
+    transport: res.transport,
+    messageId: res.messageId,
+    attachedFilename: res.attachedFilename,
+    message: `E-mail de teste enviado com sucesso para ${to} via ${res.transport.toUpperCase()}${res.attachedFilename ? ` (anexo: ${res.attachedFilename})` : ""}.`
+  };
 }
 
 // server.ts
@@ -6589,9 +9200,9 @@ var IS_VERCEL = Boolean(process.env.VERCEL);
 var PORT = Number(process.env.PORT || 3e3);
 var PROJECT_ID = firebaseConfig2.projectId;
 var DATABASE_ID = firebaseConfig2.firestoreDatabaseId || "(default)";
-var UPLOAD_DIR = IS_VERCEL ? path6.join(os.tmpdir(), "dm-integra-uploads") : path6.resolve(process.cwd(), "uploads");
+var UPLOAD_DIR = IS_VERCEL ? path8.join(os2.tmpdir(), "dm-integra-uploads") : path8.resolve(process.cwd(), "uploads");
 try {
-  fs6.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs8.mkdirSync(UPLOAD_DIR, { recursive: true });
 } catch {
 }
 function getAdminEmails() {
@@ -6702,40 +9313,16 @@ async function verifyFirebaseIdToken(idToken) {
     picture: payload.picture
   };
 }
-async function fetchUserRoleFromFirestore(uid, idToken) {
-  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents/users/${encodeURIComponent(uid)}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6e3);
-    try {
-      const resp = await fetch(url, {
-        headers: { Authorization: `Bearer ${idToken}` },
-        signal: controller.signal
-      });
-      if (!resp.ok) {
-        console.warn(`[Auth] Firestore REST lookup users/${uid} retornou HTTP ${resp.status} (tentativa ${attempt + 1}/2).`);
-        if (resp.status >= 500 && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 250));
-          continue;
-        }
-        return null;
-      }
-      const doc = await resp.json();
-      return {
-        role: (doc.fields?.role?.stringValue || "cliente").trim().toLowerCase(),
-        status: (doc.fields?.status?.stringValue || "pendente").trim().toLowerCase()
-      };
-    } catch {
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 250));
-        continue;
-      }
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+function fetchUserRoleFromLocalDb(uid) {
+  try {
+    const doc = getLocalSqliteStore().getDoc(`users/${uid}`);
+    if (!doc) return null;
+    const role = typeof doc.data.role === "string" ? doc.data.role.trim().toLowerCase() : "cliente";
+    const status = typeof doc.data.status === "string" ? doc.data.status.trim().toLowerCase() : "pendente";
+    return { role, status };
+  } catch {
+    return null;
   }
-  return null;
 }
 async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || "";
@@ -6751,9 +9338,9 @@ async function requireAuth(req, res, next) {
       return;
     }
     const adminEmails = getAdminEmails();
-    const userDoc = await fetchUserRoleFromFirestore(decoded.uid, token);
+    const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
     const role = adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente";
-    const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "pendente";
+    const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
     req.authUser = { ...decoded, role, status, rawToken: token };
     next();
   } catch (err) {
@@ -6789,14 +9376,19 @@ async function optionalAuth(req, _res, next) {
     const decoded = await verifyFirebaseIdToken(token);
     if (decoded.email_verified) {
       const adminEmails = getAdminEmails();
-      const userDoc = await fetchUserRoleFromFirestore(decoded.uid, token);
+      const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
       const role = adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente";
-      const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "pendente";
+      const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
       req.authUser = { ...decoded, role, status, rawToken: token };
     }
   } catch {
   }
   next();
+}
+function asyncRoute(handler) {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
 }
 function createBoundedRateLimiter(options) {
   const buckets = /* @__PURE__ */ new Map();
@@ -6901,8 +9493,8 @@ var aiRouteDeps = {
 var storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
-    const ext = path6.extname(file.originalname).toLowerCase();
-    const safeBase = path6.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+    const ext = path8.extname(file.originalname).toLowerCase();
+    const safeBase = path8.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
     cb(null, `${Date.now()}_${safeBase}${ext}`);
   }
 });
@@ -6939,10 +9531,13 @@ function sanitizeSvgContent(raw) {
 }
 var app = express();
 app.disable("x-powered-by");
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "geolocation=(), payment=()");
+  if (req.path.startsWith("/api/db/") || req.path.startsWith("/api/b2b/") || req.path.startsWith("/api/emails/")) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  }
   next();
 });
 app.use((req, res, next) => {
@@ -7200,13 +9795,13 @@ async function resolveChileEconomicIndicators(wantsRefresh) {
   chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
   return data;
 }
-app.get("/api/chile-economic-indicators", async (req, res) => {
+app.get("/api/chile-economic-indicators", asyncRoute(async (req, res) => {
   const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
   const data = await resolveChileEconomicIndicators(wantsRefresh);
   res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
   return res.json(data);
-});
-app.get("/api/exchange-rate/clp-brl", async (req, res) => {
+}));
+app.get("/api/exchange-rate/clp-brl", asyncRoute(async (req, res) => {
   const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
   const data = await resolveChileEconomicIndicators(wantsRefresh);
   res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
@@ -7214,7 +9809,7 @@ app.get("/api/exchange-rate/clp-brl", async (req, res) => {
     pair: "CLP/BRL",
     ...data
   });
-});
+}));
 app.get("/api/ai/status", publicAiStatusRateLimit, (_req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.json(getAiPublicRuntimeStatus());
@@ -7244,7 +9839,7 @@ app.post(
   "/api/notifications/process-update",
   requireAuth,
   requireRole(["admin", "consultor", "assistente"]),
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (!body.clientId || !body.titulo || !body.mensagem) {
       res.status(400).json({ error: "Campos clientId, titulo e mensagem s\xE3o obrigat\xF3rios." });
@@ -7262,7 +9857,7 @@ app.post(
       targetUrl: body.targetUrl || "/portal"
     });
     res.json(result);
-  }
+  })
 );
 var emailReminderScheduler = new EmailReminderScheduler();
 if (!IS_VERCEL) {
@@ -7327,16 +9922,16 @@ app.post(
   "/api/emails/verify-smtp",
   requireAuth,
   requireRole(["admin", "consultor"]),
-  async (_req, res) => {
+  asyncRoute(async (_req, res) => {
     const result = await verifySmtpConnection();
     res.json(result);
-  }
+  })
 );
 app.post(
   "/api/emails/test",
   requireAuth,
   requireRole(["admin", "consultor"]),
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     const targetEmail = (body.toEmail || req.authUser?.email || "").trim();
     const appUrl = (process.env.APP_URL || "").trim().replace(/\/$/, "");
@@ -7350,13 +9945,13 @@ app.post(
       alertDays: typeof body.alertDays === "number" ? body.alertDays : void 0
     });
     res.status(result.ok ? 200 : 400).json(result);
-  }
+  })
 );
 app.post(
   "/api/emails/expiration-reminders",
   requireAuth,
   requireRole(["admin", "consultor", "assistente"]),
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (!Array.isArray(body.items)) {
       res.status(400).json({ error: "Informe a lista de documentos para verifica\xE7\xE3o de vencimento." });
@@ -7384,7 +9979,7 @@ app.post(
       databaseId: DATABASE_ID
     });
     res.json(result);
-  }
+  })
 );
 var clientEmailAutoCooldowns = /* @__PURE__ */ new Map();
 var clientEmailAlertRateLimit = createBoundedRateLimiter({
@@ -7411,7 +10006,7 @@ app.post(
   "/api/portal/expiration-alerts/dispatch",
   requireAuth,
   clientEmailAlertRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (!Array.isArray(body.items)) {
       res.status(400).json({ error: "Informe a lista de prazos/documentos para gerar o alerta." });
@@ -7462,7 +10057,7 @@ app.post(
       }
     }
     res.json({ ...result, skippedCooldown: false });
-  }
+  })
 );
 app.post("/api/auth/check-admin", requireAuth, (req, res) => {
   const adminEmails = getAdminEmails();
@@ -7490,8 +10085,8 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
     if (req.file.mimetype === "image/svg+xml" || req.file.originalname.toLowerCase().endsWith(".svg")) {
       try {
         const safeSvgPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-        const rawSvg = fs6.readFileSync(safeSvgPath, "utf8");
-        fs6.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
+        const rawSvg = fs8.readFileSync(safeSvgPath, "utf8");
+        fs8.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
       } catch {
       }
       res.json({
@@ -7509,7 +10104,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
           inputPath: req.file.path,
           uploadDir: UPLOAD_DIR
         });
-        const originalBase = path6.basename(req.file.originalname, path6.extname(req.file.originalname));
+        const originalBase = path8.basename(req.file.originalname, path8.extname(req.file.originalname));
         res.json({
           url: processed.url,
           mobileUrl: processed.mobileUrl,
@@ -7540,11 +10135,11 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
 });
 app.get("/api/media", requireAuth, requireRole(["admin", "consultor", "assistente"]), (_req, res) => {
   try {
-    const entries = fs6.readdirSync(UPLOAD_DIR, { withFileTypes: true });
+    const entries = fs8.readdirSync(UPLOAD_DIR, { withFileTypes: true });
     const items = entries.filter(
       (e) => e.isFile() && /\.(png|jpe?g|webp|svg|ico)$/i.test(e.name) && !e.name.toLowerCase().endsWith("-640w.webp")
     ).map((e) => {
-      const st = fs6.statSync(assertPathInsideBaseDir(path6.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
+      const st = fs8.statSync(assertPathInsideBaseDir(path8.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
       return {
         filename: e.name,
         url: `/uploads/${e.name}`,
@@ -7559,20 +10154,20 @@ app.get("/api/media", requireAuth, requireRole(["admin", "consultor", "assistent
   }
 });
 function deleteUploadedFileWithCompanion(rawFilename) {
-  const safeName = path6.basename(rawFilename || "");
+  const safeName = path8.basename(rawFilename || "");
   if (!safeName || safeName.includes("..") || safeName !== rawFilename) {
     throw new Error("Nome de arquivo inv\xE1lido.");
   }
-  const fullPath = assertPathInsideBaseDir(path6.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
-  if (!fs6.existsSync(fullPath)) {
+  const fullPath = assertPathInsideBaseDir(path8.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
+  if (!fs8.existsSync(fullPath)) {
     return false;
   }
-  fs6.unlinkSync(fullPath);
+  fs8.unlinkSync(fullPath);
   const companion = getCompanionMobileWebpFilename(safeName);
   if (companion) {
-    const companionPath = assertPathInsideBaseDir(path6.join(UPLOAD_DIR, companion), UPLOAD_DIR);
-    if (fs6.existsSync(companionPath)) {
-      fs6.unlinkSync(companionPath);
+    const companionPath = assertPathInsideBaseDir(path8.join(UPLOAD_DIR, companion), UPLOAD_DIR);
+    if (fs8.existsSync(companionPath)) {
+      fs8.unlinkSync(companionPath);
     }
   }
   return true;
@@ -7597,7 +10192,171 @@ app.delete("/api/uploads/:filename", requireAuth, requireRole(["admin", "consult
     res.status(400).json({ error: err instanceof Error ? err.message : "Nome de arquivo inv\xE1lido." });
   }
 });
-app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, async (req, res) => {
+var b2bSearchRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 60 * 1e3,
+  maxReqs: 30,
+  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+  errorMessage: "Limite tempor\xE1rio de buscas B2B atingido. Aguarde alguns minutos e tente novamente."
+});
+var b2bSendRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 60 * 1e3,
+  maxReqs: 80,
+  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+  errorMessage: "Limite hor\xE1rio de envios B2B atingido. Aguarde antes de continuar os disparos."
+});
+var b2bPdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_B2B_PDF_BYTES }
+});
+app.get("/api/b2b/status", requireAuth, requireRole(["admin"]), (_req, res) => {
+  const mail = getB2BMailTransportStatus();
+  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
+  const engine = getB2BEngineStatus();
+  res.json({
+    ok: true,
+    mail,
+    geminiReady: engine.geminiReady,
+    engine,
+    pinnedAttachment: pinned.config
+  });
+});
+app.post(
+  "/api/b2b/search",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSearchRateLimit,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const regiao = typeof body.regiao === "string" ? body.regiao.trim() : "";
+      const nicho = typeof body.nicho === "string" ? body.nicho.trim() : "";
+      const quantidade = Number(body.quantidade) || 5;
+      const existingEmails = Array.isArray(body.existingEmails) ? body.existingEmails.filter((item) => typeof item === "string").slice(0, 2e3) : [];
+      const result = await searchVerifiedChileB2BLeads({
+        regiao,
+        nicho,
+        quantidade,
+        existingEmails
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Falha ao buscar empresas reais no Chile.";
+      res.status(400).json({ error: message });
+    }
+  }
+);
+app.post(
+  "/api/b2b/draft",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSearchRateLimit,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const result = await generateSpanishB2BDraft({
+        empresa: typeof body.empresa === "string" ? body.empresa : "",
+        responsavel: typeof body.responsavel === "string" ? body.responsavel : "",
+        regiao: typeof body.regiao === "string" ? body.regiao : "Chile",
+        nicho: typeof body.nicho === "string" ? body.nicho : "Servicios Profesionales",
+        siteOuRede: typeof body.siteOuRede === "string" ? body.siteOuRede : void 0
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Falha ao gerar rascunho em espanhol.";
+      res.status(400).json({ error: message });
+    }
+  }
+);
+app.post(
+  "/api/b2b/attachment",
+  requireAuth,
+  requireRole(["admin"]),
+  uploadRateLimit,
+  (req, res) => {
+    b2bPdfUpload.single("file")(req, res, (uploadErr) => {
+      if (uploadErr) {
+        const message = uploadErr instanceof Error ? uploadErr.message : "Falha no upload do PDF institucional.";
+        res.status(400).json({ error: message });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: "Selecione um arquivo PDF institucional (at\xE9 10 MB)." });
+        return;
+      }
+      try {
+        const config = savePinnedB2BAttachment({
+          uploadDir: UPLOAD_DIR,
+          buffer: req.file.buffer,
+          originalFilename: req.file.originalname || "DM Integra Chile - Alianza B2B (ES).pdf",
+          uploadedBy: req.authUser?.email || req.authUser?.uid || "admin"
+        });
+        res.json({ ok: true, pinnedAttachment: config });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : "PDF inv\xE1lido." });
+      }
+    });
+  }
+);
+app.delete("/api/b2b/attachment", requireAuth, requireRole(["admin"]), (_req, res) => {
+  clearPinnedB2BAttachment(UPLOAD_DIR);
+  res.json({ ok: true });
+});
+app.get("/api/b2b/attachment/download", requireAuth, requireRole(["admin"]), (_req, res) => {
+  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
+  if (!pinned.config || !pinned.filePath) {
+    res.status(404).json({ error: "Nenhum PDF institucional fixado no servidor." });
+    return;
+  }
+  const safeName = pinned.config.filename.replace(/["\\\r\n]/g, "");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.sendFile(pinned.filePath);
+});
+app.post(
+  "/api/b2b/test-mail",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSearchRateLimit,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const target = typeof body.to === "string" && body.to.trim() ? body.to.trim() : req.authUser?.email || "";
+      const result = await sendB2BTestEmail({
+        to: target,
+        uploadDir: UPLOAD_DIR
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Falha ao enviar e-mail de teste.";
+      res.status(400).json({ error: message });
+    }
+  }
+);
+app.post(
+  "/api/b2b/send",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSendRateLimit,
+  async (req, res) => {
+    try {
+      const body = req.body || {};
+      const result = await sendB2BProposalEmail({
+        to: typeof body.to === "string" ? body.to : "",
+        cc: typeof body.cc === "string" ? body.cc : void 0,
+        subject: typeof body.subject === "string" ? body.subject : "",
+        body: typeof body.body === "string" ? body.body : "",
+        uploadDir: UPLOAD_DIR,
+        attachPinnedPdf: body.attachPinnedPdf !== false
+      });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
+      res.status(400).json({ error: message });
+    }
+  }
+);
+app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, asyncRoute(async (req, res) => {
   const body = req.body || {};
   const rawSize = Buffer.byteLength(JSON.stringify(body), "utf8");
   if (rawSize > 256 * 1024) {
@@ -7615,70 +10374,70 @@ app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, async 
     role: "cliente"
   };
   await runAiRouteExecution(effectiveUser, wantsStream, res, buildDiagnosticoSpec(body), aiRouteDeps);
-});
+}));
 app.post(
   "/api/ai/parecer",
   requireAuth,
   requireRole(["admin", "consultor"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildParecerSpec(body), aiRouteDeps);
-  }
+  })
 );
 app.post(
   "/api/ai/analisar-documento",
   requireAuth,
   requireRole(["admin", "consultor", "assistente"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const rawBody = req.body || {};
     const body = await enrichBodyWithRemoteAttachment(rawBody);
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildAnalisarDocumentoSpec(body, UPLOAD_DIR), aiRouteDeps);
-  }
+  })
 );
 app.post(
   "/api/ai/custos",
   requireAuth,
   requireRole(["admin", "consultor"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildCustosSpec(body), aiRouteDeps);
-  }
+  })
 );
 app.post(
   "/api/ai/proposta",
   requireAuth,
   requireRole(["admin", "consultor"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildPropostaSpec(body), aiRouteDeps);
-  }
+  })
 );
 app.post(
   "/api/ai/norma",
   requireAuth,
   requireRole(["admin", "consultor"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const rawBody = req.body || {};
     const body = await enrichBodyWithRemoteAttachment(rawBody);
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildNormaSpec(body, UPLOAD_DIR), aiRouteDeps);
-  }
+  })
 );
 app.post(
   "/api/ai/norma-verificar",
   requireAuth,
   requireRole(["admin", "consultor"]),
   aiRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (!body.currentSource || typeof body.currentSource !== "object") {
       res.status(400).json({ error: "Informe a norma atual para consulta oficial." });
@@ -7686,9 +10445,9 @@ app.post(
     }
     const wantsStream = req.headers["x-ai-progress"] === "1";
     await runAiRouteExecution(req.authUser, wantsStream, res, buildNormaVerificarSpec(body), aiRouteDeps);
-  }
+  })
 );
-app.post("/api/ai/parceiros-sinergia", publicSynergyRateLimit, async (req, res) => {
+app.post("/api/ai/parceiros-sinergia", publicSynergyRateLimit, asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const rawSize = Buffer.byteLength(JSON.stringify(body), "utf8");
   if (rawSize > 64 * 1024) {
@@ -7715,8 +10474,8 @@ app.post("/api/ai/parceiros-sinergia", publicSynergyRateLimit, async (req, res) 
     outcome.localFallback ? "fallback_rules" : outcome.usedFallbackModel ? "reserva" : "principal"
   );
   res.status(200).json(outcome.data);
-});
-app.post("/api/ai/faq", publicFaqRateLimit, async (req, res) => {
+}));
+app.post("/api/ai/faq", publicFaqRateLimit, asyncRoute(async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
   const rawSize = Buffer.byteLength(JSON.stringify(body), "utf8");
   if (rawSize > 64 * 1024) {
@@ -7742,7 +10501,7 @@ app.post("/api/ai/faq", publicFaqRateLimit, async (req, res) => {
     outcome.localFallback ? "fallback_rules" : outcome.usedFallbackModel ? "reserva" : "principal"
   );
   res.status(200).json(outcome.data);
-});
+}));
 app.post("/api/testimonials/upload-video", testimonialVideoRateLimit, (req, res) => {
   uploadTestimonialVideo.single("video")(req, res, (err) => {
     if (err) {
@@ -7860,6 +10619,272 @@ app.post(
 app.get("/api/legal/sermig-check/health", (_req, res) => {
   res.json({ ok: true, mode: IS_VERCEL ? "vercel-serverless" : "node-server" });
 });
+app.get("/api/db/health", (_req, res) => {
+  try {
+    getLocalSqliteStore();
+    res.json({
+      ok: true,
+      engine: "sqlite",
+      quotaLimited: false,
+      realtime: "sse"
+    });
+  } catch {
+    res.status(500).json({ ok: false, error: "Banco de dados local indispon\xEDvel." });
+  }
+});
+var SSE_PUBLIC_COLLECTIONS = /* @__PURE__ */ new Set([
+  "siteContent",
+  "partnersPublic",
+  "legalSources",
+  "visaCategories",
+  "visaRequirements",
+  "diagnosticRuleVersions",
+  "mediaAssets",
+  "clientTestimonials",
+  "config"
+]);
+var MAX_SSE_CLIENTS = 200;
+var activeSseClients = 0;
+app.get("/api/db/events", optionalAuth, (req, res) => {
+  if (activeSseClients >= MAX_SSE_CLIENTS) {
+    res.status(503).json({ error: "Limite de conex\xF5es em tempo real atingido. Tente novamente em instantes." });
+    return;
+  }
+  activeSseClients += 1;
+  let cleaned = false;
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+  res.write(`event: connected
+data: ${JSON.stringify({ ok: true, ts: Date.now() })}
+
+`);
+  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid);
+  const store = getLocalSqliteStore();
+  const unsubscribe = store.subscribeChanges((ev) => {
+    const rootCollection = String(ev.collectionPath || "").split("/")[0];
+    if (!isAuthenticatedSubscriber && !SSE_PUBLIC_COLLECTIONS.has(rootCollection)) {
+      return;
+    }
+    try {
+      res.write(`event: change
+data: ${JSON.stringify(ev)}
+
+`);
+    } catch {
+    }
+  });
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(": ping\n\n");
+    } catch {
+    }
+  }, 25e3);
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    activeSseClients = Math.max(0, activeSseClients - 1);
+    clearInterval(keepAlive);
+    unsubscribe();
+    try {
+      res.end();
+    } catch {
+    }
+  };
+  req.on("close", cleanup);
+  req.on("error", cleanup);
+});
+app.post("/api/db/get", optionalAuth, (req, res) => {
+  try {
+    const docPath = typeof req.body?.path === "string" ? req.body.path : "";
+    const store = getLocalSqliteStore();
+    const actor = resolveDbActor(
+      store,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      getAdminEmails()
+    );
+    const existing = store.getDoc(docPath);
+    const decision = canReadDocument(store, actor, docPath, existing?.data || null);
+    if (!decision.allowed) {
+      res.status(403).json({
+        code: "permission-denied",
+        error: decision.reason || "Permiss\xE3o insuficiente para leitura."
+      });
+      return;
+    }
+    if (!existing) {
+      res.json({ exists: false, id: docPath.split("/").pop() || "", data: null });
+      return;
+    }
+    res.json({ exists: true, id: existing.id, path: existing.path, data: existing.data });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Caminho inv\xE1lido." });
+  }
+});
+app.post("/api/db/query", optionalAuth, (req, res) => {
+  try {
+    const collectionPath = typeof req.body?.collectionPath === "string" ? req.body.collectionPath : "";
+    const whereFilters = Array.isArray(req.body?.where) ? req.body.where : [];
+    const orderByClauses = Array.isArray(req.body?.orderBy) ? req.body.orderBy : [];
+    const limitNum = typeof req.body?.limit === "number" && Number.isFinite(req.body.limit) ? req.body.limit : void 0;
+    const store = getLocalSqliteStore();
+    const actor = resolveDbActor(
+      store,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      getAdminEmails()
+    );
+    const decision = canQueryCollection(actor, collectionPath);
+    if (!decision.allowed) {
+      res.status(403).json({
+        code: "permission-denied",
+        error: decision.reason || "Permiss\xE3o insuficiente para consultar esta cole\xE7\xE3o."
+      });
+      return;
+    }
+    const rawDocs = store.listCollection(collectionPath, {
+      where: whereFilters,
+      orderBy: orderByClauses
+    });
+    let readable = filterReadableDocs(store, actor, collectionPath, rawDocs);
+    if (limitNum && limitNum > 0 && readable.length > limitNum) {
+      readable = readable.slice(0, limitNum);
+    }
+    res.json({
+      docs: readable.map((d) => ({
+        id: d.id,
+        path: d.path,
+        data: d.data
+      }))
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Consulta inv\xE1lida." });
+  }
+});
+app.post("/api/db/write", optionalAuth, (req, res) => {
+  try {
+    const op = req.body?.op;
+    const docPath = typeof req.body?.path === "string" ? req.body.path : "";
+    const data = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? req.body.data : void 0;
+    const merge = Boolean(req.body?.merge);
+    if (op !== "set" && op !== "update" && op !== "delete") {
+      res.status(400).json({ error: "Opera\xE7\xE3o de escrita inv\xE1lida." });
+      return;
+    }
+    const store = getLocalSqliteStore();
+    const actor = resolveDbActor(
+      store,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      getAdminEmails()
+    );
+    const decision = canWriteDocument(store, actor, op, docPath, data);
+    if (!decision.allowed) {
+      res.status(403).json({
+        code: "permission-denied",
+        error: decision.reason || "Permiss\xE3o insuficiente para escrita."
+      });
+      return;
+    }
+    if (op === "set") {
+      const saved = store.setDoc(docPath, data || {}, { merge });
+      res.json({ ok: true, id: saved.id, path: saved.path });
+      return;
+    }
+    if (op === "update") {
+      const updated = store.updateDoc(docPath, data || {});
+      res.json({ ok: true, id: updated.id, path: updated.path });
+      return;
+    }
+    const deleted = store.deleteDoc(docPath);
+    res.json({ ok: true, deleted });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro ao gravar registro.";
+    const status = msg.startsWith("not-found:") ? 404 : 400;
+    res.status(status).json({ error: msg });
+  }
+});
+app.post("/api/db/batch", optionalAuth, (req, res) => {
+  try {
+    const ops = Array.isArray(req.body?.ops) ? req.body.ops : [];
+    if (ops.length === 0) {
+      res.json({ ok: true, count: 0 });
+      return;
+    }
+    if (ops.length > 500) {
+      res.status(400).json({ error: "Limite de 500 opera\xE7\xF5es por lote excedido." });
+      return;
+    }
+    const store = getLocalSqliteStore();
+    const actor = resolveDbActor(
+      store,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      getAdminEmails()
+    );
+    for (const op of ops) {
+      if (!op || op.type !== "set" && op.type !== "update" && op.type !== "delete") {
+        res.status(400).json({ error: "Opera\xE7\xE3o inv\xE1lida no lote." });
+        return;
+      }
+      const decision = canWriteDocument(store, actor, op.type, op.path, op.data);
+      if (!decision.allowed) {
+        res.status(403).json({
+          code: "permission-denied",
+          error: decision.reason || `Permiss\xE3o insuficiente para ${op.path}.`
+        });
+        return;
+      }
+    }
+    const count = store.runBatch(ops);
+    res.json({ ok: true, count });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Erro ao executar lote.";
+    const status = msg.startsWith("not-found:") ? 404 : 400;
+    res.status(status).json({ error: msg });
+  }
+});
+app.get("/api/db/stats", requireAuth, requireRole(["admin", "consultor", "assistente"]), (_req, res) => {
+  try {
+    const stats = getLocalSqliteStore().getStats();
+    res.json({
+      ok: true,
+      engine: "sqlite",
+      quotaLimited: false,
+      ...stats
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao ler estat\xEDsticas." });
+  }
+});
+app.get("/api/db/export", requireAuth, requireRole(["admin"]), (_req, res) => {
+  try {
+    const collections = getLocalSqliteStore().exportAllCollections();
+    res.json({
+      exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      engine: "sqlite",
+      collections
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao exportar banco." });
+  }
+});
+app.post("/api/db/import", requireAuth, requireRole(["admin"]), (req, res) => {
+  try {
+    const raw = req.body?.collections ?? req.body;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      res.status(400).json({ error: "Formato JSON inv\xE1lido. Esperado objeto com cole\xE7\xF5es." });
+      return;
+    }
+    const merge = req.body?.merge !== false;
+    const result = getLocalSqliteStore().importCollections(
+      raw,
+      { merge }
+    );
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Erro ao importar JSON." });
+  }
+});
 app.all("/api/*", (_req, res) => {
   res.status(404).json({ error: "Rota de API n\xE3o encontrada." });
 });
@@ -7909,7 +10934,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path6.resolve(process.cwd(), "dist");
+    const distDir = path8.resolve(process.cwd(), "dist");
     app.use(
       express.static(distDir, {
         maxAge: "365d",
@@ -7925,7 +10950,7 @@ async function startServer() {
     );
     app.get("*", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.sendFile(path6.join(distDir, "index.html"));
+      res.sendFile(path8.join(distDir, "index.html"));
     });
   }
   httpServer.listen(PORT, "0.0.0.0", () => {

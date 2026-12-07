@@ -19,7 +19,7 @@ import {
   getAiCachedResponse,
   setAiCachedResponse,
 } from '../../utils/aiIndexedDbCache';
-import { buildWhatsAppUrl, formatDateBR } from '../../utils/formatters';
+import { buildWhatsAppUrl, formatDateBR, getSafeHref } from '../../utils/formatters';
 
 interface CitedLegalSource {
   id: string;
@@ -431,17 +431,21 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
                     <p className="text-slate-500 dark:text-slate-400">
                       {norma.numeroAno} · {norma.orgaoEmissor}
                     </p>
-                    {norma.linkOficial && (
-                      <a
-                        href={norma.linkOficial}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[#0F3D91] dark:text-[#60A5FA] font-medium hover:underline pt-0.5"
-                      >
-                        {isEs ? 'Ver fuente oficial' : 'Ver fonte oficial'}
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                      </a>
-                    )}
+                    {(() => {
+                      const safeLink = getSafeHref(norma.linkOficial);
+                      if (!safeLink) return null;
+                      return (
+                        <a
+                          href={safeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#0F3D91] dark:text-[#60A5FA] font-medium hover:underline pt-0.5"
+                        >
+                          {isEs ? 'Ver fuente oficial' : 'Ver fonte oficial'}
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

@@ -31,6 +31,8 @@ import { buildWhatsAppUrl } from '../utils/formatters';
 import {
   TOOL_PILLARS,
   VALID_TOOL_IDS,
+  getLocalizedPillarText,
+  getLocalizedToolText,
   getToolEntry,
   getToolsByPillar,
   type ToolPillarId,
@@ -80,7 +82,7 @@ function readInitialToolFromUrl(): ExtendedToolId {
 
 export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) => {
   const { empresa } = useApp();
-  const { isEsCL } = useLanguage();
+  const { locale, pickLocale } = useLanguage();
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeTool, setActiveTool] = useState<ExtendedToolId>(readInitialToolFromUrl);
   const [pdfDossier, setPdfDossier] = useState<LeadMagnetDossierPayload | null>(null);
@@ -103,14 +105,16 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   };
 
   const activeEntry = getToolEntry(activeTool);
+  const activeEntryText = getLocalizedToolText(activeEntry, locale);
   const activePillarId = activeEntry.pillarId;
   const activePillarTools = getToolsByPillar(activePillarId);
   const nextSuggestedEntry = getToolEntry(activeEntry.nextSuggestedToolId);
+  const nextSuggestedText = getLocalizedToolText(nextSuggestedEntry, locale);
   const NextToolIcon = TOOL_ICON_MAP[nextSuggestedEntry.id];
 
   useSeoMetadata({
-    title: `${isEsCL ? activeEntry.labelEs : activeEntry.labelPt} | ${empresa.nome_empresa}`,
-    description: isEsCL ? activeEntry.shortDescEs : activeEntry.shortDescPt,
+    title: `${activeEntryText.label} | ${empresa.nome_empresa}`,
+    description: activeEntryText.shortDesc,
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
@@ -138,9 +142,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
   const waGeneral = buildWhatsAppUrl(
     empresa.whatsapp,
-    isEsCL
-      ? 'Hola, utilicé la central de herramientas interactivas de D&M Integra Chile y quiero validar mi ruta de visa y mudanza.'
-      : 'Olá! Usei a central de ferramentas interativas no site da D&M Integra Chile e gostaria de validar minha rota de visto e mudança.',
+    pickLocale({
+      'pt-BR': 'Olá! Usei a central de ferramentas interativas no site da D&M Integra Chile e gostaria de validar minha rota de visto e mudança.',
+      'es-CL': 'Hola, utilicé la central de herramientas interactivas de D&M Integra Chile y quiero validar mi ruta de visa y mudanza.',
+      'en-US': 'Hello! I used the interactive planning tools on D&M Integra Chile and would like to validate my visa and relocation route.',
+      'fr-FR': 'Bonjour ! J’ai utilisé les outils interactifs de D&M Integra Chile et je souhaite valider mon parcours visa et expatriation.',
+      'it-IT': 'Ciao! Ho utilizzato gli strumenti interattivi di D&M Integra Chile e vorrei validare il mio percorso visto e trasferimento.',
+    }),
   );
 
   return (
@@ -160,20 +168,32 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               <div className="flex items-center gap-3">
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
-                  {isEsCL
-                    ? 'Suite Exclusiva de Herramientas · 3 Pilares · 9 Simuladores Gratuitos'
-                    : 'Suíte Exclusiva de Planejamento · 3 Pilares · 9 Ferramentas Gratuitas'}
+                  {pickLocale({
+                    'pt-BR': 'Suíte Exclusiva de Planejamento · 3 Pilares · 9 Ferramentas Gratuitas',
+                    'es-CL': 'Suite Exclusiva de Herramientas · 3 Pilares · 9 Simuladores Gratuitos',
+                    'en-US': 'Exclusive Planning Suite · 3 Pillars · 9 Free Simulators',
+                    'fr-FR': 'Suite de Planification · 3 Piliers · 9 Simulateurs Gratuits',
+                    'it-IT': 'Suite di Pianificazione · 3 Pilastri · 9 Simulatori Gratuiti',
+                  })}
                 </p>
               </div>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.08] text-balance">
-                {isEsCL
-                  ? 'Audita riesgos SERMIG, explora 16 ciudades y calcula tu mudanza con dossier PDF'
-                  : 'Audite riscos no SERMIG, explore 16 cidades no mapa e calcule sua mudança com dossiê PDF'}
+                {pickLocale({
+                  'pt-BR': 'Audite riscos no SERMIG, explore 16 cidades no mapa e calcule sua mudança com dossiê PDF',
+                  'es-CL': 'Audita riesgos SERMIG, explora 16 ciudades y calcula tu mudanza con dossier PDF',
+                  'en-US': 'Audit SERMIG risks, explore 16 cities on the map, and calculate your move with a PDF dossier',
+                  'fr-FR': 'Auditez les risques SERMIG, explorez 16 villes et calculez votre départ avec un dossier PDF',
+                  'it-IT': 'Verifica i rischi SERMIG, esplora 16 città sulla mappa e calcola il trasferimento con dossier PDF',
+                })}
               </h1>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                {isEsCL
-                  ? 'Inteligencia aplicada a la Ley Nº 21.325 y al cambio CLP/BRL en vivo. Elige un pilar abajo, simula tu escenario y descarga tu dossier ejecutivo en PDF.'
-                  : 'Inteligência jurídica da Ley Nº 21.325 combinada com câmbio CLP/BRL e UF em tempo real. Escolha um pilar abaixo, simule seu cenário e baixe seu dossiê executivo em PDF.'}
+                {pickLocale({
+                  'pt-BR': 'Inteligência jurídica da Ley Nº 21.325 combinada com câmbio CLP/BRL e UF em tempo real. Escolha um pilar abaixo, simule seu cenário e baixe seu dossiê executivo em PDF.',
+                  'es-CL': 'Inteligencia aplicada a la Ley Nº 21.325 y al cambio CLP/BRL en vivo. Elige un pilar abajo, simula tu escenario y descarga tu dossier ejecutivo en PDF.',
+                  'en-US': 'Chilean Law 21.325 intelligence combined with live CLP/BRL and UF exchange rates. Pick a pillar below, run your simulation, and export an executive PDF dossier.',
+                  'fr-FR': 'Intelligence juridique de la Loi 21.325 combinée au taux CLP/BRL et UF en direct. Choisissez un pilier, simulez votre scénario et téléchargez votre dossier PDF.',
+                  'it-IT': 'Intelligenza normativa sulla Legge 21.325 combinata con cambio CLP/BRL e UF in tempo reale. Scegli un pilastro, simula il tuo scenario e scarica il dossier PDF.',
+                })}
               </p>
             </div>
 
@@ -183,12 +203,20 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
                   <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
                   {rate.isLive
-                    ? isEsCL
-                      ? 'Cambio CLP/BRL en vivo'
-                      : 'Câmbio CLP/BRL ao vivo'
-                    : isEsCL
-                      ? 'Referencia cambiaria'
-                      : 'Referência cambial'}
+                    ? pickLocale({
+                        'pt-BR': 'Câmbio CLP/BRL ao vivo',
+                        'es-CL': 'Cambio CLP/BRL en vivo',
+                        'en-US': 'Live CLP/BRL rate',
+                        'fr-FR': 'Taux CLP/BRL en direct',
+                        'it-IT': 'Cambio CLP/BRL in diretta',
+                      })
+                    : pickLocale({
+                        'pt-BR': 'Referência cambial',
+                        'es-CL': 'Referencia cambiaria',
+                        'en-US': 'Exchange reference',
+                        'fr-FR': 'Référence de change',
+                        'it-IT': 'Riferimento di cambio',
+                      })}
                 </span>
                 <button
                   type="button"
@@ -197,7 +225,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white font-semibold disabled:opacity-50 whitespace-nowrap"
                 >
                   <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-                  {isEsCL ? 'Actualizar' : 'Atualizar'}
+                  {pickLocale({
+                    'pt-BR': 'Atualizar',
+                    'es-CL': 'Actualizar',
+                    'en-US': 'Refresh',
+                    'fr-FR': 'Actualiser',
+                    'it-IT': 'Aggiorna',
+                  })}
                 </button>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
@@ -214,13 +248,20 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
           <div className="space-y-4">
             <div
               role="navigation"
-              aria-label={isEsCL ? 'Pilares de herramientas' : 'Pilares de ferramentas'}
+              aria-label={pickLocale({
+                'pt-BR': 'Pilares de ferramentas',
+                'es-CL': 'Pilares de herramientas',
+                'en-US': 'Planning tool pillars',
+                'fr-FR': 'Piliers des outils',
+                'it-IT': 'Pilastri degli strumenti',
+              })}
               className="grid grid-cols-1 md:grid-cols-3 gap-3"
             >
               {TOOL_PILLARS.map((pillar) => {
                 const PillarIcon = PILLAR_ICON_MAP[pillar.id];
                 const isActivePillar = pillar.id === activePillarId;
                 const count = getToolsByPillar(pillar.id).length;
+                const pillarText = getLocalizedPillarText(pillar, locale);
                 return (
                   <button
                     key={pillar.id}
@@ -246,17 +287,30 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-[10px] font-bold text-[#E5C77B]">
-                          {isEsCL ? `PILAR ${pillar.order}` : `PILAR ${pillar.order}`}
+                          {pickLocale({
+                            'pt-BR': `PILAR ${pillar.order}`,
+                            'es-CL': `PILAR ${pillar.order}`,
+                            'en-US': `PILLAR ${pillar.order}`,
+                            'fr-FR': `PILIER ${pillar.order}`,
+                            'it-IT': `PILASTRO ${pillar.order}`,
+                          })}
                         </span>
                         <span className="font-mono text-[10px] text-slate-400">
-                          {count} {isEsCL ? 'herramientas' : 'ferramentas'}
+                          {count}{' '}
+                          {pickLocale({
+                            'pt-BR': 'ferramentas',
+                            'es-CL': 'herramientas',
+                            'en-US': 'tools',
+                            'fr-FR': 'outils',
+                            'it-IT': 'strumenti',
+                          })}
                         </span>
                       </div>
                       <p className="font-display text-sm font-bold text-white leading-snug">
-                        {isEsCL ? pillar.labelEs : pillar.labelPt}
+                        {pillarText.label}
                       </p>
                       <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
-                        {isEsCL ? pillar.summaryEs : pillar.summaryPt}
+                        {pillarText.summary}
                       </p>
                     </div>
                   </button>
@@ -267,7 +321,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             {/* Active Pillar Tool Tabs (Symmetrical 2-col or 3-col bar, zero orphan slots) */}
             <div
               role="tablist"
-              aria-label={isEsCL ? 'Herramientas del pilar activo' : 'Ferramentas do pilar ativo'}
+              aria-label={pickLocale({
+                'pt-BR': 'Ferramentas do pilar ativo',
+                'es-CL': 'Herramientas del pilar activo',
+                'en-US': 'Active pillar tools',
+                'fr-FR': 'Outils du pilier actif',
+                'it-IT': 'Strumenti del pilastro attivo',
+              })}
               className={`grid grid-cols-1 gap-2.5 pt-1 ${
                 activePillarTools.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
               }`}
@@ -275,6 +335,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               {activePillarTools.map((tool) => {
                 const Icon = TOOL_ICON_MAP[tool.id];
                 const active = activeTool === tool.id;
+                const toolText = getLocalizedToolText(tool, locale);
                 return (
                   <button
                     key={tool.id}
@@ -305,14 +366,14 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                         {tool.num}.
                       </p>
                       <p className="text-xs sm:text-[13px] font-bold leading-snug truncate">
-                        {isEsCL ? tool.labelEs : tool.labelPt}
+                        {toolText.label}
                       </p>
                       <p
                         className={`text-[11px] mt-0.5 leading-snug truncate ${
                           active ? 'text-[#475569]' : 'text-slate-300'
                         }`}
                       >
-                        {isEsCL ? tool.shortDescEs : tool.shortDescPt}
+                        {toolText.shortDesc}
                       </p>
                     </div>
                   </button>
@@ -331,10 +392,10 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               {activeEntry.num}.
             </span>
             <span className="font-semibold text-[#0B1628] dark:text-white">
-              {isEsCL ? activeEntry.labelEs : activeEntry.labelPt}
+              {activeEntryText.label}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{isEsCL ? activeEntry.shortDescEs : activeEntry.shortDescPt}</span>
+            <span>{activeEntryText.shortDesc}</span>
           </div>
           <button
             type="button"
@@ -344,12 +405,24 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             {copiedToolLink ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                {isEsCL ? 'Enlace copiado' : 'Link copiado'}
+                {pickLocale({
+                  'pt-BR': 'Link copiado',
+                  'es-CL': 'Enlace copiado',
+                  'en-US': 'Link copied',
+                  'fr-FR': 'Lien copié',
+                  'it-IT': 'Link copiato',
+                })}
               </>
             ) : (
               <>
                 <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-                {isEsCL ? 'Compartir esta herramienta' : 'Copiar link da ferramenta'}
+                {pickLocale({
+                  'pt-BR': 'Copiar link da ferramenta',
+                  'es-CL': 'Compartir esta herramienta',
+                  'en-US': 'Copy tool link',
+                  'fr-FR': 'Copier le lien',
+                  'it-IT': 'Copia link strumento',
+                })}
               </>
             )}
           </button>
@@ -427,15 +500,19 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             </div>
             <div className="min-w-0">
               <p className="text-[11px] font-semibold tracking-[0.06em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
-                {isEsCL
-                  ? `Siguiente herramienta sugerida · Paso ${nextSuggestedEntry.num}`
-                  : `Próxima ferramenta recomendada · Passo ${nextSuggestedEntry.num}`}
+                {pickLocale({
+                  'pt-BR': `Próxima ferramenta recomendada · Passo ${nextSuggestedEntry.num}`,
+                  'es-CL': `Siguiente herramienta sugerida · Paso ${nextSuggestedEntry.num}`,
+                  'en-US': `Recommended next tool · Step ${nextSuggestedEntry.num}`,
+                  'fr-FR': `Prochain outil recommandé · Étape ${nextSuggestedEntry.num}`,
+                  'it-IT': `Prossimo strumento consigliato · Passo ${nextSuggestedEntry.num}`,
+                })}
               </p>
               <p className="font-display text-base font-bold text-[#0B1628] dark:text-white truncate">
-                {isEsCL ? nextSuggestedEntry.labelEs : nextSuggestedEntry.labelPt}
+                {nextSuggestedText.label}
               </p>
               <p className="text-xs text-[#4B5563] dark:text-slate-300">
-                {isEsCL ? nextSuggestedEntry.shortDescEs : nextSuggestedEntry.shortDescPt}
+                {nextSuggestedText.shortDesc}
               </p>
             </div>
           </div>
@@ -450,7 +527,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             }}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] hover:bg-[#152544] dark:hover:bg-[#F0D692] transition-colors whitespace-nowrap shrink-0"
           >
-            {isEsCL ? 'Continuar simulación' : 'Continuar planejamento'}
+            {pickLocale({
+              'pt-BR': 'Continuar planejamento',
+              'es-CL': 'Continuar simulación',
+              'en-US': 'Continue planning',
+              'fr-FR': 'Poursuivre la simulation',
+              'it-IT': 'Continua pianificazione',
+            })}
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
@@ -461,19 +544,31 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-              {isEsCL
-                ? 'Siguiente paso · Seguridad Jurídica Ley 21.325'
-                : 'Próximo passo · Segurança Jurídica Ley 21.325'}
+              {pickLocale({
+                'pt-BR': 'Próximo passo · Segurança Jurídica Ley 21.325',
+                'es-CL': 'Siguiente paso · Seguridad Jurídica Ley 21.325',
+                'en-US': 'Next step · Law 21.325 Legal Security',
+                'fr-FR': 'Prochaine étape · Sécurité Juridique Loi 21.325',
+                'it-IT': 'Prossimo passo · Sicurezza Giuridica Legge 21.325',
+              })}
             </p>
             <h2 className="font-display text-2xl font-bold text-[#0B1628] dark:text-white leading-snug">
-              {isEsCL
-                ? '¿Quieres convertir tu simulación en un plan oficial de visa y RUT?'
-                : 'Quer transformar sua simulação em um plano oficial de visto e RUT?'}
+              {pickLocale({
+                'pt-BR': 'Quer transformar sua simulação em um plano oficial de visto e RUT?',
+                'es-CL': '¿Quieres convertir tu simulación en un plan oficial de visa y RUT?',
+                'en-US': 'Ready to turn your simulation into an official visa and RUT plan?',
+                'fr-FR': 'Prêt à transformer votre simulation en plan officiel de visa et RUT ?',
+                'it-IT': 'Pronto a trasformare la simulazione in un piano ufficiale per visto e RUT?',
+              })}
             </h2>
             <p className="text-sm text-[#4B5563] dark:text-slate-300">
-              {isEsCL
-                ? 'En el Diagnóstico Gratuito evaluamos tu perfil completo y liberamos tu Portal del Cliente con simulador de 16 ciudades y resumen exportable en PDF.'
-                : 'No Diagnóstico Gratuito avaliamos seu perfil completo e liberamos seu acesso ao Portal do Cliente com simulador completo e dossiê consolidado em PDF.'}
+              {pickLocale({
+                'pt-BR': 'No Diagnóstico Gratuito avaliamos seu perfil completo e liberamos seu acesso ao Portal do Cliente com simulador completo e dossiê consolidado em PDF.',
+                'es-CL': 'En el Diagnóstico Gratuito evaluamos tu perfil completo y liberamos tu Portal del Cliente con simulador de 16 ciudades y resumen exportable en PDF.',
+                'en-US': 'In our Free Diagnosis we evaluate your full profile and unlock your Client Portal with our 16-city simulator and consolidated PDF dossier.',
+                'fr-FR': 'Lors du Diagnostic Gratuit, nous évaluons votre profil complet et ouvrons votre Portail Client avec le simulateur complet et le dossier PDF.',
+                'it-IT': 'Con la Diagnosi Gratuita valutiamo il tuo profilo completo e attiviamo il Portale Cliente con il simulatore e il dossier consolidato in PDF.',
+              })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -482,7 +577,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               onClick={() => onNavigate('/diagnostico')}
               className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
-              {isEsCL ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
+              {pickLocale({
+                'pt-BR': 'Iniciar Diagnóstico Gratuito',
+                'es-CL': 'Iniciar Diagnóstico Gratuito',
+                'en-US': 'Start Free Diagnosis',
+                'fr-FR': 'Démarrer le Diagnostic Gratuit',
+                'it-IT': 'Avvia Diagnosi Gratuita',
+              })}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <a
@@ -492,7 +593,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-semibold border border-[#D1D5DB] dark:border-[#2B3D5B] bg-[#F8FAFC] dark:bg-[#131D30] text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1B2A44] transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-              {isEsCL ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
+              {pickLocale({
+                'pt-BR': 'Falar no WhatsApp',
+                'es-CL': 'Hablar por WhatsApp',
+                'en-US': 'Chat on WhatsApp',
+                'fr-FR': 'Parler sur WhatsApp',
+                'it-IT': 'Parla su WhatsApp',
+              })}
             </a>
           </div>
         </div>

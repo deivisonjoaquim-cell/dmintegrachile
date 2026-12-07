@@ -265,23 +265,32 @@ export async function enrichBodyWithRemoteAttachment(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const resp = await fetch(parsedUrl.toString(), {
-      method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
-    });
-    if (!resp.ok) return body;
-
-    if (resp.url) {
-      try {
-        const finalUrl = new URL(resp.url);
-        if (finalUrl.protocol !== 'https:' || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(finalUrl.hostname)) {
+    let currentUrl = parsedUrl;
+    let resp: globalThis.Response | null = null;
+    for (let hop = 0; hop <= 2; hop += 1) {
+      resp = await fetch(currentUrl.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get('location');
+        if (!location || hop === 2) return body;
+        let nextUrl: URL;
+        try {
+          nextUrl = new URL(location, currentUrl);
+        } catch {
           return body;
         }
-      } catch {
-        return body;
+        if (nextUrl.protocol !== 'https:' || !ALLOWED_REMOTE_ATTACHMENT_HOSTS.has(nextUrl.hostname)) {
+          return body;
+        }
+        currentUrl = nextUrl;
+        continue;
       }
+      break;
     }
+    if (!resp || !resp.ok) return body;
 
     const headerMime = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     const fallbackMime = /\.pdf(\?|$)/i.test(rawUrl)

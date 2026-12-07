@@ -339,6 +339,14 @@ async function optionalAuth(req: AuthedRequest, _res: Response, next: NextFuncti
   next();
 }
 
+function asyncRoute(
+  handler: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<unknown>,
+) {
+  return (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
 // =============================================================================
 // Bounded in-memory rate limiter (auto-prunes expired entries to prevent leaks)
 // =============================================================================
@@ -527,10 +535,13 @@ function sanitizeSvgContent(raw: string): string {
 // =============================================================================
 const app = express();
 app.disable('x-powered-by');
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), payment=()');
+  if (req.path.startsWith('/api/db/') || req.path.startsWith('/api/b2b/') || req.path.startsWith('/api/emails/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  }
   next();
 });
 
@@ -874,14 +885,14 @@ async function resolveChileEconomicIndicators(wantsRefresh: boolean): Promise<Ca
   return data;
 }
 
-app.get('/api/chile-economic-indicators', async (req, res) => {
+app.get('/api/chile-economic-indicators', asyncRoute(async (req, res) => {
   const wantsRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
   const data = await resolveChileEconomicIndicators(wantsRefresh);
   res.setHeader('Cache-Control', wantsRefresh ? 'no-cache' : 'public, max-age=180');
   return res.json(data);
-});
+}));
 
-app.get('/api/exchange-rate/clp-brl', async (req, res) => {
+app.get('/api/exchange-rate/clp-brl', asyncRoute(async (req, res) => {
   const wantsRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
   const data = await resolveChileEconomicIndicators(wantsRefresh);
   res.setHeader('Cache-Control', wantsRefresh ? 'no-cache' : 'public, max-age=180');
@@ -889,7 +900,7 @@ app.get('/api/exchange-rate/clp-brl', async (req, res) => {
     pair: 'CLP/BRL',
     ...data,
   });
-});
+}));
 
 app.get('/api/ai/status', publicAiStatusRateLimit, (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -923,7 +934,7 @@ app.post(
   '/api/notifications/process-update',
   requireAuth,
   requireRole(['admin', 'consultor', 'assistente']),
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as {
       clientId?: string;
       caseId?: string;
@@ -954,7 +965,7 @@ app.post(
     });
 
     res.json(result);
-  },
+  }),
 );
 
 const emailReminderScheduler = new EmailReminderScheduler();
@@ -1034,17 +1045,17 @@ app.post(
   '/api/emails/verify-smtp',
   requireAuth,
   requireRole(['admin', 'consultor']),
-  async (_req: AuthedRequest, res: Response) => {
+  asyncRoute(async (_req: AuthedRequest, res: Response) => {
     const result = await verifySmtpConnection();
     res.json(result);
-  },
+  }),
 );
 
 app.post(
   '/api/emails/test',
   requireAuth,
   requireRole(['admin', 'consultor']),
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as {
       toEmail?: string;
       brandName?: string;
@@ -1066,14 +1077,14 @@ app.post(
       alertDays: typeof body.alertDays === 'number' ? body.alertDays : undefined,
     });
     res.status(result.ok ? 200 : 400).json(result);
-  },
+  }),
 );
 
 app.post(
   '/api/emails/expiration-reminders',
   requireAuth,
   requireRole(['admin', 'consultor', 'assistente']),
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as {
       items?: EmailReminderItemPayload[];
       communicationLogs?: CommunicationLog[];
@@ -1118,7 +1129,7 @@ app.post(
     });
 
     res.json(result);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1153,7 +1164,7 @@ app.post(
   '/api/portal/expiration-alerts/dispatch',
   requireAuth,
   clientEmailAlertRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as {
       items?: EmailReminderItemPayload[];
       alertDays?: number;
@@ -1229,7 +1240,7 @@ app.post(
     }
 
     res.json({ ...result, skippedCooldown: false });
-  },
+  }),
 );
 
 app.post('/api/auth/check-admin', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -1587,7 +1598,7 @@ app.post(
 // -----------------------------------------------------------------------------
 // 1. /api/ai/diagnostico — Refina parecer orientativo (público ou autenticado)
 // -----------------------------------------------------------------------------
-app.post('/api/ai/diagnostico', optionalAuth, publicDiagnosticoRateLimit, async (req: AuthedRequest, res: Response) => {
+app.post('/api/ai/diagnostico', optionalAuth, publicDiagnosticoRateLimit, asyncRoute(async (req: AuthedRequest, res: Response) => {
   const body = (req.body || {}) as Record<string, unknown>;
   const rawSize = Buffer.byteLength(JSON.stringify(body), 'utf8');
   if (rawSize > 256 * 1024) {
@@ -1605,7 +1616,7 @@ app.post('/api/ai/diagnostico', optionalAuth, publicDiagnosticoRateLimit, async 
     role: 'cliente',
   };
   await runAiRouteExecution(effectiveUser, wantsStream, res, buildDiagnosticoSpec(body), aiRouteDeps);
-});
+}));
 
 // -----------------------------------------------------------------------------
 // 2. /api/ai/parecer — Parecer Técnico confrontado com Base Legal (admin/consultor)
@@ -1615,11 +1626,11 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildParecerSpec(body), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1630,12 +1641,12 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor', 'assistente']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const rawBody = (req.body || {}) as Record<string, unknown>;
     const body = await enrichBodyWithRemoteAttachment(rawBody);
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildAnalisarDocumentoSpec(body, UPLOAD_DIR), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1646,11 +1657,11 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildCustosSpec(body), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1661,11 +1672,11 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildPropostaSpec(body), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1676,12 +1687,12 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const rawBody = (req.body || {}) as Record<string, unknown>;
     const body = await enrichBodyWithRemoteAttachment(rawBody);
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildNormaSpec(body, UPLOAD_DIR), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1692,7 +1703,7 @@ app.post(
   requireAuth,
   requireRole(['admin', 'consultor']),
   aiRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as Record<string, unknown>;
     if (!body.currentSource || typeof body.currentSource !== 'object') {
       res.status(400).json({ error: 'Informe a norma atual para consulta oficial.' });
@@ -1700,13 +1711,13 @@ app.post(
     }
     const wantsStream = req.headers['x-ai-progress'] === '1';
     await runAiRouteExecution(req.authUser, wantsStream, res, buildNormaVerificarSpec(body), aiRouteDeps);
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
 // 7b. /api/ai/parceiros-sinergia — Análise de sinergia perfil x parceiros (público)
 // -----------------------------------------------------------------------------
-app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, async (req: Request, res: Response) => {
+app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, asyncRoute(async (req: Request, res: Response) => {
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const rawSize = Buffer.byteLength(JSON.stringify(body), 'utf8');
   if (rawSize > 64 * 1024) {
@@ -1737,12 +1748,12 @@ app.post('/api/ai/parceiros-sinergia', publicSynergyRateLimit, async (req: Reque
     outcome.localFallback ? 'fallback_rules' : outcome.usedFallbackModel ? 'reserva' : 'principal',
   );
   res.status(200).json(outcome.data);
-});
+}));
 
 // -----------------------------------------------------------------------------
 // 7b2. /api/ai/faq — FAQ Inteligente estritamente ancorado na Base Legal interna
 // -----------------------------------------------------------------------------
-app.post('/api/ai/faq', publicFaqRateLimit, async (req: Request, res: Response) => {
+app.post('/api/ai/faq', publicFaqRateLimit, asyncRoute(async (req: Request, res: Response) => {
   const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const rawSize = Buffer.byteLength(JSON.stringify(body), 'utf8');
   if (rawSize > 64 * 1024) {
@@ -1772,7 +1783,7 @@ app.post('/api/ai/faq', publicFaqRateLimit, async (req: Request, res: Response) 
     outcome.localFallback ? 'fallback_rules' : outcome.usedFallbackModel ? 'reserva' : 'principal',
   );
   res.status(200).json(outcome.data);
-});
+}));
 
 // -----------------------------------------------------------------------------
 // 7c. /api/testimonials/upload-video — Upload de vídeo curto gravado via webcam
@@ -1934,7 +1945,28 @@ app.get('/api/db/health', (_req, res) => {
 });
 
 // Server-Sent Events (SSE): envia apenas sinal de alteração (coleção/docId) — sem payloads sensíveis
-app.get('/api/db/events', (req, res) => {
+const SSE_PUBLIC_COLLECTIONS = new Set([
+  'siteContent',
+  'partnersPublic',
+  'legalSources',
+  'visaCategories',
+  'visaRequirements',
+  'diagnosticRuleVersions',
+  'mediaAssets',
+  'clientTestimonials',
+  'config',
+]);
+const MAX_SSE_CLIENTS = 200;
+let activeSseClients = 0;
+
+app.get('/api/db/events', optionalAuth, (req: AuthedRequest, res: Response) => {
+  if (activeSseClients >= MAX_SSE_CLIENTS) {
+    res.status(503).json({ error: 'Limite de conexões em tempo real atingido. Tente novamente em instantes.' });
+    return;
+  }
+  activeSseClients += 1;
+  let cleaned = false;
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -1942,8 +1974,13 @@ app.get('/api/db/events', (req, res) => {
   res.flushHeaders?.();
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
 
+  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid);
   const store = getLocalSqliteStore();
   const unsubscribe = store.subscribeChanges((ev) => {
+    const rootCollection = String(ev.collectionPath || '').split('/')[0];
+    if (!isAuthenticatedSubscriber && !SSE_PUBLIC_COLLECTIONS.has(rootCollection)) {
+      return;
+    }
     try {
       res.write(`event: change\ndata: ${JSON.stringify(ev)}\n\n`);
     } catch {
@@ -1959,11 +1996,21 @@ app.get('/api/db/events', (req, res) => {
     }
   }, 25000);
 
-  req.on('close', () => {
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    activeSseClients = Math.max(0, activeSseClients - 1);
     clearInterval(keepAlive);
     unsubscribe();
-    res.end();
-  });
+    try {
+      res.end();
+    } catch {
+      // ignore already closed socket
+    }
+  };
+
+  req.on('close', cleanup);
+  req.on('error', cleanup);
 });
 
 app.post('/api/db/get', optionalAuth, (req: AuthedRequest, res: Response) => {

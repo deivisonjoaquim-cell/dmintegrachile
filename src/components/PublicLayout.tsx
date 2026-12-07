@@ -4,7 +4,7 @@ import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { buildWhatsAppUrl, formatDateBR, openExternalSafe } from '../utils/formatters';
+import { buildWhatsAppUrl, formatDateBR, getSafeHref, openExternalSafe } from '../utils/formatters';
 import { computeScrollProgress, shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
@@ -789,11 +789,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                 </a>
               </div>
 
-              {(empresa.siteInstagram || empresa.siteLinkedIn) && (
+              {(getSafeHref(empresa.siteInstagram) || getSafeHref(empresa.siteLinkedIn)) && (
                 <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-                  {empresa.siteInstagram && (
+                  {getSafeHref(empresa.siteInstagram) && (
                     <a
-                      href={empresa.siteInstagram}
+                      href={getSafeHref(empresa.siteInstagram)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"
@@ -802,9 +802,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                       <ArrowUpRight className="w-3 h-3 text-slate-400" aria-hidden="true" />
                     </a>
                   )}
-                  {empresa.siteLinkedIn && (
+                  {getSafeHref(empresa.siteLinkedIn) && (
                     <a
-                      href={empresa.siteLinkedIn}
+                      href={getSafeHref(empresa.siteLinkedIn)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors"

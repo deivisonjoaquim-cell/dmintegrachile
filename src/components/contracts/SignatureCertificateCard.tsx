@@ -2,7 +2,7 @@ import React from 'react';
 import { Award, CheckCircle2, Clock, ExternalLink, FileCheck2, ShieldCheck } from 'lucide-react';
 import type { EmpresaConfig, GeneratedDocument } from '../../types/domain';
 import { buildSignatureCertificateSummary, resolveDirectorIdentity } from '../../utils/contractSignature';
-import { formatDateTimeBR } from '../../utils/formatters';
+import { formatDateTimeBR, getSafeHref } from '../../utils/formatters';
 
 interface SignatureCertificateCardProps {
   doc: Partial<GeneratedDocument>;
@@ -187,18 +187,22 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
           </span>
         )}
 
-        {cert.signedFileUrl && (
-          <a
-            href={cert.signedFileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-emerald-900 dark:text-emerald-200 underline hover:opacity-80 whitespace-nowrap"
-          >
-            <FileCheck2 className="w-3.5 h-3.5" />
-            Abrir arquivo assinado
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        )}
+        {(() => {
+          const safeSignedHref = getSafeHref(cert.signedFileUrl, { allowSafeDataUrl: true });
+          if (!safeSignedHref) return null;
+          return (
+            <a
+              href={safeSignedHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-emerald-900 dark:text-emerald-200 underline hover:opacity-80 whitespace-nowrap"
+            >
+              <FileCheck2 className="w-3.5 h-3.5" />
+              Abrir arquivo assinado
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          );
+        })()}
       </div>
     </div>
   );

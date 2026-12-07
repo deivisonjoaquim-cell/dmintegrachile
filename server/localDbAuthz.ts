@@ -37,6 +37,10 @@ const STAFF_ONLY_COLLECTIONS = new Set([
   'auditLogs',
 ]);
 
+const ADMIN_ONLY_COLLECTIONS = new Set([
+  'b2bProspects',
+]);
+
 const FINANCIAL_STAFF_COLLECTIONS = new Set([
   'caseFinancials',
   'budgets',
@@ -220,9 +224,9 @@ export function canReadDocument(
       : { allowed: false, reason: 'Logs administrativos restritos à equipe.' };
   }
 
-  // clientBackups & chunks (admin only — already returned true above for admin)
-  if (root === 'clientBackups') {
-    return { allowed: false, reason: 'Backups restritos a administradores.' };
+  // clientBackups & chunks & admin-only collections (admin already returned true above)
+  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+    return { allowed: false, reason: 'Recurso restrito a administradores.' };
   }
 
   // Financial collections (admin & consultor only, except financialRecords own client read)
@@ -358,8 +362,8 @@ export function canQueryCollection(
     return { allowed: true };
   }
 
-  if (root === 'clientBackups') {
-    return { allowed: false, reason: 'Backups restritos a administradores.' };
+  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+    return { allowed: false, reason: 'Recurso restrito a administradores.' };
   }
 
   if (collectionPath === 'config') {
@@ -419,9 +423,9 @@ export function canWriteDocument(
     return { allowed: false, reason: 'Somente administradores podem alterar configurações.' };
   }
 
-  // clientBackups -> admin only
-  if (root === 'clientBackups') {
-    return { allowed: false, reason: 'Somente administradores podem gerenciar backups.' };
+  // clientBackups & admin-only collections -> admin only
+  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+    return { allowed: false, reason: 'Somente administradores podem gerenciar este recurso.' };
   }
 
   // users/{uid}
@@ -432,17 +436,46 @@ export function canWriteDocument(
     if (!actor.authenticated || docId !== actor.uid) {
       return { allowed: false, reason: 'Você só pode atualizar seu próprio perfil.' };
     }
-    // Block self role/status escalation
+    // Block self role, status, or clientId escalation/tampering
     const attemptedRole = typeof payload?.role === 'string' ? payload.role.trim().toLowerCase() : null;
+    const attemptedStatus = typeof payload?.status === 'string' ? payload.status.trim().toLowerCase() : null;
+    const hasClientIdProp = Boolean(payload && Object.prototype.hasOwnProperty.call(payload, 'clientId'));
+    const attemptedClientId =
+      typeof payload?.clientId === 'string' ? payload.clientId.trim() : payload?.clientId ?? null;
+
     if (!existing) {
       if (attemptedRole && attemptedRole !== 'cliente') {
         return { allowed: false, reason: 'Não é permitido atribuir perfil privilegiado.' };
       }
+      if (attemptedStatus && attemptedStatus !== 'pendente' && attemptedStatus !== 'ativo') {
+        return { allowed: false, reason: 'Status inicial inválido para cadastro próprio.' };
+      }
+      if (hasClientIdProp && attemptedClientId) {
+        // Only allow linking clientId on self-registration if the client record already belongs to this user/email
+        if (!actorOwnsClientId(store, actor, attemptedClientId)) {
+          return { allowed: false, reason: 'Não é permitido vincular perfil a outro cliente.' };
+        }
+      }
       return { allowed: true };
     }
-    const existingRole = typeof existing.data.role === 'string' ? existing.data.role : 'cliente';
+
+    const existingRole =
+      typeof existing.data.role === 'string' ? existing.data.role.trim().toLowerCase() : 'cliente';
     if (attemptedRole && attemptedRole !== existingRole) {
       return { allowed: false, reason: 'Somente administradores podem alterar perfis de acesso.' };
+    }
+    const existingStatus =
+      typeof existing.data.status === 'string' ? existing.data.status.trim().toLowerCase() : 'ativo';
+    if (attemptedStatus && attemptedStatus !== existingStatus) {
+      return { allowed: false, reason: 'Somente administradores podem alterar o status da conta.' };
+    }
+    const existingClientId =
+      typeof existing.data.clientId === 'string' ? existing.data.clientId.trim() : '';
+    if (hasClientIdProp && String(attemptedClientId || '') !== existingClientId) {
+      // Allow linking own clientId only if it was previously empty AND matches verified email/uid ownership
+      if (existingClientId || !attemptedClientId || !actorOwnsClientId(store, actor, attemptedClientId)) {
+        return { allowed: false, reason: 'Somente administradores podem alterar o vínculo de cliente.' };
+      }
     }
     return { allowed: true };
   }

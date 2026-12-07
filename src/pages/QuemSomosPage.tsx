@@ -16,7 +16,7 @@ interface QuemSomosPageProps {
 
 export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const { siteContent, empresa, legalSources } = useApp();
-  const { isEsCL, translateText } = useLanguage();
+  const { isPtBR, pickLocale, translateText } = useLanguage();
   const [lawModalOpen, setLawModalOpen] = useState(false);
 
   const quemSomos = siteContent.find((s) => s.secao === 'quem_somos');
@@ -30,43 +30,73 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
 
   const whatsappUrl = buildWhatsAppUrl(
     empresa.whatsapp,
-    isEsCL
-      ? '¡Hola! Conocí la trayectoria de D&M Integra Chile y me gustaría resolver dudas sobre mi mudanza a Chile.'
-      : 'Olá! Conheci a história da D&M Integra Chile e gostaria de tirar dúvidas sobre minha mudança para o Chile.',
+    pickLocale({
+      'pt-BR': 'Olá! Conheci a história da D&M Integra Chile e gostaria de tirar dúvidas sobre minha mudança para o Chile.',
+      'es-CL': '¡Hola! Conocí la trayectoria de D&M Integra Chile y me gustaría resolver dudas sobre mi mudanza a Chile.',
+      'en-US': 'Hello! I learned about D&M Integra Chile and would like to ask a few questions about moving to Chile.',
+      'fr-FR': 'Bonjour ! J’ai découvert le parcours de D&M Integra Chile et je souhaite poser quelques questions sur mon projet au Chili.',
+      'it-IT': 'Ciao! Ho conosciuto la storia di D&M Integra Chile e vorrei chiarire alcuni dubbi sul mio trasferimento in Cile.',
+    }),
   );
 
   useSeoMetadata({
-    title: isEsCL
-      ? `Quiénes Somos | ${empresa.nome_empresa}`
-      : quemSomos?.seoTitulo || `Quem Somos | ${empresa.nome_empresa}`,
-    description: isEsCL
-      ? 'Conoce a nuestro equipo y nuestra asesoría exclusiva en inmigración (Visa SERMIG y RUT), con derivación curada de aliados de confianza en Chile.'
-      : quemSomos?.seoDescricao ||
+    title: pickLocale({
+      'pt-BR': quemSomos?.seoTitulo || `Quem Somos | ${empresa.nome_empresa}`,
+      'es-CL': `Quiénes Somos | ${empresa.nome_empresa}`,
+      'en-US': `About Us | ${empresa.nome_empresa}`,
+      'fr-FR': `À Propos | ${empresa.nome_empresa}`,
+      'it-IT': `Chi Siamo | ${empresa.nome_empresa}`,
+    }),
+    description: pickLocale({
+      'pt-BR':
+        quemSomos?.seoDescricao ||
         quemSomos?.subtitulo ||
         'Conheça nossa equipe e como atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
+      'es-CL':
+        'Conoce a nuestro equipo y nuestra asesoría exclusiva en inmigración (Visa SERMIG y RUT), con derivación curada de aliados de confianza en Chile.',
+      'en-US':
+        'Meet our team and discover our dedicated immigration advisory (SERMIG Visa and RUT) with curated referrals to trusted specialists in Chile.',
+      'fr-FR':
+        'Découvrez notre équipe et notre accompagnement dédié à l’immigration au Chili (Visa SERMIG et RUT) avec mise en relation de partenaires vérifiés.',
+      'it-IT':
+        'Conosci il nostro team e la consulenza dedicata all’immigrazione in Cile (Visto SERMIG e RUT), con segnalazione curata di partner affidabili.',
+    }),
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
   });
 
-  const formacaoLines = (
-    isEsCL
-      ? 'Licenciatura en Derecho (Formación Jurídica Universitaria)\nEspecialización (Posgrado Lato Sensu) en Derecho Penal y Procesal Penal\nSólida base jurídica con foco en legislación migratoria, conformidad normativa y análisis procesal.'
-      : meta.formacao ||
-        'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação, conformidade normativa e análise processual.'
-  )
+  const formacaoLines = pickLocale({
+    'pt-BR':
+      meta.formacao ||
+      'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação, conformidade normativa e análise processual.',
+    'es-CL':
+      'Licenciatura en Derecho (Formación Jurídica Universitaria)\nEspecialización (Posgrado Lato Sensu) en Derecho Penal y Procesal Penal\nSólida base jurídica con foco en legislación migratoria, conformidad normativa y análisis procesal.',
+    'en-US':
+      'Bachelor of Laws (LL.B. University Legal Degree)\nPostgraduate Specialization in Criminal Law and Criminal Procedure\nStrong legal foundation focused on immigration regulation, compliance, and procedural analysis.',
+    'fr-FR':
+      'Licence en Droit (Formation Juridique Universitaire)\nSpécialisation post-universitaire en Droit Pénal et Procédure Pénale\nBase juridique solide axée sur la législation migratoire, la conformité et l’analyse procédurale.',
+    'it-IT':
+      'Laurea in Giurisprudenza (Formazione Giuridica Universitaria)\nSpecializzazione post-laurea in Diritto Penale e Procedura Penale\nSolida base giuridica focalizzata su normativa migratoria, conformità e analisi procedurale.',
+  })
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const experienciaLines = (
-    isEsCL
-      ? 'Actuamos exclusivamente en asesoría de inmigración de Brasil hacia Chile — conduciendo trámites de Residencia Temporal, Acuerdo Mercosur, Reunificación Familiar, Estampado Electrónico y emisión de Cédula (RUT).\nPara vivienda, traducciones juradas, contabilidad o abogacía complementaria, actuamos como puente transparente hacia aliados independientes de confianza.'
-      : translateText(
-          meta.experiencia ||
-            'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
-        )
-  )
+  const experienciaLines = pickLocale({
+    'pt-BR': translateText(
+      meta.experiencia ||
+        'Atuamos exclusivamente na assessoria de imigração do Brasil para o Chile — conduzindo trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT).\nPara imóveis, traduções juramentadas, contabilidade ou advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes de confiança.',
+    ),
+    'es-CL':
+      'Actuamos exclusivamente en asesoría de inmigración de Brasil hacia Chile — conduciendo trámites de Residencia Temporal, Acuerdo Mercosur, Reunificación Familiar, Estampado Electrónico y emisión de Cédula (RUT).\nPara vivienda, traducciones juradas, contabilidad o abogacía complementaria, actuamos como puente transparente hacia aliados independientes de confianza.',
+    'en-US':
+      'We focus exclusively on immigration advisory to Chile — handling Temporary Residence, Mercosur Agreement, Family Reunification, Electronic Stamping, and National ID (RUT) issuance.\nFor housing, certified translations, accounting, or complementary legal counsel, we provide transparent referrals to vetted independent partners.',
+    'fr-FR':
+      'Nous intervenons exclusivement en conseil d’immigration vers le Chili — Résidence Temporaire, Accord Mercosur, Regroupement Familial, Estampage Électronique et obtention du RUT.\nPour le logement, les traductions assermentées, la comptabilité ou un conseil juridique complémentaire, nous orientons vers des partenaires indépendants vérifiés.',
+    'it-IT':
+      'Operiamo esclusivamente nella consulenza migratoria verso il Cile — Residenza Temporanea, Accordo Mercosur, Ricongiungimento Familiare, Timbro Elettronico ed emissione della Cédula (RUT).\nPer immobili, traduzioni giurate, contabilità o assistenza legale complementare, offriamo segnalazioni trasparenti a partner indipendenti selezionati.',
+  })
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
@@ -74,41 +104,88 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const expertiseItems = [
     {
       number: '01.',
-      title: isEsCL
-        ? 'Formación Académica y Base Jurídica'
-        : translateText(meta.formacaoTitulo) || 'Formação Acadêmica e Base Jurídica',
+      title: pickLocale({
+        'pt-BR': translateText(meta.formacaoTitulo) || 'Formação Acadêmica e Base Jurídica',
+        'es-CL': 'Formación Académica y Base Jurídica',
+        'en-US': 'Academic Background & Legal Foundation',
+        'fr-FR': 'Formation Académique & Base Juridique',
+        'it-IT': 'Formazione Accademica e Base Giuridica',
+      }),
       lines: formacaoLines,
     },
     {
       number: '02.',
-      title: isEsCL
-        ? 'Actuación Exclusiva en Asesoría de Inmigración'
-        : translateText(meta.experienciaTitulo) || 'Atuação Exclusiva em Assessoria de Imigração',
+      title: pickLocale({
+        'pt-BR': translateText(meta.experienciaTitulo) || 'Atuação Exclusiva em Assessoria de Imigração',
+        'es-CL': 'Actuación Exclusiva en Asesoría de Inmigración',
+        'en-US': 'Dedicated Immigration Advisory Focus',
+        'fr-FR': 'Expertise Exclusive en Conseil Migratoire',
+        'it-IT': 'Focus Esclusivo sulla Consulenza Migratoria',
+      }),
       lines: experienciaLines,
     },
     {
       number: '03.',
-      title: isEsCL ? 'Ética, Previsibilidad y Sigilo (LGPD / Ley 19.628)' : 'Ética, Previsibilidade e Sigilo (LGPD)',
+      title: pickLocale({
+        'pt-BR': 'Ética, Previsibilidade e Sigilo (LGPD)',
+        'es-CL': 'Ética, Previsibilidad y Sigilo (LGPD / Ley 19.628)',
+        'en-US': 'Ethics, Predictability & Privacy (LGPD / Law 19.628)',
+        'fr-FR': 'Éthique, Prévisibilité & Confidentialité (LGPD / Loi 19.628)',
+        'it-IT': 'Etica, Prevedibilità e Riservatezza (LGPD / Legge 19.628)',
+      }),
       lines: [
-        isEsCL
-          ? 'Conducir cada proceso con transparencia documental, cumplimiento riguroso de plazos y protección integral de datos bajo la LGPD (Brasil) y Ley Nº 19.628 (Chile).'
-          : translateText(meta.missao) ||
+        pickLocale({
+          'pt-BR':
+            translateText(meta.missao) ||
             'Conduzir cada processo com transparência documental, cumprimento rigoroso de prazos e respeito integral à LGPD (Lei brasileira nº 13.709/2018).',
+          'es-CL':
+            'Conducir cada proceso con transparencia documental, cumplimiento riguroso de plazos y protección integral de datos bajo la LGPD (Brasil) y Ley Nº 19.628 (Chile).',
+          'en-US':
+            'Lead every case with full document transparency, strict deadline discipline, and complete data protection under LGPD (Brazil) and Law 19.628 (Chile).',
+          'fr-FR':
+            'Conduire chaque dossier avec transparence documentaire, respect strict des délais et protection intégrale des données selon la LGPD et la Loi chilienne 19.628.',
+          'it-IT':
+            'Gestire ogni pratica con trasparenza documentale, rigoroso rispetto delle scadenze e piena tutela dei dati secondo la LGPD e la Legge cilena 19.628.',
+        }),
       ],
     },
     {
       number: '04.',
-      title: isEsCL ? 'Dominio de las Normas Migratorias de Chile' : 'Domínio das Normas Migratórias do Chile',
+      title: pickLocale({
+        'pt-BR': 'Domínio das Normas Migratórias do Chile',
+        'es-CL': 'Dominio de las Normas Migratorias de Chile',
+        'en-US': 'Mastery of Chilean Immigration Regulations',
+        'fr-FR': 'Maîtrise de la Réglementation Migratoire Chilienne',
+        'it-IT': 'Padronanza delle Norme Migratorie del Cile',
+      }),
       lines: [
-        isEsCL
-          ? 'Actuación fundamentada en la Ley chilena Nº 21.325, el Decreto Supremo Nº 177/2022, el Acuerdo Mercosur y las directrices oficiales del SERMIG.'
-          : meta.credenciais ||
+        pickLocale({
+          'pt-BR':
+            meta.credenciais ||
             'Atuação fundamentada na Ley chilena Nº 21.325, no Decreto Nº 177/2022, no Acordo Mercosul e nas diretrizes oficiais do SERMIG.',
+          'es-CL':
+            'Actuación fundamentada en la Ley chilena Nº 21.325, el Decreto Supremo Nº 177/2022, el Acuerdo Mercosur y las directrices oficiales del SERMIG.',
+          'en-US':
+            'Advisory grounded in Chilean Law No. 21.325, Supreme Decree No. 177/2022, the Mercosur Agreement, and official SERMIG guidelines.',
+          'fr-FR':
+            'Accompagnement fondé sur la Loi chilienne n° 21.325, le Décret Suprême n° 177/2022, l’Accord Mercosur et les directives officielles du SERMIG.',
+          'it-IT':
+            'Consulenza basata sulla Legge cilena n. 21.325, sul Decreto Supremo n. 177/2022, sull’Accordo Mercosur e sulle linee guida ufficiali del SERMIG.',
+        }),
       ],
     },
   ];
 
-  const responsibleName = meta.responsavel || empresa.responsavel_tecnico || (isEsCL ? 'Dirección Técnica' : 'Direção Técnica');
+  const responsibleName =
+    meta.responsavel ||
+    empresa.responsavel_tecnico ||
+    pickLocale({
+      'pt-BR': 'Direção Técnica',
+      'es-CL': 'Dirección Técnica',
+      'en-US': 'Technical Direction',
+      'fr-FR': 'Direction Technique',
+      'it-IT': 'Direzione Tecnica',
+    });
 
   return (
     <div className="bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white">
@@ -117,20 +194,45 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           <div className="lg:col-span-7 space-y-6">
             <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-              {isEsCL ? `Quién Cuida tu Mudanza · ${empresa.nome_empresa}` : `Quem Cuida da Sua Mudança · ${empresa.nome_empresa}`}
+              {pickLocale({
+                'pt-BR': `Quem Cuida da Sua Mudança · ${empresa.nome_empresa}`,
+                'es-CL': `Quién Cuida tu Mudanza · ${empresa.nome_empresa}`,
+                'en-US': `Who Guides Your Move · ${empresa.nome_empresa}`,
+                'fr-FR': `Qui Accompagne Votre Projet · ${empresa.nome_empresa}`,
+                'it-IT': `Chi Segue il Tuo Trasferimento · ${empresa.nome_empresa}`,
+              })}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.07] text-balance">
-              {isEsCL
-                ? 'Rigor técnico en el proceso, acompañamiento cercano para tu familia'
-                : translateText(quemSomos?.titulo) ||
-                  'Rigor técnico no processo, acolhimento real com a sua família'}
+              {pickLocale({
+                'pt-BR':
+                  translateText(quemSomos?.titulo) ||
+                  'Rigor técnico no processo, acolhimento real com a sua família',
+                'es-CL': 'Rigor técnico en el proceso, acompañamiento cercano para tu familia',
+                'en-US': 'Technical rigor in every filing, genuine care for your family',
+                'fr-FR': 'Rigueur technique dans le dossier, accompagnement humain pour votre famille',
+                'it-IT': 'Rigore tecnico nella pratica, vicinanza autentica per la tua famiglia',
+              })}
             </h1>
-            {quemSomos?.subtitulo && (
+            {isPtBR && quemSomos?.subtitulo ? (
               <p className="text-base sm:text-lg text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
                 {translateText(quemSomos.subtitulo)}
               </p>
-            )}
-            {quemSomos?.conteudoHtml && (
+            ) : !isPtBR ? (
+              <p className="text-base sm:text-lg text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
+                {pickLocale({
+                  'pt-BR': '',
+                  'es-CL':
+                    'Asesoría técnica en visados ante el SERMIG, emisión de RUT y orientación normativa para quienes planean vivir o emprender en Chile con tranquilidad.',
+                  'en-US':
+                    'Technical advisory for SERMIG visas, RUT registration, and legal compliance for professionals and families planning a safe move to Chile.',
+                  'fr-FR':
+                    'Conseil technique pour les visas SERMIG, l’obtention du RUT et la conformité légale des professionnels et familles qui s’installent au Chili.',
+                  'it-IT':
+                    'Consulenza tecnica per visti SERMIG, ottenimento del RUT e conformità normativa per professionisti e famiglie che si trasferiscono in Cile.',
+                })}
+              </p>
+            ) : null}
+            {isPtBR && quemSomos?.conteudoHtml && (
               <div
                 className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl"
                 dangerouslySetInnerHTML={{
@@ -143,10 +245,22 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-5 max-w-2xl">
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                  {isEsCL ? 'Trato Directo Bilingüe' : '100% em Português'}
+                  {pickLocale({
+                    'pt-BR': '100% em Português',
+                    'es-CL': 'Trato Directo Bilingüe',
+                    'en-US': 'Direct Multilingual Support',
+                    'fr-FR': 'Accompagnement Direct',
+                    'it-IT': 'Supporto Diretto Chiaro',
+                  })}
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  {isEsCL ? 'Atención directa · sin tecnicismos' : 'Atendimento direto · sem juridiquês'}
+                  {pickLocale({
+                    'pt-BR': 'Atendimento direto · sem juridiquês',
+                    'es-CL': 'Atención directa · sin tecnicismos',
+                    'en-US': 'Direct advisory · no legal jargon',
+                    'fr-FR': 'Contact direct · sans jargon complexe',
+                    'it-IT': 'Contatto diretto · linguaggio chiaro',
+                  })}
                 </p>
               </div>
               <div className="space-y-1">
@@ -154,15 +268,33 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                   Ley Nº 21.325
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  {isEsCL ? 'SERMIG · Acuerdo Mercosur · RUT' : 'SERMIG · Acordo Mercosul · RUT'}
+                  {pickLocale({
+                    'pt-BR': 'SERMIG · Acordo Mercosul · RUT',
+                    'es-CL': 'SERMIG · Acuerdo Mercosur · RUT',
+                    'en-US': 'SERMIG · Mercosur Agreement · RUT',
+                    'fr-FR': 'SERMIG · Accord Mercosur · RUT',
+                    'it-IT': 'SERMIG · Accordo Mercosur · RUT',
+                  })}
                 </p>
               </div>
               <div className="space-y-1">
                 <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                  {isEsCL ? 'Conformidad LGPD' : 'Conformidade LGPD'}
+                  {pickLocale({
+                    'pt-BR': 'Conformidade LGPD',
+                    'es-CL': 'Conformidad LGPD',
+                    'en-US': 'LGPD Compliance',
+                    'fr-FR': 'Conformité LGPD',
+                    'it-IT': 'Conformità LGPD',
+                  })}
                 </p>
                 <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                  {isEsCL ? 'Confidencialidad total de tu dossier' : 'Sigilo absoluto dos seus documentos'}
+                  {pickLocale({
+                    'pt-BR': 'Sigilo absoluto dos seus documentos',
+                    'es-CL': 'Confidencialidad total de tu dossier',
+                    'en-US': 'Strict confidentiality for your dossier',
+                    'fr-FR': 'Confidentialité totale de vos documents',
+                    'it-IT': 'Massima riservatezza per i tuoi documenti',
+                  })}
                 </p>
               </div>
             </div>
@@ -174,7 +306,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('/diagnostico')}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                {isEsCL ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
+                {pickLocale({
+                  'pt-BR': 'Iniciar Diagnóstico Gratuito',
+                  'es-CL': 'Iniciar Diagnóstico Gratuito',
+                  'en-US': 'Start Free Diagnosis',
+                  'fr-FR': 'Démarrer le Diagnostic Gratuit',
+                  'it-IT': 'Avvia Diagnosi Gratuita',
+                })}
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
@@ -183,7 +321,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-sm font-medium text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#151F32] transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-                {isEsCL ? 'Entender las reglas de Chile' : 'Entender as regras do Chile'}
+                {pickLocale({
+                  'pt-BR': 'Entender as regras do Chile',
+                  'es-CL': 'Entender las reglas de Chile',
+                  'en-US': 'Understand Chile’s rules',
+                  'fr-FR': 'Comprendre les règles au Chili',
+                  'it-IT': 'Comprendere le regole in Cile',
+                })}
               </button>
             </div>
           </div>
@@ -202,7 +346,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[#6B7280] dark:text-slate-400 text-sm">
-                    {isEsCL ? 'Foto institucional' : 'Foto institucional'}
+                    {pickLocale({
+                      'pt-BR': 'Foto institucional',
+                      'es-CL': 'Foto institucional',
+                      'en-US': 'Institutional portrait',
+                      'fr-FR': 'Portrait institutionnel',
+                      'it-IT': 'Foto istituzionale',
+                    })}
                   </div>
                 )}
               </div>
@@ -212,9 +362,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                     {responsibleName}
                   </p>
                   <p className="text-xs text-[#6B7280] dark:text-slate-400">
-                    {isEsCL
-                      ? 'Dirección Técnica · Asesoría Migratoria Brasil–Chile'
-                      : 'Direção Técnica · Assessoria Migratória Brasil–Chile'}
+                    {pickLocale({
+                      'pt-BR': 'Direção Técnica · Assessoria Migratória Brasil–Chile',
+                      'es-CL': 'Dirección Técnica · Asesoría Migratoria Brasil–Chile',
+                      'en-US': 'Technical Direction · Brazil–Chile Immigration Advisory',
+                      'fr-FR': 'Direction Technique · Conseil Migratoire Brésil–Chili',
+                      'it-IT': 'Direzione Tecnica · Consulenza Migratoria Brasile–Cile',
+                    })}
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-[#0F3D91] dark:text-[#60A5FA] shrink-0">
@@ -244,46 +398,92 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="lg:col-span-5 space-y-8">
               <div className="space-y-3">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                  {isEsCL ? 'Experiencia y Compromiso Humano' : 'Expertise & Compromisso Humano'}
+                  {pickLocale({
+                    'pt-BR': 'Expertise & Compromisso Humano',
+                    'es-CL': 'Experiencia y Compromiso Humano',
+                    'en-US': 'Expertise & Human Commitment',
+                    'fr-FR': 'Expertise & Engagement Humain',
+                    'it-IT': 'Competenza e Impegno Umano',
+                  })}
                 </p>
                 <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.12] text-balance">
-                  {isEsCL
-                    ? 'Precisión jurídica para proteger tu proyecto. Escucha humana para acompañar tu historia.'
-                    : 'Precisão jurídica para proteger seu projeto. Escuta humana para acolher sua história.'}
+                  {pickLocale({
+                    'pt-BR': 'Precisão jurídica para proteger seu projeto. Escuta humana para acolher sua história.',
+                    'es-CL': 'Precisión jurídica para proteger tu proyecto. Escucha humana para acompañar tu historia.',
+                    'en-US': 'Legal precision to protect your move. Human attention to support your story.',
+                    'fr-FR': 'Précision juridique pour protéger votre projet. Écoute humaine pour accompagner votre histoire.',
+                    'it-IT': 'Precisione giuridica per tutelare il tuo progetto. Ascolto umano per accompagnare la tua storia.',
+                  })}
                 </h2>
                 <p className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                  {isEsCL
-                    ? 'Mudarse de país involucra carrera, patrimonio y la tranquilidad de quienes amas. Actuamos exclusivamente en asesoría de inmigración — desde Brasil hasta la aprobación de tu visa SERMIG y emisión del RUT en Chile — con total transparencia sobre nuestro alcance.'
-                    : 'Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Atuamos exclusivamente na assessoria de imigração — do Brasil até a aprovação do seu visto no SERMIG e emissão do RUT no Chile — com transparência total sobre nosso escopo.'}
+                  {pickLocale({
+                    'pt-BR': 'Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Atuamos exclusivamente na assessoria de imigração — do Brasil até a aprovação do seu visto no SERMIG e emissão do RUT no Chile — com transparência total sobre nosso escopo.',
+                    'es-CL': 'Mudarse de país involucra carrera, patrimonio y la tranquilidad de quienes amas. Actuamos exclusivamente en asesoría de inmigración — desde Brasil hasta la aprobación de tu visa SERMIG y emisión del RUT en Chile — con total transparencia sobre nuestro alcance.',
+                    'en-US': 'Moving abroad involves your career, assets, and your family’s peace of mind. We operate exclusively in immigration advisory — from initial preparation to SERMIG approval and RUT issuance — with full transparency on our scope.',
+                    'fr-FR': 'Changer de pays engage votre carrière, votre patrimoine et la sérénité de vos proches. Nous intervenons exclusivement en conseil migratoire — de la préparation initiale jusqu’à l’approbation SERMIG et au RUT — en toute transparence.',
+                    'it-IT': 'Cambiare paese coinvolge carriera, patrimonio e la serenità dei tuoi cari. Operiamo esclusivamente nella consulenza migratoria — dalla preparazione fino all’approvazione SERMIG e al rilascio del RUT — con piena trasparenza.',
+                  })}
                 </p>
               </div>
 
               <div className="rounded-2xl bg-[#070E1C] text-white p-7 sm:p-8 space-y-6 border border-white/10">
                 <div className="space-y-1.5">
                   <p className="font-mono text-[11px] text-[#C9A86A]">
-                    {isEsCL ? '01. Alcance Exclusivo · Inmigración' : '01. Escopo Exclusivo · Imigração'}
+                    {pickLocale({
+                      'pt-BR': '01. Escopo Exclusivo · Imigração',
+                      'es-CL': '01. Alcance Exclusivo · Inmigración',
+                      'en-US': '01. Dedicated Scope · Immigration',
+                      'fr-FR': '01. Périmètre Exclusif · Immigration',
+                      'it-IT': '01. Ambito Esclusivo · Immigrazione',
+                    })}
                   </p>
                   <p className="text-sm font-semibold text-white">
-                    {isEsCL ? 'Visa SERMIG y RUT' : 'Visto SERMIG e RUT'}
+                    {pickLocale({
+                      'pt-BR': 'Visto SERMIG e RUT',
+                      'es-CL': 'Visa SERMIG y RUT',
+                      'en-US': 'SERMIG Visa & RUT',
+                      'fr-FR': 'Visa SERMIG et RUT',
+                      'it-IT': 'Visto SERMIG e RUT',
+                    })}
                   </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {isEsCL
-                      ? 'Solicitudes estructuradas según la Ley Nº 21.325 y el Acuerdo Mercosur para protegerte contra rechazos, certificados vencidos y retrasos en el SERMIG.'
-                      : 'Pedidos estruturados segundo a Ley Nº 21.325 e o Acordo Mercosul para blindar você contra rejeições, certidões vencidas e atrasos no SERMIG.'}
+                    {pickLocale({
+                      'pt-BR': 'Pedidos estruturados segundo a Ley Nº 21.325 e o Acordo Mercosul para blindar você contra rejeições, certidões vencidas e atrasos no SERMIG.',
+                      'es-CL': 'Solicitudes estructuradas según la Ley Nº 21.325 y el Acuerdo Mercosur para protegerte contra rechazos, certificados vencidos y retrasos en el SERMIG.',
+                      'en-US': 'Applications structured under Law No. 21.325 and the Mercosur Agreement to protect you from rejections, expired certificates, and SERMIG delays.',
+                      'fr-FR': 'Dossiers structurés selon la Loi 21.325 et l’Accord Mercosur pour éviter les refus, les certificats expirés et les retards au SERMIG.',
+                      'it-IT': 'Pratiche strutturate secondo la Legge 21.325 e l’Accordo Mercosur per proteggerti da rifiuti, certificati scaduti e ritardi al SERMIG.',
+                    })}
                   </p>
                 </div>
 
                 <div className="pt-5 border-t border-white/10 space-y-1.5">
                   <p className="font-mono text-[11px] text-[#C9A86A]">
-                    {isEsCL ? '02. Puente de Derivación Transparente' : '02. Ponte de Indicação Transparente'}
+                    {pickLocale({
+                      'pt-BR': '02. Ponte de Indicação Transparente',
+                      'es-CL': '02. Puente de Derivación Transparente',
+                      'en-US': '02. Transparent Referral Bridge',
+                      'fr-FR': '02. Mise en Relation Transparente',
+                      'it-IT': '02. Segnalazione Trasparente',
+                    })}
                   </p>
                   <p className="text-sm font-semibold text-white">
-                    {isEsCL ? 'Derivamos a Aliados Independientes de Confianza' : 'Indicamos Parceiros Independentes de Confiança'}
+                    {pickLocale({
+                      'pt-BR': 'Indicamos Parceiros Independentes de Confiança',
+                      'es-CL': 'Derivamos a Aliados Independientes de Confianza',
+                      'en-US': 'Trusted Independent Partner Referrals',
+                      'fr-FR': 'Partenaires Indépendants de Confiance',
+                      'it-IT': 'Partner Indipendenti Selezionati',
+                    })}
                   </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {isEsCL
-                      ? 'Para vivienda, traducciones juradas, contabilidad y abogacía complementaria, ofrecemos derivación curada a aliados independientes con contratación directa.'
-                      : 'Para imóveis, traduções juramentadas, contabilidade e advocacia complementar, oferecemos indicação curada de parceiros independentes de confiança, com contratação direta.'}
+                    {pickLocale({
+                      'pt-BR': 'Para imóveis, traduções juramentadas, contabilidade e advocacia complementar, oferecemos indicação curada de parceiros independentes de confiança, com contratação direta.',
+                      'es-CL': 'Para vivienda, traducciones juradas, contabilidad y abogacía complementaria, ofrecemos derivación curada a aliados independientes con contratación directa.',
+                      'en-US': 'For housing, sworn translations, accounting, and complementary legal counsel, we offer curated introductions to trusted independent partners with direct engagement.',
+                      'fr-FR': 'Pour l’immobilier, les traductions assermentées, la comptabilité ou un conseil juridique complémentaire, nous proposons des mises en relation directes avec des partenaires vérifiés.',
+                      'it-IT': 'Per immobili, traduzioni giurate, contabilità e consulenza legale complementare, offriamo contatti diretti con partner indipendenti verificati.',
+                    })}
                   </p>
                   <button
                     type="button"
@@ -291,22 +491,44 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                     onClick={() => onNavigate('/parceiros')}
                     className="inline-flex items-center gap-1.5 pt-1 text-xs font-semibold text-[#E5C77B] hover:text-white transition-colors"
                   >
-                    {isEsCL ? 'Conocer Aliados de Confianza' : 'Conhecer Parceiros de Confiança'}
+                    {pickLocale({
+                      'pt-BR': 'Conhecer Parceiros de Confiança',
+                      'es-CL': 'Conocer Aliados de Confianza',
+                      'en-US': 'Explore Trusted Partners',
+                      'fr-FR': 'Découvrir nos Partenaires',
+                      'it-IT': 'Scopri i Partner Verificati',
+                    })}
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="pt-5 border-t border-white/10 space-y-1.5">
                   <p className="font-mono text-[11px] text-[#C9A86A]">
-                    {isEsCL ? '03. Cercanía y Sigilo' : '03. Acolhimento & Sigilo'}
+                    {pickLocale({
+                      'pt-BR': '03. Acolhimento & Sigilo',
+                      'es-CL': '03. Cercanía y Sigilo',
+                      'en-US': '03. Personal Care & Privacy',
+                      'fr-FR': '03. Proximité & Confidentialité',
+                      'it-IT': '03. Vicinanza e Riservatezza',
+                    })}
                   </p>
                   <p className="text-sm font-semibold text-white">
-                    {isEsCL ? 'Hablas Directamente con Quien Lleva tu Caso' : 'Você Fala com Quem Acompanha Seu Caso'}
+                    {pickLocale({
+                      'pt-BR': 'Você Fala com Quem Acompanha Seu Caso',
+                      'es-CL': 'Hablas Directamente con Quien Lleva tu Caso',
+                      'en-US': 'Speak Directly with Your Case Advisor',
+                      'fr-FR': 'Vous Parlez Directement à Votre Conseiller',
+                      'it-IT': 'Parli Direttamente con Chi Segue il Tuo Caso',
+                    })}
                   </p>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    {isEsCL
-                      ? 'Atención humana cercana, claridad total en los plazos y resguardo estricto de tus documentos bajo LGPD y Ley Nº 19.628.'
-                      : 'Atendimento humano em português, total clareza de prazos e proteção absoluta dos seus documentos sob a LGPD.'}
+                    {pickLocale({
+                      'pt-BR': 'Atendimento humano em português, total clareza de prazos e proteção absoluta dos seus documentos sob a LGPD.',
+                      'es-CL': 'Atención humana cercana, claridad total en los plazos y resguardo estricto de tus documentos bajo LGPD y Ley Nº 19.628.',
+                      'en-US': 'Responsive personal guidance, clear milestone tracking, and strict protection of your documents under LGPD and Chilean Law 19.628.',
+                      'fr-FR': 'Suivi humain attentif, calendrier limpide et protection rigoureuse de vos documents selon la LGPD et la Loi 19.628.',
+                      'it-IT': 'Assistenza umana dedicata, scadenze sempre chiare e tutela rigorosa dei documenti secondo la LGPD e la Legge 19.628.',
+                    })}
                   </p>
                 </div>
               </div>
@@ -340,10 +562,22 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             <div className="mt-20 pt-16 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-10">
               <div className="max-w-xl space-y-2">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                  {isEsCL ? 'Nuestra Trayectoria' : 'Nossa Trajetória'}
+                  {pickLocale({
+                    'pt-BR': 'Nossa Trajetória',
+                    'es-CL': 'Nuestra Trayectoria',
+                    'en-US': 'Our Track Record',
+                    'fr-FR': 'Notre Parcours',
+                    'it-IT': 'La Nostra Storia',
+                  })}
                 </p>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1628] dark:text-white">
-                  {isEsCL ? 'Hitos que consolidaron nuestro método' : 'Marcos que consolidaram nosso método'}
+                  {pickLocale({
+                    'pt-BR': 'Marcos que consolidaram nosso método',
+                    'es-CL': 'Hitos que consolidaron nuestro método',
+                    'en-US': 'Milestones that shaped our methodology',
+                    'fr-FR': 'Les étapes qui ont forgé notre méthode',
+                    'it-IT': 'Tappe che hanno consolidato il nostro metodo',
+                  })}
                 </h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
@@ -378,20 +612,32 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                {isEsCL
-                  ? 'Historias Reales · Confianza Construida en la Práctica'
-                  : 'Histórias Reais · Confiança Construída na Prática'}
+                {pickLocale({
+                  'pt-BR': 'Histórias Reais · Confiança Construída na Prática',
+                  'es-CL': 'Historias Reales · Confianza Construida en la Práctica',
+                  'en-US': 'Real Stories · Trust Built in Practice',
+                  'fr-FR': 'Histoires Réelles · Confiance Bâtie sur le Terrain',
+                  'it-IT': 'Storie Reali · Fiducia Costruita sul Campo',
+                })}
               </p>
               <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.12] text-balance">
-                {isEsCL
-                  ? 'Quienes confiaron su plan de mudanza a nuestro equipo'
-                  : 'Quem confiou o plano de mudança à nossa equipe'}
+                {pickLocale({
+                  'pt-BR': 'Quem confiou o plano de mudança à nossa equipe',
+                  'es-CL': 'Quienes confiaron su plan de mudanza a nuestro equipo',
+                  'en-US': 'Clients who entrusted their relocation plan to our team',
+                  'fr-FR': 'Celles et ceux qui ont confié leur projet à notre équipe',
+                  'it-IT': 'Chi ha affidato il proprio piano di trasferimento al nostro team',
+                })}
               </h2>
             </div>
             <p className="text-sm text-[#4B5563] dark:text-slate-400 max-w-sm">
-              {isEsCL
-                ? 'Relatos directos de brasileños que regularizaron su Visa y RUT con nuestra asesoría exclusiva y contaron con nuestra red curada de aliados en Chile.'
-                : 'Relatos objetivos de brasileiros que regularizaram seu Visto e RUT com nossa assessoria exclusiva de imigração e contaram com nossas indicações curadas de parceiros no Chile.'}
+              {pickLocale({
+                'pt-BR': 'Relatos objetivos de brasileiros que regularizaram seu Visto e RUT com nossa assessoria exclusiva de imigração e contaram com nossas indicações curadas de parceiros no Chile.',
+                'es-CL': 'Relatos directos de brasileños que regularizaron su Visa y RUT con nuestra asesoría exclusiva y contaron con nuestra red curada de aliados en Chile.',
+                'en-US': 'First-hand stories from clients who secured their Visa and RUT through our immigration advisory and leveraged our vetted partner network in Chile.',
+                'fr-FR': 'Témoignages directs de clients ayant obtenu leur Visa et RUT grâce à notre accompagnement et à notre réseau de partenaires vérifiés au Chili.',
+                'it-IT': 'Racconti diretti di chi ha ottenuto Visto e RUT con la nostra consulenza e si è affidato alla nostra rete selezionata di partner in Cile.',
+              })}
             </p>
           </div>
 
@@ -433,17 +679,31 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div className="max-w-2xl space-y-3">
             <p className="font-mono text-xs text-[#E5C77B]">
-              {isEsCL ? 'Siguiente Paso · Atención Consultiva' : 'Próximo Passo · Atendimento Consultivo'}
+              {pickLocale({
+                'pt-BR': 'Próximo Passo · Atendimento Consultivo',
+                'es-CL': 'Siguiente Paso · Atención Consultiva',
+                'en-US': 'Next Step · Advisory Consultation',
+                'fr-FR': 'Prochaine Étape · Accompagnement Conseil',
+                'it-IT': 'Prossimo Passo · Consulenza Dedicata',
+              })}
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
-              {isEsCL
-                ? '¿Listo para planificar tu mudanza a Chile con claridad y respaldo?'
-                : 'Pronto para planejar sua mudança ao Chile com clareza e respaldo?'}
+              {pickLocale({
+                'pt-BR': 'Pronto para planejar sua mudança ao Chile com clareza e respaldo?',
+                'es-CL': '¿Listo para planificar tu mudanza a Chile con claridad y respaldo?',
+                'en-US': 'Ready to plan your move to Chile with clarity and legal backing?',
+                'fr-FR': 'Prêt à préparer votre installation au Chili avec clarté et sécurité ?',
+                'it-IT': 'Pronto a pianificare il tuo trasferimento in Cile con chiarezza e tutela?',
+              })}
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              {isEsCL
-                ? 'Completa tu diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo por WhatsApp sin compromiso.'
-                : 'Faça seu diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe pelo WhatsApp para tirar dúvidas sem compromisso.'}
+              {pickLocale({
+                'pt-BR': 'Faça seu diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe pelo WhatsApp para tirar dúvidas sem compromisso.',
+                'es-CL': 'Completa tu diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo por WhatsApp sin compromiso.',
+                'en-US': 'Complete your free 2-minute diagnosis or chat directly with our team on WhatsApp with no obligation.',
+                'fr-FR': 'Réalisez votre diagnostic gratuit en 2 minutes ou discutez directement avec notre équipe sur WhatsApp sans engagement.',
+                'it-IT': 'Completa la diagnosi gratuita in 2 minuti o scrivi direttamente al nostro team su WhatsApp senza impegno.',
+              })}
             </p>
           </div>
 
@@ -454,7 +714,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('/diagnostico')}
               className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] transition-colors whitespace-nowrap shadow-[0_8px_24px_rgba(201,168,106,0.2)]"
             >
-              {isEsCL ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
+              {pickLocale({
+                'pt-BR': 'Iniciar Diagnóstico Gratuito',
+                'es-CL': 'Iniciar Diagnóstico Gratuito',
+                'en-US': 'Start Free Diagnosis',
+                'fr-FR': 'Démarrer le Diagnostic Gratuit',
+                'it-IT': 'Avvia Diagnosi Gratuita',
+              })}
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
             <a
@@ -464,7 +730,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/20 text-sm font-medium text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
-              {isEsCL ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
+              {pickLocale({
+                'pt-BR': 'Falar no WhatsApp',
+                'es-CL': 'Hablar por WhatsApp',
+                'en-US': 'Chat on WhatsApp',
+                'fr-FR': 'Parler sur WhatsApp',
+                'it-IT': 'Parla su WhatsApp',
+              })}
             </a>
           </div>
         </div>
@@ -473,11 +745,13 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
       <LegalBaseModal
         open={lawModalOpen}
         onClose={() => setLawModalOpen(false)}
-        title={
-          isEsCL
-            ? 'Entiende la Legislación — Normas en Lenguaje Claro'
-            : 'Entenda a Legislação — Normas em Linguagem Clara'
-        }
+        title={pickLocale({
+          'pt-BR': 'Entenda a Legislação — Normas em Linguagem Clara',
+          'es-CL': 'Entiende la Legislación — Normas en Lenguaje Claro',
+          'en-US': 'Understand the Legislation — Rules in Plain Language',
+          'fr-FR': 'Comprendre la Législation — Normes en Langage Clair',
+          'it-IT': 'Comprendere la Normativa — Regole in Linguaggio Chiaro',
+        })}
         sources={legalSources}
         clientFriendlyOnly
       />

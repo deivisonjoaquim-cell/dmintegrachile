@@ -1,7 +1,7 @@
 import React from 'react';
 import { BookOpen, ExternalLink, FileText, X } from 'lucide-react';
 import type { LegalSource } from '../types/domain';
-import { formatDateBR } from '../utils/formatters';
+import { formatDateBR, getSafeHref } from '../utils/formatters';
 import { getJurisdictionLabel, getJurisdictionTextClass } from '../utils/legalJurisdiction';
 import { BrandRibbon } from './BrandLogo';
 
@@ -102,9 +102,9 @@ export const LegalBaseModal: React.FC<LegalBaseModalProps> = ({
                 )}
 
                 <div className="flex flex-wrap items-center gap-4 pt-1">
-                  {src.linkOficial && (
+                  {getSafeHref(src.linkOficial) && (
                     <a
-                      href={src.linkOficial}
+                      href={getSafeHref(src.linkOficial)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1F33] dark:text-[#E5C76B] hover:underline"
@@ -113,9 +113,9 @@ export const LegalBaseModal: React.FC<LegalBaseModalProps> = ({
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
-                  {!clientFriendlyOnly && src.arquivoPdfUrl && (
+                  {!clientFriendlyOnly && getSafeHref(src.arquivoPdfUrl, { allowSafeDataUrl: true }) && (
                     <a
-                      href={src.arquivoPdfUrl}
+                      href={getSafeHref(src.arquivoPdfUrl, { allowSafeDataUrl: true })!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4A5A6D] dark:text-slate-300 hover:underline"

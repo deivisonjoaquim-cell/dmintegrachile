@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, CheckCircle2, ExternalLink, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { makeId, saveDocumentAudited } from '../services/firestoreService';
+import { getSafeHref } from '../utils/formatters';
 import { BrandRibbon } from './BrandLogo';
 
 interface CalendlyModalProps {
@@ -32,7 +33,7 @@ export const CalendlyModal: React.FC<CalendlyModalProps> = ({
 
   if (!open) return null;
 
-  const calendlyUrl = (empresa.linkCalendly || '').trim();
+  const calendlyUrl = getSafeHref(empresa.linkCalendly, { allowRelativeUpload: false }) || '';
 
   const handleConfirmBooking = async () => {
     setErrorMsg(null);

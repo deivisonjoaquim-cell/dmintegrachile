@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { BrandRibbon } from '../BrandLogo';
 import type { Case, LegalSource, VisaCategory, VisaRequirement } from '../../types/domain';
-import { formatDateBR } from '../../utils/formatters';
+import { formatDateBR, getSafeHref } from '../../utils/formatters';
 import { getJurisdictionLabel, getJurisdictionTextClass } from '../../utils/legalJurisdiction';
 import {
   buildProceduralGuideSteps,
@@ -437,17 +437,21 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               </p>
               <h2 className="font-display text-lg font-bold text-white mt-0.5">{selectedVisaObject.nomePortugues}</h2>
             </div>
-            {selectedVisaObject.fonteUrl && (
-              <a
-                href={selectedVisaObject.fonteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/20 bg-white/10 dark:bg-[#0D1422]/10 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
-              >
-                Página oficial SERMIG
-                <ExternalLink className="w-3.5 h-3.5 text-[#34D399]" />
-              </a>
-            )}
+            {(() => {
+              const safeFonte = getSafeHref(selectedVisaObject.fonteUrl);
+              if (!safeFonte) return null;
+              return (
+                <a
+                  href={safeFonte}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/20 bg-white/10 dark:bg-[#0D1422]/10 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
+                >
+                  Página oficial SERMIG
+                  <ExternalLink className="w-3.5 h-3.5 text-[#34D399]" />
+                </a>
+              );
+            })()}
           </div>
           <div className="p-5 space-y-3">
             <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">{selectedVisaObject.descricao}</p>
@@ -589,17 +593,21 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                           <BookOpen className="w-3.5 h-3.5 text-[#10B981]" />
                           Ler guia &amp; artigos
                         </button>
-                        {src.linkOficial && (
-                          <a
-                            href={src.linkOficial}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-medium text-[#64748B] dark:text-slate-300 hover:text-[#090F1A] dark:hover:text-white hover:underline whitespace-nowrap shrink-0"
-                          >
-                            Fonte oficial
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
+                        {(() => {
+                          const safeLink = getSafeHref(src.linkOficial);
+                          if (!safeLink) return null;
+                          return (
+                            <a
+                              href={safeLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-[#64748B] dark:text-slate-300 hover:text-[#090F1A] dark:hover:text-white hover:underline whitespace-nowrap shrink-0"
+                            >
+                              Fonte oficial
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          );
+                        })()}
                       </div>
                     </div>
                   </article>
@@ -755,17 +763,21 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                         <span aria-hidden="true"> · </span>
                         {req.exigeTraducao ? 'Tradução aplicável' : 'Dispensa tradução (Mercosul)'}
                       </span>
-                      {req.comoObterUrl && (
-                        <a
-                          href={req.comoObterUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          Como obter
-                          <ExternalLink className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C76B]" />
-                        </a>
-                      )}
+                      {(() => {
+                        const safeGuideUrl = getSafeHref(req.comoObterUrl);
+                        if (!safeGuideUrl) return null;
+                        return (
+                          <a
+                            href={safeGuideUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] hover:underline whitespace-nowrap shrink-0"
+                          >
+                            Como obter
+                            <ExternalLink className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C76B]" />
+                          </a>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}
@@ -874,29 +886,37 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {readingSource.arquivoPdfUrl && (
-                  <a
-                    href={readingSource.arquivoPdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    Abrir PDF normativo
-                  </a>
-                )}
-                {readingSource.linkOficial && (
-                  <a
-                    href={readingSource.linkOficial}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white whitespace-nowrap shrink-0 hover:opacity-95"
-                    style={{ backgroundColor: 'var(--color-primary)' }}
-                  >
-                    Consultar fonte oficial
-                    <ExternalLink className="w-3.5 h-3.5 text-[#E5C76B]" />
-                  </a>
-                )}
+                {(() => {
+                  const safePdf = getSafeHref(readingSource.arquivoPdfUrl, { allowSafeDataUrl: true });
+                  if (!safePdf) return null;
+                  return (
+                    <a
+                      href={safePdf}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Abrir PDF normativo
+                    </a>
+                  );
+                })()}
+                {(() => {
+                  const safeOfficial = getSafeHref(readingSource.linkOficial);
+                  if (!safeOfficial) return null;
+                  return (
+                    <a
+                      href={safeOfficial}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white whitespace-nowrap shrink-0 hover:opacity-95"
+                      style={{ backgroundColor: 'var(--color-primary)' }}
+                    >
+                      Consultar fonte oficial
+                      <ExternalLink className="w-3.5 h-3.5 text-[#E5C76B]" />
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => setReadingSource(null)}
