@@ -1766,8 +1766,9 @@ export async function setClientPortalAccessAudited(params: {
   modalidadeConsultoria?: PaidConsultancyModality;
   role: UserRole;
   extraClientFields?: Partial<Client>;
+  targetUserUid?: string;
 }): Promise<{ userLinked: boolean; syncedCases: number; updatedClient: Client }> {
-  const { client, portalLiberado, modalidadeConsultoria, role, extraClientFields } = params;
+  const { client, portalLiberado, modalidadeConsultoria, role, extraClientFields, targetUserUid } = params;
   if (role !== 'admin' && role !== 'consultor') {
     throw new Error('Apenas Admin ou Consultor podem liberar ou alterar o acesso ao Portal do Cliente.');
   }
@@ -1778,13 +1779,35 @@ export async function setClientPortalAccessAudited(params: {
     modalidadeConsultoria || client.modalidadeConsultoria || 'completa';
 
   // 1. Procura conta do cliente (Google ou cadastro com e-mail e senha) em users/{uid}
-  let matchedUserUid = client.userId || '';
+  const explicitTargetUid = (targetUserUid || '').trim();
+  let matchedUserUid = explicitTargetUid || client.userId || '';
   let matchedUserData: UserProfile | null = null;
-  let staleUserUid = '';
+  let staleUserUid =
+    explicitTargetUid && client.userId && client.userId !== explicitTargetUid ? client.userId : '';
   let staleUserIsClient = false;
 
   try {
-    if (matchedUserUid) {
+    if (staleUserUid) {
+      const oldSnap = await safeGetDoc(doc(db, 'users', staleUserUid));
+      if (oldSnap.exists()) {
+        staleUserIsClient = (oldSnap.data() as UserProfile).role === 'cliente';
+      }
+    }
+
+    if (explicitTargetUid) {
+      const targetSnap = await safeGetDoc(doc(db, 'users', explicitTargetUid));
+      if (targetSnap.exists()) {
+        const candidateData = targetSnap.data() as UserProfile;
+        if (candidateData.role === 'cliente') {
+          matchedUserUid = explicitTargetUid;
+          matchedUserData = candidateData;
+        } else {
+          matchedUserUid = '';
+        }
+      } else {
+        matchedUserUid = explicitTargetUid;
+      }
+    } else if (matchedUserUid) {
       const uSnap = await safeGetDoc(doc(db, 'users', matchedUserUid));
       if (uSnap.exists()) {
         const candidateData = uSnap.data() as UserProfile;
@@ -1823,7 +1846,7 @@ export async function setClientPortalAccessAudited(params: {
       }
     }
   } catch {
-    // Non-blocking: se usuário ainda não criou conta (Google ou e-mail/senha), será sincronizado no 1º acesso verificado
+    // Non-blocking: se usuário ainda não criou conta (Google ou e-mail/senha), será sincronizado no 1º acesso verificado ou via vínculo manual
   }
 
   // 2. Atualiza clients/{clientId} com e-mail normalizado, modalidade e userId vinculado
@@ -3031,6 +3054,10 @@ export async function fetchSignedInUserDiagnosticLeads(email?: string | null): P
   if (import.meta.env.DEV && isDevE2eActive()) {
     return (getDevE2eDataset().leads || []) as Lead[];
   }
+  // Consulta por e-mail em `leads` exige token com e-mail verificado para evitar acesso indevido a PII por terceiros
+  if (auth.currentUser && auth.currentUser.emailVerified !== true) {
+    return [];
+  }
   const rawEmail = (email || auth.currentUser?.email || '').trim();
   const lowerEmail = rawEmail.toLowerCase();
   if (!lowerEmail) return [];
@@ -3118,14 +3145,17 @@ export async function fetchSignedInClientRecord(
     if (uidActive) return uidActive;
   }
 
-  // Prioriza o e-mail exato do token Firebase (satisfaz estaticamente existing().email == request.auth.token.email nas Rules)
-  const emailCandidates = Array.from(
-    new Set([authEmail, authLowerEmail, lowerEmail, rawEmail].filter(Boolean)),
-  );
-  for (const candidate of emailCandidates) {
-    await tryQuery(`email=${candidate}`, query(collection(db, 'clients'), where('email', '==', candidate), limit(10)));
-    if (found.some((c) => c.portalLiberado === true && !c.arquivado)) {
-      break;
+  // Consulta por e-mail puro só ocorre quando o e-mail já foi verificado; contas sem Gmail não verificadas
+  // acessam diretamente por `knownClientId` (users/{uid}.clientId) ou `clients.userId == uid` após vínculo do Admin.
+  if (auth.currentUser?.emailVerified === true) {
+    const emailCandidates = Array.from(
+      new Set([authEmail, authLowerEmail, lowerEmail, rawEmail].filter(Boolean)),
+    );
+    for (const candidate of emailCandidates) {
+      await tryQuery(`email=${candidate}`, query(collection(db, 'clients'), where('email', '==', candidate), limit(10)));
+      if (found.some((c) => c.portalLiberado === true && !c.arquivado)) {
+        break;
+      }
     }
   }
 

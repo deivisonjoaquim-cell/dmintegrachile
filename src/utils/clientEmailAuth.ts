@@ -122,6 +122,17 @@ export function validatePasswordResetEmail(rawEmail: string): ValidationResult<{
 }
 
 export function shouldRequireEmailVerification(
+  _user: { emailVerified?: boolean | null } | null | undefined,
+  _isDevE2e = false,
+): boolean {
+  // Não bloqueamos mais o acesso aguardando o e-mail automático do Firebase porque provedores
+  // fora do Gmail (Outlook, Hotmail, iCloud, Yahoo, UOL, corporativos) frequentemente bloqueiam
+  // ou descartam silenciosamente o remetente padrão do Firebase Auth. O vínculo com o processo
+  // pago pode ser feito manualmente pelo administrador em 1 clique ou ao confirmar o e-mail.
+  return false;
+}
+
+export function isEmailVerificationPending(
   user: { emailVerified?: boolean | null } | null | undefined,
   isDevE2e = false,
 ): boolean {
@@ -231,7 +242,7 @@ export function classifyClientEmailProvider(rawEmail: string | undefined | null)
       isGoogleDomain: false,
       providerLabel: 'E-mail não informado',
       shortTag: 'E-mail pendente',
-      adminHint: 'Aceita qualquer e-mail: Gmail (entra com Google) ou Outlook, Hotmail, iCloud, Yahoo e corporativos (cria senha no Portal).',
+      adminHint: 'Aceita qualquer e-mail: Gmail (entra com Google) ou Outlook, Hotmail, iCloud, Yahoo e corporativos (cria senha no Portal, sem depender de e-mail de confirmação).',
     };
   }
 
@@ -261,7 +272,7 @@ export function classifyClientEmailProvider(rawEmail: string | undefined | null)
     isGoogleDomain: false,
     providerLabel,
     shortTag: 'Sem Gmail · Senha',
-    adminHint: `E-mail fora do Gmail (${providerLabel}): funciona normalmente! O cliente acessa o Portal clicando em "Criar cadastro" com este e-mail, define uma senha e confirma o link na caixa de entrada.`,
+    adminHint: `E-mail fora do Gmail (${providerLabel}): funciona com acesso imediato! O cliente cria a senha em "Criar cadastro" sem precisar aguardar e-mail de confirmação, e a equipe libera/vincula o processo em 1 clique no painel.`,
   };
 }
 
@@ -295,7 +306,7 @@ export function describeClientPortalLinkState(client: {
   if (isNonGoogle) {
     return {
       statusText: 'Sem Gmail · Cliente cria senha no 1º acesso',
-      detailText: `O cliente cria senha em /acompanhar com ${provider.normalizedEmail} e confirma o e-mail para vincular automaticamente.`,
+      detailText: `O cliente cria senha em /acompanhar com ${provider.normalizedEmail} (acesso imediato, sem depender de e-mail de confirmação) e você pode vincular/liberar manualmente em Acessos & Online ou na ficha do cliente.`,
       isNonGoogle: true,
       isLinked: false,
     };
@@ -326,11 +337,12 @@ export function buildClientPortalInviteMessage(params: {
       `Olá, ${name}! Seu Portal do Cliente D&M Integra Chile (${modality}) está liberado.`,
       `Como seu e-mail (${emailDisplay}) não é Gmail, siga este passo rápido:`,
       `1) Acesse ${url}`,
-      `2) Clique em "Criar cadastro" e informe exatamente o e-mail ${emailDisplay} para criar sua senha`,
-      `3) Confirme o link enviado para sua caixa de entrada (ou pasta de spam) e pronto — seu processo já aparecerá automaticamente.`,
+      `2) Clique em "Criar cadastro" e informe o e-mail ${emailDisplay} para criar sua senha`,
+      `3) O acesso é imediato (não precisa esperar e-mail de confirmação) — assim que concluir, avise por aqui se quiser que eu vincule seu processo na hora.`,
     ].join('\n');
   }
 
   return `Olá, ${name}! Seu Portal do Cliente D&M Integra Chile (${modality}) está liberado. Acesse em ${url} entrando com Google ou criando sua senha com o e-mail ${emailDisplay}.`;
 }
+
 

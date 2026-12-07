@@ -277,20 +277,26 @@ interface AuthedRequest extends Request {
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Autenticação obrigatória. Faça login com Google para utilizar este recurso.' });
+    res.status(401).json({ error: 'Autenticação obrigatória. Faça login para utilizar este recurso.' });
     return;
   }
   const token = authHeader.slice(7).trim();
   try {
     const decoded = await verifyFirebaseIdToken(token);
-    if (!decoded.email_verified) {
-      res.status(403).json({ error: 'E-mail não verificado pela conta Google.' });
-      return;
-    }
     const adminEmails = getAdminEmails();
     const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
-    const role = adminEmails.has(decoded.email) ? 'admin' : userDoc?.role || 'cliente';
-    const status = adminEmails.has(decoded.email) ? 'ativo' : userDoc?.status || 'ativo';
+    // Elevação para papéis internos (admin/consultor/assistente) exige sempre e-mail verificado.
+    // Contas de cliente criadas com e-mail/senha fora do Gmail entram sempre como 'cliente'.
+    const canElevateStaff = decoded.email_verified === true;
+    const role = canElevateStaff
+      ? adminEmails.has(decoded.email)
+        ? 'admin'
+        : userDoc?.role || 'cliente'
+      : 'cliente';
+    const status =
+      canElevateStaff && adminEmails.has(decoded.email)
+        ? 'ativo'
+        : userDoc?.status || 'ativo';
     req.authUser = { ...decoded, role, status, rawToken: token };
     next();
   } catch (err) {
@@ -307,6 +313,11 @@ function requireRole(allowed: string[]) {
     const status = req.authUser?.status || '';
     if (status === 'inativo') {
       res.status(403).json({ error: 'Usuário inativo. Contate o administrador.' });
+      return;
+    }
+    const isStaffOnlyEndpoint = !allowed.includes('cliente');
+    if (isStaffOnlyEndpoint && req.authUser?.email_verified !== true) {
+      res.status(403).json({ error: 'Acesso administrativo exige conta com e-mail verificado.' });
       return;
     }
     if (!allowed.includes(role)) {
@@ -326,13 +337,19 @@ async function optionalAuth(req: AuthedRequest, _res: Response, next: NextFuncti
   const token = authHeader.slice(7).trim();
   try {
     const decoded = await verifyFirebaseIdToken(token);
-    if (decoded.email_verified) {
-      const adminEmails = getAdminEmails();
-      const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
-      const role = adminEmails.has(decoded.email) ? 'admin' : userDoc?.role || 'cliente';
-      const status = adminEmails.has(decoded.email) ? 'ativo' : userDoc?.status || 'ativo';
-      req.authUser = { ...decoded, role, status, rawToken: token };
-    }
+    const adminEmails = getAdminEmails();
+    const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
+    const canElevateStaff = decoded.email_verified === true;
+    const role = canElevateStaff
+      ? adminEmails.has(decoded.email)
+        ? 'admin'
+        : userDoc?.role || 'cliente'
+      : 'cliente';
+    const status =
+      canElevateStaff && adminEmails.has(decoded.email)
+        ? 'ativo'
+        : userDoc?.status || 'ativo';
+    req.authUser = { ...decoded, role, status, rawToken: token };
   } catch {
     // Public route fallback: proceed as anonymous visitor if token is absent or expired
   }
@@ -1184,6 +1201,12 @@ app.post(
       body.mode === 'preview' || body.mode === 'auto' || body.mode === 'manual'
         ? body.mode
         : 'preview';
+    if (mode !== 'preview' && req.authUser?.email_verified !== true) {
+      res.status(403).json({
+        error: 'O envio externo de alertas por e-mail requer confirmação prévia do endereço de e-mail.',
+      });
+      return;
+    }
     const verifiedEmail = (req.authUser?.email || '').trim().toLowerCase();
     const safeAlertDays = Math.min(180, Math.max(1, Math.round(Number(body.alertDays) || 30)));
     const safeItems = body.items.slice(0, 30);
@@ -1245,7 +1268,9 @@ app.post(
 
 app.post('/api/auth/check-admin', requireAuth, (req: AuthedRequest, res: Response) => {
   const adminEmails = getAdminEmails();
-  const isAdminEmail = Boolean(req.authUser && adminEmails.has(req.authUser.email));
+  const isAdminEmail = Boolean(
+    req.authUser && req.authUser.email_verified === true && adminEmails.has(req.authUser.email),
+  );
   res.json({
     isAdminEmail,
     email: req.authUser?.email || '',

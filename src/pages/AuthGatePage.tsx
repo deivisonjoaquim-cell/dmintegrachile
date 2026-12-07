@@ -44,6 +44,7 @@ interface AuthGatePageProps {
 
 export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) => {
   const {
+    firebaseUser,
     userProfile,
     authLoading,
     authError,
@@ -766,7 +767,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                 />
                                 <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                                  Use o mesmo e-mail informado no diagnóstico ou na contratação para vincular seu processo automaticamente.
+                                  Aceita qualquer e-mail (Outlook, Hotmail, iCloud, Yahoo ou corporativo). Acesso imediato ao cadastrar — não depende de e-mail de confirmação.
                                 </p>
                               </div>
 
@@ -1259,15 +1260,57 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-amber-950 dark:text-amber-100 text-sm flex items-start gap-2.5 text-left">
-                <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">Conta ativa — vínculo de processo pendente</p>
-                  <p className="text-xs mt-1 leading-relaxed">
-                    Olá, {userProfile.nome} ({userProfile.email}). Sua conta já está pronta! Você pode abrir o Painel do Cliente agora para usar o simulador de custos, enviar seus documentos de identidade e consultar parceiros, ou fazer seu diagnóstico gratuito.
+              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-950 dark:text-emerald-100 text-sm flex items-start gap-2.5 text-left">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-semibold">Conta ativa — acesso imediato liberado</p>
+                  <p className="text-xs leading-relaxed">
+                    Olá, <strong>{userProfile.nome}</strong> ({userProfile.email}). Sua conta já está pronta para usar o Painel do Cliente (simulador de custos, documentos de identidade, parceiros e diagnóstico gratuito).
+                  </p>
+                  <p className="text-xs leading-relaxed text-emerald-900/90 dark:text-emerald-200/90">
+                    Já contratou a consultoria? Nossa equipe pode vincular e liberar seu processo manualmente em instantes — não precisa esperar e-mail de confirmação.
                   </p>
                 </div>
               </div>
+
+              {firebaseUser && firebaseUser.emailVerified !== true && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#11263D] border border-slate-200 dark:border-[#1C324B] text-xs text-slate-700 dark:text-slate-200 text-left space-y-2">
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    Dica para e-mails fora do Gmail (Outlook, Hotmail, iCloud, Yahoo)
+                  </p>
+                  <p className="leading-relaxed text-slate-600 dark:text-slate-300">
+                    Alguns provedores bloqueiam o e-mail automático de confirmação. Você não fica travado: clique em <strong>Avisar no WhatsApp</strong> para nossa equipe liberar seu processo manualmente, ou clique em <strong>Verificar liberação</strong> assim que o consultor ativar seu acesso.
+                  </p>
+                  {emailFormError && (
+                    <p className="text-rose-700 dark:text-rose-300 font-medium">{emailFormError}</p>
+                  )}
+                  {emailFormSuccess && (
+                    <p className="text-emerald-700 dark:text-emerald-300 font-medium">{emailFormSuccess}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      disabled={verifyBusy || resendCooldownSec > 0}
+                      onClick={() => void handleResendVerification()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-[#243E5C] bg-white dark:bg-[#0D1E31] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#16304C] disabled:opacity-50"
+                    >
+                      <Mail className="w-3 h-3" />
+                      {resendCooldownSec > 0
+                        ? `Reenviar e-mail opcional (${resendCooldownSec}s)`
+                        : 'Reenviar e-mail de confirmação (opcional)'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={verifyBusy}
+                      onClick={() => void handleCheckEmailVerified()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 dark:border-[#243E5C] bg-white dark:bg-[#0D1E31] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#16304C] disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      Confirmou o e-mail? Atualizar
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {checkMsg && (
                 <div className="p-3 rounded-lg bg-slate-100 dark:bg-[#11263D] border border-slate-200 dark:border-[#1C324B] text-xs text-slate-700 dark:text-slate-200 text-left">
@@ -1288,13 +1331,25 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   Abrir Painel do Cliente
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
+                <a
+                  href={buildWhatsAppUrl(
+                    empresa.whatsapp,
+                    `Olá! Acabei de criar minha conta no Portal do Cliente com o e-mail ${userProfile.email} e gostaria de liberar o acesso ao meu processo.`,
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1E7E34] text-white text-xs font-semibold hover:bg-[#19692C] transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Avisar no WhatsApp
+                </a>
                 <button
                   type="button"
                   onClick={() => void handleManualVerify()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Verificar novamente
+                  Verificar liberação
                 </button>
                 <button
                   type="button"

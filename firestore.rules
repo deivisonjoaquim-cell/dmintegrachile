@@ -25,6 +25,14 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid != null;
     }
 
+    function isClientAuth() {
+      return request.auth != null
+        && request.auth.uid != null
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
     function isSignedIn() {
       return request.auth != null
         && 'email_verified' in request.auth.token
@@ -106,6 +114,16 @@ service cloud.firestore {
       return isBootstrappedAdmin() || hasUserRole(['admin', 'consultor']);
     }
 
+    function matchesAuthTokenEmail(email) {
+      return isClientAuth()
+        && email is string
+        && (
+          email == request.auth.token.email ||
+          email.lower() == request.auth.token.email.lower() ||
+          email.trim().lower() == request.auth.token.email.trim().lower()
+        );
+    }
+
     function matchesSignedInEmail(email) {
       return isSignedIn()
         && 'email' in request.auth.token
@@ -134,7 +152,7 @@ service cloud.firestore {
     }
 
     function hasUnlockedClientRecord(clientId) {
-      return isSignedIn()
+      return isClientAuth()
         && clientId is string
         && isValidId(clientId)
         && exists(/databases/$(database)/documents/clients/$(clientId))
@@ -182,7 +200,7 @@ service cloud.firestore {
     }
 
     function isActiveClientAccount() {
-      return isSignedIn() && hasUserDoc() && isActiveClientAccountData(userDoc());
+      return isClientAuth() && hasUserDoc() && isActiveClientAccountData(userDoc());
     }
 
     function isClienteData(u) {
@@ -192,7 +210,7 @@ service cloud.firestore {
     }
 
     function isCliente() {
-      return isSignedIn() && hasUserDoc() && isClienteData(userDoc());
+      return isClientAuth() && hasUserDoc() && isClienteData(userDoc());
     }
 
     function userClientId() {
@@ -200,7 +218,7 @@ service cloud.firestore {
     }
 
     function isClientListingOwnPortal(clientId) {
-      return isSignedIn() && (
+      return isClientAuth() && (
         (hasUserDoc()
           && isNonInactiveClientUserData(userDoc())
           && 'clientId' in userDoc()
@@ -220,7 +238,7 @@ service cloud.firestore {
     }
 
     function isAuthorizedClientFor(clientId) {
-      return isSignedIn()
+      return isClientAuth()
         && clientId is string
         && isValidId(clientId)
         && (
@@ -1119,7 +1137,7 @@ service cloud.firestore {
         && data.uid == uid
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'email', 3, 200)
-        && matchesSignedInEmail(data.email)
+        && matchesAuthTokenEmail(data.email)
         && data.role == 'cliente'
         && data.status in ['ativo', 'pendente']
         && isOptString(data, 'fotoUrl', 2000)
@@ -1146,7 +1164,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isReqString(data, 'nome', 1, 200)
         && isReqString(data, 'email', 3, 200)
-        && matchesSignedInEmail(data.email)
+        && matchesAuthTokenEmail(data.email)
         && data.role in ['admin', 'consultor', 'assistente', 'cliente']
         && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
         && isOptString(data, 'clientId', 128)
@@ -1249,28 +1267,33 @@ service cloud.firestore {
     // Collections
     // =========================================================================
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isValidatedAdmin() || isConsultor());
+      allow get: if isValidId(uid) && (
+        (isClientAuth() && request.auth.uid == uid) ||
+        isValidatedAdmin() ||
+        isConsultor()
+      );
       allow list: if isValidatedAdmin() || isConsultor();
-      allow create: if isSignedIn() && isValidId(uid) && (
+      allow create: if isValidId(uid) && (
         isBootstrappedAdmin() ||
-        (request.auth.uid == uid && isValidUser(incoming()) && (
-          incoming().role == 'cliente' && incoming().uid == request.auth.uid && matchesSignedInEmail(incoming().email) && (
+        (isClientAuth() && request.auth.uid == uid && isValidUser(incoming()) && (
+          incoming().role == 'cliente' && incoming().uid == request.auth.uid && matchesAuthTokenEmail(incoming().email) && (
             incoming().status == 'pendente' ||
             (incoming().status == 'ativo' && 'clientId' in incoming() && hasUnlockedClientRecord(incoming().clientId))
           )
         ))
       );
-      allow update: if isSignedIn() && isValidId(uid) && (
+      allow update: if isValidId(uid) && (
         // Protect primary bootstrapped admin document from accidental downgrade or deactivation
         (!('email' in existing()) || !isPrimaryAdminEmail(existing().email) || (incoming().role == 'admin' && incoming().status == 'ativo' && incoming().uid == uid))
       ) && (
         isBootstrappedAdmin() ||
-        (isValidUser(incoming()) && (
+        (isSignedIn() && isValidUser(incoming()) && (
           isValidatedAdmin() ||
-          (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt'])) ||
-          (request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt']))
+          (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt']))
         )) ||
-        (request.auth.uid == uid
+        (isClientAuth() && isValidUser(incoming()) && request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])) ||
+        (isClientAuth()
+          && request.auth.uid == uid
           && isNonInactiveClientUserData(existing())
           && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'nome', 'email', 'role', 'clientId', 'status', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])
           && (
@@ -1296,65 +1319,60 @@ service cloud.firestore {
       }
 
       match /identityDocuments/{docId} {
-        allow get: if isSignedIn() && isValidId(uid) && isValidId(docId) && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
+        allow get: if isValidId(uid) && isValidId(docId) && (
+          (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
           isStaff()
         );
-        allow list: if isSignedIn() && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
-          isStaff()
-        );
-        allow create: if isSignedIn() && isValidId(uid) && isValidId(docId)
+        allow list: if (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) || isStaff();
+        allow create: if isClientAuth() && isValidId(uid) && isValidId(docId)
           && isValidUserIdentityDocument(incoming(), uid)
           && incoming().id == docId
           && (
             (isBootstrappedAdmin() && request.auth.uid == uid) ||
             (request.auth.uid == uid && exists(/databases/$(database)/documents/users/$(uid)))
           );
-        allow update: if isSignedIn() && isValidId(uid) && isValidId(docId)
+        allow update: if isValidId(uid) && isValidId(docId)
           && isValidUserIdentityDocument(incoming(), uid)
           && incoming().id == docId
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
           && (
-            (request.auth.uid == uid
+            (isClientAuth()
+              && request.auth.uid == uid
               && existing().ownerUid == request.auth.uid
               && incoming().diff(existing()).affectedKeys().hasOnly(['docType', 'title', 'documentNumber', 'issuingCountry', 'expirationDate', 'notes', 'updatedAt'])) ||
             isValidatedAdmin()
           );
-        allow delete: if isSignedIn() && isValidId(uid) && isValidId(docId) && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
+        allow delete: if isValidId(uid) && isValidId(docId) && (
+          (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
           isValidatedAdmin()
         );
       }
 
       match /costSimulations/{simulationId} {
-        allow get: if isSignedIn() && isValidId(uid) && isValidId(simulationId) && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
+        allow get: if isValidId(uid) && isValidId(simulationId) && (
+          (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
           isStaff()
         );
-        allow list: if isSignedIn() && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
-          isStaff()
-        );
-        allow create: if isSignedIn() && isValidId(uid) && isValidId(simulationId)
+        allow list: if (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) || isStaff();
+        allow create: if isClientAuth() && isValidId(uid) && isValidId(simulationId)
           && isValidCostSimulation(incoming(), uid)
           && incoming().id == simulationId
           && (
             (isBootstrappedAdmin() && request.auth.uid == uid) ||
             (request.auth.uid == uid && exists(/databases/$(database)/documents/users/$(uid)))
           );
-        allow update: if isSignedIn() && isValidId(uid) && isValidId(simulationId)
+        allow update: if isValidId(uid) && isValidId(simulationId)
           && isValidCostSimulation(incoming(), uid)
           && incoming().id == simulationId
           && incoming().ownerUid == existing().ownerUid
           && incoming().createdAt == existing().createdAt
           && (
-            (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
+            (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
             isValidatedAdmin()
           );
-        allow delete: if isSignedIn() && isValidId(uid) && isValidId(simulationId) && (
-          (request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
+        allow delete: if isValidId(uid) && isValidId(simulationId) && (
+          (isClientAuth() && request.auth.uid == uid && existing().ownerUid == request.auth.uid) ||
           isValidatedAdmin()
         );
       }
@@ -1523,15 +1541,16 @@ service cloud.firestore {
     match /clients/{clientId} {
       allow get: if isValidId(clientId) && (
         isStaff() ||
-        (isSignedIn() && (
+        (isClientAuth() && (
           ('userId' in existing() && existing().userId == request.auth.uid) ||
-          ('email' in existing() && (existing().email == request.auth.token.email || matchesSignedInEmail(existing().email))) ||
           (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId)
-        ))
+        )) ||
+        (isSignedIn() && 'email' in existing() && (existing().email == request.auth.token.email || matchesSignedInEmail(existing().email)))
       );
       allow list: if isStaff() || (
+        isClientAuth() && 'userId' in existing() && existing().userId == request.auth.uid
+      ) || (
         isSignedIn() && (
-          ('userId' in existing() && existing().userId == request.auth.uid) ||
           ('email' in existing() && existing().email == request.auth.token.email) ||
           ('email' in existing() && matchesSignedInEmail(existing().email))
         )
@@ -1543,7 +1562,7 @@ service cloud.firestore {
       allow update: if isValidId(clientId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidClient(incoming())) ||
-        (isSignedIn()
+        (isClientAuth()
           && (
             ('email' in existing() && matchesSignedInEmail(existing().email)) ||
             (hasUserDoc() && isNonInactiveClientUserData(userDoc()) && 'clientId' in userDoc() && userDoc().clientId == clientId)
@@ -1834,17 +1853,17 @@ service cloud.firestore {
     }
 
     match /fcmTokens/{tokenId} {
-      allow get: if isSignedIn() && isValidId(tokenId) && (existing().uid == request.auth.uid || isStaff());
-      allow list: if isStaff() || (isSignedIn() && existing().uid == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(tokenId) && (
+      allow get: if isValidId(tokenId) && ((isClientAuth() && existing().uid == request.auth.uid) || isStaff());
+      allow list: if isStaff() || (isClientAuth() && existing().uid == request.auth.uid);
+      allow create: if isValidId(tokenId) && (
         isBootstrappedAdmin() ||
-        (isValidFcmToken(incoming()) && incoming().uid == request.auth.uid && incoming().id == tokenId && (!isCliente() || incoming().clientId == userClientId()))
+        (isClientAuth() && isValidFcmToken(incoming()) && incoming().uid == request.auth.uid && incoming().id == tokenId && (!isCliente() || incoming().clientId == userClientId()))
       );
-      allow update: if isSignedIn() && isValidId(tokenId) && (
+      allow update: if isValidId(tokenId) && (
         isBootstrappedAdmin() ||
-        (isValidFcmToken(incoming()) && existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().clientId == existing().clientId && incoming().createdAt == existing().createdAt)
+        (isClientAuth() && isValidFcmToken(incoming()) && existing().uid == request.auth.uid && incoming().uid == existing().uid && incoming().clientId == existing().clientId && incoming().createdAt == existing().createdAt)
       );
-      allow delete: if isSignedIn() && isValidId(tokenId) && (existing().uid == request.auth.uid || isAdminOrConsultor());
+      allow delete: if isValidId(tokenId) && ((isClientAuth() && existing().uid == request.auth.uid) || isAdminOrConsultor());
     }
 
     match /clientNotifications/{notifId} {
@@ -1952,16 +1971,16 @@ service cloud.firestore {
 
     // Real-time User Presence & Client Portal Activity Monitor (Owner write, Admin/Consultor read)
     match /userPresence/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdminOrConsultor());
+      allow get: if isValidId(uid) && ((isClientAuth() && request.auth.uid == uid) || isAdminOrConsultor());
       allow list: if isAdminOrConsultor();
-      allow create: if isSignedIn() && isValidId(uid)
+      allow create: if isClientAuth() && isValidId(uid)
         && request.auth.uid == uid
         && isValidUserPresence(incoming(), uid);
-      allow update: if isSignedIn() && isValidId(uid)
+      allow update: if isClientAuth() && isValidId(uid)
         && request.auth.uid == uid
         && isValidUserPresence(incoming(), uid)
         && incoming().uid == existing().uid;
-      allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isValidatedAdmin());
+      allow delete: if isValidId(uid) && ((isClientAuth() && request.auth.uid == uid) || isValidatedAdmin());
     }
   }
 }

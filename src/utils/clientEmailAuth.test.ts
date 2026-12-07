@@ -5,6 +5,7 @@ import {
   classifyClientEmailProvider,
   describeClientPortalLinkState,
   evaluatePasswordStrength,
+  isEmailVerificationPending,
   mapFirebaseEmailAuthErrorPT,
   shouldRequireEmailVerification,
   validateClientLoginInput,
@@ -96,11 +97,16 @@ test('evaluatePasswordStrength scores short vs strong passwords accurately', () 
   assert.equal(evaluatePasswordStrength('Chile2026!').score, 4);
 });
 
-test('shouldRequireEmailVerification enforces verification only for unverified non-E2E users', () => {
+test('shouldRequireEmailVerification never hard-blocks non-Gmail accounts while isEmailVerificationPending tracks optional state', () => {
   assert.equal(shouldRequireEmailVerification(null), false);
-  assert.equal(shouldRequireEmailVerification({ emailVerified: false }), true);
+  assert.equal(shouldRequireEmailVerification({ emailVerified: false }), false);
   assert.equal(shouldRequireEmailVerification({ emailVerified: true }), false);
   assert.equal(shouldRequireEmailVerification({ emailVerified: false }, true), false);
+
+  assert.equal(isEmailVerificationPending(null), false);
+  assert.equal(isEmailVerificationPending({ emailVerified: false }), true);
+  assert.equal(isEmailVerificationPending({ emailVerified: true }), false);
+  assert.equal(isEmailVerificationPending({ emailVerified: false }, true), false);
 });
 
 test('mapFirebaseEmailAuthErrorPT maps common Firebase error codes to helpful Portuguese messages', () => {
@@ -161,7 +167,7 @@ test('describeClientPortalLinkState reports accurate status for Gmail and non-Gm
   assert.match(unlinkedGmail.statusText, /Google ou senha/i);
 });
 
-test('buildClientPortalInviteMessage generates step-by-step password signup instructions for non-Gmail clients', () => {
+test('buildClientPortalInviteMessage generates step-by-step immediate password signup instructions for non-Gmail clients', () => {
   const nonGmailMsg = buildClientPortalInviteMessage({
     clientName: 'Carlos Mendes',
     clientEmail: 'CARLOS@HOTMAIL.COM',
@@ -171,7 +177,7 @@ test('buildClientPortalInviteMessage generates step-by-step password signup inst
   assert.match(nonGmailMsg, /não é Gmail/i);
   assert.match(nonGmailMsg, /Criar cadastro/);
   assert.match(nonGmailMsg, /carlos@hotmail\.com/);
-  assert.match(nonGmailMsg, /caixa de entrada/i);
+  assert.match(nonGmailMsg, /acesso é imediato/i);
 
   const gmailMsg = buildClientPortalInviteMessage({
     clientName: 'Maria Souza',

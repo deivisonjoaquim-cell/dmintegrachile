@@ -82,7 +82,6 @@ export async function publishUserPresenceHeartbeat(params: {
   force?: boolean;
 }): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== params.profile.uid) return;
-  if (auth.currentUser.emailVerified !== true) return;
   if (isQuotaCooldownActive()) return;
 
   const nowMs = Date.now();

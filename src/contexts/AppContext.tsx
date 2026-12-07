@@ -16,7 +16,6 @@ import {
   mapFirebaseEmailAuthErrorPT,
   normalizeAuthEmail,
   normalizeAuthName,
-  shouldRequireEmailVerification,
 } from '../utils/clientEmailAuth';
 import { useTheme } from './ThemeContext';
 import {
@@ -544,7 +543,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // eliminando erros de permissão pós-login e a necessidade de "Sincronizar permissões".
     await fbUser.getIdToken(true).catch(() => undefined);
 
-    let isAdminEmail = isPrimaryAdminEmail(normalizedEmail);
+    const isEmailVerified = fbUser.emailVerified === true;
+    let isAdminEmail = isEmailVerified && isPrimaryAdminEmail(normalizedEmail);
 
     if (isAdminEmail) {
       clearAdminVerificationCache();
@@ -558,7 +558,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    if (!isAdminEmail) {
+    if (!isAdminEmail && isEmailVerified) {
       try {
         const token = await fbUser.getIdToken();
         const resp = await fetch('/api/auth/check-admin', {
@@ -1029,22 +1029,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      if (shouldRequireEmailVerification(user, false)) {
-        clearAdminVerificationCache();
-        portalSyncSeqRef.current += 1;
-        lastSyncedPortalUidRef.current = null;
-        attemptedClientLinkKeysRef.current.clear();
-        setNeedsEmailVerification(true);
-        setUserProfile(null);
-        setPortalClientIfChanged(null);
-        setPortalLeads([]);
-        setPortalLinkAttemptExhausted(false);
-        setPortalAccessLoading(false);
-        setAuthError(null);
-        setAuthLoading(false);
-        return;
-      }
-
       setNeedsEmailVerification(false);
       setAuthLoading(true);
       try {
@@ -1126,16 +1110,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await updateProfile(result.user, { displayName: normalizedName }).catch(() => undefined);
         }
 
-        if (shouldRequireEmailVerification(result.user, false)) {
-          await sendEmailVerification(result.user).catch(() => undefined);
-          if (seq === authSyncSeqRef.current) {
-            setFirebaseUser(result.user);
-            setNeedsEmailVerification(true);
-            setUserProfile(null);
-            setAuthLoading(false);
-          }
-          return { ok: true, needsVerification: true, profile: null };
-        }
+        // Dispara o e-mail de verificação em segundo plano de forma opcional (não bloqueante):
+        // provedores fora do Gmail podem descartar o remetente padrão do Firebase, então o cliente
+        // entra imediatamente na conta e pode ter o processo liberado manualmente pelo Admin.
+        const continueUrl =
+          typeof window !== 'undefined' ? `${window.location.origin}/acompanhar` : undefined;
+        void (continueUrl
+          ? sendEmailVerification(result.user, { url: continueUrl }).catch(() =>
+              sendEmailVerification(result.user).catch(() => undefined),
+            )
+          : sendEmailVerification(result.user).catch(() => undefined));
 
         setNeedsEmailVerification(false);
         setAuthLoading(true);
@@ -1172,16 +1156,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const seq = ++authSyncSeqRef.current;
         attemptedClientLinkKeysRef.current.clear();
         setPortalLinkAttemptExhausted(false);
-
-        if (shouldRequireEmailVerification(result.user, false)) {
-          if (seq === authSyncSeqRef.current) {
-            setFirebaseUser(result.user);
-            setNeedsEmailVerification(true);
-            setUserProfile(null);
-            setAuthLoading(false);
-          }
-          return { ok: true, needsVerification: true, profile: null };
-        }
 
         setNeedsEmailVerification(false);
         setAuthLoading(true);
@@ -1226,6 +1200,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: false, error: 'Nenhuma sessão encontrada. Faça login novamente.' };
     }
     try {
+      const continueUrl =
+        typeof window !== 'undefined' ? `${window.location.origin}/acompanhar` : undefined;
+      if (continueUrl) {
+        try {
+          await sendEmailVerification(current, { url: continueUrl });
+          return { ok: true };
+        } catch (innerErr) {
+          const innerCode =
+            typeof innerErr === 'object' && innerErr !== null && 'code' in innerErr
+              ? String((innerErr as { code?: unknown }).code || '')
+              : '';
+          if (!innerCode.includes('unauthorized-continue-uri') && !innerCode.includes('invalid-continue-uri')) {
+            throw innerErr;
+          }
+        }
+      }
       await sendEmailVerification(current);
       return { ok: true };
     } catch (err) {

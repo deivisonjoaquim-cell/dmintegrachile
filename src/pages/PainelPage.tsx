@@ -483,11 +483,18 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   }, []);
 
   const handleCreateAndUnlockRegisteredUser = useCallback(
-    async (input: { uid: string; nome: string; email: string; whatsapp?: string }) => {
+    async (input: {
+      uid: string;
+      nome: string;
+      email: string;
+      whatsapp?: string;
+      modalidadeConsultoria?: 'completa' | 'orientativa';
+    }) => {
       if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
       const nowIso = new Date().toISOString();
       const clientId = makeId('cli');
       const normalizedEmail = input.email.trim().toLowerCase();
+      const modality = input.modalidadeConsultoria || 'completa';
       const newClient: Client = {
         id: clientId,
         nomeCompleto: input.nome.trim() || normalizedEmail.split('@')[0] || 'Cliente',
@@ -497,7 +504,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         userId: input.uid,
         portalLiberado: true,
         statusAcessoPortal: 'Liberado',
-        modalidadeConsultoria: 'completa',
+        modalidadeConsultoria: modality,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -511,8 +518,28 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       await setClientPortalAccessAudited({
         client: newClient,
         portalLiberado: true,
-        modalidadeConsultoria: 'completa',
+        modalidadeConsultoria: modality,
         role: userProfile.role,
+        targetUserUid: input.uid,
+      });
+      await handleRefreshAll();
+    },
+    [userProfile, handleRefreshAll],
+  );
+
+  const handleLinkAndUnlockClientFromPresence = useCallback(
+    async (
+      targetClient: Client,
+      targetUid: string,
+      modalidade?: 'completa' | 'orientativa',
+    ) => {
+      if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
+      await setClientPortalAccessAudited({
+        client: targetClient,
+        portalLiberado: true,
+        modalidadeConsultoria: modalidade || targetClient.modalidadeConsultoria || 'completa',
+        role: userProfile.role,
+        targetUserUid: targetUid,
       });
       await handleRefreshAll();
     },
@@ -520,13 +547,14 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   );
 
   const handleToggleClientPortalFromPresence = useCallback(
-    async (targetClient: Client) => {
+    async (targetClient: Client, targetUid?: string) => {
       if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
       await setClientPortalAccessAudited({
         client: targetClient,
         portalLiberado: !targetClient.portalLiberado,
         modalidadeConsultoria: targetClient.modalidadeConsultoria || 'completa',
         role: userProfile.role,
+        ...(targetUid ? { targetUserUid: targetUid } : {}),
       });
       await handleRefreshAll();
     },
@@ -2632,6 +2660,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     liveError={presenceLiveError}
                     onOpenClientDrawer={(clientId) => setPanelDrawerClientId(clientId)}
                     onCreateAndUnlockClient={handleCreateAndUnlockRegisteredUser}
+                    onLinkAndUnlockClient={handleLinkAndUnlockClientFromPresence}
                     onTogglePortalClient={handleToggleClientPortalFromPresence}
                     onRefreshWorkspace={handleRefreshAll}
                   />

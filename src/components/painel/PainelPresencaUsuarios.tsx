@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Globe,
   KeyRound,
+  Link2,
   Lock,
   Mail,
   MessageCircle,
@@ -19,8 +20,9 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
-import type { Client, Lead, UserPresence, UserProfile, UserRole } from '../../types/domain';
+import type { Client, Lead, PaidConsultancyModality, UserPresence, UserProfile, UserRole } from '../../types/domain';
 import {
   buildUserActivityDirectory,
   filterUserActivityRows,
@@ -42,8 +44,14 @@ interface PainelPresencaUsuariosProps {
     nome: string;
     email: string;
     whatsapp?: string;
+    modalidadeConsultoria?: PaidConsultancyModality;
   }) => Promise<void>;
-  onTogglePortalClient: (client: Client) => Promise<void>;
+  onLinkAndUnlockClient: (
+    client: Client,
+    uid: string,
+    modalidadeConsultoria?: PaidConsultancyModality,
+  ) => Promise<void>;
+  onTogglePortalClient: (client: Client, targetUid?: string) => Promise<void>;
   onRefreshWorkspace: () => Promise<void>;
 }
 
@@ -89,6 +97,7 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
   liveError,
   onOpenClientDrawer,
   onCreateAndUnlockClient,
+  onLinkAndUnlockClient,
   onTogglePortalClient,
   onRefreshWorkspace,
 }) => {
@@ -97,6 +106,10 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [linkModalRow, setLinkModalRow] = useState<UserActivityDirectoryRow | null>(null);
+  const [linkClientSearch, setLinkClientSearch] = useState('');
+  const [linkModality, setLinkModality] = useState<PaidConsultancyModality>('completa');
 
   // Atualiza rótulos relativos ("há 2 min", "Online agora") a cada 30s sem nenhuma leitura no Firestore
   useEffect(() => {
@@ -128,6 +141,18 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
     [directory.rows],
   );
 
+  const linkableClients = useMemo(() => {
+    const activeClients = clients.filter((c) => !c.arquivado);
+    const term = linkClientSearch.trim().toLowerCase();
+    if (!term) return activeClients.slice(0, 40);
+    return activeClients
+      .filter((c) => {
+        const hay = `${c.nomeCompleto || ''} ${c.email || ''} ${c.cpf || ''} ${c.whatsapp || ''}`.toLowerCase();
+        return hay.includes(term);
+      })
+      .slice(0, 40);
+  }, [clients, linkClientSearch]);
+
   const canManageAccess = role === 'admin' || role === 'consultor';
 
   const handleRefresh = async () => {
@@ -140,15 +165,44 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
     }
   };
 
-  const handleCreateAndUnlock = async (row: UserActivityDirectoryRow) => {
+  const handleCreateAndUnlock = async (
+    row: UserActivityDirectoryRow,
+    modalidade: PaidConsultancyModality = 'completa',
+  ) => {
     setBusyUid(row.uid);
+    setActionFeedback(null);
     try {
       await onCreateAndUnlockClient({
         uid: row.uid,
         nome: row.nome,
         email: row.email,
         whatsapp: row.linkedLead?.whatsapp || '',
+        modalidadeConsultoria: modalidade,
       });
+      setActionFeedback(`Ficha criada e Portal do Cliente liberado manualmente para ${row.nome} (${row.email}).`);
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleLinkAndUnlock = async (
+    row: UserActivityDirectoryRow,
+    targetClient: Client,
+    modalidade?: PaidConsultancyModality,
+  ) => {
+    setBusyUid(row.uid);
+    setActionFeedback(null);
+    try {
+      await onLinkAndUnlockClient(
+        targetClient,
+        row.uid,
+        modalidade || targetClient.modalidadeConsultoria || 'completa',
+      );
+      setLinkModalRow(null);
+      setLinkClientSearch('');
+      setActionFeedback(
+        `Conta ${row.email} vinculada manualmente à ficha de ${targetClient.nomeCompleto} com Portal do Cliente liberado.`,
+      );
     } finally {
       setBusyUid(null);
     }
@@ -157,8 +211,15 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
   const handleTogglePortal = async (row: UserActivityDirectoryRow) => {
     if (!row.linkedClient) return;
     setBusyUid(row.uid);
+    setActionFeedback(null);
     try {
-      await onTogglePortalClient(row.linkedClient);
+      const willUnlock = !row.linkedClient.portalLiberado;
+      await onTogglePortalClient(row.linkedClient, willUnlock ? row.uid : undefined);
+      setActionFeedback(
+        willUnlock
+          ? `Portal do Cliente liberado manualmente para ${row.nome} (${row.email}).`
+          : `Portal do Cliente bloqueado para ${row.nome}.`,
+      );
     } finally {
       setBusyUid(null);
     }
@@ -222,6 +283,23 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
       {liveError && (
         <div className="rounded-xl border border-amber-300/60 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-950/25 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           Aviso na escuta em tempo real: {liveError}
+        </div>
+      )}
+
+      {actionFeedback && (
+        <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 size={14} className="shrink-0" />
+            {actionFeedback}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="text-emerald-700 dark:text-emerald-300 hover:opacity-75"
+            aria-label="Fechar aviso"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -418,28 +496,48 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
                             <ExternalLink size={12} />
                             Abrir Ficha
                           </button>
-                          {canManageAccess && !row.linkedClient.portalLiberado && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleTogglePortal(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
-                            >
-                              <Unlock size={12} />
-                              {isBusy ? 'Liberando...' : 'Liberar Portal'}
-                            </button>
-                          )}
+                          {canManageAccess &&
+                            (!row.linkedClient.portalLiberado || row.linkedClient.userId !== row.uid) && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleLinkAndUnlock(row, row.linkedClient!)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                              >
+                                <Unlock size={12} />
+                                {isBusy
+                                  ? 'Liberando...'
+                                  : row.linkedClient.userId !== row.uid
+                                    ? 'Vincular & Liberar'
+                                    : 'Liberar Portal'}
+                              </button>
+                            )}
                         </>
                       ) : canManageAccess && row.role === 'cliente' ? (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleCreateAndUnlock(row)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
-                        >
-                          <UserPlus size={12} />
-                          {isBusy ? 'Criando ficha...' : 'Criar & Liberar Portal'}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleCreateAndUnlock(row)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                          >
+                            <UserPlus size={12} />
+                            {isBusy ? 'Criando ficha...' : 'Criar & Liberar Portal'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setLinkModalRow(row);
+                              setLinkClientSearch(row.nome || '');
+                              setLinkModality('completa');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1726] text-[#0A192F] dark:text-[#E2E8F0] hover:border-[#C9A86A] transition-colors disabled:opacity-60"
+                          >
+                            <Link2 size={12} />
+                            Vincular ficha
+                          </button>
+                        </>
                       ) : null}
 
                       {whatsappHref && (
@@ -664,7 +762,12 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
                       {/* Coluna 4: Cadastro & CRM */}
                       <td className="py-3.5 px-4 align-top whitespace-nowrap">
                         <div className="space-y-1">
-                          {row.crmLinkStatus === 'portal_liberado' ? (
+                          {row.linkedClient && row.linkedClient.userId !== row.uid ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                              <Link2 size={12} />
+                              Vínculo manual pendente
+                            </span>
+                          ) : row.crmLinkStatus === 'portal_liberado' ? (
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                               <CheckCircle2 size={12} />
                               Portal Liberado
@@ -704,7 +807,17 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
                                 <ExternalLink size={11} />
                                 Ficha
                               </button>
-                              {canManageAccess && (
+                              {canManageAccess && row.linkedClient.userId !== row.uid ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleLinkAndUnlock(row, row.linkedClient!)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                                >
+                                  <Link2 size={11} />
+                                  {isBusy ? 'Vinculando...' : 'Vincular & Liberar'}
+                                </button>
+                              ) : canManageAccess ? (
                                 <button
                                   type="button"
                                   disabled={isBusy}
@@ -727,18 +840,33 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
                                     </>
                                   )}
                                 </button>
-                              )}
+                              ) : null}
                             </>
                           ) : canManageAccess && row.role === 'cliente' ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleCreateAndUnlock(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] hover:opacity-90 transition-opacity disabled:opacity-60"
-                            >
-                              <UserPlus size={11} />
-                              {isBusy ? 'Criando...' : 'Criar & Liberar'}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleCreateAndUnlock(row)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] hover:opacity-90 transition-opacity disabled:opacity-60"
+                              >
+                                <UserPlus size={11} />
+                                {isBusy ? 'Criando...' : 'Criar & Liberar'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setLinkModalRow(row);
+                                  setLinkClientSearch(row.nome || '');
+                                  setLinkModality('completa');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-white/10 bg-white dark:bg-[#081322] text-[#0A192F] dark:text-[#E2E8F0] hover:border-[#C9A86A] transition-colors disabled:opacity-60"
+                              >
+                                <Link2 size={11} />
+                                Vincular ficha
+                              </button>
+                            </>
                           ) : null}
 
                           {whatsappHref && (
@@ -762,6 +890,141 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
           </div>
         )}
       </section>
+
+      {/* Modal: Vincular conta cadastrada a uma ficha CRM existente e liberar manualmente */}
+      {linkModalRow && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="link-client-modal-title"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D1A2B] shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-start justify-between gap-3">
+              <div>
+                <h3 id="link-client-modal-title" className="text-base font-bold text-[#0A192F] dark:text-white">
+                  Liberar &amp; Vincular Conta Manualmente
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-0.5">
+                  Conta selecionada: <strong className="text-[#0A192F] dark:text-[#E2E8F0]">{linkModalRow.nome}</strong> ({linkModalRow.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkModalRow(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#0A192F] dark:text-[#E2E8F0]">
+                  Modalidade a liberar
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { id: 'completa', label: 'Consultoria Completa' },
+                      { id: 'orientativa', label: 'Consultoria Orientativa' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setLinkModality(opt.id)}
+                      className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                        linkModality === opt.id
+                          ? 'bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] border-transparent'
+                          : 'bg-white dark:bg-[#081322] text-slate-700 dark:text-[#CBD5E1] border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#0A192F] dark:text-[#E2E8F0]">
+                  Escolha uma ficha existente no CRM (mesmo com outro e-mail)
+                </label>
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-[#64748B]"
+                  />
+                  <input
+                    type="text"
+                    value={linkClientSearch}
+                    onChange={(e) => setLinkClientSearch(e.target.value)}
+                    placeholder="Buscar cliente por nome, e-mail ou CPF..."
+                    className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-[#081322] text-[#0A192F] dark:text-white focus:outline-none focus:border-[#C9A86A]"
+                  />
+                </div>
+              </div>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/80 dark:divide-white/[0.06] rounded-xl border border-slate-200 dark:border-white/[0.08]">
+                {linkableClients.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
+                    Nenhuma ficha CRM encontrada para essa busca.
+                  </div>
+                ) : (
+                  linkableClients.map((client) => {
+                    const isBusy = busyUid === linkModalRow.uid;
+                    return (
+                      <div
+                        key={client.id}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#0A192F] dark:text-white truncate">
+                            {client.nomeCompleto}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
+                            {client.email || 'Sem e-mail'} {client.cpf ? `· CPF ${client.cpf}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleLinkAndUnlock(linkModalRow, client, linkModality)}
+                          className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                        >
+                          <Unlock size={11} />
+                          {isBusy ? 'Liberando...' : 'Vincular & Liberar'}
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                  Ou crie uma ficha nova direto para este usuário:
+                </span>
+                <button
+                  type="button"
+                  disabled={busyUid === linkModalRow.uid}
+                  onClick={async () => {
+                    const target = linkModalRow;
+                    setLinkModalRow(null);
+                    await handleCreateAndUnlock(target, linkModality);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] hover:opacity-90 disabled:opacity-60"
+                >
+                  <UserPlus size={12} />
+                  Criar ficha nova &amp; Liberar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+
