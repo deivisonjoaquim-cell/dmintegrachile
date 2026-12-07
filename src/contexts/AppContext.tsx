@@ -62,6 +62,15 @@ import {
   type PortalLifecycleStage,
 } from '../utils/portalAccess';
 import {
+  PRESENCE_HEARTBEAT_INTERVAL_MS,
+  resolveAuthProviderFromFirebaseUser,
+} from '../utils/userPresenceModel';
+import {
+  markUserPresenceOffline,
+  publishUserPresenceHeartbeat,
+  subscribeClientPortalTabChanges,
+} from '../services/presenceService';
+import {
   countPendingOfflineItems,
   getLocalAiRuntimeNotice,
   hydratePendingDiagnosticsFromIdb,
@@ -93,6 +102,7 @@ import type {
   Lead,
   LegalSource,
   PartnerPublic,
+  PresencePortalStage,
   SiteContent,
   UserProfile,
   UserRole,
@@ -574,6 +584,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email: normalizedEmail,
       displayName: fbUser.displayName,
       photoURL: fbUser.photoURL,
+      authProvider: resolveAuthProviderFromFirebaseUser(fbUser),
       isAdminEmail,
       existingData: snap.exists() ? (snap.data() as Partial<UserProfile>) : null,
       nowIso: now,
@@ -915,6 +926,77 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, [authLoading, portalAccessLoading, userProfile, portalAccess, portalLinkAttemptExhausted]);
 
+  // Monitoramento leve de presença em tempo real (`userPresence/{uid}`) para visibilidade no Painel ADM
+  const presencePortalStage = useMemo<PresencePortalStage>(() => {
+    if (!userProfile || userProfile.role !== 'cliente') return 'staff';
+    if (portalStage === 'contratado') return 'contratado';
+    if (portalStage === 'pendente') return 'pendente_liberacao';
+    return 'gratuito';
+  }, [userProfile, portalStage]);
+
+  useEffect(() => {
+    if (!activeAuthUid) return;
+    if (import.meta.env.DEV && isDevE2eActive()) return;
+    if (!auth.currentUser) return;
+
+    const sendHeartbeat = (options?: { force?: boolean; portalTab?: string | null }) => {
+      const currentProfile = userProfileRef.current;
+      const currentFbUser = auth.currentUser;
+      if (!currentProfile || !currentFbUser || currentProfile.uid !== activeAuthUid) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && !options?.force) {
+        return;
+      }
+      const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+      void publishUserPresenceHeartbeat({
+        profile: currentProfile,
+        authProvider: resolveAuthProviderFromFirebaseUser(currentFbUser),
+        pathname,
+        portalTab: options?.portalTab,
+        portalStage: presencePortalStage,
+        online: true,
+        force: options?.force,
+      });
+    };
+
+    sendHeartbeat({ force: true });
+
+    const onRouteChange = () => sendHeartbeat({ force: true });
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        sendHeartbeat({ force: true });
+      }
+    };
+    const unsubPortalTab = subscribeClientPortalTabChanges((nextTab) => {
+      sendHeartbeat({ force: true, portalTab: nextTab });
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('dm:route-change', onRouteChange);
+      window.addEventListener('popstate', onRouteChange);
+      window.addEventListener('hashchange', onRouteChange);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    const timer = window.setInterval(() => {
+      sendHeartbeat({ force: false });
+    }, PRESENCE_HEARTBEAT_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(timer);
+      unsubPortalTab();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('dm:route-change', onRouteChange);
+        window.removeEventListener('popstate', onRouteChange);
+        window.removeEventListener('hashchange', onRouteChange);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
+  }, [activeAuthUid, presencePortalStage, userProfile?.clientId, userProfile?.role]);
+
   useEffect(() => {
     if (import.meta.env.DEV && isDevE2eActive()) {
       const devProfile = getDevE2eAuthProfile();
@@ -1210,6 +1292,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setUserProfile(null);
       setFirebaseUser(null);
       return;
+    }
+    const closingProfile = userProfileRef.current;
+    const closingProvider = resolveAuthProviderFromFirebaseUser(auth.currentUser);
+    if (closingProfile && auth.currentUser) {
+      await Promise.race([
+        markUserPresenceOffline(closingProfile, closingProvider),
+        new Promise<void>((resolve) => setTimeout(resolve, 650)),
+      ]).catch(() => undefined);
     }
     // Limpa o estado de autenticação ANTES de revogar o token no Firebase Auth para que
     // todos os listeners `onSnapshot` ativos sejam desmontados sem disparar rajadas de `permission-denied`.

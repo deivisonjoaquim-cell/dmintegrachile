@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Moon,
   Plus,
+  Radio,
   RefreshCw,
   Scale,
   Search,
@@ -94,15 +95,30 @@ const PainelParceirosLegal = lazyWithRetry(() =>
 const AdminB2BProspectionTab = lazyWithRetry(() =>
   import('../components/painel/AdminB2BProspectionTab').then((m) => ({ default: m.AdminB2BProspectionTab })),
 );
+const PainelPresencaUsuarios = lazyWithRetry(() =>
+  import('../components/painel/PainelPresencaUsuarios').then((m) => ({ default: m.PainelPresencaUsuarios })),
+);
 import { subscribeStaffDocumentChat } from '../services/chatService';
+import { subscribeLivePresenceAndUsers } from '../services/presenceService';
 import { reportAppError } from '../services/errorService';
 import {
   fetchAllSiteContentStaff,
   fetchStaffWorkspaceData,
   makeId,
   saveDocumentAudited,
+  setClientPortalAccessAudited,
 } from '../services/firestoreService';
-import type { CommunicationLog, Lead, SiteContent, Task, UserRole } from '../types/domain';
+import type {
+  Client,
+  CommunicationLog,
+  Lead,
+  SiteContent,
+  Task,
+  UserPresence,
+  UserProfile,
+  UserRole,
+} from '../types/domain';
+import { buildUserActivityDirectory } from '../utils/userPresenceModel';
 import { calcularUrgencias } from '../utils/caseMetrics';
 import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
@@ -286,6 +302,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const [workspace, setWorkspace] = useState<Awaited<ReturnType<typeof fetchStaffWorkspaceData>> | null>(null);
   const [liveChatLogs, setLiveChatLogs] = useState<CommunicationLog[]>([]);
   const [proposalsLiveSyncedAt, setProposalsLiveSyncedAt] = useState<Date | null>(null);
+  const [liveRegisteredUsers, setLiveRegisteredUsers] = useState<UserProfile[]>([]);
+  const [livePresenceList, setLivePresenceList] = useState<UserPresence[]>([]);
+  const [presenceLiveSyncedAt, setPresenceLiveSyncedAt] = useState<Date | null>(null);
+  const [presenceLiveError, setPresenceLiveError] = useState<string | null>(null);
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   // Keep realtime=false here so clients and leads are not double-read alongside fetchStaffWorkspaceData
   const firestore = useFirestore({ realtime: false });
 
@@ -355,6 +376,38 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     return () => unsub();
   }, [authLoading, isStaff]);
 
+  useEffect(() => {
+    if (authLoading || !isStaff || (role !== 'admin' && role !== 'consultor')) {
+      setLiveRegisteredUsers([]);
+      setLivePresenceList([]);
+      setPresenceLiveSyncedAt(null);
+      setPresenceLiveError(null);
+      return;
+    }
+    const unsub = subscribeLivePresenceAndUsers(role, {
+      onUsers: (usersList) => {
+        setLiveRegisteredUsers(usersList);
+        setPresenceLiveSyncedAt(new Date());
+        setPresenceLiveError(null);
+      },
+      onPresence: (presenceDocs) => {
+        setLivePresenceList(presenceDocs);
+        setPresenceLiveSyncedAt(new Date());
+        setPresenceLiveError(null);
+      },
+      onError: (msg) => {
+        setPresenceLiveError(msg);
+      },
+    });
+    const tick = window.setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 30_000);
+    return () => {
+      window.clearInterval(tick);
+      unsub();
+    };
+  }, [authLoading, isStaff, role]);
+
   // Chamada após edições/criações em modais e abas: usa cache atualizado in-place ou recarrega apenas coleções alteradas
   const handleRefreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -409,6 +462,76 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       communicationLogs: mergedCommunicationLogs,
     };
   }, [workspace, userProfile, liveChatLogs]);
+
+  const liveActivityDirectory = useMemo(
+    () =>
+      buildUserActivityDirectory({
+        users: liveRegisteredUsers,
+        presenceList: livePresenceList,
+        clients: effectiveWorkspace?.clients || [],
+        leads: effectiveWorkspace?.leads || [],
+        nowMs: presenceNowMs,
+      }),
+    [liveRegisteredUsers, livePresenceList, effectiveWorkspace?.clients, effectiveWorkspace?.leads, presenceNowMs],
+  );
+
+  const handleOpenPresenceMonitor = useCallback(() => {
+    setActiveHub('config');
+    setConfigTab('presenca');
+    setSelectedCaseId(null);
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleCreateAndUnlockRegisteredUser = useCallback(
+    async (input: { uid: string; nome: string; email: string; whatsapp?: string }) => {
+      if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
+      const nowIso = new Date().toISOString();
+      const clientId = makeId('cli');
+      const normalizedEmail = input.email.trim().toLowerCase();
+      const newClient: Client = {
+        id: clientId,
+        nomeCompleto: input.nome.trim() || normalizedEmail.split('@')[0] || 'Cliente',
+        cpf: '',
+        email: normalizedEmail,
+        whatsapp: (input.whatsapp || '').trim(),
+        userId: input.uid,
+        portalLiberado: true,
+        statusAcessoPortal: 'Liberado',
+        modalidadeConsultoria: 'completa',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      await saveDocumentAudited(
+        'clients',
+        clientId,
+        newClient as unknown as Record<string, unknown>,
+        true,
+        userProfile.role,
+      );
+      await setClientPortalAccessAudited({
+        client: newClient,
+        portalLiberado: true,
+        modalidadeConsultoria: 'completa',
+        role: userProfile.role,
+      });
+      await handleRefreshAll();
+    },
+    [userProfile, handleRefreshAll],
+  );
+
+  const handleToggleClientPortalFromPresence = useCallback(
+    async (targetClient: Client) => {
+      if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
+      await setClientPortalAccessAudited({
+        client: targetClient,
+        portalLiberado: !targetClient.portalLiberado,
+        modalidadeConsultoria: targetClient.modalidadeConsultoria || 'completa',
+        role: userProfile.role,
+      });
+      await handleRefreshAll();
+    },
+    [userProfile, handleRefreshAll],
+  );
 
   // Sanitiza e persiste a última aba ativa na sessão respeitando RBAC
   useEffect(() => {
@@ -978,9 +1101,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     activeHub,
     activeHubLabel:
       activeHub === 'config'
-        ? configTab.startsWith('admin_')
-          ? 'Configurações'
-          : 'Rede & Ferramentas'
+        ? configTab === 'presenca'
+          ? 'Visão Geral'
+          : configTab.startsWith('admin_')
+            ? 'Configurações'
+            : 'Rede & Ferramentas'
         : activeHubMeta?.label || 'Hoje',
     activeStageItem,
     activeSubTabLabel,
@@ -1077,6 +1202,53 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   </button>
                 );
               })}
+            {(role === 'admin' || role === 'consultor') && (() => {
+              const isActive = activeHub === 'config' && configTab === 'presenca';
+              const onlinePortal = liveActivityDirectory.kpis.onlineInClientPortalCount;
+              const onlineTotal = liveActivityDirectory.kpis.onlineNowCount;
+              const badgeCount = onlinePortal > 0 ? onlinePortal : onlineTotal;
+              return (
+                <button
+                  type="button"
+                  data-testid="sidebar-nav-presenca"
+                  title="Ver todos os usuários cadastrados, quem está online agora e quem está usando o Portal do Cliente"
+                  onClick={handleOpenPresenceMonitor}
+                  className={`w-full flex items-center ${
+                    sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
+                  } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                    isActive
+                      ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                      : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                  }`}
+                  style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={`relative ${isActive ? 'text-[#E5C76B]' : onlinePortal > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+                      <Radio className="w-4 h-4 shrink-0" />
+                      {onlineTotal > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0D1422]" />
+                      )}
+                    </span>
+                    {!sidebarCollapsed && <span className="truncate whitespace-nowrap">Acessos &amp; Online</span>}
+                  </span>
+                  {!sidebarCollapsed && (
+                    <span
+                      className={`font-mono text-xs font-bold tabular-nums shrink-0 inline-flex items-center gap-1 ${
+                        isActive
+                          ? 'text-[#E5C76B]'
+                          : onlinePortal > 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : onlineTotal > 0
+                              ? 'text-[#0F3D91] dark:text-[#60A5FA]'
+                              : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {badgeCount > 0 ? `${badgeCount} on` : liveActivityDirectory.kpis.totalRegistered}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
           </div>
 
           {/* Bloco 2: Fluxo Operacional em Ordem Cronológica de Etapas (1 a N) */}
@@ -1691,6 +1863,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                         );
                       })}
                   </div>
+                  {(role === 'admin' || role === 'consultor') && (
+                    <button
+                      type="button"
+                      onClick={handleOpenPresenceMonitor}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+                        activeHub === 'config' && configTab === 'presenca'
+                          ? 'text-white'
+                          : 'text-[#0B1F33] dark:text-slate-200 bg-[#FAF9F6] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B]'
+                      }`}
+                      style={
+                        activeHub === 'config' && configTab === 'presenca'
+                          ? { backgroundColor: 'var(--color-primary)' }
+                          : undefined
+                      }
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <Radio className="w-4 h-4 shrink-0 text-emerald-500" />
+                        <span className="truncate">Acessos &amp; Online</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px]">
+                        {liveActivityDirectory.kpis.onlineNowCount > 0
+                          ? `${liveActivityDirectory.kpis.onlineNowCount} on`
+                          : liveActivityDirectory.kpis.totalRegistered}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -2195,6 +2393,26 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onNavigateSection={handleNavigateLegacySection}
                   onQuickCreate={triggerQuickCreate}
                   onRefresh={handleRefreshAll}
+                  livePresenceSummary={
+                    role === 'admin' || role === 'consultor'
+                      ? {
+                          onlineInClientPortalCount: liveActivityDirectory.kpis.onlineInClientPortalCount,
+                          onlineNowCount: liveActivityDirectory.kpis.onlineNowCount,
+                          totalRegistered: liveActivityDirectory.kpis.totalRegistered,
+                          newLast7DaysCount: liveActivityDirectory.kpis.newLast7DaysCount,
+                          unlinkedClientsCount: liveActivityDirectory.kpis.unlinkedClientsCount,
+                          activePortalUsers: liveActivityDirectory.onlineInPortalRows.map((r) => ({
+                            uid: r.uid,
+                            nome: r.nome,
+                            currentSection: r.currentSection,
+                            authProviderLabel: r.authProviderLabel,
+                          })),
+                        }
+                      : undefined
+                  }
+                  onOpenPresenceMonitor={
+                    role === 'admin' || role === 'consultor' ? handleOpenPresenceMonitor : undefined
+                  }
                 />
               )}
 
@@ -2401,6 +2619,24 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               )}
 
               {/* HUB 7: RECURSOS & CONFIGURAÇÕES */}
+              {activeHub === 'config' &&
+                configTab === 'presenca' &&
+                (role === 'admin' || role === 'consultor') && (
+                  <PainelPresencaUsuarios
+                    role={userProfile.role}
+                    users={liveRegisteredUsers}
+                    presenceList={livePresenceList}
+                    clients={effectiveWorkspace.clients}
+                    leads={effectiveWorkspace.leads}
+                    liveSyncedAt={presenceLiveSyncedAt}
+                    liveError={presenceLiveError}
+                    onOpenClientDrawer={(clientId) => setPanelDrawerClientId(clientId)}
+                    onCreateAndUnlockClient={handleCreateAndUnlockRegisteredUser}
+                    onTogglePortalClient={handleToggleClientPortalFromPresence}
+                    onRefreshWorkspace={handleRefreshAll}
+                  />
+                )}
+
               {activeHub === 'config' && configTab === 'ferramentas' && (
                 <PainelFerramentas
                   role={userProfile.role}

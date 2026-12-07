@@ -60,6 +60,7 @@ const VALID_FINANCEIRO_TABS = new Set<FinanceiroSubTab>([
 ]);
 
 const VALID_CONFIG_TABS = new Set<ConfigSubTab>([
+  'presenca',
   'ferramentas',
   'apostila_apresentacoes',
   'parceiros',
@@ -136,7 +137,7 @@ export function sanitizePanelRouteForRole(
   ) {
     configTab = 'ferramentas';
   }
-  if (!canManageBusiness && (configTab === 'parceiros' || configTab === 'legal')) {
+  if (!canManageBusiness && (configTab === 'presenca' || configTab === 'parceiros' || configTab === 'legal')) {
     configTab = 'ferramentas';
   }
 

@@ -257,6 +257,8 @@ service cloud.firestore {
         && data.status in ['ativo', 'pendente', 'inativo']
         && isOptString(data, 'fotoUrl', 2000)
         && isOptString(data, 'clientId', 128)
+        && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
+        && isOptString(data, 'lastLoginAt', 64)
         && isOptString(data, 'quemSomosBio', 5000)
         && isOptString(data, 'quemSomosFormacao', 2000)
         && isOptString(data, 'quemSomosExperiencia', 2000)
@@ -1122,7 +1124,43 @@ service cloud.firestore {
         && data.status in ['ativo', 'pendente']
         && isOptString(data, 'fotoUrl', 2000)
         && isOptString(data, 'clientId', 128)
+        && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
+        && isOptString(data, 'lastLoginAt', 64)
         && isOptString(data, 'updatedAt', 64);
+    }
+
+    function isValidUserPresence(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'nome', 'email', 'role', 'online', 'inClientPortal',
+          'currentPath', 'currentSection', 'deviceType',
+          'lastSeenAt', 'lastSeenMs', 'sessionStartedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nome', 'email', 'role', 'authProvider', 'clientId',
+          'online', 'inClientPortal', 'portalStage',
+          'currentPath', 'currentSection', 'deviceType',
+          'lastSeenAt', 'lastSeenMs', 'sessionStartedAt', 'updatedAt'
+        ])
+        && isReqString(data, 'uid', 1, 128)
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && isReqString(data, 'nome', 1, 200)
+        && isReqString(data, 'email', 3, 200)
+        && matchesSignedInEmail(data.email)
+        && data.role in ['admin', 'consultor', 'assistente', 'cliente']
+        && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
+        && isOptString(data, 'clientId', 128)
+        && data.online is bool
+        && data.inClientPortal is bool
+        && (!('portalStage' in data) || data.portalStage == null || data.portalStage in ['gratuito', 'pendente_liberacao', 'contratado', 'staff'])
+        && isReqString(data, 'currentPath', 1, 160)
+        && isReqString(data, 'currentSection', 1, 120)
+        && data.deviceType in ['desktop', 'mobile', 'tablet']
+        && isReqString(data, 'lastSeenAt', 10, 64)
+        && data.lastSeenMs is number
+        && data.lastSeenMs >= 0
+        && isReqString(data, 'sessionStartedAt', 10, 64)
+        && isReqString(data, 'updatedAt', 10, 64);
     }
 
     function isValidUserClientSelfLink(data, uid) {
@@ -1230,11 +1268,11 @@ service cloud.firestore {
         (isValidUser(incoming()) && (
           isValidatedAdmin() ||
           (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt'])) ||
-          (request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'updatedAt']))
+          (request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt']))
         )) ||
         (request.auth.uid == uid
           && isNonInactiveClientUserData(existing())
-          && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'nome', 'email', 'role', 'clientId', 'status', 'fotoUrl', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'nome', 'email', 'role', 'clientId', 'status', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])
           && (
             isValidUserClientSelfLink(incoming(), uid) ||
             (isValidUserClientSelfLinkFields(incoming(), uid)
@@ -1910,6 +1948,20 @@ service cloud.firestore {
         && isValidatedAdmin()
         && isValidB2BProspectionConfig(incoming());
       allow delete: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
+    }
+
+    // Real-time User Presence & Client Portal Activity Monitor (Owner write, Admin/Consultor read)
+    match /userPresence/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdminOrConsultor());
+      allow list: if isAdminOrConsultor();
+      allow create: if isSignedIn() && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserPresence(incoming(), uid);
+      allow update: if isSignedIn() && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidUserPresence(incoming(), uid)
+        && incoming().uid == existing().uid;
+      allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isValidatedAdmin());
     }
   }
 }

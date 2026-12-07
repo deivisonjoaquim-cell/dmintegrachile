@@ -24,6 +24,7 @@ export type ProcessosSubTab = 'casos' | 'clientes' | 'checklist' | 'dossies';
 export type DocumentacaoSubTab = 'checklist' | 'dossies';
 export type FinanceiroSubTab = 'financeiro' | 'contratos' | 'assinaturas';
 export type ConfigSubTab =
+  | 'presenca'
   | 'ferramentas'
   | 'apostila_apresentacoes'
   | 'legal'
@@ -38,6 +39,7 @@ export type LegacyPanelSection =
   | 'dashboard'
   | 'hoje'
   | 'funil'
+  | 'presenca'
   | 'agenda'
   | 'leads'
   | 'clientes'
@@ -317,6 +319,12 @@ export const FINANCEIRO_SUBTABS: PanelSubTabDefinition<FinanceiroSubTab>[] = [
 
 export const CONFIG_SUBTABS: PanelSubTabDefinition<ConfigSubTab>[] = [
   {
+    id: 'presenca',
+    label: 'Acessos & Online',
+    description: 'Usuários cadastrados, quem está online agora e quem está usando o Portal do Cliente',
+    roles: ['admin', 'consultor'],
+  },
+  {
     id: 'ferramentas',
     label: 'Calculadoras',
     description: 'Prazos SERMIG, câmbio BRL/CLP e simulador de custos',
@@ -464,6 +472,10 @@ export function resolveLegacyPanelRoute(
     case 'contratos':
       return canCommercial
         ? { hub: 'financeiro', financeiroTab: 'contratos' }
+        : { hub: 'hoje' };
+    case 'presenca':
+      return canCommercial
+        ? { hub: 'config', configTab: 'presenca' }
         : { hub: 'hoje' };
     case 'simulador':
       return { hub: 'simulador' };

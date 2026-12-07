@@ -1,4 +1,4 @@
-import type { UserProfile, UserRole } from '../types/domain';
+import type { AuthProviderKind, UserProfile, UserRole } from '../types/domain';
 
 export const STAFF_ROLES: readonly UserRole[] = ['admin', 'consultor', 'assistente'];
 
@@ -15,6 +15,7 @@ export interface ResolveUserProfileInput {
   email: string;
   displayName?: string | null;
   photoURL?: string | null;
+  authProvider?: AuthProviderKind;
   isAdminEmail: boolean;
   existingData?: Partial<UserProfile> | null;
   nowIso: string;
@@ -43,8 +44,10 @@ export function resolveUserProfileFromFirestoreData(
       nome: fallbackName,
       email: normalizedEmail,
       fotoUrl: fallbackPhoto,
+      ...(input.authProvider ? { authProvider: input.authProvider } : {}),
       role: input.isAdminEmail ? 'admin' : 'cliente',
       status: input.isAdminEmail ? 'ativo' : 'pendente',
+      lastLoginAt: input.nowIso,
       createdAt: input.nowIso,
       updatedAt: input.nowIso,
     };
@@ -74,6 +77,9 @@ export function resolveUserProfileFromFirestoreData(
     nome: existing.nome || fallbackName,
     email: (existing.email || normalizedEmail).trim().toLowerCase(),
     fotoUrl: existing.fotoUrl ?? fallbackPhoto,
+    ...(existing.authProvider || input.authProvider
+      ? { authProvider: existing.authProvider || input.authProvider }
+      : {}),
     role: resolvedRole,
     status: resolvedStatus,
     createdAt: existing.createdAt || input.nowIso,

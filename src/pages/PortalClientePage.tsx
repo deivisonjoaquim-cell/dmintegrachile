@@ -55,6 +55,7 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
 import { SkeletonBlock, UiButton } from '../components/ui/DesignSystem';
+import { reportActiveClientPortalTab } from '../services/presenceService';
 import {
   buildCriticalAlertAutoNotification,
   buildCriticalDocumentAlerts,
@@ -225,6 +226,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   } = useApp();
   const { isDark, toggleTheme } = useTheme();
   const [tab, setTab] = useState<PortalTab>(readInitialPortalTab);
+
+  useEffect(() => {
+    reportActiveClientPortalTab(tab);
+    return () => {
+      reportActiveClientPortalTab(null);
+    };
+  }, [tab]);
+
   const [timelinePhaseFocus, setTimelinePhaseFocus] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [client, setClient] = useState<Client | null>(portalClient);

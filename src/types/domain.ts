@@ -52,6 +52,8 @@ export interface MediaAsset {
   createdAt: string;
 }
 
+export type AuthProviderKind = 'google' | 'password' | 'other';
+
 export interface UserProfile {
   uid: string;
   nome: string;
@@ -60,6 +62,8 @@ export interface UserProfile {
   role: UserRole;
   status: UserStatus;
   clientId?: string;
+  authProvider?: AuthProviderKind;
+  lastLoginAt?: string;
   quemSomosBio?: string;
   quemSomosFormacao?: string;
   quemSomosExperiencia?: string;
@@ -68,6 +72,28 @@ export interface UserProfile {
   quemSomosFotoUrl?: string;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export type PresenceDeviceType = 'desktop' | 'mobile' | 'tablet';
+export type PresencePortalStage = 'gratuito' | 'pendente_liberacao' | 'contratado' | 'staff';
+
+export interface UserPresence {
+  uid: string;
+  nome: string;
+  email: string;
+  role: UserRole;
+  authProvider?: AuthProviderKind;
+  clientId?: string;
+  online: boolean;
+  inClientPortal: boolean;
+  portalStage?: PresencePortalStage;
+  currentPath: string;
+  currentSection: string;
+  deviceType: PresenceDeviceType;
+  lastSeenAt: string;
+  lastSeenMs: number;
+  sessionStartedAt: string;
+  updatedAt: string;
 }
 
 export interface CustosPadrao {

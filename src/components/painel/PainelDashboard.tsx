@@ -17,6 +17,7 @@ import {
   Handshake,
   MessageCircle,
   PanelRightOpen,
+  Radio,
   Rocket,
   Scale,
   Search,
@@ -126,6 +127,20 @@ interface PainelDashboardProps {
   onNavigateSection?: (section: LegacyPanelSection) => void;
   onQuickCreate?: (action: 'new_case' | 'new_client' | 'new_partner' | 'agenda' | 'contratos' | 'financeiro') => void;
   onRefresh?: () => Promise<void>;
+  livePresenceSummary?: {
+    onlineInClientPortalCount: number;
+    onlineNowCount: number;
+    totalRegistered: number;
+    newLast7DaysCount: number;
+    unlinkedClientsCount: number;
+    activePortalUsers: Array<{
+      uid: string;
+      nome: string;
+      currentSection: string;
+      authProviderLabel: string;
+    }>;
+  };
+  onOpenPresenceMonitor?: () => void;
 }
 
 type DailyWorkTab = 'hoje' | 'documentos' | 'chat' | 'relatorio';
@@ -165,6 +180,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onNavigateSection,
   onQuickCreate,
   onRefresh,
+  livePresenceSummary,
+  onOpenPresenceMonitor,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
   const [scopeMode, setScopeMode] = useState<'all' | 'mine'>('all');
@@ -670,6 +687,78 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </button>
         )}
       </div>
+
+      {/* Monitor ao Vivo: Quem se cadastrou e quem está usando o Portal do Cliente agora */}
+      {!isAssistente && livePresenceSummary && onOpenPresenceMonitor && (
+        <div
+          className={`rounded-xl border px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition-colors ${
+            livePresenceSummary.onlineInClientPortalCount > 0
+              ? 'border-emerald-500/35 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08]'
+              : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div
+              className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
+                livePresenceSummary.onlineInClientPortalCount > 0
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : 'bg-[#0F3D91]/10 dark:bg-[#60A5FA]/15 text-[#0F3D91] dark:text-[#60A5FA]'
+              }`}
+            >
+              <Radio className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      livePresenceSummary.onlineInClientPortalCount > 0
+                        ? 'bg-emerald-500 animate-pulse'
+                        : livePresenceSummary.onlineNowCount > 0
+                          ? 'bg-[#0F3D91] dark:bg-[#60A5FA]'
+                          : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  />
+                  {livePresenceSummary.onlineInClientPortalCount > 0
+                    ? `${livePresenceSummary.onlineInClientPortalCount} cliente(s) usando o Portal agora`
+                    : livePresenceSummary.onlineNowCount > 0
+                      ? `${livePresenceSummary.onlineNowCount} usuário(s) online agora`
+                      : 'Monitor de Cadastros & Portal do Cliente'}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {livePresenceSummary.totalRegistered} cadastrado(s)
+                  {livePresenceSummary.newLast7DaysCount > 0
+                    ? ` · ${livePresenceSummary.newLast7DaysCount} novo(s) (7d)`
+                    : ''}
+                  {livePresenceSummary.unlinkedClientsCount > 0
+                    ? ` · ${livePresenceSummary.unlinkedClientsCount} sem ficha CRM`
+                    : ''}
+                </span>
+              </div>
+              {livePresenceSummary.activePortalUsers.length > 0 && (
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                  Ativos no Portal:{' '}
+                  {livePresenceSummary.activePortalUsers
+                    .slice(0, 3)
+                    .map((u) => `${u.nome.split(' ')[0]} (${u.currentSection.replace('Portal · ', '')})`)
+                    .join(' · ')}
+                  {livePresenceSummary.activePortalUsers.length > 3
+                    ? ` +${livePresenceSummary.activePortalUsers.length - 3}`
+                    : ''}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPresenceMonitor}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 self-start lg:self-center"
+          >
+            <span>Ver Acessos &amp; Online</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Faixa consolidada de governança: Normas SERMIG + Assinaturas Pendentes (lado a lado quando ambos ativos) */}
       {!isAssistente &&

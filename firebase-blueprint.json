@@ -12,6 +12,8 @@
         "role": { "type": "string", "enum": ["admin", "consultor", "assistente", "cliente"] },
         "status": { "type": "string", "enum": ["ativo", "pendente", "inativo"] },
         "clientId": { "type": "string", "maxLength": 128 },
+        "authProvider": { "type": "string", "enum": ["google", "password", "other"] },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
         "quemSomosBio": { "type": "string", "maxLength": 5000 },
         "quemSomosFormacao": { "type": "string", "maxLength": 2000 },
         "quemSomosExperiencia": { "type": "string", "maxLength": 2000 },
@@ -876,10 +878,35 @@
         "uploadedBy": { "type": "string", "maxLength": 200 }
       },
       "required": ["id", "filename", "storedPath", "sizeBytes", "uploadedAt", "uploadedBy"]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Estado compacto de presença em tempo real (online, tela atual e uso ativo do Portal do Cliente) por UID autenticado.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nome": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "consultor", "assistente", "cliente"] },
+        "authProvider": { "type": "string", "enum": ["google", "password", "other"] },
+        "clientId": { "type": "string", "maxLength": 128 },
+        "online": { "type": "boolean" },
+        "inClientPortal": { "type": "boolean" },
+        "portalStage": { "type": "string", "enum": ["gratuito", "pendente_liberacao", "contratado", "staff"] },
+        "currentPath": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "currentSection": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deviceType": { "type": "string", "enum": ["desktop", "mobile", "tablet"] },
+        "lastSeenAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "lastSeenMs": { "type": "number" },
+        "sessionStartedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "nome", "email", "role", "online", "inClientPortal", "currentPath", "currentSection", "deviceType", "lastSeenAt", "lastSeenMs", "sessionStartedAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Perfis e papéis RBAC dos usuários" },
+    "/userPresence/{uid}": { "schema": { "$ref": "#/entities/UserPresence" }, "description": "Presença em tempo real e atividade no Portal do Cliente para monitoramento no Painel Administrativo" },
     "/users/{uid}/identityDocuments/{docId}": { "schema": { "$ref": "#/entities/UserIdentityDocument" }, "description": "Documentos de identificação digitalizados via câmera ou upload armazenados no perfil privado do usuário" },
     "/users/{uid}/costSimulations/{simulationId}": { "schema": { "$ref": "#/entities/ClientCostSimulation" }, "description": "Cenários salvos do Simulador de Custos de Vida no Chile vinculados ao perfil do cliente" },
     "/config/{docId}": { "schema": { "$ref": "#/entities/EmpresaConfig" }, "description": "Configuração empresa (pública), bancário (somente admin) e backupPolicy (somente admin)" },

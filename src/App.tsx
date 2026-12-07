@@ -387,6 +387,7 @@ function RouterView() {
         if (next === currentPath && queryPart) {
           window.dispatchEvent(new PopStateEvent('popstate'));
         }
+        window.dispatchEvent(new CustomEvent('dm:route-change', { detail: { path: nextFull } }));
       }
       if (!queryPart || !queryPart.includes('secao=')) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
