@@ -1306,6 +1306,12 @@ app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: 
         });
         return;
       } catch (conversionErr) {
+        try {
+          const orphanPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
+          if (fs.existsSync(orphanPath)) fs.unlinkSync(orphanPath);
+        } catch {
+          // ignore cleanup failure
+        }
         const msg =
           conversionErr instanceof Error
             ? conversionErr.message
@@ -1434,7 +1440,7 @@ app.post(
   requireAuth,
   requireRole(['admin']),
   b2bSearchRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as {
         regiao?: unknown;
@@ -1460,7 +1466,7 @@ app.post(
       const message = err instanceof Error ? err.message : 'Falha ao buscar empresas reais no Chile.';
       res.status(400).json({ error: message });
     }
-  },
+  }),
 );
 
 app.post(
@@ -1468,7 +1474,7 @@ app.post(
   requireAuth,
   requireRole(['admin']),
   b2bSearchRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as {
         empresa?: unknown;
@@ -1489,7 +1495,7 @@ app.post(
       const message = err instanceof Error ? err.message : 'Falha ao gerar rascunho em espanhol.';
       res.status(400).json({ error: message });
     }
-  },
+  }),
 );
 
 app.post(
@@ -1546,7 +1552,7 @@ app.post(
   requireAuth,
   requireRole(['admin']),
   b2bSearchRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as { to?: unknown };
       const target =
@@ -1562,7 +1568,7 @@ app.post(
       const message = err instanceof Error ? err.message : 'Falha ao enviar e-mail de teste.';
       res.status(400).json({ error: message });
     }
-  },
+  }),
 );
 
 app.post(
@@ -1570,7 +1576,7 @@ app.post(
   requireAuth,
   requireRole(['admin']),
   b2bSendRateLimit,
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as {
         to?: unknown;
@@ -1592,7 +1598,7 @@ app.post(
       const message = err instanceof Error ? err.message : 'Falha ao disparar o e-mail B2B.';
       res.status(400).json({ error: message });
     }
-  },
+  }),
 );
 
 // -----------------------------------------------------------------------------
@@ -1892,7 +1898,7 @@ app.post(
   '/api/legal/sermig-check',
   requireAuth,
   requireRole(['admin', 'consultor']),
-  async (req: AuthedRequest, res: Response) => {
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as { sources?: unknown };
     if (!Array.isArray(body.sources) || body.sources.length === 0) {
       res.status(400).json({ error: 'Informe ao menos uma norma oficial para verificação.' });
@@ -1920,7 +1926,7 @@ app.post(
         error: err instanceof Error ? err.message : 'Erro ao verificar disponibilidade das fontes SERMIG/BCN.',
       });
     }
-  },
+  }),
 );
 
 app.get('/api/legal/sermig-check/health', (_req, res) => {
@@ -1959,6 +1965,37 @@ const SSE_PUBLIC_COLLECTIONS = new Set([
 const MAX_SSE_CLIENTS = 200;
 let activeSseClients = 0;
 
+// Short-lived one-time tickets so EventSource authenticates without placing JWTs in URLs
+const SSE_TICKET_TTL_MS = 60_000;
+const MAX_SSE_TICKETS = 500;
+const sseAuthTickets = new Map<string, { uid: string; expiresAt: number }>();
+
+function pruneExpiredSseTickets(now = Date.now()): void {
+  for (const [key, entry] of sseAuthTickets) {
+    if (entry.expiresAt <= now) {
+      sseAuthTickets.delete(key);
+    }
+  }
+}
+
+app.post('/api/db/events-ticket', requireAuth, (req: AuthedRequest, res: Response) => {
+  const uid = req.authUser?.uid || '';
+  if (!uid) {
+    res.status(401).json({ error: 'Autenticação necessária.' });
+    return;
+  }
+  const now = Date.now();
+  pruneExpiredSseTickets(now);
+  while (sseAuthTickets.size >= MAX_SSE_TICKETS) {
+    const oldest = sseAuthTickets.keys().next().value;
+    if (!oldest) break;
+    sseAuthTickets.delete(oldest);
+  }
+  const ticket = crypto.randomBytes(24).toString('base64url');
+  sseAuthTickets.set(ticket, { uid, expiresAt: now + SSE_TICKET_TTL_MS });
+  res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
+});
+
 app.get('/api/db/events', optionalAuth, (req: AuthedRequest, res: Response) => {
   if (activeSseClients >= MAX_SSE_CLIENTS) {
     res.status(503).json({ error: 'Limite de conexões em tempo real atingido. Tente novamente em instantes.' });
@@ -1967,6 +2004,16 @@ app.get('/api/db/events', optionalAuth, (req: AuthedRequest, res: Response) => {
   activeSseClients += 1;
   let cleaned = false;
 
+  let ticketAuthed = false;
+  const rawTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+  if (rawTicket) {
+    const entry = sseAuthTickets.get(rawTicket);
+    sseAuthTickets.delete(rawTicket); // single-use consumption
+    if (entry && entry.expiresAt > Date.now() && entry.uid) {
+      ticketAuthed = true;
+    }
+  }
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -1974,7 +2021,7 @@ app.get('/api/db/events', optionalAuth, (req: AuthedRequest, res: Response) => {
   res.flushHeaders?.();
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, ts: Date.now() })}\n\n`);
 
-  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid);
+  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid) || ticketAuthed;
   const store = getLocalSqliteStore();
   const unsubscribe = store.subscribeChanges((ev) => {
     const rootCollection = String(ev.collectionPath || '').split('/')[0];

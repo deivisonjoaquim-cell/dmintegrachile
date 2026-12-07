@@ -26,43 +26,71 @@ export const HomeExperienceHub: React.FC<HomeExperienceHubProps> = ({
   whatsapp,
   onNavigateAction,
 }) => {
-  const { isEsCL } = useLanguage();
+  const { pickLocale } = useLanguage();
   const [activeTab, setActiveTab] = useState<ExperienceTabId>('jornada');
 
   const tabs: Array<{
     id: ExperienceTabId;
     num: string;
-    labelPt: string;
-    labelEs: string;
-    subPt: string;
-    subEs: string;
+    label: string;
+    sub: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     {
       id: 'jornada',
       num: '01',
-      labelPt: 'Jornada em 4 Fases',
-      labelEs: 'Ruta en 4 Fases',
-      subPt: 'Do Brasil até Visto e RUT',
-      subEs: 'De Brasil hasta Visa y RUT',
+      label: pickLocale({
+        'pt-BR': 'Jornada em 4 Fases',
+        'es-CL': 'Ruta en 4 Fases',
+        'en-US': '4-Stage Journey',
+        'fr-FR': 'Parcours en 4 Étapes',
+        'it-IT': 'Percorso in 4 Fasi',
+      }),
+      sub: pickLocale({
+        'pt-BR': 'Do Brasil até Visto e RUT',
+        'es-CL': 'De Brasil hasta Visa y RUT',
+        'en-US': 'From Brazil to Visa & RUT',
+        'fr-FR': 'Du Brésil jusqu’au Visa et RUT',
+        'it-IT': 'Dal Brasile a Visto e RUT',
+      }),
       icon: Layers,
     },
     {
       id: 'portal',
       num: '02',
-      labelPt: 'Portal do Cliente',
-      labelEs: 'Portal del Cliente',
-      subPt: 'Documentos, prazos e 90 dias',
-      subEs: 'Documentos, plazos y 90 días',
+      label: pickLocale({
+        'pt-BR': 'Portal do Cliente',
+        'es-CL': 'Portal del Cliente',
+        'en-US': 'Client Portal',
+        'fr-FR': 'Portail Client',
+        'it-IT': 'Portale Clienti',
+      }),
+      sub: pickLocale({
+        'pt-BR': 'Documentos, prazos e 90 dias',
+        'es-CL': 'Documentos, plazos y 90 días',
+        'en-US': 'Documents, timelines & 90 days',
+        'fr-FR': 'Documents, délais et 90 jours',
+        'it-IT': 'Documenti, scadenze e 90 giorni',
+      }),
       icon: LayoutDashboard,
     },
     {
       id: 'simulador',
       num: '03',
-      labelPt: 'Simulador SERMIG',
-      labelEs: 'Simulador SERMIG',
-      subPt: 'Treine antes do protocolo real',
-      subEs: 'Practica antes del envío real',
+      label: pickLocale({
+        'pt-BR': 'Simulador SERMIG',
+        'es-CL': 'Simulador SERMIG',
+        'en-US': 'SERMIG Simulator',
+        'fr-FR': 'Simulateur SERMIG',
+        'it-IT': 'Simulatore SERMIG',
+      }),
+      sub: pickLocale({
+        'pt-BR': 'Treine antes do protocolo real',
+        'es-CL': 'Practica antes del envío real',
+        'en-US': 'Practice before official filing',
+        'fr-FR': 'Entraînez-vous avant le dépôt réel',
+        'it-IT': 'Esercitati prima dell’invio ufficiale',
+      }),
       icon: Monitor,
     },
   ];
@@ -78,21 +106,41 @@ export const HomeExperienceHub: React.FC<HomeExperienceHubProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
           <div className="lg:col-span-7 space-y-2.5">
             <p className="text-xs font-semibold tracking-[0.06em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
-              {eyebrow || (isEsCL ? 'Cómo Funciona en la Práctica' : 'Como Funciona na Prática')}
+              {eyebrow ||
+                pickLocale({
+                  'pt-BR': 'Como Funciona na Prática',
+                  'es-CL': 'Cómo Funciona en la Práctica',
+                  'en-US': 'How It Works in Practice',
+                  'fr-FR': 'Comment Cela Fonctionne',
+                  'it-IT': 'Come Funziona nella Pratica',
+                })}
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight leading-[1.12] text-[#0B1628] dark:text-white text-balance">
               {title ||
-                (isEsCL
-                  ? 'De Brasil a tu visa aprobada y RUT en Chile, con transparencia total'
-                  : 'Da decisão no Brasil ao visto aprovado e RUT no Chile, sem imprevistos')}
+                pickLocale({
+                  'pt-BR': 'Da decisão no Brasil ao visto aprovado e RUT no Chile, sem imprevistos',
+                  'es-CL': 'De Brasil a tu visa aprobada y RUT en Chile, con transparencia total',
+                  'en-US': 'From initial decision to approved visa and RUT in Chile, with full clarity',
+                  'fr-FR': 'De votre projet initial au visa approuvé et au RUT au Chili, sans imprévu',
+                  'it-IT': 'Dalla scelta iniziale al visto approvato e al RUT in Cile, senza imprevisti',
+                })}
             </h2>
           </div>
           <div className="lg:col-span-5">
             <p className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed">
               {subtitle ||
-                (isEsCL
-                  ? 'Explora las 4 fases del proceso, conoce por dentro el Portal del Cliente y prueba la vista previa del Simulador SERMIG.'
-                  : 'Navegue pelas 4 fases da assessoria, veja o Portal do Cliente por dentro e conheça a prévia do Simulador SERMIG.')}
+                pickLocale({
+                  'pt-BR':
+                    'Navegue pelas 4 fases da assessoria, veja o Portal do Cliente por dentro e conheça a prévia do Simulador SERMIG.',
+                  'es-CL':
+                    'Explora las 4 fases del proceso, conoce por dentro el Portal del Cliente y prueba la vista previa del Simulador SERMIG.',
+                  'en-US':
+                    'Explore all 4 advisory stages, look inside the Client Portal, and preview our interactive SERMIG Simulator.',
+                  'fr-FR':
+                    'Parcourez les 4 étapes de l’accompagnement, découvrez le Portail Client et testez l’aperçu du Simulateur SERMIG.',
+                  'it-IT':
+                    'Esplora le 4 fasi della consulenza, scopri il Portale Clienti dall’interno e prova l’anteprima del Simulatore SERMIG.',
+                })}
             </p>
           </div>
         </div>
@@ -100,7 +148,13 @@ export const HomeExperienceHub: React.FC<HomeExperienceHubProps> = ({
         {/* 3-Tab Executive Switcher */}
         <div
           role="tablist"
-          aria-label={isEsCL ? 'Experiencia práctica de la consultoría' : 'Experiência prática da consultoria'}
+          aria-label={pickLocale({
+            'pt-BR': 'Experiência prática da consultoria',
+            'es-CL': 'Experiencia práctica de la consultoría',
+            'en-US': 'Hands-on advisory experience',
+            'fr-FR': 'Expérience pratique du cabinet',
+            'it-IT': 'Esperienza pratica della consulenza',
+          })}
           className="grid grid-cols-1 md:grid-cols-3 gap-3"
         >
           {tabs.map((tab) => {
@@ -138,14 +192,14 @@ export const HomeExperienceHub: React.FC<HomeExperienceHubProps> = ({
                     >
                       {tab.num}.
                     </span>
-                    {isEsCL ? tab.labelEs : tab.labelPt}
+                    {tab.label}
                   </p>
                   <p
                     className={`text-xs truncate mt-0.5 ${
                       active ? 'text-slate-300 dark:text-[#070E1C]/80' : 'text-[#64748B] dark:text-slate-400'
                     }`}
                   >
-                    {isEsCL ? tab.subEs : tab.subPt}
+                    {tab.sub}
                   </p>
                 </div>
               </button>

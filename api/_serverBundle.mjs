@@ -61,6 +61,7 @@ function resolveSentinels(value, nowIso) {
     if (value.__dmSentinel === "serverTimestamp") return nowIso;
     const out = {};
     for (const [k, v] of Object.entries(value)) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
       if (v === void 0 || v === DELETE_FIELD_SENTINEL) continue;
       if (isPlainObject(v) && v.__dmSentinel === "deleteField") continue;
       out[k] = resolveSentinels(v, nowIso);
@@ -127,12 +128,13 @@ function getFieldByPath(docData, docId, field) {
     return docData[field] !== void 0 ? docData[field] : docId;
   }
   if (!field.includes(".")) {
-    return docData[field];
+    return Object.prototype.hasOwnProperty.call(docData, field) ? docData[field] : void 0;
   }
   const parts = field.split(".");
   let curr = docData;
   for (const part of parts) {
-    if (!isPlainObject(curr)) return void 0;
+    if (part === "__proto__" || part === "constructor" || part === "prototype") return void 0;
+    if (!isPlainObject(curr) || !Object.prototype.hasOwnProperty.call(curr, part)) return void 0;
     curr = curr[part];
   }
   return curr;
@@ -473,8 +475,12 @@ var LocalSqliteStore = class _LocalSqliteStore {
       for (const [rawCol, rawItems] of Object.entries(payload)) {
         const colPath = normalizeCollectionPath(rawCol);
         let colCount = 0;
+        const MAX_IMPORT_DOCS = 2e4;
         if (Array.isArray(rawItems)) {
           for (let i = 0; i < rawItems.length; i++) {
+            if (importedDocuments >= MAX_IMPORT_DOCS) {
+              throw new Error(`Limite m\xE1ximo de ${MAX_IMPORT_DOCS} documentos por importa\xE7\xE3o excedido.`);
+            }
             const item = rawItems[i];
             if (!isPlainObject(item)) continue;
             const docId = typeof item.id === "string" && item.id.trim() ? item.id.trim() : typeof item.uid === "string" && item.uid.trim() ? item.uid.trim() : `imp_${i + 1}`;
@@ -484,6 +490,9 @@ var LocalSqliteStore = class _LocalSqliteStore {
           }
         } else if (isPlainObject(rawItems)) {
           for (const [docId, item] of Object.entries(rawItems)) {
+            if (importedDocuments >= MAX_IMPORT_DOCS) {
+              throw new Error(`Limite m\xE1ximo de ${MAX_IMPORT_DOCS} documentos por importa\xE7\xE3o excedido.`);
+            }
             if (!isPlainObject(item)) continue;
             this.setDoc(`${colPath}/${docId}`, item, { merge, silent: true });
             colCount++;
@@ -8996,8 +9005,8 @@ function escapeHtml2(value) {
 function plainTextToExecutiveHtml(body) {
   const escaped = escapeHtml2(body);
   const linked = escaped.replace(
-    /(https?:\/\/[^\s<]+)/g,
-    '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>'
+    /(https?:\/\/[^\s<]+?)([.,;:!?)]*(?=\s|$|<))/g,
+    '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>$2'
   );
   const paragraphs = linked.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px 0;line-height:1.65;">${p.replace(/\n/g, "<br/>")}</p>`).join("");
   return `<!doctype html>
@@ -9030,7 +9039,7 @@ async function sendB2BProposalEmail(params) {
   if (!isRealBusinessEmail(to)) {
     throw new Error("Informe um e-mail destinat\xE1rio comercial v\xE1lido antes de enviar.");
   }
-  const subject = String(params.subject || "").trim().slice(0, 240);
+  const subject = String(params.subject || "").replace(/[\r\n]+/g, " ").trim().slice(0, 240);
   const body = String(params.body || "").trim().slice(0, 12e3);
   if (subject.length < 3 || body.length < 20) {
     throw new Error("Preencha assunto e corpo da proposta antes de enviar.");
@@ -9100,15 +9109,28 @@ async function sendB2BProposalEmail(params) {
         }
       ];
     }
-    const resp = await doFetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "api-key": brevoKey,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify(payload)
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15e3);
+    let resp;
+    try {
+      resp = await doFetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoKey,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new Error("Tempo limite excedido ao conectar com a Brevo API (15s). Tente novamente.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       throw new Error(data.message || `Falha no envio via Brevo (HTTP ${resp.status}).`);
@@ -9140,14 +9162,27 @@ async function sendB2BProposalEmail(params) {
         }
       ];
     }
-    const resp = await doFetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(payload)
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15e3);
+    let resp;
+    try {
+      resp = await doFetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new Error("Tempo limite excedido ao conectar com a Resend API (15s). Tente novamente.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       throw new Error(data.message || `Falha no envio via Resend (HTTP ${resp.status}).`);
@@ -10119,6 +10154,11 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
         });
         return;
       } catch (conversionErr) {
+        try {
+          const orphanPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
+          if (fs8.existsSync(orphanPath)) fs8.unlinkSync(orphanPath);
+        } catch {
+        }
         const msg = conversionErr instanceof Error ? conversionErr.message : "Falha ao pr\xE9-processar a imagem enviada para WebP.";
         res.status(400).json({ error: msg });
         return;
@@ -10225,7 +10265,7 @@ app.post(
   requireAuth,
   requireRole(["admin"]),
   b2bSearchRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
       const regiao = typeof body.regiao === "string" ? body.regiao.trim() : "";
@@ -10243,14 +10283,14 @@ app.post(
       const message = err instanceof Error ? err.message : "Falha ao buscar empresas reais no Chile.";
       res.status(400).json({ error: message });
     }
-  }
+  })
 );
 app.post(
   "/api/b2b/draft",
   requireAuth,
   requireRole(["admin"]),
   b2bSearchRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
       const result = await generateSpanishB2BDraft({
@@ -10265,7 +10305,7 @@ app.post(
       const message = err instanceof Error ? err.message : "Falha ao gerar rascunho em espanhol.";
       res.status(400).json({ error: message });
     }
-  }
+  })
 );
 app.post(
   "/api/b2b/attachment",
@@ -10318,7 +10358,7 @@ app.post(
   requireAuth,
   requireRole(["admin"]),
   b2bSearchRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
       const target = typeof body.to === "string" && body.to.trim() ? body.to.trim() : req.authUser?.email || "";
@@ -10331,14 +10371,14 @@ app.post(
       const message = err instanceof Error ? err.message : "Falha ao enviar e-mail de teste.";
       res.status(400).json({ error: message });
     }
-  }
+  })
 );
 app.post(
   "/api/b2b/send",
   requireAuth,
   requireRole(["admin"]),
   b2bSendRateLimit,
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
       const result = await sendB2BProposalEmail({
@@ -10354,7 +10394,7 @@ app.post(
       const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
       res.status(400).json({ error: message });
     }
-  }
+  })
 );
 app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, asyncRoute(async (req, res) => {
   const body = req.body || {};
@@ -10591,7 +10631,7 @@ app.post(
   "/api/legal/sermig-check",
   requireAuth,
   requireRole(["admin", "consultor"]),
-  async (req, res) => {
+  asyncRoute(async (req, res) => {
     const body = req.body || {};
     if (!Array.isArray(body.sources) || body.sources.length === 0) {
       res.status(400).json({ error: "Informe ao menos uma norma oficial para verifica\xE7\xE3o." });
@@ -10614,7 +10654,7 @@ app.post(
         error: err instanceof Error ? err.message : "Erro ao verificar disponibilidade das fontes SERMIG/BCN."
       });
     }
-  }
+  })
 );
 app.get("/api/legal/sermig-check/health", (_req, res) => {
   res.json({ ok: true, mode: IS_VERCEL ? "vercel-serverless" : "node-server" });
@@ -10645,6 +10685,33 @@ var SSE_PUBLIC_COLLECTIONS = /* @__PURE__ */ new Set([
 ]);
 var MAX_SSE_CLIENTS = 200;
 var activeSseClients = 0;
+var SSE_TICKET_TTL_MS = 6e4;
+var MAX_SSE_TICKETS = 500;
+var sseAuthTickets = /* @__PURE__ */ new Map();
+function pruneExpiredSseTickets(now = Date.now()) {
+  for (const [key, entry] of sseAuthTickets) {
+    if (entry.expiresAt <= now) {
+      sseAuthTickets.delete(key);
+    }
+  }
+}
+app.post("/api/db/events-ticket", requireAuth, (req, res) => {
+  const uid = req.authUser?.uid || "";
+  if (!uid) {
+    res.status(401).json({ error: "Autentica\xE7\xE3o necess\xE1ria." });
+    return;
+  }
+  const now = Date.now();
+  pruneExpiredSseTickets(now);
+  while (sseAuthTickets.size >= MAX_SSE_TICKETS) {
+    const oldest = sseAuthTickets.keys().next().value;
+    if (!oldest) break;
+    sseAuthTickets.delete(oldest);
+  }
+  const ticket = crypto4.randomBytes(24).toString("base64url");
+  sseAuthTickets.set(ticket, { uid, expiresAt: now + SSE_TICKET_TTL_MS });
+  res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
+});
 app.get("/api/db/events", optionalAuth, (req, res) => {
   if (activeSseClients >= MAX_SSE_CLIENTS) {
     res.status(503).json({ error: "Limite de conex\xF5es em tempo real atingido. Tente novamente em instantes." });
@@ -10652,6 +10719,15 @@ app.get("/api/db/events", optionalAuth, (req, res) => {
   }
   activeSseClients += 1;
   let cleaned = false;
+  let ticketAuthed = false;
+  const rawTicket = typeof req.query.ticket === "string" ? req.query.ticket.trim() : "";
+  if (rawTicket) {
+    const entry = sseAuthTickets.get(rawTicket);
+    sseAuthTickets.delete(rawTicket);
+    if (entry && entry.expiresAt > Date.now() && entry.uid) {
+      ticketAuthed = true;
+    }
+  }
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
@@ -10661,7 +10737,7 @@ app.get("/api/db/events", optionalAuth, (req, res) => {
 data: ${JSON.stringify({ ok: true, ts: Date.now() })}
 
 `);
-  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid);
+  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid) || ticketAuthed;
   const store = getLocalSqliteStore();
   const unsubscribe = store.subscribeChanges((ev) => {
     const rootCollection = String(ev.collectionPath || "").split("/")[0];

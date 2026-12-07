@@ -207,8 +207,8 @@ function escapeHtml(value: string): string {
 export function plainTextToExecutiveHtml(body: string): string {
   const escaped = escapeHtml(body);
   const linked = escaped.replace(
-    /(https?:\/\/[^\s<]+)/g,
-    '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>',
+    /(https?:\/\/[^\s<]+?)([.,;:!?)]*(?=\s|$|<))/g,
+    '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>$2',
   );
   const paragraphs = linked
     .split(/\n{2,}/)
@@ -269,7 +269,10 @@ export async function sendB2BProposalEmail(params: {
     throw new Error('Informe um e-mail destinatário comercial válido antes de enviar.');
   }
 
-  const subject = String(params.subject || '').trim().slice(0, 240);
+  const subject = String(params.subject || '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 240);
   const body = String(params.body || '').trim().slice(0, 12000);
   if (subject.length < 3 || body.length < 20) {
     throw new Error('Preencha assunto e corpo da proposta antes de enviar.');
@@ -350,15 +353,28 @@ export async function sendB2BProposalEmail(params: {
       ];
     }
 
-    const resp = await doFetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': brevoKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    let resp: globalThis.Response;
+    try {
+      resp = await doFetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Tempo limite excedido ao conectar com a Brevo API (15s). Tente novamente.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     const data = (await resp.json().catch(() => ({}))) as { messageId?: string; message?: string };
     if (!resp.ok) {
@@ -401,14 +417,27 @@ export async function sendB2BProposalEmail(params: {
       ];
     }
 
-    const resp = await doFetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    let resp: globalThis.Response;
+    try {
+      resp = await doFetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Tempo limite excedido ao conectar com a Resend API (15s). Tente novamente.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!resp.ok) {

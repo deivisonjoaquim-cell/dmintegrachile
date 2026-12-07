@@ -6,8 +6,22 @@ import {
   canWriteDocument,
   type DbActorContext,
 } from '../../server/localDbAuthz.ts';
-import type { LocalDocRecord, LocalSqliteStore } from '../../server/localSqliteDb.ts';
+import {
+  applyMergePatch,
+  getFieldByPath,
+  type LocalDocRecord,
+  type LocalSqliteStore,
+} from '../../server/localSqliteDb.ts';
+import {
+  plainTextToExecutiveHtml,
+  sendB2BProposalEmail,
+} from '../../server/b2bProspectionService.ts';
 import { enrichBodyWithRemoteAttachment } from '../../server/geminiRoutes.ts';
+import {
+  EXPLAINER_CATEGORY_META,
+  getLocalizedExplainerCategoryLabel,
+  type ExplainerVideoCategory,
+} from './explainerVideos.ts';
 import { getSafeHref, sanitizeHtml } from './formatters.ts';
 import {
   TOOLS_CATALOG,
@@ -225,6 +239,104 @@ test('toolsCatalog provides complete 5-language labels and descriptions for all 
       const text = getLocalizedToolText(tool, locale);
       assert.ok(text.label.trim().length > 3, `Missing tool label for ${tool.id} in ${locale}`);
       assert.ok(text.shortDesc.trim().length > 8, `Missing tool desc for ${tool.id} in ${locale}`);
+    }
+  }
+});
+
+test('plainTextToExecutiveHtml keeps trailing sentence punctuation outside links and escapes HTML', () => {
+  const html = plainTextToExecutiveHtml(
+    'Visite https://dmintegrachile.com/parceiros. Veja também (https://serviciomigraciones.cl/tramites)! <script>alert(1)</script>',
+  );
+  assert.ok(
+    html.includes('href="https://dmintegrachile.com/parceiros"'),
+    'Trailing period must not be captured in href',
+  );
+  assert.ok(
+    html.includes('https://dmintegrachile.com/parceiros</a>.'),
+    'Trailing period must remain right after the closing anchor tag',
+  );
+  assert.ok(
+    html.includes('href="https://serviciomigraciones.cl/tramites"'),
+    'Trailing parenthesis and exclamation mark must not be captured in href',
+  );
+  assert.ok(!html.includes('<script>'), 'Raw HTML tags must be escaped');
+});
+
+test('sendB2BProposalEmail strips line breaks from subject and handles provider timeouts cleanly', async () => {
+  const captured: { payload: Record<string, unknown> | null } = { payload: null };
+  const mockFetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    captured.payload = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+    return new Response(JSON.stringify({ id: 'resend_ok_123' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const result = await sendB2BProposalEmail({
+    to: 'contacto@corredoraaustral.cl',
+    subject: 'Alianza B2B\r\nBcc: intruder@corredoraaustral.cl',
+    body: 'Estimado equipo, nos gustaría proponer una alianza estratégica Brasil-Chile.',
+    uploadDir: '/tmp',
+    attachPinnedPdf: false,
+    env: { RESEND_API_KEY: 're_test_key' },
+    fetchFn: mockFetch,
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.transport, 'resend');
+  const sentSubject = String(captured.payload?.subject || '');
+  assert.equal(sentSubject, 'Alianza B2B Bcc: intruder@corredoraaustral.cl');
+  assert.ok(!sentSubject.includes('\n'));
+  assert.ok(!sentSubject.includes('\r'));
+
+  // Simulate AbortError timeout from Resend provider
+  const timeoutFetch = (async () => {
+    const abortErr = new Error('The operation was aborted');
+    abortErr.name = 'AbortError';
+    throw abortErr;
+  }) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      sendB2BProposalEmail({
+        to: 'contacto@corredoraaustral.cl',
+        subject: 'Alianza B2B Chile',
+        body: 'Estimado equipo, nos gustaría proponer una alianza estratégica Brasil-Chile.',
+        uploadDir: '/tmp',
+        attachPinnedPdf: false,
+        env: { RESEND_API_KEY: 're_test_key' },
+        fetchFn: timeoutFetch,
+      }),
+    /Tempo limite excedido ao conectar com a Resend API/,
+  );
+});
+
+test('localSqliteDb strips dangerous prototype keys on replace writes and ignores inherited properties on queries', () => {
+  const payload = JSON.parse(
+    '{"nome":"Cliente","__proto__":{"polluted":true},"constructor":{"bad":1},"nested":{"prototype":{"x":1},"ok":42}}',
+  ) as Record<string, unknown>;
+
+  const replaced = applyMergePatch(null, payload, 'replace', '2026-01-01T00:00:00.000Z');
+  assert.equal(replaced.nome, 'Cliente');
+  assert.equal(Object.prototype.hasOwnProperty.call(replaced, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(replaced, 'constructor'), false);
+  const nested = replaced.nested as Record<string, unknown>;
+  assert.equal(nested.ok, 42);
+  assert.equal(Object.prototype.hasOwnProperty.call(nested, 'prototype'), false);
+
+  assert.equal(getFieldByPath(replaced, 'doc-1', 'toString'), undefined);
+  assert.equal(getFieldByPath(replaced, 'doc-1', 'constructor'), undefined);
+  assert.equal(getFieldByPath(replaced, 'doc-1', '__proto__'), undefined);
+  assert.equal(getFieldByPath(replaced, 'doc-1', 'nested.toString'), undefined);
+  assert.equal(getFieldByPath(replaced, 'doc-1', 'nested.ok'), 42);
+});
+
+test('explainerVideos provides non-empty localized category labels across all 5 locales', () => {
+  const categories = Object.keys(EXPLAINER_CATEGORY_META) as ExplainerVideoCategory[];
+  for (const locale of SUPPORTED_SITE_LOCALES) {
+    for (const cat of categories) {
+      const label = getLocalizedExplainerCategoryLabel(cat, locale);
+      assert.ok(label.trim().length > 2, `Missing explainer category label for ${cat} in ${locale}`);
     }
   }
 });

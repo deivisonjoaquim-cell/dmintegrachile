@@ -351,7 +351,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
     };
     const updated = [next, ...presets].slice(0, 6);
     setPresets(updated);
-    localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignore storage quota or private-browsing restrictions; keep presets active in memory.
+    }
     setFeedback('Filtro salvo nos seus favoritos locais!');
   };
 

@@ -109,6 +109,7 @@ function resolveSentinels(value: unknown, nowIso: string): unknown {
     if (value.__dmSentinel === 'serverTimestamp') return nowIso;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
       if (v === undefined || v === DELETE_FIELD_SENTINEL) continue;
       if (isPlainObject(v) && v.__dmSentinel === 'deleteField') continue;
       out[k] = resolveSentinels(v, nowIso);
@@ -188,12 +189,13 @@ export function getFieldByPath(docData: Record<string, unknown>, docId: string, 
     return docData[field] !== undefined ? docData[field] : docId;
   }
   if (!field.includes('.')) {
-    return docData[field];
+    return Object.prototype.hasOwnProperty.call(docData, field) ? docData[field] : undefined;
   }
   const parts = field.split('.');
   let curr: unknown = docData;
   for (const part of parts) {
-    if (!isPlainObject(curr)) return undefined;
+    if (part === '__proto__' || part === 'constructor' || part === 'prototype') return undefined;
+    if (!isPlainObject(curr) || !Object.prototype.hasOwnProperty.call(curr, part)) return undefined;
     curr = curr[part];
   }
   return curr;
@@ -621,8 +623,12 @@ export class LocalSqliteStore {
         const colPath = normalizeCollectionPath(rawCol);
         let colCount = 0;
 
+        const MAX_IMPORT_DOCS = 20_000;
         if (Array.isArray(rawItems)) {
           for (let i = 0; i < rawItems.length; i++) {
+            if (importedDocuments >= MAX_IMPORT_DOCS) {
+              throw new Error(`Limite máximo de ${MAX_IMPORT_DOCS} documentos por importação excedido.`);
+            }
             const item = rawItems[i];
             if (!isPlainObject(item)) continue;
             const docId =
@@ -637,6 +643,9 @@ export class LocalSqliteStore {
           }
         } else if (isPlainObject(rawItems)) {
           for (const [docId, item] of Object.entries(rawItems)) {
+            if (importedDocuments >= MAX_IMPORT_DOCS) {
+              throw new Error(`Limite máximo de ${MAX_IMPORT_DOCS} documentos por importação excedido.`);
+            }
             if (!isPlainObject(item)) continue;
             this.setDoc(`${colPath}/${docId}`, item, { merge, silent: true });
             colCount++;

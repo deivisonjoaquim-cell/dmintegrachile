@@ -39,33 +39,57 @@ export const MASTER_REFERENCE_POSTER_URL = '/assets/aistudio/guia-vistos-chile-p
 
 export const EXPLAINER_CATEGORY_META: Record<
   ExplainerVideoCategory,
-  { pt: string; es: string; descriptionPt: string; descriptionEs: string }
+  { pt: string; es: string; en: string; fr: string; it: string; descriptionPt: string; descriptionEs: string }
 > = {
   vistos: {
     pt: 'Vistos & Rotas',
     es: 'Visas y Rutas',
+    en: 'Visas & Routes',
+    fr: 'Visas & Parcours',
+    it: 'Visti e Percorsi',
     descriptionPt: 'Enquadramento legal entre Mercosul, Estudante, Trabalho e Nômade Digital.',
     descriptionEs: 'Encuadre legal entre Mercosur, Estudiante, Trabajo y Nómada Digital.',
   },
   documentacao: {
     pt: 'Documentação',
     es: 'Documentación',
+    en: 'Documentation',
+    fr: 'Documentation',
+    it: 'Documentazione',
     descriptionPt: 'Prazo de 60 dias, Antecedentes PF, Apostila de Haia e traduções.',
     descriptionEs: 'Plazo de 60 días, Antecedentes PF, Apostilla de La Haya y traducciones.',
   },
   sermig_rut: {
     pt: 'SERMIG & RUT',
     es: 'SERMIG y RUT',
+    en: 'SERMIG & RUT',
+    fr: 'SERMIG & RUT',
+    it: 'SERMIG e RUT',
     descriptionPt: 'Protocolo antes de viajar, Estampado Electrónico e Cédula chilena.',
     descriptionEs: 'Solicitud antes de viajar, Estampado Electrónico y Cédula chilena.',
   },
   vida_chile: {
     pt: 'Vida no Chile',
     es: 'Vida en Chile',
+    en: 'Life in Chile',
+    fr: 'Vie au Chili',
+    it: 'Vita in Cile',
     descriptionPt: 'Chegada estruturada, Residência Definitiva e rede de parceiros.',
     descriptionEs: 'Llegada estructurada, Residencia Definitiva y red de aliados.',
   },
 };
+
+export function getLocalizedExplainerCategoryLabel(
+  category: ExplainerVideoCategory,
+  locale: SiteLocale,
+): string {
+  const meta = EXPLAINER_CATEGORY_META[category];
+  if (locale === 'es-CL') return meta.es;
+  if (locale === 'en-US') return meta.en;
+  if (locale === 'fr-FR') return meta.fr;
+  if (locale === 'it-IT') return meta.it;
+  return meta.pt;
+}
 
 export const DEFAULT_EXPLAINER_VIDEOS: ExplainerVideoEpisode[] = [
   {

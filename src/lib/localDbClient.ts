@@ -270,7 +270,9 @@ type HintSubscriber = (hint: ChangeHint) => void;
 
 const hintSubscribers = new Set<HintSubscriber>();
 let sseSource: EventSource | null = null;
+let sseConnecting = false;
 let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let sseReconnectDelayMs = 3000;
 
 function dispatchHint(hint: ChangeHint): void {
   for (const sub of hintSubscribers) {
@@ -282,39 +284,91 @@ function dispatchHint(hint: ChangeHint): void {
   }
 }
 
+async function fetchOneTimeSseTicket(): Promise<string | null> {
+  if (!authTokenProvider) return null;
+  try {
+    const token = await authTokenProvider();
+    if (!token) return null;
+    const resp = await fetch('/api/db/events-ticket', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json().catch(() => ({}))) as { ticket?: string };
+    return typeof json.ticket === 'string' && json.ticket.trim() ? json.ticket.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function ensureSseConnected(): void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
-  if (sseSource || hintSubscribers.size === 0) return;
+  if (sseSource || sseConnecting || hintSubscribers.size === 0) return;
 
-  try {
-    const es = new EventSource('/api/db/events');
-    sseSource = es;
+  sseConnecting = true;
+  void (async () => {
+    try {
+      const ticket = await fetchOneTimeSseTicket();
+      if (hintSubscribers.size === 0 || sseSource) return;
 
-    es.addEventListener('change', (ev: MessageEvent) => {
-      try {
-        const parsed = JSON.parse(String(ev.data || '{}')) as ChangeHint;
-        if (parsed.collectionPath) {
-          dispatchHint(parsed);
+      const sseUrl = ticket
+        ? `/api/db/events?ticket=${encodeURIComponent(ticket)}`
+        : '/api/db/events';
+      const es = new EventSource(sseUrl);
+      sseSource = es;
+
+      es.addEventListener('connected', () => {
+        sseReconnectDelayMs = 3000;
+      });
+
+      es.addEventListener('change', (ev: MessageEvent) => {
+        try {
+          const parsed = JSON.parse(String(ev.data || '{}')) as ChangeHint;
+          if (parsed.collectionPath) {
+            dispatchHint(parsed);
+          }
+        } catch {
+          // ignore malformed event
         }
-      } catch {
-        // ignore malformed event
-      }
-    });
+      });
 
-    es.onerror = () => {
-      if (sseSource === es) {
-        es.close();
-        sseSource = null;
-      }
-      if (hintSubscribers.size > 0 && !sseReconnectTimer) {
-        sseReconnectTimer = setTimeout(() => {
-          sseReconnectTimer = null;
-          ensureSseConnected();
-        }, 3000);
-      }
-    };
-  } catch {
-    // Ignore SSE unavailability in non-browser tests
+      es.onerror = () => {
+        if (sseSource === es) {
+          es.close();
+          sseSource = null;
+        }
+        if (hintSubscribers.size > 0 && !sseReconnectTimer) {
+          const waitMs = sseReconnectDelayMs;
+          sseReconnectDelayMs = Math.min(30_000, Math.round(sseReconnectDelayMs * 2));
+          sseReconnectTimer = setTimeout(() => {
+            sseReconnectTimer = null;
+            ensureSseConnected();
+          }, waitMs);
+        }
+      };
+    } catch {
+      // Ignore SSE unavailability in non-browser tests
+    } finally {
+      sseConnecting = false;
+    }
+  })();
+}
+
+export function refreshLocalDbRealtimeAuth(): void {
+  if (sseReconnectTimer) {
+    clearTimeout(sseReconnectTimer);
+    sseReconnectTimer = null;
+  }
+  if (sseSource) {
+    sseSource.close();
+    sseSource = null;
+  }
+  sseReconnectDelayMs = 3000;
+  if (hintSubscribers.size > 0) {
+    ensureSseConnected();
   }
 }
 
@@ -328,6 +382,7 @@ function maybeCloseSse(): void {
     sseSource.close();
     sseSource = null;
   }
+  sseReconnectDelayMs = 3000;
 }
 
 function makeDocSnapshot(ref: DocumentReference, existsFlag: boolean, rawData: Record<string, unknown> | null): DocumentSnapshot {

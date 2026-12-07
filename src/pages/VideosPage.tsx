@@ -1,15 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, FileText, Play, Search, X } from 'lucide-react';
 import { useSeoMetadata } from '../components/ui/DesignSystem';
 import { ExplainerVideoStage } from '../components/videos/ExplainerVideoStage';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
-  EXPLAINER_CATEGORY_META,
   filterExplainerVideos,
   findEpisodeBySlugOrDefault,
   formatDurationLabel,
   getLocalizedEpisodeCopy,
+  getLocalizedExplainerCategoryLabel,
   hasPlayableVideo,
   resolveExplainerVideos,
   type ExplainerVideoCategory,
@@ -47,8 +47,7 @@ function readEpisodeSlugFromUrl(): string {
 
 export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
   const { empresa, siteContent } = useApp();
-  const { locale } = useLanguage();
-  const isEs = locale === 'es-CL';
+  const { locale, pickLocale } = useLanguage();
 
   const allEpisodes = useMemo(
     () => resolveExplainerVideos(siteContent, { includeDrafts: false }),
@@ -59,14 +58,37 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSlug, setSelectedSlug] = useState<string>(() => readEpisodeSlugFromUrl());
   const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useSeoMetadata({
-    title: isEs
-      ? `Guías en Video | ${empresa.nome_empresa}`
-      : `Guias em Vídeo | ${empresa.nome_empresa}`,
-    description: isEs
-      ? 'Serie oficial de explicaciones breves sobre visas para Chile, Acuerdo Mercosur, plazos documentales, SERMIG y emisión del RUT.'
-      : 'Série oficial de vídeos explicativos sobre vistos para o Chile, Acordo Mercosul, prazo de 60 dias, SERMIG e emissão da Cédula (RUT).',
+    title: pickLocale({
+      'pt-BR': `Guias em Vídeo | ${empresa.nome_empresa}`,
+      'es-CL': `Guías en Video | ${empresa.nome_empresa}`,
+      'en-US': `Video Guides | ${empresa.nome_empresa}`,
+      'fr-FR': `Guides Vidéo | ${empresa.nome_empresa}`,
+      'it-IT': `Guide Video | ${empresa.nome_empresa}`,
+    }),
+    description: pickLocale({
+      'pt-BR':
+        'Série oficial de vídeos explicativos sobre vistos para o Chile, Acordo Mercosul, prazo de 60 dias, SERMIG e emissão da Cédula (RUT).',
+      'es-CL':
+        'Serie oficial de explicaciones breves sobre visas para Chile, Acuerdo Mercosur, plazos documentales, SERMIG y emisión del RUT.',
+      'en-US':
+        'Official video guide series on Chilean visas, the Mercosur Agreement, the 60-day document rule, SERMIG filing, and RUT issuance.',
+      'fr-FR':
+        'Série officielle de guides vidéo sur les visas chiliens, l’accord Mercosur, le délai de 60 jours, SERMIG et l’émission du RUT.',
+      'it-IT':
+        'Serie ufficiale di guide video sui visti per il Cile, l’Accordo Mercosur, la regola dei 60 giorni, SERMIG e il rilascio del RUT.',
+    }),
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
@@ -114,8 +136,12 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
       const url = `${window.location.origin}/videos?ep=${encodeURIComponent(episode.slug)}`;
       void navigator.clipboard?.writeText(url);
       setCopiedShareId(episode.id);
-      window.setTimeout(() => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
         setCopiedShareId((prev) => (prev === episode.id ? null : prev));
+        copyTimerRef.current = null;
       }, 2400);
     } catch {
       // ignore clipboard restriction
@@ -124,9 +150,13 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
 
   const whatsappConsultUrl = buildWhatsAppUrl(
     empresa.whatsapp,
-    isEs
-      ? '¡Hola! Estaba viendo los Guías en Video de D&M Integra Chile y quiero orientación para mi caso.'
-      : 'Olá! Estava assistindo aos Guias em Vídeo da D&M Integra Chile e quero orientação para o meu processo.',
+    pickLocale({
+      'pt-BR': 'Olá! Estava assistindo aos Guias em Vídeo da D&M Integra Chile e quero orientação para o meu processo.',
+      'es-CL': '¡Hola! Estaba viendo los Guías en Video de D&M Integra Chile y quiero orientación para mi caso.',
+      'en-US': 'Hello! I was watching the D&M Integra Chile Video Guides and would like guidance for my residency process.',
+      'fr-FR': 'Bonjour ! Je regardais les Guides Vidéo de D&M Integra Chile et je souhaite être accompagné pour mon dossier.',
+      'it-IT': 'Ciao! Stavo guardando le Guide Video di D&M Integra Chile e vorrei una consulenza per il mio percorso.',
+    }),
   );
 
   return (
@@ -137,19 +167,36 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-end">
             <div className="lg:col-span-8 space-y-2.5 sm:space-y-3">
               <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
-                {isEs
-                  ? 'Videoteca Oficial · D&M Integra Chile'
-                  : 'Videoteca Oficial · D&M Integra Chile'}
+                {pickLocale({
+                  'pt-BR': 'Videoteca Oficial · D&M Integra Chile',
+                  'es-CL': 'Videoteca Oficial · D&M Integra Chile',
+                  'en-US': 'Official Video Library · D&M Integra Chile',
+                  'fr-FR': 'Vidéothèque Officielle · D&M Integra Chile',
+                  'it-IT': 'Videoteca Ufficiale · D&M Integra Chile',
+                })}
               </p>
               <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight leading-[1.1] text-white text-balance">
-                {isEs
-                  ? 'Guías en video sobre visas, SERMIG y RUT en Chile'
-                  : 'Guias em vídeo sobre vistos, SERMIG e RUT no Chile'}
+                {pickLocale({
+                  'pt-BR': 'Guias em vídeo sobre vistos, SERMIG e RUT no Chile',
+                  'es-CL': 'Guías en video sobre visas, SERMIG y RUT en Chile',
+                  'en-US': 'Video guides on visas, SERMIG, and RUT in Chile',
+                  'fr-FR': 'Guides vidéo sur les visas, SERMIG et RUT au Chili',
+                  'it-IT': 'Guide video su visti, SERMIG e RUT in Cile',
+                })}
               </h1>
               <p className="text-xs sm:text-sm lg:text-base text-slate-300 leading-relaxed max-w-2xl">
-                {isEs
-                  ? 'Explicaciones claras directamente con el especialista para orientar cada etapa de tu residencia antes y después de viajar a Chile.'
-                  : 'Explicações diretas com o especialista para orientar cada etapa da sua residência — da escolha do visto à emissão da Cédula (RUT) no Chile.'}
+                {pickLocale({
+                  'pt-BR':
+                    'Explicações diretas com o especialista para orientar cada etapa da sua residência — da escolha do visto à emissão da Cédula (RUT) no Chile.',
+                  'es-CL':
+                    'Explicaciones claras directamente con el especialista para orientar cada etapa de tu residencia antes y después de viajar a Chile.',
+                  'en-US':
+                    'Clear, direct explanations from our specialist covering every step of your residency — from visa selection to Chilean ID (RUT) issuance.',
+                  'fr-FR':
+                    'Explications directes avec notre spécialiste pour chaque étape de votre résidence — du choix du visa à l’émission du RUT au Chili.',
+                  'it-IT':
+                    'Spiegazioni chiare con lo specialista per ogni fase della residenza — dalla scelta del visto al rilascio del RUT in Cile.',
+                })}
               </p>
             </div>
 
@@ -157,13 +204,25 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
               <div className="flex items-baseline gap-2 lg:block">
                 <p className="font-mono text-xl lg:text-2xl font-bold text-white tabular-nums">{allEpisodes.length}</p>
                 <p className="text-slate-400">
-                  {isEs ? 'Temas esenciales' : 'Temas essenciais'}
+                  {pickLocale({
+                    'pt-BR': 'Temas essenciais',
+                    'es-CL': 'Temas esenciales',
+                    'en-US': 'Essential topics',
+                    'fr-FR': 'Thèmes essentiels',
+                    'it-IT': 'Temi essenziali',
+                  })}
                 </p>
               </div>
               <div className="pl-5 border-l border-white/15 flex items-baseline gap-2 lg:block">
                 <p className="font-mono text-xl lg:text-2xl font-bold text-[#E5C77B] tabular-nums">{playableTotal}</p>
                 <p className="text-slate-400">
-                  {isEs ? 'Videos publicados' : 'Vídeos publicados'}
+                  {pickLocale({
+                    'pt-BR': 'Vídeos publicados',
+                    'es-CL': 'Videos publicados',
+                    'en-US': 'Published videos',
+                    'fr-FR': 'Vidéos publiées',
+                    'it-IT': 'Video pubblicati',
+                  })}
                 </p>
               </div>
             </div>
@@ -176,19 +235,27 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col md:flex-row md:items-center justify-between gap-4 py-3.5">
           <div
             role="tablist"
-            aria-label={isEs ? 'Categorías de guías en video' : 'Categorias de guias em vídeo'}
+            aria-label={pickLocale({
+              'pt-BR': 'Categorias de guias em vídeo',
+              'es-CL': 'Categorías de guías en video',
+              'en-US': 'Video guide categories',
+              'fr-FR': 'Catégories des guides vidéo',
+              'it-IT': 'Categorie delle guide video',
+            })}
             className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0"
           >
             {CATEGORY_ORDER.map((catId) => {
               const isSelected = activeCategory === catId;
               const label =
                 catId === 'todos'
-                  ? isEs
-                    ? 'Todos'
-                    : 'Todos'
-                  : isEs
-                    ? EXPLAINER_CATEGORY_META[catId].es
-                    : EXPLAINER_CATEGORY_META[catId].pt;
+                  ? pickLocale({
+                      'pt-BR': 'Todos',
+                      'es-CL': 'Todos',
+                      'en-US': 'All',
+                      'fr-FR': 'Tous',
+                      'it-IT': 'Tutti',
+                    })
+                  : getLocalizedExplainerCategoryLabel(catId, locale);
               const count =
                 catId === 'todos'
                   ? allEpisodes.length
@@ -216,7 +283,13 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
 
           <div className="relative w-full md:w-72 shrink-0">
             <label htmlFor="videos-search-input" className="sr-only">
-              {isEs ? 'Buscar guías por tema o palabra clave' : 'Buscar guias por tema ou palavra-chave'}
+              {pickLocale({
+                'pt-BR': 'Buscar guias por tema ou palavra-chave',
+                'es-CL': 'Buscar guías por tema o palabra clave',
+                'en-US': 'Search guides by topic or keyword',
+                'fr-FR': 'Rechercher des guides par thème ou mot-clé',
+                'it-IT': 'Cerca guide per tema o parola chiave',
+              })}
             </label>
             <Search className="w-4 h-4 text-[#6B7280] dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -224,13 +297,25 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isEs ? 'Buscar visto, 60 días, RUT...' : 'Buscar visto, 60 dias, RUT...'}
+              placeholder={pickLocale({
+                'pt-BR': 'Buscar visto, 60 dias, RUT...',
+                'es-CL': 'Buscar visto, 60 días, RUT...',
+                'en-US': 'Search visa, 60 days, RUT...',
+                'fr-FR': 'Rechercher visa, 60 jours, RUT...',
+                'it-IT': 'Cerca visto, 60 giorni, RUT...',
+              })}
               className="w-full pl-9 pr-8 py-2 text-xs rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#0F3D91] dark:focus:border-[#60A5FA]"
             />
             {searchQuery && (
               <button
                 type="button"
-                aria-label={isEs ? 'Limpiar búsqueda' : 'Limpar busca'}
+                aria-label={pickLocale({
+                  'pt-BR': 'Limpar busca',
+                  'es-CL': 'Limpiar búsqueda',
+                  'en-US': 'Clear search',
+                  'fr-FR': 'Effacer la recherche',
+                  'it-IT': 'Cancella ricerca',
+                })}
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#0B1628] dark:hover:text-white"
               >
@@ -246,14 +331,22 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
         {filteredEpisodes.length === 0 ? (
           <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center space-y-3">
             <p className="font-display text-lg font-bold text-[#0B1628] dark:text-white">
-              {isEs
-                ? 'No encontramos guías para este filtro.'
-                : 'Nenhum guia encontrado para esse filtro.'}
+              {pickLocale({
+                'pt-BR': 'Nenhum guia encontrado para esse filtro.',
+                'es-CL': 'No encontramos guías para este filtro.',
+                'en-US': 'No guides found for this filter.',
+                'fr-FR': 'Aucun guide trouvé pour ce filtre.',
+                'it-IT': 'Nessuna guida trovata per questo filtro.',
+              })}
             </p>
             <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300">
-              {isEs
-                ? 'Limpia la búsqueda o selecciona otra categoría para ver todos los episodios.'
-                : 'Limpe a busca ou troque a categoria para visualizar todos os episódios disponíveis.'}
+              {pickLocale({
+                'pt-BR': 'Limpe a busca ou troque a categoria para visualizar todos os episódios disponíveis.',
+                'es-CL': 'Limpia la búsqueda o selecciona otra categoría para ver todos los episodios.',
+                'en-US': 'Clear the search or switch categories to view all available episodes.',
+                'fr-FR': 'Effacez la recherche ou changez de catégorie pour voir tous les épisodes disponibles.',
+                'it-IT': 'Cancella la ricerca o cambia categoria per visualizzare tutti gli episodi disponibili.',
+              })}
             </p>
             <button
               type="button"
@@ -263,7 +356,13 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-white"
             >
-              {isEs ? 'Mostrar todos los guías' : 'Mostrar todos os guias'}
+              {pickLocale({
+                'pt-BR': 'Mostrar todos os guias',
+                'es-CL': 'Mostrar todos los guías',
+                'en-US': 'Show all guides',
+                'fr-FR': 'Afficher tous les guides',
+                'it-IT': 'Mostra tutte le guide',
+              })}
             </button>
           </div>
         ) : (
@@ -282,23 +381,42 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
             </div>
 
             <aside
-              aria-label={isEs ? 'Episodios de la videoteca' : 'Episódios da videoteca'}
+              aria-label={pickLocale({
+                'pt-BR': 'Episódios da videoteca',
+                'es-CL': 'Episodios de la videoteca',
+                'en-US': 'Video library episodes',
+                'fr-FR': 'Épisodes de la vidéothèque',
+                'it-IT': 'Episodi della videoteca',
+              })}
               className="lg:col-span-4 space-y-5"
             >
               <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden">
                 <div className="px-5 py-4 border-b border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-2">
                   <h2 className="text-xs font-bold uppercase tracking-[0.05em] text-[#0B1628] dark:text-white">
-                    {isEs ? 'Episodios' : 'Episódios'}
+                    {pickLocale({
+                      'pt-BR': 'Episódios',
+                      'es-CL': 'Episodios',
+                      'en-US': 'Episodes',
+                      'fr-FR': 'Épisodes',
+                      'it-IT': 'Episodi',
+                    })}
                   </h2>
                   <span className="font-mono text-xs text-[#6B7280] dark:text-slate-400 tabular-nums">
-                    {filteredEpisodes.length} {isEs ? 'resultado(s)' : 'item(ns)'}
+                    {filteredEpisodes.length}{' '}
+                    {pickLocale({
+                      'pt-BR': 'item(ns)',
+                      'es-CL': 'resultado(s)',
+                      'en-US': 'item(s)',
+                      'fr-FR': 'élément(s)',
+                      'it-IT': 'elemento/i',
+                    })}
                   </span>
                 </div>
 
                 <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
                   {filteredEpisodes.map((ep) => {
                     const epCopy = getLocalizedEpisodeCopy(ep, locale);
-                    const cat = EXPLAINER_CATEGORY_META[ep.categoria];
+                    const categoryLabel = getLocalizedExplainerCategoryLabel(ep.categoria, locale);
                     const isSelected = activeEpisode?.id === ep.id;
                     const playable = hasPlayableVideo(ep);
                     const epNum = String(ep.ordem).padStart(2, '0');
@@ -333,7 +451,7 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="text-[11px] font-mono text-[#6B7280] dark:text-slate-400 tabular-nums">
-                            EP. {epNum} · {isEs ? cat.es : cat.pt} · {formatDurationLabel(ep.duracaoSegundos)}
+                            EP. {epNum} · {categoryLabel} · {formatDurationLabel(ep.duracaoSegundos)}
                           </p>
                           <p
                             className={`text-xs sm:text-[13px] font-semibold leading-snug ${
@@ -346,12 +464,20 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                           </p>
                           <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
                             {playable
-                              ? isEs
-                                ? 'Video disponible'
-                                : 'Vídeo disponível'
-                              : isEs
-                                ? 'Guía escrita oficial · Video en producción'
-                                : 'Guia escrito oficial · Vídeo em produção'}
+                              ? pickLocale({
+                                  'pt-BR': 'Vídeo disponível',
+                                  'es-CL': 'Video disponible',
+                                  'en-US': 'Video available',
+                                  'fr-FR': 'Vidéo disponible',
+                                  'it-IT': 'Video disponibile',
+                                })
+                              : pickLocale({
+                                  'pt-BR': 'Guia escrito oficial · Vídeo em produção',
+                                  'es-CL': 'Guía escrita oficial · Video en producción',
+                                  'en-US': 'Official written guide · Video in production',
+                                  'fr-FR': 'Guide écrit officiel · Vidéo en production',
+                                  'it-IT': 'Guida scritta ufficiale · Video in produzione',
+                                })}
                           </p>
                         </div>
                       </button>
@@ -363,17 +489,31 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
               {/* Next-Step Advisory Conversion Box */}
               <div className="bg-[#070E1C] text-white border border-[#C9A86A]/35 rounded-xl p-6 space-y-4">
                 <p className="text-xs font-semibold tracking-[0.06em] uppercase text-[#E5C77B]">
-                  {isEs ? 'Próximo paso seguro' : 'Próximo passo seguro'}
+                  {pickLocale({
+                    'pt-BR': 'Próximo passo seguro',
+                    'es-CL': 'Próximo paso seguro',
+                    'en-US': 'Safe next step',
+                    'fr-FR': 'Prochaine étape sûre',
+                    'it-IT': 'Prossimo passo sicuro',
+                  })}
                 </p>
                 <h3 className="font-display text-lg font-bold leading-snug text-white">
-                  {isEs
-                    ? '¿Quieres validar qué visa y checklist aplican a tu perfil?'
-                    : 'Quer confirmar qual visto e checklist se aplicam ao seu perfil?'}
+                  {pickLocale({
+                    'pt-BR': 'Quer confirmar qual visto e checklist se aplicam ao seu perfil?',
+                    'es-CL': '¿Quieres validar qué visa y checklist aplican a tu perfil?',
+                    'en-US': 'Want to confirm which visa and checklist fit your profile?',
+                    'fr-FR': 'Vous souhaitez confirmer le visa et la checklist adaptés à votre profil ?',
+                    'it-IT': 'Vuoi confermare quale visto e checklist si applicano al tuo profilo?',
+                  })}
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  {isEs
-                    ? 'Responde el diagnóstico gratuito en menos de 3 minutos o conversa directamente con nuestro equipo.'
-                    : 'Faça o diagnóstico gratuito em menos de 3 minutos ou fale direto com nossa equipe em português.'}
+                  {pickLocale({
+                    'pt-BR': 'Faça o diagnóstico gratuito em menos de 3 minutos ou fale direto com nossa equipe em português.',
+                    'es-CL': 'Responde el diagnóstico gratuito en menos de 3 minutos o conversa directamente con nuestro equipo.',
+                    'en-US': 'Complete the free diagnostic in under 3 minutes or speak directly with our advisory team.',
+                    'fr-FR': 'Complétez le diagnostic gratuit en moins de 3 minutes ou parlez directement à notre équipe.',
+                    'it-IT': 'Completa la diagnosi gratuita in meno di 3 minuti o parla direttamente con il nostro team.',
+                  })}
                 </p>
                 <div className="flex flex-col gap-2.5 pt-1">
                   <button
@@ -381,7 +521,13 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                     onClick={() => onNavigate('/diagnostico')}
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors"
                   >
-                    {isEs ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
+                    {pickLocale({
+                      'pt-BR': 'Iniciar Diagnóstico Gratuito',
+                      'es-CL': 'Iniciar Diagnóstico Gratuito',
+                      'en-US': 'Start Free Diagnostic',
+                      'fr-FR': 'Lancer le Diagnostic Gratuit',
+                      'it-IT': 'Avvia Diagnosi Gratuita',
+                    })}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <a
@@ -390,7 +536,13 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                     rel="noopener noreferrer"
                     className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-white/20 text-xs font-semibold text-white hover:bg-white/10 dark:hover:bg-[#162238] transition-colors"
                   >
-                    {isEs ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
+                    {pickLocale({
+                      'pt-BR': 'Falar no WhatsApp',
+                      'es-CL': 'Hablar por WhatsApp',
+                      'en-US': 'Chat on WhatsApp',
+                      'fr-FR': 'Discuter sur WhatsApp',
+                      'it-IT': 'Parla su WhatsApp',
+                    })}
                   </a>
                 </div>
               </div>

@@ -75,6 +75,7 @@ import {
   normalizeProspectEmail,
   parseBulkProspectText,
 } from '../../utils/b2bProspection';
+import { getSafeHref } from '../../utils/formatters';
 
 interface AdminB2BProspectionTabProps {
   role: UserRole;
@@ -129,11 +130,7 @@ function formatSentTimestamp(iso?: string): string {
 }
 
 function sanitizeExternalUrl(raw?: string): string | null {
-  const val = (raw || '').trim();
-  if (!val) return null;
-  if (/^https?:\/\//i.test(val)) return val;
-  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(val)) return `https://${val}`;
-  return null;
+  return getSafeHref(raw, { allowRelativeUpload: false });
 }
 
 export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
