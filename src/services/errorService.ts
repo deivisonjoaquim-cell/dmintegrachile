@@ -1,4 +1,5 @@
 import { markQuotaExceeded } from '../utils/firestoreQuotaGuard';
+import { isDomTranslationMutationError } from '../utils/browserTranslateGuard';
 
 export type AppErrorLevel = 'error' | 'warning' | 'info';
 
@@ -291,6 +292,22 @@ export function translateAppError(
     };
   }
 
+  // 7.5. Conflito de DOM causado por tradutor automático do navegador ou extensões
+  if (isDomTranslationMutationError(error) || isDomTranslationMutationError(effectiveRaw)) {
+    return {
+      category: 'unknown',
+      level: 'warning',
+      title: 'Conflito com tradutor automático do navegador',
+      message:
+        'O tradutor automático ou uma extensão do navegador alterou elementos da tela durante a navegação.',
+      actionHint:
+        'Desative a tradução automática do navegador e use o seletor nativo de idiomas no topo do site (PT, ES, EN, FR ou IT).',
+      path: effectivePath,
+      operation: effectiveOp,
+      rawError: effectiveRaw,
+    };
+  }
+
   // 8. Mensagem de validação de domínio já legível em português
   const looksUserFriendly =
     effectiveRaw.length > 0 &&
@@ -298,7 +315,10 @@ export function translateAppError(
     !effectiveRaw.startsWith('{') &&
     !lower.includes('typeerror:') &&
     !lower.includes('referenceerror:') &&
-    !lower.includes('firebaseerror:');
+    !lower.includes('firebaseerror:') &&
+    !lower.includes('notfounderror') &&
+    !lower.includes('domexception') &&
+    !lower.includes("failed to execute '");
 
   return {
     category: 'unknown',

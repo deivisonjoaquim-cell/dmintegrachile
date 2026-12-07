@@ -28,15 +28,63 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+export function detectInitialLocale(
+  savedValue?: string | null,
+  browserLanguages?: readonly string[] | null,
+  urlLang?: string | null,
+): SiteLocale {
+  if (urlLang && urlLang.trim()) {
+    const lower = urlLang.trim().toLowerCase();
+    if (
+      isSupportedSiteLocale(urlLang.trim()) ||
+      lower.startsWith('pt') ||
+      lower.startsWith('es') ||
+      lower.startsWith('en') ||
+      lower.startsWith('fr') ||
+      lower.startsWith('it')
+    ) {
+      return resolveSiteLocale(urlLang);
+    }
+  }
+  if (isSupportedSiteLocale(savedValue)) return savedValue;
+  if (browserLanguages && browserLanguages.length > 0) {
+    for (const candidate of browserLanguages) {
+      if (!candidate) continue;
+      const lower = candidate.trim().toLowerCase();
+      if (lower.startsWith('pt')) return 'pt-BR';
+      if (lower.startsWith('es')) return 'es-CL';
+      if (lower.startsWith('en')) return 'en-US';
+      if (lower.startsWith('fr')) return 'fr-FR';
+      if (lower.startsWith('it')) return 'it-IT';
+    }
+  }
+  return 'pt-BR';
+}
+
 function getInitialLocale(): SiteLocale {
   if (typeof window === 'undefined') return 'pt-BR';
+  let urlLang: string | null = null;
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (isSupportedSiteLocale(saved)) return saved;
+    urlLang = new URLSearchParams(window.location.search).get('lang');
+  } catch {
+    // ignore malformed URL
+  }
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem(STORAGE_KEY);
   } catch {
     // Ignore storage restriction in embedded iframes
   }
-  return 'pt-BR';
+  const navLangs: string[] = [];
+  if (typeof navigator !== 'undefined') {
+    if (Array.isArray(navigator.languages)) {
+      navLangs.push(...navigator.languages);
+    }
+    if (navigator.language) {
+      navLangs.push(navigator.language);
+    }
+  }
+  return detectInitialLocale(saved, navLangs, urlLang);
 }
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -45,6 +93,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = locale;
+      document.documentElement.setAttribute('translate', 'no');
     }
     try {
       window.localStorage.setItem(STORAGE_KEY, locale);
