@@ -4882,11 +4882,154 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
       )}
 
+      {/* Faixa Executiva de KPIs (clique para filtrar) */}
+      {subView === 'clientes' ? (
+        (() => {
+          const activeList = clients.filter((c) => !c.arquivado);
+          const portalLiberadoCount = activeList.filter((c) => c.portalLiberado).length;
+          const lgpdCount = activeList.filter((c) => c.lgpdAceito).length;
+          const portalPct = activeList.length > 0 ? Math.round((portalLiberadoCount / activeList.length) * 100) : 0;
+          const lgpdPct = activeList.length > 0 ? Math.round((lgpdCount / activeList.length) * 100) : 0;
+          const pendentesPortal = activeList.length - portalLiberadoCount;
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setClientPortalFilter('all');
+                  setClientPassportFilter('all');
+                  setClientPendingFilter('all');
+                  setSearch('');
+                }}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Clientes Ativos</p>
+                <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">{activeList.length}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  {clients.length - activeList.length} arquivado(s)
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientPortalFilter('liberado')}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Portal Liberado</p>
+                <p className="text-xl font-bold text-[#1E7E34] dark:text-emerald-400 mt-0.5 tabular-nums">
+                  {portalLiberadoCount} <span className="text-xs font-semibold opacity-80">({portalPct}%)</span>
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Acesso ativo ao Portal do Cliente
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientPortalFilter('pendente')}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Portal Pendente</p>
+                <p className="text-xl font-bold text-[#8C6D14] dark:text-[#E5C77B] mt-0.5 tabular-nums">{pendentesPortal}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Clique para liberar acessos
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientPendingFilter('com_pendencias')}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Conformidade LGPD</p>
+                <p className="text-xl font-bold text-[#0F3D91] dark:text-[#60A5FA] mt-0.5 tabular-nums">{lgpdPct}%</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  {lgpdCount}/{activeList.length} termo(s) aceito(s)
+                </p>
+              </button>
+            </div>
+          );
+        })()
+      ) : (
+        (() => {
+          const activeList = cases.filter((c) => !c.arquivado);
+          const criticalCount = activeList.filter(
+            (c) =>
+              c.prioridade === 'Urgente' ||
+              c.statusSermig === 'Requerimento de documentos' ||
+              c.statusSermig === 'Em recurso',
+          ).length;
+          const sermigFiledCount = activeList.filter(
+            (c) =>
+              c.statusSermig === 'Em trâmite' ||
+              c.statusSermig === 'Requerimento de documentos' ||
+              c.statusSermig === 'Em recurso' ||
+              c.statusSermig === 'Aprovado',
+          ).length;
+          const approvedDocs = docs.filter((d) => d.status === 'Aprovado').length;
+          const docsPct = docs.length > 0 ? Math.round((approvedDocs / docs.length) * 100) : 0;
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setCaseStageFilter('all');
+                  setCaseSermigFilter('all');
+                  setCasePriorityFilter('all');
+                  setCaseVisaFilter('all');
+                  setCaseCriticalOnly(false);
+                  setSearch('');
+                }}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Processos Ativos</p>
+                <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">{activeList.length}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  {filteredCases.length} exibido(s) nos filtros
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCaseSermigFilter('Em trâmite')}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Em Curso no SERMIG</p>
+                <p className="text-xl font-bold text-[#0F3D91] dark:text-[#60A5FA] mt-0.5 tabular-nums">{sermigFiledCount}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Protocolados, em análise ou aprovados
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCaseCriticalOnly((prev) => !prev)}
+                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+              >
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Casos Críticos / Requerimento</p>
+                <p
+                  className={`text-xl font-bold mt-0.5 tabular-nums ${
+                    criticalCount > 0 ? 'text-[#C82333] dark:text-red-400' : 'text-[#1E7E34] dark:text-emerald-400'
+                  }`}
+                >
+                  {criticalCount}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  {caseCriticalOnly ? 'Filtro crítico ativo' : 'Clique para isolar críticos'}
+                </p>
+              </button>
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Prontidão Documental</p>
+                <p className="text-xl font-bold text-[#1E7E34] dark:text-emerald-400 mt-0.5 tabular-nums">{docsPct}%</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  {approvedDocs}/{docs.length} documento(s) aprovado(s)
+                </p>
+              </div>
+            </div>
+          );
+        })()
+      )}
+
       {/* Barra Única de Busca e Filtros Rápidos (1 linha equilibrada) */}
-      <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-3">
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3">
         <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 text-xs min-w-0">
           <div className="relative flex-1 min-w-[175px]">
-            <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
@@ -4896,7 +5039,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   ? 'Buscar cliente por nome, e-mail, CPF ou WhatsApp...'
                   : 'Buscar caso, cliente, CPF ou protocolo SERMIG...'
               }
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-[#4A5A6D] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#C8A236]"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50/70 dark:bg-[#111C30] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C9A86A]"
             />
           </div>
 
@@ -5077,13 +5220,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       </div>
 
       {subView === 'clientes' ? (
-        <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto max-w-full">
           {filteredClients.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum cliente encontrado com os filtros atuais.</div>
           ) : (
             <table className="w-full min-w-[920px] text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E5DFD2] dark:border-[#1C324B] text-xs text-[#4A5A6D] dark:text-slate-400 bg-[#FAF9F6] dark:bg-[#11263D]">
+                <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-xs text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0A111D]">
                   <th className="py-3 px-4 font-semibold">Cliente</th>
                   <th className="py-3 px-4 font-semibold">CPF / WhatsApp</th>
                   <th className="py-3 px-4 font-semibold">Modalidade</th>
@@ -5092,11 +5235,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1EDE4] dark:divide-[#1C324B]">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
                 {filteredClients.map((cl) => {
                   const modality = normalizePaidModality(cl.modalidadeConsultoria);
                   return (
-                  <tr key={cl.id} className={`hover:bg-[#FAF9F6]/80 dark:hover:bg-[#11263D]/60 ${cl.arquivado ? 'opacity-60' : ''}`}>
+                  <tr key={cl.id} className={`hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors ${cl.arquivado ? 'opacity-60' : ''}`}>
                     <td className="py-3 px-4">
                       <button
                         type="button"

@@ -64,6 +64,7 @@ import { LEAD_STATUS_OPTIONS, PRIORIDADE_OPTIONS } from '../../utils/panelFieldC
 import { InlineStatusSelect } from './SmartFieldControls';
 import { LeadQuickDrawer } from './PanelQuickDrawers';
 import type { LeadFollowUpScript } from '../../utils/nextLevelUpgradesEngine';
+import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
 type PanelTheme = 'light' | 'dark';
 
 interface PainelLeadsProps {
@@ -646,6 +647,55 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
     setSelectedLeadIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const [bulkStatusTarget, setBulkStatusTarget] = useState<Lead['statusFunil'] | ''>('');
+
+  const leadKpiMetrics = useMemo(() => {
+    const slaAlerts = computeLeadSlaAlerts(leads, { slaThresholdHours: 2 });
+    const slaBreachedCount = slaAlerts.filter((item) => item.slaBreached).length;
+    const novosCount = leads.filter((l) => l.statusFunil === 'Novo').length;
+    const quentesCount = leads.filter((l) => l.temperatura === 'Quente' && l.statusFunil !== 'Perdido' && l.statusFunil !== 'Fechado').length;
+    const convertidosCount = leads.filter((l) => Boolean(l.convertedCaseId) || l.statusFunil === 'Fechado').length;
+    return {
+      total: leads.length,
+      novosCount,
+      quentesCount,
+      slaBreachedCount,
+      convertidosCount,
+    };
+  }, [leads]);
+
+  const handleBulkStatusUpdate = async () => {
+    if (!bulkStatusTarget || selectedLeadIds.length === 0) return;
+    setBusyAction(true);
+    setFeedback(null);
+    try {
+      const targets = leads.filter((l) => selectedLeadIds.includes(l.id));
+      for (const target of targets) {
+        const patch: Partial<Lead> = {
+          statusFunil: bulkStatusTarget,
+          ...(bulkStatusTarget !== 'Novo' && !target.primeiroContatoEm
+            ? { primeiroContatoEm: new Date().toISOString() }
+            : {}),
+        };
+        await saveDocumentAudited(
+          'leads',
+          target.id,
+          { ...target, ...patch },
+          false,
+          role,
+          'atualizacao_em_lote_funil_lead',
+          { statusFunil: target.statusFunil },
+        );
+      }
+      setFeedback(`${targets.length} lead(s) movido(s) para "${bulkStatusTarget}" com auditoria.`);
+      setSelectedLeadIds([]);
+      setBulkStatusTarget('');
+      await onRefresh();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const getPriorityBadge = (p: Lead['prioridade']) => {
     if (p === 'Urgente') return 'bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-400 border-red-200 dark:border-red-800/70';
     if (p === 'Alta') return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70';
@@ -895,17 +945,93 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         </div>
       ) : (
         <>
+          {/* Faixa Executiva de KPIs do CRM de Leads (clique para filtrar) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+            >
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total de Leads</p>
+              <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                {leadKpiMetrics.total}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                {leadKpiMetrics.convertidosCount} fechado(s) / convertido(s)
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setView('lista');
+                setStatusFilter('Novo');
+                setSmartFilter('todos');
+              }}
+              className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+            >
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Novos sem 1º contato</p>
+              <p className="text-xl font-bold text-[#0F3D91] dark:text-[#60A5FA] mt-0.5 tabular-nums">
+                {leadKpiMetrics.novosCount}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Clique para filtrar fila de entrada
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('Todos');
+                setSmartFilter('quente');
+              }}
+              className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+            >
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Temperatura Quente</p>
+              <p className="text-xl font-bold text-[#8C6D14] dark:text-[#E5C77B] mt-0.5 tabular-nums">
+                {leadKpiMetrics.quentesCount}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Alta intenção de contratação
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setView('lista');
+                setStatusFilter('Novo');
+                setSmartFilter('todos');
+              }}
+              className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+            >
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">SLA 1º Contato (&gt; 2h)</p>
+              <p
+                className={`text-xl font-bold mt-0.5 tabular-nums ${
+                  leadKpiMetrics.slaBreachedCount > 0
+                    ? 'text-[#C82333] dark:text-red-400'
+                    : 'text-[#1E7E34] dark:text-emerald-400'
+                }`}
+              >
+                {leadKpiMetrics.slaBreachedCount}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {leadKpiMetrics.slaBreachedCount > 0 ? 'Priorize retorno imediato' : 'Todos dentro da meta'}
+              </p>
+            </button>
+          </div>
+
           {/* Barra de Filtros Compacta em 1 Linha */}
-          <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-3 space-y-2.5">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 space-y-2.5">
             <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 min-w-0">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Buscar por nome, e-mail, WhatsApp, UTM ou visto..."
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-[#4A5A6D] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#C8A236]"
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50/70 dark:bg-[#111C30] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C9A86A]"
                 />
               </div>
               {view === 'lista' && (
@@ -913,7 +1039,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   aria-label="Filtrar por status do funil"
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 shrink-0"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 shrink-0"
                 >
                   <option value="Todos">Funil: Todos</option>
                   {FUNIL_STAGES.map((st) => (
@@ -927,7 +1053,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                 value={smartFilter}
                 onChange={(e) => setSmartFilter(e.target.value as typeof smartFilter)}
                 aria-label="Filtrar por perfil do lead"
-                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 shrink-0"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 shrink-0"
               >
                 <option value="todos">Perfil: Todos</option>
                 <option value="alta_urgente">Prioridade Alta / Urgente</option>
@@ -940,7 +1066,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                 value={convertModality}
                 onChange={(e) => setConvertModality(e.target.value as PaidConsultancyModality)}
                 aria-label="Modalidade padrão ao converter lead"
-                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 font-medium shrink-0"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 font-medium shrink-0"
               >
                 <option value="completa">Conv.: Completa</option>
                 <option value="orientativa">Conv.: Orientativa</option>
@@ -950,7 +1076,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                   value={selectedTplId}
                   onChange={(e) => setSelectedTplId(e.target.value)}
                   aria-label="Selecionar modelo de mensagem"
-                  className="max-w-[190px] px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs bg-white dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
+                  className="max-w-[190px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 truncate shrink-0"
                 >
                   {messageTemplates.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -963,7 +1089,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                 <button
                   type="button"
                   onClick={handleClearFilters}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#142942] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#EFECE4] dark:hover:bg-[#1C324B] whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#142034] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E47] whitespace-nowrap shrink-0"
                 >
                   Limpar
                 </button>
@@ -971,24 +1097,51 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
             </div>
 
             {selectedLeadIds.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">{selectedLeadIds.length} lead(s) selecionado(s)</span>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => void handleRecalculateSelected()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Recalcular selecionados com regras {activeRules.versao}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200 dark:border-[#1E2E47] text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                  {selectedLeadIds.length} lead(s) selecionado(s)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5">
+                    <select
+                      value={bulkStatusTarget}
+                      onChange={(e) => setBulkStatusTarget(e.target.value as Lead['statusFunil'] | '')}
+                      aria-label="Mover selecionados para etapa do funil"
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">Mover funil para...</option>
+                      {FUNIL_STAGES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busyAction || !bulkStatusTarget}
+                      onClick={() => void handleBulkStatusUpdate()}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#263652] bg-white dark:bg-[#142034] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#1E2E47] disabled:opacity-40 whitespace-nowrap"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => void handleRecalculateSelected()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--color-primary)' }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Recalcular com regras {activeRules.versao}
+                  </button>
+                </div>
               </div>
             )}
           </div>
 
           {view === 'lista' ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-w-full">
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto max-w-full">
               {filtered.length === 0 ? (
                 <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum lead encontrado.</div>
               ) : (

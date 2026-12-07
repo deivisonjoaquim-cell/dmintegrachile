@@ -12,7 +12,12 @@ import type {
 import { ADMIN_MANUAL_CHAPTERS, ADMIN_MANUAL_FAQS } from './adminDocsLibrary';
 import type { calcularUrgencias } from './caseMetrics';
 import { daysUntilDate, formatCurrency, formatDateBR } from './formatters';
-import type { OperationalWorkflowStage, PanelHubDefinition } from './panelNavigation';
+import type { ConfigSubTab, OperationalWorkflowStage, PanelHubDefinition } from './panelNavigation';
+import {
+  matchesCommandScope,
+  type CommandPaletteScope,
+  type RecentCaseRecord,
+} from './panelWorkspaceState';
 import { TOOLS_CATALOG } from './toolsCatalog';
 
 export type PanelUrgencyItem = ReturnType<typeof calcularUrgencias>[number];
@@ -299,6 +304,7 @@ export type CommandItemAction =
         | 'parceiros'
         | 'checklist';
     }
+  | { type: 'config_tab'; tab: ConfigSubTab }
   | { type: 'case'; caseId: string }
   | { type: 'toggle_theme' }
   | { type: 'refresh' };
@@ -325,13 +331,17 @@ export interface BuildCommandPaletteInput {
   docs: CaseDocument[];
   legalSources: LegalSource[];
   partners?: Partner[];
+  recentCases?: RecentCaseRecord[];
+  scope?: CommandPaletteScope;
   maxResults?: number;
 }
 
 export function buildCommandPaletteItems(input: BuildCommandPaletteInput): CommandPaletteItem[] {
   const maxResults = input.maxResults ?? 14;
   const q = normalizeSearchText(input.query);
+  const scope: CommandPaletteScope = input.scope ?? 'todos';
   const canManageBusiness = input.role === 'admin' || input.role === 'consultor';
+  const isAdmin = input.role === 'admin';
 
   const quickActions: CommandPaletteItem[] = [
     {
@@ -394,6 +404,42 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
       keywords: 'apostila manual guia uso apresentacao pdf slides clientes parceiros b2b proposta comercial',
       action: { type: 'legacy', section: 'apostila_apresentacoes' },
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'qa_admin_lembretes',
+            category: 'Ação Rápida' as const,
+            title: 'Lembretes Automáticos SMTP',
+            subtitle: 'Configurar régua de vencimentos e disparo automático de e-mails',
+            keywords: 'lembrete smtp email automacao vencimento expiracao',
+            action: { type: 'config_tab' as const, tab: 'admin_lembretes' as const },
+          },
+          {
+            id: 'qa_admin_prospeccao',
+            category: 'Ação Rápida' as const,
+            title: 'Prospecção B2B Chile',
+            subtitle: 'Buscar empresas no Chile, gerar rascunhos e disparos B2B',
+            keywords: 'prospeccao b2b empresas chile outbound parceria email',
+            action: { type: 'config_tab' as const, tab: 'prospeccao_b2b' as const },
+          },
+          {
+            id: 'qa_admin_site',
+            category: 'Ação Rápida' as const,
+            title: 'Site, Logos & Studio CMS',
+            subtitle: 'Editar identidade visual, textos institucionais e vídeos',
+            keywords: 'site cms logo marca identidade visual cores layout',
+            action: { type: 'config_tab' as const, tab: 'admin_site' as const },
+          },
+          {
+            id: 'qa_admin_gov',
+            category: 'Ação Rápida' as const,
+            title: 'Equipe, Backups & Auditoria',
+            subtitle: 'Gerenciar usuários, permissões RBAC, backups SHA-256 e logs',
+            keywords: 'equipe usuario permissao backup auditoria log seguranca',
+            action: { type: 'config_tab' as const, tab: 'admin_gov' as const },
+          },
+        ]
+      : []),
     {
       id: 'qa_refresh',
       category: 'Ação Rápida',
@@ -431,9 +477,71 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
     })),
   ];
 
-  // Quando o campo está vazio, exibe Ações Rápidas + Principais Hubs imediatamente
+  // Quando o campo está vazio, exibe itens filtrados pelo escopo selecionado
   if (!q) {
-    return [...quickActions.slice(0, 5), ...navItems.slice(0, 6)].slice(0, maxResults);
+    if (scope === 'todos') {
+      const recentItems: CommandPaletteItem[] = (input.recentCases || []).slice(0, 3).map((rec) => {
+        const matchedCase = input.cases.find((c) => c.id === rec.caseId);
+        return {
+          id: `recent_case_${rec.caseId}`,
+          category: 'Processo',
+          title: matchedCase?.titulo || rec.label,
+          subtitle: matchedCase
+            ? `Aberto recentemente · Etapa ${matchedCase.etapaPipeline} · SERMIG ${matchedCase.statusSermig}`
+            : 'Processo aberto recentemente',
+          keywords: rec.label,
+          action: { type: 'case', caseId: rec.caseId },
+        };
+      });
+      return [...recentItems, ...quickActions.slice(0, 5), ...navItems.slice(0, 6)].slice(0, maxResults);
+    }
+    if (scope === 'acoes') {
+      return [...quickActions, ...navItems].slice(0, maxResults);
+    }
+    if (scope === 'processos') {
+      return input.cases.slice(0, maxResults).map((c) => ({
+        id: `case_${c.id}`,
+        category: 'Processo' as const,
+        title: c.titulo,
+        subtitle: `Etapa ${c.etapaPipeline} · SERMIG ${c.statusSermig}`,
+        keywords: c.titulo,
+        action: { type: 'case' as const, caseId: c.id },
+      }));
+    }
+    if (scope === 'clientes') {
+      return input.clients.slice(0, maxResults).map((cli) => {
+        const linkedCase = input.cases.find((c) => c.clientId === cli.id);
+        return {
+          id: `cli_${cli.id}`,
+          category: 'Cliente' as const,
+          title: cli.nomeCompleto,
+          subtitle: `${cli.email}${cli.whatsapp ? ` · ${cli.whatsapp}` : ''}`,
+          keywords: cli.nomeCompleto,
+          action: linkedCase ? { type: 'case' as const, caseId: linkedCase.id } : { type: 'legacy' as const, section: 'clientes' as const },
+        };
+      });
+    }
+    if (scope === 'leads') {
+      return input.leads.slice(0, maxResults).map((l) => ({
+        id: `lead_${l.id}`,
+        category: 'Lead' as const,
+        title: l.nome,
+        subtitle: `${l.statusFunil} · ${l.subcategoriaSugerida || l.interesse}`,
+        keywords: l.nome,
+        action: { type: 'hub' as const, hubId: 'leads' as const },
+      }));
+    }
+    if (scope === 'parceiros' && canManageBusiness && Array.isArray(input.partners)) {
+      return input.partners.slice(0, maxResults).map((p) => ({
+        id: `partner_${p.id}`,
+        category: 'Parceiro' as const,
+        title: p.nome,
+        subtitle: `${p.tipoParceiro || p.categoria} · ${p.pais}${p.cidadeRegiao ? ` (${p.cidadeRegiao})` : ''} · ${p.statusHomologacao}`,
+        keywords: `${p.nome} ${p.categoria}`,
+        action: { type: 'legacy' as const, section: 'parceiros' as const },
+      }));
+    }
+    return [];
   }
 
   const results: CommandPaletteItem[] = [];
@@ -600,10 +708,11 @@ export function buildCommandPaletteItems(input: BuildCommandPaletteInput): Comma
     }
   }
 
-  // Deduplicate by id preserving order
+  // Deduplicate by id preserving order and apply selected scope
   const seen = new Set<string>();
   const unique: CommandPaletteItem[] = [];
   for (const item of results) {
+    if (!matchesCommandScope(item.category, scope)) continue;
     if (!seen.has(item.id)) {
       seen.add(item.id);
       unique.push(item);

@@ -85,11 +85,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [mobileMenuOpen]);
 
   const isStaff = Boolean(
@@ -204,12 +209,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
     scrollY,
   });
 
+  const isScrolled = scrollY > 12;
   const headerClass =
     headerStyle === 'minimal'
       ? 'bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 no-print'
       : headerStyle === 'solido'
-        ? 'sticky top-0 z-40 bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 no-print'
-        : 'sticky top-0 z-40 bg-white/88 dark:bg-[#070C16]/88 backdrop-blur-xl border-b border-slate-200/75 dark:border-slate-800/75 no-print';
+        ? `sticky top-0 z-40 bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 transition-shadow duration-200 no-print ${isScrolled ? 'shadow-[0_6px_24px_-12px_rgba(7,14,28,0.18)] dark:shadow-[0_8px_28px_-12px_rgba(0,0,0,0.65)]' : ''}`
+        : `sticky top-0 z-40 bg-white/90 dark:bg-[#070C16]/90 backdrop-blur-xl border-b border-slate-200/75 dark:border-slate-800/75 transition-shadow duration-200 no-print ${isScrolled ? 'shadow-[0_6px_24px_-12px_rgba(7,14,28,0.18)] dark:shadow-[0_8px_28px_-12px_rgba(0,0,0,0.65)]' : ''}`;
 
   const footerLogoSrc = empresa.logoDarkUrl || empresa.logoUrl;
   const headerLogoSrc = isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl;
@@ -410,7 +416,23 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
 
             <button
               type="button"
-              aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+              aria-label={
+                mobileMenuOpen
+                  ? pickLocale({
+                      'pt-BR': 'Fechar menu',
+                      'es-CL': 'Cerrar menú',
+                      'en-US': 'Close menu',
+                      'fr-FR': 'Fermer le menu',
+                      'it-IT': 'Chiudi menu',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Abrir menu',
+                      'es-CL': 'Abrir menú',
+                      'en-US': 'Open menu',
+                      'fr-FR': 'Ouvrir le menu',
+                      'it-IT': 'Apri menu',
+                    })
+              }
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
               className="lg:hidden p-2 rounded-lg text-[#0B1628] dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.07] min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors"
@@ -420,10 +442,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           </div>
         </div>
 
-        {/* Menu Mobile Modernizado */}
+        {/* Menu Mobile Modernizado com backdrop clicável */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white dark:bg-[#0A111F] border-t border-slate-200/80 dark:border-slate-800/80 shadow-xl">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden fixed inset-x-0 bottom-0 top-[68px] z-30 bg-[#070B12]/55 backdrop-blur-[2px]"
+            />
+            <div className="lg:hidden relative z-40 bg-white dark:bg-[#0A111F] border-t border-slate-200/80 dark:border-slate-800/80 shadow-xl max-h-[calc(100dvh-68px)] overflow-y-auto">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                 {allNavItems.map((item) => {
                   const active = currentPath === item.path;
@@ -521,8 +549,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   </a>
                 </div>
               </div>
+              </div>
             </div>
-          </div>
+          </>
         )}
         {/* Barra sutil de progresso de leitura (GPU-composited transform, 0px de altura extra) */}
         {scrollProgress > 0.01 && (

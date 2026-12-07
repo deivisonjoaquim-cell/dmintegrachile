@@ -940,8 +940,10 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               if (t.id === 'equipe' && !usersLoaded) void loadUsers();
               if (t.id === 'regras' && !rulesLoaded) void loadRuleVersions();
             }}
-            className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap ${
-              tab === t.id ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800'
+            className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+              tab === t.id
+                ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:border-[#E5C77B] dark:text-[#E5C77B]'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
             {t.label}
@@ -950,13 +952,29 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
       </div>
 
       {feedback && (
-        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium">
-          {feedback}
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium flex items-center justify-between gap-3">
+          <span>{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Fechar aviso"
+            className="text-emerald-700 dark:text-emerald-300 hover:opacity-80 shrink-0"
+          >
+            Fechar
+          </button>
         </div>
       )}
       {errorMsg && (
         <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#A61C2B] dark:text-red-400 font-medium flex flex-wrap items-center justify-between gap-3">
           <span className="leading-relaxed">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            aria-label="Fechar alerta de erro"
+            className="text-[#A61C2B] dark:text-red-300 hover:opacity-80 shrink-0"
+          >
+            Fechar
+          </button>
         </div>
       )}
 

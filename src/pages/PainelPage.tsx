@@ -13,7 +13,9 @@ import {
   Columns3,
   CornerDownLeft,
   DollarSign,
+  ExternalLink,
   Handshake,
+  Keyboard,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -133,6 +135,18 @@ import {
   buildStageBreadcrumb,
   computeStageCadenceSnapshot,
 } from '../utils/panelWorkflowCadence';
+import {
+  COMMAND_PALETTE_SCOPES,
+  loadPanelRouteSnapshot,
+  loadRecentCases,
+  PANEL_KEYBOARD_SHORTCUTS,
+  pushRecentCase as pushRecentCaseRecord,
+  sanitizePanelRouteForRole,
+  savePanelRouteSnapshot,
+  saveRecentCases,
+  type CommandPaletteScope,
+  type RecentCaseRecord,
+} from '../utils/panelWorkspaceState';
 import { ClientCaseOnboardingWizard } from '../components/painel/ClientCaseOnboardingWizard';
 import { NewCaseWizardModal } from '../components/painel/NewCaseWizardModal';
 import { CaseQuickDrawer, ClientQuickDrawer } from '../components/painel/PanelQuickDrawers';
@@ -169,12 +183,6 @@ interface PainelPageProps {
   onNavigate: (path: string) => void;
 }
 
-interface RecentCaseItem {
-  id: string;
-  label: string;
-  caseId: string;
-}
-
 const ROLE_DISPLAY: Record<UserRole, string> = {
   admin: 'Administrador',
   consultor: 'Consultor',
@@ -208,11 +216,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     refreshPublicData,
   } = useApp();
 
-  // Arquitetura simplificada de 6 hubs + sub-abas contextuais
-  const [activeHub, setActiveHub] = useState<PanelHubId>('hoje');
-  const [processosTab, setProcessosTab] = useState<ProcessosSubTab>('casos');
-  const [financeiroTab, setFinanceiroTab] = useState<FinanceiroSubTab>('financeiro');
-  const [configTab, setConfigTab] = useState<ConfigSubTab>('ferramentas');
+  // Arquitetura simplificada de hubs + sub-abas contextuais (com persistência por sessão)
+  const initialRoute = useMemo(() => loadPanelRouteSnapshot(), []);
+  const [activeHub, setActiveHub] = useState<PanelHubId>(initialRoute.activeHub);
+  const [processosTab, setProcessosTab] = useState<ProcessosSubTab>(initialRoute.processosTab);
+  const [financeiroTab, setFinanceiroTab] = useState<FinanceiroSubTab>(initialRoute.financeiroTab);
+  const [configTab, setConfigTab] = useState<ConfigSubTab>(initialRoute.configTab);
 
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [panelDrawerCaseId, setPanelDrawerCaseId] = useState<string | null>(null);
@@ -237,11 +246,13 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
+  const [commandScope, setCommandScope] = useState<CommandPaletteScope>('todos');
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [newCaseWizardOpen, setNewCaseWizardOpen] = useState(false);
   const [profileIdModalOpen, setProfileIdModalOpen] = useState(false);
-  const [recents, setRecents] = useState<RecentCaseItem[]>([]);
+  const [recents, setRecents] = useState<RecentCaseRecord[]>(() => loadRecentCases());
 
   const handleToggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -399,22 +410,66 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     };
   }, [workspace, userProfile, liveChatLogs]);
 
-  // Atalhos de teclado: "/" ou Ctrl+K abre busca global; Esc fecha popovers
+  // Sanitiza e persiste a última aba ativa na sessão respeitando RBAC
   useEffect(() => {
+    if (!role) return;
+    const safe = sanitizePanelRouteForRole(
+      { activeHub, processosTab, financeiroTab, configTab },
+      role,
+    );
+    if (safe.activeHub !== activeHub) setActiveHub(safe.activeHub);
+    if (safe.processosTab !== processosTab) setProcessosTab(safe.processosTab);
+    if (safe.financeiroTab !== financeiroTab) setFinanceiroTab(safe.financeiroTab);
+    if (safe.configTab !== configTab) setConfigTab(safe.configTab);
+    savePanelRouteSnapshot(safe);
+  }, [role, activeHub, processosTab, financeiroTab, configTab]);
+
+  // Atalhos de teclado: "/" ou Ctrl+K abre busca global; "?" abre guia; Alt+1..6 navega entre hubs; Esc fecha popovers
+  useEffect(() => {
+    const isTypingInField = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = el.tagName;
+      return (
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) ||
+        (el as HTMLElement).isContentEditable
+      );
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setShortcutsModalOpen(false);
         setGlobalSearchOpen(true);
-      } else if (
-        e.key === '/' &&
-        document.activeElement &&
-        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
-      ) {
+      } else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingInField()) {
         e.preventDefault();
+        setShortcutsModalOpen(false);
         setGlobalSearchOpen(true);
+      } else if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingInField()) {
+        e.preventDefault();
+        setGlobalSearchOpen(false);
+        setShortcutsModalOpen((prev) => !prev);
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !isTypingInField()) {
+        const keyMap: Record<string, PanelHubId> = {
+          '1': 'hoje',
+          '2': 'funil',
+          '3': 'leads',
+          '4': 'processos',
+          '5': 'agenda',
+          '6': 'financeiro',
+        };
+        const targetHub = keyMap[e.key];
+        if (targetHub) {
+          if (targetHub === 'financeiro' && role !== 'admin' && role !== 'consultor') return;
+          e.preventDefault();
+          setActiveHub(targetHub);
+          if (targetHub !== 'processos') setSelectedCaseId(null);
+          setMobileMenuOpen(false);
+        }
       } else if (e.key === 'Escape') {
         setGlobalSearchOpen(false);
         setQuickCreateOpen(false);
+        setShortcutsModalOpen(false);
       }
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -428,7 +483,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('mousedown', onMouseDown);
     };
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     if (globalSearchOpen) {
@@ -436,13 +491,14 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       setTimeout(() => searchInputRef.current?.focus(), 40);
     } else {
       setGlobalQuery('');
+      setCommandScope('todos');
       setSelectedCommandIndex(0);
     }
   }, [globalSearchOpen]);
 
   useEffect(() => {
     setSelectedCommandIndex(0);
-  }, [globalQuery]);
+  }, [globalQuery, commandScope]);
 
   const handleLogWhatsApp = async (
     clientId: string | undefined,
@@ -502,7 +558,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   };
 
   const pushRecentCase = useCallback((caseId: string, label: string) => {
-    setRecents((prev) => [{ id: `case_${caseId}`, label, caseId }, ...prev.filter((r) => r.caseId !== caseId)].slice(0, 4));
+    setRecents((prev) => {
+      const next = pushRecentCaseRecord(prev, { id: `case_${caseId}`, label, caseId }, 5);
+      saveRecentCases(next);
+      return next;
+    });
   }, []);
 
   const handleSelectHub = useCallback((hub: PanelHubId) => {
@@ -762,9 +822,21 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       docs: effectiveWorkspace.caseDocuments,
       legalSources,
       partners: effectiveWorkspace.partners,
-      maxResults: 14,
+      recentCases: recents,
+      scope: commandScope,
+      maxResults: 16,
     });
-  }, [effectiveWorkspace, globalQuery, role, isDark, visibleHubs, visibleWorkflowStages, legalSources]);
+  }, [
+    effectiveWorkspace,
+    globalQuery,
+    role,
+    isDark,
+    visibleHubs,
+    visibleWorkflowStages,
+    legalSources,
+    recents,
+    commandScope,
+  ]);
 
   const executeCommandItem = useCallback(
     (item: CommandPaletteItem) => {
@@ -781,6 +853,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           break;
         case 'legacy':
           handleNavigateLegacySection(item.action.section);
+          break;
+        case 'config_tab':
+          setActiveHub('config');
+          setConfigTab(item.action.tab);
+          setSelectedCaseId(null);
+          setMobileMenuOpen(false);
           break;
         case 'case':
           handleOpenCase(item.action.caseId);
@@ -914,12 +992,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       {/* Sidebar Desktop Enxuta e Fixa no Viewport */}
       <aside
         data-testid="panel-fixed-sidebar"
-        className={`hidden lg:flex lg:flex-col lg:h-screen overflow-hidden bg-white dark:bg-[#0D1422] border-r border-[#E5DFD2] dark:border-[#1E2E47] shrink-0 no-print transition-all ${
+        className={`hidden lg:flex lg:flex-col lg:h-screen overflow-hidden bg-white dark:bg-[#0D1422] border-r border-slate-200 dark:border-[#1E2E47] shrink-0 no-print transition-all ${
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-60 xl:w-64'
         }`}
       >
         <BrandRibbon className="h-[3px] w-full shrink-0" />
-        <div className="h-14 px-3.5 border-b border-[#E5DFD2] dark:border-[#1E2E47] flex items-center justify-between gap-2">
+        <div className="h-14 px-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-2">
           <button type="button" onClick={() => onNavigate('/')} className="flex items-center gap-2 text-left min-w-0 overflow-hidden">
             {!sidebarCollapsed && shouldUseInstitutionalMark(activeLogoUrl) ? (
               <InstitutionalBrandMark
@@ -949,7 +1027,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             type="button"
             onClick={handleToggleSidebarCollapsed}
             aria-label={sidebarCollapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-            className="p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142034] shrink-0 transition-colors"
           >
             {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
@@ -959,7 +1037,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           {/* Bloco 1: Visão Geral */}
           <div className="space-y-1">
             {!sidebarCollapsed && (
-              <p className="px-3 pb-1 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
+              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
                 Visão Geral
               </p>
             )}
@@ -1227,8 +1305,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           </div>
 
           {!sidebarCollapsed && recents.length > 0 && (
-            <div className="pt-4 mt-4 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
-              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-slate-400 flex items-center gap-1.5">
+            <div className="pt-4 mt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-1">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A] flex items-center gap-1.5">
                 <Clock className="w-3 h-3" /> Processos recentes
               </p>
               {recents.map((r) => (
@@ -1236,7 +1314,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   key={r.id}
                   type="button"
                   onClick={() => handleOpenCase(r.caseId)}
-                  className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white truncate"
+                  className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034] hover:text-slate-900 dark:hover:text-white truncate transition-colors"
                 >
                   {r.label}
                 </button>
@@ -1245,13 +1323,25 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           )}
         </nav>
 
-        <div className="p-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-2.5">
+        <div className="p-3 border-t border-slate-200 dark:border-[#1E2E47] space-y-2.5 bg-slate-50/50 dark:bg-[#0A111D]/60">
           {!sidebarCollapsed && (
-            <div className="px-1">
-              <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">{userProfile.nome}</p>
-              <p className="text-[11px] font-medium text-[#8C6D14] dark:text-[#E5C76B] truncate">
-                {ROLE_DISPLAY[userProfile.role]}
-              </p>
+            <div className="px-1 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{userProfile.nome}</p>
+                <p className="text-[11px] font-medium text-[#8C6D14] dark:text-[#E5C77B] truncate tabular-nums">
+                  {ROLE_DISPLAY[userProfile.role]}
+                  {lastSyncedAt ? ` · ${formatSyncTimeBR(lastSyncedAt)}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                title="Abrir site público em tela principal"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-[#C9A86A]/70 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Site
+              </button>
             </div>
           )}
 
@@ -1264,18 +1354,18 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               }}
               title="Meus Docs ID (Câmera)"
               aria-label="Meus Docs ID (Câmera)"
-              className="p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B] hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+              className="p-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-[#8C6D14] dark:text-[#E5C77B] hover:bg-slate-100 dark:hover:bg-[#142034] shrink-0 transition-colors"
             >
               <Camera className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onClick={handleTogglePanelTheme}
-              title={isDark ? 'Alternar para Modo Claro' : 'Alternar para Modo Escuro'}
-              aria-label={isDark ? 'Alternar para Modo Claro' : 'Alternar para Modo Escuro'}
-              className="p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+              onClick={() => setShortcutsModalOpen(true)}
+              title="Atalhos de teclado (?)"
+              aria-label="Atalhos de teclado"
+              className="p-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142034] shrink-0 transition-colors"
             >
-              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              <Keyboard className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -1287,12 +1377,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   : 'Sincronizar dados agora'
               }
               aria-label="Sincronizar dados agora"
-              className="p-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] disabled:opacity-50 shrink-0"
+              className="p-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142034] disabled:opacity-50 shrink-0 transition-colors"
             >
               {justSynced && !refreshing ? (
                 <Check className="w-3.5 h-3.5 text-[#1E7E34] dark:text-emerald-400" />
               ) : (
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#8C6D14] dark:text-[#E5C76B]' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#8C6D14] dark:text-[#E5C77B]' : ''}`} />
               )}
             </button>
             <button
@@ -1300,7 +1390,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               onClick={() => void logout()}
               title="Sair do painel"
               aria-label="Sair do painel"
-              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap overflow-hidden"
+              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#142034] whitespace-nowrap overflow-hidden transition-colors"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
               {!sidebarCollapsed && <span className="truncate">Sair</span>}
@@ -1312,21 +1402,21 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       {/* Main Content — rolagem independente da barra lateral fixa */}
       <div className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip">
         {/* Barra Contextual Mínima: Breadcrumb à esquerda · Pulso Operacional + Busca + Tema + Ação Primária à direita */}
-        <header className="bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-b border-[#E5DFD2] dark:border-[#1E2E47] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
+        <header className="bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1E2E47] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Abrir menu do painel"
-              className="lg:hidden p-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] shrink-0"
+              className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238] shrink-0"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <nav className="flex items-center gap-1.5 text-xs text-[#4A5A6D] dark:text-slate-400 min-w-0 overflow-hidden" aria-label="Localização atual">
+            <nav className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 min-w-0 overflow-hidden" aria-label="Localização atual">
               <button
                 type="button"
                 onClick={() => handleSelectHub('hoje')}
-                className="hidden sm:inline hover:text-[#0B1F33] dark:hover:text-slate-100 font-medium whitespace-nowrap shrink-0"
+                className="hidden sm:inline hover:text-slate-900 dark:hover:text-slate-100 font-medium whitespace-nowrap shrink-0"
               >
                 Painel
               </button>
@@ -2013,6 +2103,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   currentUser={userProfile}
                   staffUsers={effectiveWorkspace.staffUsers}
                   empresa={empresa}
+                  isDark={isDark}
                   leads={effectiveWorkspace.leads}
                   clients={effectiveWorkspace.clients}
                   cases={effectiveWorkspace.cases}
@@ -2021,6 +2112,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   deadlines={effectiveWorkspace.deadlines}
                   onOpenCase={(caseId) => setPanelDrawerCaseId(caseId)}
                   onOpenLeads={() => handleSelectHub('leads')}
+                  onQuickCreateLead={() => handleOpenOnboardingWizard(null)}
+                  onConvertLead={async (lead) => {
+                    handleOpenOnboardingWizard(lead);
+                    return null;
+                  }}
                   onRefresh={handleRefreshAll}
                 />
               )}
@@ -2327,15 +2423,23 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           )}
         </main>
 
-        <footer className="bg-white dark:bg-[#0D1422] border-t border-[#E5DFD2] dark:border-[#1E2E47] px-6 py-3.5 text-[11px] text-[#4A5A6D] dark:text-slate-400 text-center no-print">
-          {empresa.avisoLegal}
+        <footer className="bg-white dark:bg-[#0D1422] border-t border-slate-200 dark:border-[#1E2E47] px-6 py-3 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 no-print">
+          <span>{empresa.avisoLegal}</span>
+          <button
+            type="button"
+            onClick={() => setShortcutsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 whitespace-nowrap"
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            <span>Atalhos de teclado (?)</span>
+          </button>
         </footer>
       </div>
 
       {/* Paleta de Comandos e Busca Global (Ctrl+K / /) */}
       {globalSearchOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#071422]/70 dark:bg-slate-950/85 backdrop-blur-[2px] flex items-start justify-center p-3 sm:p-4 pt-12 sm:pt-16 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-[#050B16]/75 dark:bg-slate-950/85 backdrop-blur-[2px] flex items-start justify-center p-3 sm:p-4 pt-10 sm:pt-14 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Paleta de comandos e busca rápida"
@@ -2343,24 +2447,24 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             if (e.target === e.currentTarget) setGlobalSearchOpen(false);
           }}
         >
-          <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-2xl max-w-xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <BrandRibbon className="h-[3px] w-full shrink-0" />
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E5DFD2] dark:border-[#1C324B] shrink-0">
-              <Search className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] shrink-0">
+              <Search className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
               <input
                 ref={searchInputRef}
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
                 onKeyDown={handleCommandPaletteKeyDown}
-                placeholder="Buscar cliente, processo, SERMIG, tarefa ou executar ação..."
-                className="flex-1 min-w-0 text-sm bg-transparent text-[#0B1F33] dark:text-slate-100 placeholder:text-[#4A5A6D] dark:placeholder:text-slate-400 focus:outline-none"
+                placeholder="Buscar cliente, processo, SERMIG, parceiro, tarefa ou executar ação..."
+                className="flex-1 min-w-0 text-sm bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
               />
               {globalQuery && (
                 <button
                   type="button"
                   onClick={() => setGlobalQuery('')}
                   aria-label="Limpar busca"
-                  className="p-1 rounded text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-slate-100 shrink-0"
+                  className="p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -2368,20 +2472,46 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={() => setGlobalSearchOpen(false)}
-                className="px-2 py-1 rounded text-xs font-mono text-[#4A5A6D] dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] shrink-0"
+                className="px-2 py-1 rounded text-xs font-mono text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034] shrink-0"
               >
                 Esc
               </button>
             </div>
-            <div className="flex-1 max-h-96 overflow-y-auto divide-y divide-[#F1EDE4] dark:divide-[#1C324B]">
+            {/* Filtros de Escopo da Paleta */}
+            <div className="flex items-center gap-1 px-3 py-2 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111D]/70 overflow-x-auto shrink-0">
+              {COMMAND_PALETTE_SCOPES.filter(
+                (s) => s.id !== 'parceiros' || role === 'admin' || role === 'consultor',
+              ).map((s) => {
+                const active = commandScope === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setCommandScope(s.id)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070B12]'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-[#142034] hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex-1 max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1E2E47]">
               {!globalQuery.trim() && commandItems.length > 0 && (
-                <div className="px-4 py-2 bg-[#FAF9F6] dark:bg-[#11263D]/70 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                  Ações Rápidas &amp; Navegação
+                <div className="px-4 py-2 bg-slate-50/70 dark:bg-[#111C30]/60 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
+                  {commandScope === 'todos'
+                    ? 'Recentes, Ações Rápidas & Navegação'
+                    : COMMAND_PALETTE_SCOPES.find((s) => s.id === commandScope)?.label}
                 </div>
               )}
               {commandItems.length === 0 ? (
-                <p className="p-6 text-center text-xs text-[#4A5A6D] dark:text-slate-400">
-                  Nenhum resultado encontrado para &ldquo;{globalQuery}&rdquo;.
+                <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                  {globalQuery.trim()
+                    ? `Nenhum resultado encontrado para "${globalQuery}".`
+                    : 'Nenhum registro disponível neste filtro.'}
                 </p>
               ) : (
                 commandItems.map((res, idx) => {
@@ -2394,20 +2524,20 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                       onClick={() => executeCommandItem(res)}
                       className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                         isHighlighted
-                          ? 'bg-[#FAF9F6] dark:bg-[#142942]'
-                          : 'hover:bg-[#FAF9F6] dark:hover:bg-[#142942]'
+                          ? 'bg-slate-100/90 dark:bg-[#142034]'
+                          : 'hover:bg-slate-50 dark:hover:bg-[#142034]/70'
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">{res.title}</p>
-                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">{res.subtitle}</p>
+                        <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{res.title}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{res.subtitle}</p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
+                        <span className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B]">
                           {res.category}
                         </span>
                         {isHighlighted && (
-                          <CornerDownLeft className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
+                          <CornerDownLeft className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" aria-hidden="true" />
                         )}
                       </div>
                     </button>
@@ -2415,9 +2545,71 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 })
               )}
             </div>
-            <div className="px-4 py-2 border-t border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4A5A6D] dark:text-slate-400 shrink-0">
-              <span>Use ↑ ↓ para navegar · Enter para abrir</span>
+            <div className="px-4 py-2 border-t border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#0A111D] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+              <span>Use ↑ ↓ para navegar · Enter para abrir · ? para atalhos</span>
               <span className="font-mono tabular-nums">{commandItems.length} item(ns)</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Guia de Atalhos de Teclado (?) */}
+      {shortcutsModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050B16]/75 dark:bg-slate-950/85 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Atalhos de teclado do painel administrativo"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShortcutsModalOpen(false);
+          }}
+        >
+          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+            <BrandRibbon className="h-[3px] w-full" />
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Keyboard className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B]" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Atalhos de Produtividade do Painel
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShortcutsModalOpen(false)}
+                aria-label="Fechar guia de atalhos"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
+              {(['Busca & Ações', 'Navegação Rápida'] as const).map((group) => (
+                <div key={group} className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
+                    {group}
+                  </p>
+                  <div className="divide-y divide-slate-100 dark:divide-[#1E2E47] rounded-xl border border-slate-200 dark:border-[#1E2E47] overflow-hidden">
+                    {PANEL_KEYBOARD_SHORTCUTS.filter((s) => s.group === group).map((s) => (
+                      <div
+                        key={s.label}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-[#0D1422] text-xs"
+                      >
+                        <span className="text-slate-700 dark:text-slate-200">{s.label}</span>
+                        <span className="flex items-center gap-1 shrink-0">
+                          {s.keys.map((k) => (
+                            <kbd
+                              key={k}
+                              className="px-1.5 py-0.5 font-mono text-[10px] font-semibold rounded border border-slate-300 dark:border-[#263652] bg-slate-100 dark:bg-[#142034] text-slate-700 dark:text-slate-200"
+                            >
+                              {k}
+                            </kbd>
+                          ))}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

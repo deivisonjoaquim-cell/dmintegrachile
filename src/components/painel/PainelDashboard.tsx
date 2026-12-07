@@ -518,7 +518,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             type="button"
             onClick={() => void handleCopyDailyBriefing()}
             title="Copiar resumo operacional do dia para WhatsApp ou relatório"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap shrink-0 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142034] whitespace-nowrap shrink-0 transition-colors"
           >
             {briefingCopied ? (
               <>
@@ -527,7 +527,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
+                <Copy className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" />
                 <span>Copiar Resumo</span>
               </>
             )}
@@ -537,9 +537,9 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             type="button"
             onClick={handleExportDailyCsv}
             title="Baixar lista de urgências e tarefas em aberto em CSV"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap shrink-0 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142034] whitespace-nowrap shrink-0 transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
+            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             <span className="hidden sm:inline">CSV</span>
           </button>
 
@@ -560,76 +560,27 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         </div>
       </div>
 
-      {/* Aviso normativo discreto apenas quando houver normas pendentes */}
-      {!isAssistente && legalPending.totalAttention > 0 && onNavigateSection && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200">
-            <Scale className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-            <span>
-              <strong className="font-semibold">{legalPending.totalAttention} norma(s)</strong> SERMIG/BCN precisam de conferência de vigência.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateSection('legal')}
-            className="text-xs font-semibold text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap shrink-0"
-          >
-            Revisar Base Legal →
-          </button>
-        </div>
-      )}
-
-      {/* Acompanhamento rápido de contratos pendentes de assinatura */}
-      {!isAssistente && contractSignatureOverview.metrics.pendentes > 0 && onNavigateSection && (
-        <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_2px_rgba(11,31,51,0.03)]">
-          <div className="flex items-start sm:items-center gap-2.5 text-xs text-[#0B1F33] dark:text-slate-200 min-w-0">
-            <FileSignature className="w-4 h-4 text-[#0F3D91] dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0" />
-            <div className="min-w-0">
-              <p className="leading-snug">
-                <strong className="font-semibold text-[#0B1F33] dark:text-slate-100 tabular-nums">
-                  {contractSignatureOverview.metrics.pendentes} contrato(s) pendente(s) de assinatura
-                </strong>
-                {contractSignatureOverview.metrics.assinados > 0 && (
-                  <span className="text-[#4A5A6D] dark:text-slate-400 tabular-nums">
-                    {' '}· {contractSignatureOverview.metrics.assinados} assinado(s) ({contractSignatureOverview.metrics.taxaAssinaturaPct}%)
-                  </span>
-                )}
-              </p>
-              {contractSignatureOverview.latestPending && (
-                <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums mt-0.5 truncate">
-                  Última interação: {contractSignatureOverview.latestPending.clientName} — {contractSignatureOverview.latestPending.lastInteractionLabel} ({formatDateTimeBR(contractSignatureOverview.latestPending.lastInteractionAt)})
-                </p>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateSection('assinaturas')}
-            className="text-xs font-semibold text-[#0F3D91] dark:text-sky-400 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
-          >
-            Ver Status de Assinaturas →
-          </button>
-        </div>
-      )}
-
-      {/* 4 Indicadores Principais (Superfície executiva, 1px hairline, tabular-nums) */}
+      {/* 4 Indicadores Principais (Superfície executiva unificada, 1px hairline, tabular-nums) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <button
           type="button"
           onClick={() => onNavigateSection?.('casos')}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-4 hover:border-[#C8A236]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150 shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Processos ativos</p>
-          <p className="text-2xl font-bold tracking-tight text-[#0B1F33] dark:text-slate-100 mt-1.5 tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Processos ativos</p>
+            <Briefcase className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+          </div>
+          <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
             {activeCases.length}
           </p>
-          <div className="mt-2 h-1.5 rounded-full bg-[#EFECE4] dark:bg-[#142942] overflow-hidden">
+          <div className="mt-2.5 h-1.5 rounded-full bg-slate-100 dark:bg-[#162238] overflow-hidden">
             <div
               className="h-full rounded-full transition-all"
               style={{ width: `${Math.min(100, Math.max(4, avgThermometer))}%`, backgroundColor: 'var(--color-primary)' }}
             />
           </div>
-          <p className="text-xs text-[#4A5A6D] dark:text-slate-400 mt-1.5 tabular-nums leading-snug">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug">
             {activeClients.length} clientes · Prontidão docs {avgThermometer}%
           </p>
         </button>
@@ -640,9 +591,18 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             setWorkTab('hoje');
             setUrgencyFilter('todas');
           }}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-4 hover:border-[#C8A236]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150 shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Urgências &amp; Prazos</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Urgências &amp; Prazos</p>
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 ${
+                urgencias.length > 0
+                  ? 'text-[#C82333] dark:text-red-400'
+                  : 'text-[#1E7E34] dark:text-emerald-400'
+              }`}
+            />
+          </div>
           <p
             className={`text-2xl font-bold tracking-tight mt-1.5 tabular-nums ${
               urgencias.length > 0
@@ -652,7 +612,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           >
             {urgencias.length}
           </p>
-          <p className="text-xs text-[#4A5A6D] dark:text-slate-400 mt-2 tabular-nums leading-snug">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums leading-snug">
             {dailySummary.criticalUrgenciesCount} crítica(s) · SLA {operationalHealth.slaCompliancePct}%
           </p>
         </button>
@@ -660,13 +620,16 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         <button
           type="button"
           onClick={() => setWorkTab('documentos')}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-4 hover:border-[#C8A236]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150 shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Docs para conferir</p>
-          <p className="text-2xl font-bold tracking-tight text-[#0B1F33] dark:text-slate-100 mt-1.5 tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Docs para conferir</p>
+            <ClipboardCheck className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
+          </div>
+          <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
             {pendingDocsReview.length}
           </p>
-          <p className="text-xs text-[#4A5A6D] dark:text-slate-400 mt-2 tabular-nums leading-snug">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums leading-snug">
             {dailySummary.newLeadsCount} lead(s) novo(s) · {unreadChatTotal} chat(s)
           </p>
         </button>
@@ -675,13 +638,16 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection?.('financeiro')}
-            className="min-w-0 text-left bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-4 hover:border-[#C8A236]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150 shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+            className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
           >
-            <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Recebido (BRL)</p>
-            <p className="text-xl sm:text-2xl font-bold tracking-tight text-[#1E7E34] dark:text-emerald-400 mt-1.5 tabular-nums break-words">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Recebido (BRL)</p>
+              <ShieldCheck className="w-4 h-4 text-[#1E7E34] dark:text-emerald-400 shrink-0" />
+            </div>
+            <p className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-[#1E7E34] dark:text-emerald-400 mt-1.5 tabular-nums break-words">
               {formatCurrency(receitaTotalBrl, 'BRL')}
             </p>
-            <p className="text-xs text-[#C82333] dark:text-red-400 mt-2 tabular-nums leading-snug break-words">
+            <p className="text-xs text-[#C82333] dark:text-red-400 mt-2.5 tabular-nums leading-snug break-words">
               Em atraso: {formatCurrency(inadimplenciaBrl, 'BRL')}
             </p>
           </button>
@@ -689,41 +655,107 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection?.('agenda')}
-            className="min-w-0 text-left bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl p-4 hover:border-[#C8A236]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150 shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+            className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
           >
-            <p className="text-xs font-medium text-[#4A5A6D] dark:text-slate-400">Agenda de hoje</p>
-            <p className="text-2xl font-bold tracking-tight text-[#0B1F33] dark:text-slate-100 mt-1.5 tabular-nums">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Agenda de hoje</p>
+              <Calendar className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+            </div>
+            <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
               {appointmentsToday.length}
             </p>
-            <p className="text-xs text-[#4A5A6D] dark:text-slate-400 mt-2 tabular-nums leading-snug">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums leading-snug">
               {dailySummary.openTasksCount} tarefa(s) em aberto
             </p>
           </button>
         )}
       </div>
 
+      {/* Faixa consolidada de governança: Normas SERMIG + Assinaturas Pendentes (lado a lado quando ambos ativos) */}
+      {!isAssistente &&
+        onNavigateSection &&
+        (legalPending.totalAttention > 0 || contractSignatureOverview.metrics.pendentes > 0) && (
+          <div
+            className={`grid grid-cols-1 ${
+              legalPending.totalAttention > 0 && contractSignatureOverview.metrics.pendentes > 0
+                ? 'lg:grid-cols-2'
+                : ''
+            } gap-3`}
+          >
+            {legalPending.totalAttention > 0 && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200 min-w-0">
+                  <Scale className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <span className="leading-snug">
+                    <strong className="font-semibold tabular-nums">{legalPending.totalAttention} norma(s)</strong> SERMIG/BCN aguardando revisão de vigência.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('legal')}
+                  className="text-xs font-semibold text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                >
+                  Base Legal →
+                </button>
+              </div>
+            )}
+
+            {contractSignatureOverview.metrics.pendentes > 0 && (
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-800 dark:text-slate-200 min-w-0">
+                  <FileSignature className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5 sm:mt-0" />
+                  <div className="min-w-0">
+                    <p className="leading-snug">
+                      <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
+                        {contractSignatureOverview.metrics.pendentes} contrato(s) pendente(s) de assinatura
+                      </strong>
+                      {contractSignatureOverview.metrics.assinados > 0 && (
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                          {' '}· {contractSignatureOverview.metrics.assinados} assinado(s) ({contractSignatureOverview.metrics.taxaAssinaturaPct}%)
+                        </span>
+                      )}
+                    </p>
+                    {contractSignatureOverview.latestPending && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 truncate">
+                        Última interação: {contractSignatureOverview.latestPending.clientName} — {contractSignatureOverview.latestPending.lastInteractionLabel} ({formatDateTimeBR(contractSignatureOverview.latestPending.lastInteractionAt)})
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateSection('assinaturas')}
+                  className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                >
+                  Assinaturas →
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
       {/* Próximas Ações Inteligentes da Equipe (1 clique + WhatsApp direto) */}
       {staffSmartActions.length > 0 && (
         <section
           aria-label="Próximas ações prioritárias da equipe"
-          className="rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] overflow-hidden shadow-[0_1px_2px_rgba(11,31,51,0.03)]"
+          className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
         >
-          <div className="px-4 py-3 border-b border-[#EFECE4] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0A1829] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111D] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Rocket className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
-              <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-[#0B1F33] dark:text-slate-100">
+              <Rocket className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
+              <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-slate-900 dark:text-slate-100">
                 Prioridades Inteligentes de Hoje
               </h2>
             </div>
-            <span className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               {staffSmartActions.length} ação(ões) sugerida(s)
             </span>
           </div>
-          <div className="divide-y divide-[#EFECE4] dark:divide-[#1C324B]">
+          <div className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
             {staffSmartActions.map((act) => (
               <div
                 key={act.id}
-                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9F6]/70 dark:hover:bg-[#11263D]/60 transition-colors"
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors"
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
@@ -1026,11 +1058,11 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
       })()}
 
       {/* Fila de Trabalho Unificada em 4 Abas Práticas — imediatamente visível acima da dobra */}
-      <section className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(11,31,51,0.04)]">
+      <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">
         <div
           role="tablist"
           aria-label="Fila de trabalho diária"
-          className="flex items-center gap-1 overflow-x-auto px-4 pt-3 border-b border-[#E5DFD2] dark:border-[#1C324B]"
+          className="flex items-center gap-1 overflow-x-auto px-4 pt-3 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/40 dark:bg-[#0A111D]/40"
         >
           {(
             [
@@ -1050,8 +1082,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                 onClick={() => setWorkTab(tab.id)}
                 className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                   active
-                    ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#E5C76B] dark:border-[#E5C76B]'
-                    : 'border-transparent text-[#4A5A6D] dark:text-slate-400 hover:text-[#0B1F33] dark:hover:text-slate-200'
+                    ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#E5C77B] dark:border-[#E5C77B]'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {tab.label}
@@ -1071,15 +1103,15 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                 if (slaLeads.length === 0) return null;
                 const breachedCount = slaLeads.filter((l) => l.slaBreached).length;
                 return (
-                  <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#102033] p-4 space-y-3">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111D] p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <UserCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
                         <div>
-                          <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                             Lead Scoring &amp; SLA de 1º Contato (Meta &le; 2h)
                           </p>
-                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             {breachedCount > 0
                               ? `${breachedCount} lead(s) novo(s) aguardando resposta há mais de 2 horas — priorize o primeiro contato agora.`
                               : 'Leads abertos ordenados por pontuação de conversão (0–100) com abordagem pronta no WhatsApp.'}
@@ -1097,7 +1129,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                       )}
                     </div>
 
-                    <div className="divide-y divide-[#E5DFD2] dark:divide-[#1C324B] rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] overflow-hidden">
+                    <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
                       {slaLeads.map((item) => (
                         <div
                           key={item.leadId}

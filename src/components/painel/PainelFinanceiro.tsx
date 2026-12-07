@@ -1024,7 +1024,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
       {sectionGroup !== 'contratos' && (
         <div className="space-y-3 no-print">
           {/* Painel de Previsão de Receita (30 / 60 / 90 dias · R$ & CLP) */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3">
+          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
@@ -1070,8 +1070,15 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('lancamentos');
+                setFinStatusFilter('Pago');
+              }}
+              className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 space-y-1 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Recebido Consolidado (BRL)</p>
               <p className="text-xl font-bold font-mono tabular-nums text-[#1E7E34] dark:text-emerald-400">
                 {formatCurrency(financeMetrics.consolidatedBrl.recebido, 'BRL')}
@@ -1079,9 +1086,16 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 {financeMetrics.paidCount} pago(s) · Adimplência {financeMetrics.collectionRatePct}%
               </p>
-            </div>
+            </button>
 
-            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('lancamentos');
+                setFinStatusFilter('Pendente');
+              }}
+              className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 space-y-1 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">A Receber (Em Dia)</p>
               <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
                 {formatCurrency(financeMetrics.consolidatedBrl.pendente, 'BRL')}
@@ -1090,9 +1104,16 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                 {financeMetrics.pendingCount} pendente(s)
                 {financeMetrics.dueSoonCount > 0 ? ` · ${financeMetrics.dueSoonCount} vence(m) em 7d` : ''}
               </p>
-            </div>
+            </button>
 
-            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('lancamentos');
+                setFinStatusFilter('Atrasado');
+              }}
+              className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 space-y-1 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Em Atraso / Vencidos</p>
               <p
                 className={`text-xl font-bold font-mono tabular-nums ${
@@ -1104,11 +1125,18 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                 {formatCurrency(financeMetrics.consolidatedBrl.atrasado, 'BRL')}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {financeMetrics.overdueCount} lançamento(s) em atraso
+                {financeMetrics.overdueCount} lançamento(s) em atraso · Clique p/ cobrar
               </p>
-            </div>
+            </button>
 
-            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('orcamentos');
+                setBudgetStatusFilter('Enviado ao Cliente');
+              }}
+              className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 space-y-1 transition-colors"
+            >
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Orçamentos em Negociação</p>
               <p className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
                 {formatCurrency(
@@ -1121,7 +1149,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                 {budgetMetrics.enviadosCount} enviado(s) · {budgetMetrics.aprovadosCount} aprovado(s) ({budgetMetrics.taxaAprovacaoPct}%)
               </p>
-            </div>
+            </button>
           </div>
 
           {/* Linha compacta por moeda original */}
@@ -1131,7 +1159,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               return (
                 <div
                   key={cur}
-                  className="bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  className="bg-slate-50/80 dark:bg-[#0A111D] border border-slate-200/80 dark:border-[#1E2E47] rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
                 >
                   <span className="font-semibold text-slate-700 dark:text-slate-200">Caixa {cur}</span>
                   <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
@@ -1147,7 +1175,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
 
       {/* Sub-abas */}
       {sectionGroup !== 'contratos' && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800 no-print">
+        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-[#1E2E47] no-print">
           {[
             { id: 'orcamentos', label: `Orçamentos & Propostas (${budgets.length})` },
             { id: 'lancamentos', label: `Lançamentos & Fluxo (${financialRecords.length})` },
@@ -1160,7 +1188,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
               onClick={() => setTab(t.id as FinTab)}
               className={`px-4 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
                 tab === t.id
-                  ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#60A5FA]'
+                  ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:border-[#E5C77B] dark:text-[#E5C77B]'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >

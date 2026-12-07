@@ -362,4 +362,59 @@ test('buildCommandPaletteItems exposes empty-query quick actions and respects RB
     visibleStages: getVisibleWorkflowStages('admin'),
   });
   assert.equal(searchNewPartnerAdmin.some((i) => i.id === 'qa_new_partner'), true);
+
+  const emptyAdminWithRecents = buildCommandPaletteItems({
+    ...baseData,
+    query: '',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+    recentCases: [{ id: 'rec_1', caseId: 'c1', label: 'Visto Temporário — Sofia' }],
+  });
+  assert.ok(emptyAdminWithRecents.some((i) => i.id === 'recent_case_c1' && i.category === 'Processo'));
+
+  const searchAdminLembretes = buildCommandPaletteItems({
+    ...baseData,
+    query: 'SMTP',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+  });
+  assert.ok(
+    searchAdminLembretes.some(
+      (i) => i.id === 'qa_admin_lembretes' && i.action.type === 'config_tab' && i.action.tab === 'admin_lembretes',
+    ),
+  );
+
+  const scopedLeadsOnly = buildCommandPaletteItems({
+    ...baseData,
+    query: '',
+    scope: 'leads',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+    recentCases: [{ id: 'rec_1', caseId: 'c1', label: 'Visto Temporário — Sofia' }],
+  });
+  assert.equal(scopedLeadsOnly.every((i) => i.category === 'Lead'), true);
+
+  const scopedProcessesSearch = buildCommandPaletteItems({
+    ...baseData,
+    query: 'Sofia',
+    scope: 'processos',
+    role: 'admin',
+    visibleHubs: getVisiblePanelHubs('admin'),
+    visibleStages: getVisibleWorkflowStages('admin'),
+  });
+  assert.ok(scopedProcessesSearch.some((i) => i.id === 'case_c1'));
+  assert.equal(scopedProcessesSearch.some((i) => i.category === 'Cliente'), false);
+
+  const searchAdminLembretesConsultor = buildCommandPaletteItems({
+    ...baseData,
+    query: 'SMTP',
+    role: 'consultor',
+    visibleHubs: getVisiblePanelHubs('consultor'),
+    visibleStages: getVisibleWorkflowStages('consultor'),
+  });
+  assert.equal(searchAdminLembretesConsultor.some((i) => i.id === 'qa_admin_lembretes'), false);
 });
+

@@ -95,11 +95,24 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
   const caseMap = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
   const activeCases = useMemo(() => cases.filter((c) => !c.arquivado), [cases]);
 
+  const [dateWindow, setDateWindow] = useState<'todos' | 'atrasados' | 'hoje' | '7d'>('todos');
+
+  const matchesDateWindow = (isoDate?: string | null) => {
+    if (dateWindow === 'todos') return true;
+    const days = daysUntilDate(isoDate || undefined);
+    if (days === null) return false;
+    if (dateWindow === 'atrasados') return days < 0;
+    if (dateWindow === 'hoje') return days === 0;
+    if (dateWindow === '7d') return days >= 0 && days <= 7;
+    return true;
+  };
+
   const q = search.trim().toLowerCase();
 
   const sortedTasks = useMemo(() => {
     return tasks
       .filter((t) => (showCompleted ? true : t.status !== 'Concluída'))
+      .filter((t) => matchesDateWindow(t.prazo))
       .filter((t) => {
         if (!q) return true;
         const c = t.caseId ? caseMap.get(t.caseId) : undefined;
@@ -114,11 +127,12 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         if (a.status !== 'Concluída' && b.status === 'Concluída') return -1;
         return (a.prazo || '9999-12-31').localeCompare(b.prazo || '9999-12-31');
       });
-  }, [tasks, showCompleted, q, caseMap]);
+  }, [tasks, showCompleted, q, caseMap, dateWindow]);
 
   const sortedDeadlines = useMemo(() => {
     return deadlines
       .filter((d) => (showCompleted ? true : !d.concluido))
+      .filter((d) => matchesDateWindow(d.dataLimite))
       .filter((d) => {
         if (!q) return true;
         const c = d.caseId ? caseMap.get(d.caseId) : undefined;
@@ -133,11 +147,12 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         if (!a.concluido && b.concluido) return -1;
         return (a.dataLimite || '9999-12-31').localeCompare(b.dataLimite || '9999-12-31');
       });
-  }, [deadlines, showCompleted, q, caseMap]);
+  }, [deadlines, showCompleted, q, caseMap, dateWindow]);
 
   const sortedAppointments = useMemo(() => {
     return appointments
       .filter((a) => (showCompleted ? true : a.status !== 'Cancelado' && a.status !== 'Realizado'))
+      .filter((a) => matchesDateWindow(a.dataHoraInicio?.slice(0, 10)))
       .filter((a) => {
         if (!q) return true;
         const c = a.caseId ? caseMap.get(a.caseId) : undefined;
@@ -148,7 +163,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         );
       })
       .sort((a, b) => (a.dataHoraInicio || '').localeCompare(b.dataHoraInicio || ''));
-  }, [appointments, showCompleted, q, caseMap]);
+  }, [appointments, showCompleted, q, caseMap, dateWindow]);
 
   const stats = useMemo(() => {
     const openTasks = tasks.filter((t) => t.status !== 'Concluída').length;
@@ -405,29 +420,55 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         </div>
       )}
 
-      {/* KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+      {/* KPI Summary (clique para filtrar) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <button
+          type="button"
+          onClick={() => {
+            setTab('tarefas');
+            setDateWindow('todos');
+          }}
+          className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 transition-colors"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Tarefas em Aberto</p>
           <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">{stats.openTasks}</p>
-        </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('prazos');
+            setDateWindow('7d');
+          }}
+          className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 transition-colors"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Prazos Críticos (&le; 15d)</p>
           <p
-            className="text-2xl font-bold mt-1 tabular-nums"
-            style={{ color: stats.criticalDeadlines > 0 ? '#C82333' : '#1E7E34' }}
+            className={`text-2xl font-bold mt-1 tabular-nums ${
+              stats.criticalDeadlines > 0 ? 'text-[#C82333] dark:text-red-400' : 'text-[#1E7E34] dark:text-emerald-400'
+            }`}
           >
             {stats.criticalDeadlines}
           </p>
-        </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('agenda');
+            setDateWindow('todos');
+          }}
+          className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 transition-colors"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Agendamentos Ativos</p>
           <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1 tabular-nums">{stats.upcomingApts}</p>
-        </div>
-        <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowCompleted((prev) => !prev)}
+          className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-[#C9A86A]/75 rounded-xl p-4 transition-colors"
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Itens Concluídos</p>
-          <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1 tabular-nums">{stats.doneTotal}</p>
-        </div>
+          <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">{stats.doneTotal}</p>
+        </button>
       </div>
 
       {/* Inline Creation Drawer */}
@@ -622,22 +663,45 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-[#111C30] rounded-lg border border-slate-200 dark:border-[#1E2E47]">
+            {(
+              [
+                { id: 'todos', label: 'Todos' },
+                { id: 'atrasados', label: 'Atrasados' },
+                { id: 'hoje', label: 'Hoje' },
+                { id: '7d', label: 'Próx. 7d' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDateWindow(opt.id)}
+                className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  dateWindow === opt.id
+                    ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-[#E5C77B] shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="relative flex-1 sm:flex-none min-w-0 max-w-full">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar tarefa, prazo ou cliente..."
-              className="pl-8 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs w-full sm:w-64 max-w-full"
+              className="pl-8 pr-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0D1422] text-xs w-full sm:w-56 max-w-full"
             />
           </div>
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] cursor-pointer">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
               checked={showCompleted}
               onChange={(e) => setShowCompleted(e.target.checked)}
             />
-            Mostrar concluídos
+            Concluídos
           </label>
         </div>
       </div>
