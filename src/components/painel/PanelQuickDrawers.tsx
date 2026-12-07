@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Clock,
   Copy,
@@ -18,11 +19,16 @@ import type {
   Case,
   CaseDocument,
   Client,
+  CommunicationLog,
+  Deadline,
   Dependent,
+  GeneratedDocument,
   Lead,
   PaidConsultancyModality,
+  Task,
   UserProfile,
   UserRole,
+  ViabilityAssessment,
   VisaCategory,
 } from '../../types/domain';
 import {
@@ -42,6 +48,10 @@ import {
   buildUpdatedClientFromDrawer,
   summarizeCaseDocuments,
 } from '../../utils/panelDrawerHelpers';
+import {
+  buildCaseWhatsAppSummary,
+  evaluateCaseProcessState,
+} from '../../utils/caseProcessPlaybook';
 import {
   CIDADES_UF_OPTIONS,
   DESPACHOS_SERMIG_PRESETS,
@@ -979,6 +989,13 @@ export interface CaseQuickDrawerProps {
   caseItem: Case | null;
   client?: Client;
   docs?: CaseDocument[];
+  tasks?: Task[];
+  deadlines?: Deadline[];
+  generatedDocuments?: GeneratedDocument[];
+  assessments?: ViabilityAssessment[];
+  communicationLogs?: CommunicationLog[];
+  bloqueioProtocoloMinimo?: number;
+  brandName?: string;
   onClose: () => void;
   role: UserRole;
   userName: string;
@@ -993,6 +1010,13 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
   caseItem,
   client,
   docs = [],
+  tasks = [],
+  deadlines = [],
+  generatedDocuments = [],
+  assessments = [],
+  communicationLogs = [],
+  bloqueioProtocoloMinimo = 100,
+  brandName = 'D&M Integra Chile',
   onClose,
   role,
   userName,
@@ -1050,6 +1074,35 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
     [caseItem, docs],
   );
   const docSummary = useMemo(() => summarizeCaseDocuments(caseDocs), [caseDocs]);
+  const drawerPlaybook = useMemo(
+    () =>
+      caseItem
+        ? evaluateCaseProcessState({
+            caseItem: { ...caseItem, etapaPipeline, statusSermig },
+            client,
+            docs,
+            tasks,
+            deadlines,
+            generatedDocuments,
+            assessments,
+            communicationLogs,
+            bloqueioProtocoloMinimo,
+          })
+        : null,
+    [
+      caseItem,
+      etapaPipeline,
+      statusSermig,
+      client,
+      docs,
+      tasks,
+      deadlines,
+      generatedDocuments,
+      assessments,
+      communicationLogs,
+      bloqueioProtocoloMinimo,
+    ],
+  );
   const historyList = useMemo(
     () => (caseItem?.historicoStatusSermig ? [...caseItem.historicoStatusSermig] : []),
     [caseItem],
@@ -1194,6 +1247,94 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
     >
       {caseItem && (
         <>
+          {drawerPlaybook && (
+            <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Marco {drawerPlaybook.currentMacro.ordem}: {drawerPlaybook.currentMacro.nome}
+                </span>
+                <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                  Prontidão {drawerPlaybook.completedGatesCount}/{drawerPlaybook.gates.length} ({drawerPlaybook.readinessPct}%)
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                <strong className="text-slate-800 dark:text-slate-100">Próximo passo:</strong>{' '}
+                {drawerPlaybook.nextAction.title}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {drawerPlaybook.canQuickAdvance && drawerPlaybook.nextSubStage && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={async () => {
+                      const nextStep = drawerPlaybook.nextSubStage!.numero;
+                      setEtapaPipeline(nextStep);
+                      setSaving(true);
+                      try {
+                        const updated = buildUpdatedCaseFromDrawer(
+                          caseItem,
+                          {
+                            titulo,
+                            statusSermig,
+                            etapaPipeline: nextStep,
+                            prioridade,
+                            tipoServico,
+                            visaCategoryId,
+                            consultorId,
+                            numeroPedidoSermig,
+                            dataProtocolo,
+                            prazoRequerimento,
+                            dataLimiteEntrada,
+                            dataVencimentoResidencia,
+                            observacoesInternas,
+                            notaDespacho,
+                          },
+                          userName,
+                        );
+                        await saveDocumentAudited(
+                          'cases',
+                          caseItem.id,
+                          updated as unknown as Record<string, unknown>,
+                          false,
+                          role,
+                          'avancar_etapa_gaveta',
+                          caseItem,
+                        );
+                        await onRefresh();
+                        setSavedNotice(true);
+                        window.setTimeout(() => setSavedNotice(false), 2000);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    <span>Avançar p/ Et. {drawerPlaybook.nextSubStage.numero}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+                {client?.whatsapp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = buildCaseWhatsAppSummary({
+                        caseItem,
+                        clientName: client.nomeCompleto,
+                        brandName,
+                        playbook: drawerPlaybook,
+                      });
+                      openExternalSafe(buildWhatsAppUrl(client.whatsapp, msg));
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold"
+                  >
+                    <MessageSquare className="w-3 h-3" />
+                    Enviar Status WhatsApp
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F1EA] dark:bg-[#11263D] w-fit">
             {[
               { id: 'resumo' as const, label: 'Resumo & Edição' },

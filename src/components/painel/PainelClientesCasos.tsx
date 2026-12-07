@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Bell,
   BookOpen,
   Calendar,
+  CheckCircle2,
   CheckSquare,
   Copy,
   Download,
@@ -123,6 +126,10 @@ import {
   resolveTargetPipelineStep,
   type MacroFunnelStageId,
 } from '../../utils/funnelModel';
+import {
+  buildCaseWhatsAppSummary,
+  evaluateCaseProcessState,
+} from '../../utils/caseProcessPlaybook';
 import { reportAppError } from '../../services/errorService';
 import { buildZipBlob, type ZipEntryInput } from '../../utils/zipBuilder';
 import {
@@ -2106,69 +2113,194 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       .sort((a, b) => a.ordemEmissao - b.ordemEmissao);
     const allDocPessoas = Array.from(new Set(['Titular', ...caseDependents.map((d) => d.nomeCompleto), ...caseDocs.map((d) => d.pessoa)]));
 
+    const casePlaybook = evaluateCaseProcessState({
+      caseItem: activeCase,
+      client: activeClient ?? undefined,
+      docs,
+      tasks,
+      deadlines,
+      generatedDocuments,
+      assessments: viabilityAssessments,
+      communicationLogs,
+      bloqueioProtocoloMinimo: empresa.bloqueioProtocoloMinimo || 100,
+    });
+
+    const handleExecuteGuidedAction = async () => {
+      const act = casePlaybook.nextAction;
+      switch (act.kind) {
+        case 'answer_chat':
+          setCaseTab('comunicacao');
+          break;
+        case 'generate_checklist':
+          setCaseTab('documentos');
+          await handleGenerateChecklistDocs();
+          break;
+        case 'review_docs':
+          setCaseTab('documentos');
+          break;
+        case 'release_portal':
+          if (activeClient && canManageClients) {
+            await handleTogglePortalCliente(activeClient);
+          } else {
+            await handleSaveCaseField({ portalLiberado: true }, 'portalLiberado');
+          }
+          break;
+        case 'generate_contract':
+          setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
+          setContractModalOpen(true);
+          break;
+        case 'generate_parecer':
+          setCaseTab('resumo');
+          await handleGenerateAiParecer(false);
+          break;
+        case 'fill_protocol':
+          setCaseTab('resumo');
+          break;
+        case 'generate_deadlines':
+          if (casePlaybook.overdueDeadlinesCount > 0) {
+            setCaseTab('agenda');
+          } else {
+            await handleGenerateAutomaticDeadlines();
+          }
+          break;
+        case 'advance_stage':
+          if (act.targetStageNumber) {
+            await handleStageChange(act.targetStageNumber);
+          }
+          break;
+        case 'close_case':
+          setCloseCaseModalOpen(true);
+          break;
+        default:
+          setCaseTab('historico');
+      }
+    };
+
+    const handleCopyCaseSummary = () => {
+      const text = buildCaseWhatsAppSummary({
+        caseItem: activeCase,
+        clientName: activeClient?.nomeCompleto || 'Cliente',
+        brandName: empresa.nome_empresa,
+        playbook: casePlaybook,
+      });
+      void navigator.clipboard?.writeText(text);
+      setFeedback('Resumo atualizado do processo copiado para a área de transferência.');
+    };
+
+    const handleSendWhatsAppStatus = () => {
+      if (!activeClient?.whatsapp) return;
+      const text = buildCaseWhatsAppSummary({
+        caseItem: activeCase,
+        clientName: activeClient.nomeCompleto,
+        brandName: empresa.nome_empresa,
+        playbook: casePlaybook,
+      });
+      openExternalSafe(buildWhatsAppUrl(activeClient.whatsapp, text));
+      void onLogWhatsApp(
+        activeClient.id,
+        activeCase.id,
+        `Atualização do Processo — ${casePlaybook.currentMacro.nome}`,
+        text,
+      );
+    };
+
+    const portalIsReleased = Boolean(activeClient ? activeClient.portalLiberado : activeCase.portalLiberado);
+
     return (
-      <div className="space-y-6">
-        {/* Sticky Case Header com atalhos e Base Legal */}
-        <div className="sticky top-14 z-20 bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-xs border border-slate-200 dark:border-[#1E2E47] rounded-xl px-4 py-3 shadow-xs space-y-2 no-print">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+      <div className="space-y-5">
+        {/* Cabeçalho Unificado de Comando do Processo */}
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4 no-print">
+          {/* Linha 1: Voltar + Título/Cliente + Ações Rápidas */}
+          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => onSelectCase(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] shrink-0 mt-0.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Voltar
               </button>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{activeCase.titulo}</p>
-                {activeClient && (
-                  <button
-                    type="button"
-                    onClick={() => setDossierClientId(activeClient.id)}
-                    className="text-[11px] text-[var(--color-primary)] hover:underline truncate text-left"
-                  >
-                    Dossiê do Cliente: {activeClient.nomeCompleto}
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight break-words">
+                    {activeCase.titulo}
+                  </h1>
+                  <span className="text-xs font-semibold tabular-nums" style={{ color: thermo.corHex }}>
+                    Docs {thermo.notaGeral}% · {thermo.faixa}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {activeClient && (
+                    <button
+                      type="button"
+                      onClick={() => setDossierClientId(activeClient.id)}
+                      className="font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline"
+                    >
+                      {activeClient.nomeCompleto}
+                    </button>
+                  )}
+                  {activeClient?.email && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="break-all">{activeClient.email}</span>
+                    </>
+                  )}
+                  {activeClient?.whatsapp && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">{activeClient.whatsapp}</span>
+                    </>
+                  )}
+                  {activeCase.encerradoEm && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        Encerrado em {formatDateTimeBR(activeCase.encerradoEm)}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums" style={{ color: thermo.corHex }}>
-                Docs {thermo.notaGeral}% · {thermo.faixa}
-              </span>
-              <select
-                value={activeCase.etapaPipeline}
-                onChange={(e) => void handleStageChange(Number(e.target.value))}
-                aria-label="Sub-etapa operacional"
-                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canManageClients && activeClient && (
+                <select
+                  aria-label="Modalidade de consultoria"
+                  value={normalizePaidModality(activeClient.modalidadeConsultoria || activeCase.modalidadeConsultoria)}
+                  onChange={(e) => void handleChangeClientModality(activeClient, e.target.value as PaidConsultancyModality)}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-slate-800 dark:text-slate-100"
+                >
+                  <option value="orientativa">Orientativa</option>
+                  <option value="completa">Completa</option>
+                </select>
+              )}
+              {activeClient?.whatsapp && (
+                <button
+                  type="button"
+                  onClick={handleSendWhatsAppStatus}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp Status
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyCaseSummary}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
               >
-                {PIPELINE_STAGES.map((st) => (
-                  <option key={st.numero} value={st.numero}>
-                    Sub-etapa {st.numero}: {st.nome}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={activeCase.statusSermig}
-                onChange={(e) => void handleSermigStatusChange(e.target.value as Case['statusSermig'])}
-                aria-label="Status SERMIG"
-                className="min-w-0 max-w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium"
-              >
-                {SERMIG_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    SERMIG: {s}
-                  </option>
-                ))}
-              </select>
+                <Copy className="w-3.5 h-3.5" />
+                Copiar Resumo
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
                   setContractModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
               >
                 <FileSignature className="w-3.5 h-3.5" />
                 Contrato / PDF
@@ -2176,20 +2308,36 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <button
                 type="button"
                 onClick={() => setLegalModalOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[var(--color-primary)] hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 Base Legal
               </button>
+              {canManageClients && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeleteTarget({
+                      kind: 'case',
+                      item: activeCase,
+                      label: activeCase.titulo,
+                    })
+                  }
+                  aria-label="Excluir processo"
+                  title="Excluir processo"
+                  className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#111C30] hover:bg-red-50 dark:hover:bg-red-950/50 shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Barra Interativa dos 5 Marcos do Processo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
+          {/* Linha 2: 5 Marcos do Processo */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2E47]">
             {MACRO_FUNNEL_STAGES.map((stage) => {
-              const currentMacro = getMacroStageForCase(activeCase);
-              const isCurrent = currentMacro.id === stage.id;
-              const isDone = stage.ordem < currentMacro.ordem;
+              const isCurrent = casePlaybook.currentMacro.id === stage.id;
+              const isDone = stage.ordem < casePlaybook.currentMacro.ordem;
               return (
                 <button
                   key={stage.id}
@@ -2201,48 +2349,91 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     }
                   }}
                   title={stage.marcoConversao}
-                  className={`px-2.5 py-2 rounded-lg text-left transition-colors border text-xs min-w-0 ${
+                  className={`px-3 py-2 rounded-lg text-left transition-colors border text-xs min-w-0 ${
                     isCurrent
-                      ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)] font-semibold'
+                      ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1F33] dark:border-[#E5C77B] font-semibold'
                       : isDone
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60'
-                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E2E47]'
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/55'
+                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#192842]'
                   }`}
                 >
-                  <span className="block leading-snug break-words">
+                  <span className="block leading-snug font-semibold truncate">
                     {stage.ordem}. {stage.nome}
                   </span>
                 </button>
               );
             })}
           </div>
-        </div>
 
-        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-4 overflow-hidden">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 break-words">
-                Cliente: {activeClient?.nomeCompleto || '—'} · {activeClient?.email} · {activeClient?.whatsapp}
-              </p>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-0.5 break-words">{activeCase.titulo}</h1>
-              {activeCase.encerradoEm && (
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 break-words">
-                  Caso encerrado em {formatDateTimeBR(activeCase.encerradoEm)} · Motivo: {activeCase.motivoEncerramento}
-                </p>
+          {/* Linha 3: Sub-Etapas do Marco Atual + Status SERMIG + Avanço em 1 Clique */}
+          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                Sub-etapas de {casePlaybook.currentMacro.nome}:
+              </span>
+              {casePlaybook.macroSubStages.map((sub) => (
+                <button
+                  key={sub.numero}
+                  type="button"
+                  onClick={() => {
+                    if (sub.numero !== activeCase.etapaPipeline) {
+                      void handleStageChange(sub.numero);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap tabular-nums ${
+                    sub.state === 'current'
+                      ? 'border-[#C9A86A] bg-[#C9A86A]/15 text-[#0B1F33] dark:text-[#E5C77B]'
+                      : sub.state === 'done'
+                        ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+                        : 'border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300 hover:border-[#C9A86A]/60'
+                  }`}
+                >
+                  {sub.numero}. {sub.nome}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                value={activeCase.etapaPipeline}
+                onChange={(e) => void handleStageChange(Number(e.target.value))}
+                aria-label="Sub-etapa operacional completa"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100 max-w-[200px]"
+              >
+                {PIPELINE_STAGES.map((st) => (
+                  <option key={st.numero} value={st.numero}>
+                    Et. {st.numero}: {st.nome}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={activeCase.statusSermig}
+                onChange={(e) => void handleSermigStatusChange(e.target.value as Case['statusSermig'])}
+                aria-label="Status SERMIG"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100"
+              >
+                {SERMIG_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    SERMIG: {s}
+                  </option>
+                ))}
+              </select>
+              {casePlaybook.nextSubStage && !activeCase.encerradoEm && (
+                <button
+                  type="button"
+                  onClick={() => void handleStageChange(casePlaybook.nextSubStage!.numero)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 whitespace-nowrap"
+                >
+                  <span>Avançar p/ Et. {casePlaybook.nextSubStage.numero}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 max-w-full no-print">
-              {canManageClients && activeClient && (
-                <select
-                  aria-label="Modalidade de consultoria"
-                  value={normalizePaidModality(activeClient.modalidadeConsultoria || activeCase.modalidadeConsultoria)}
-                  onChange={(e) => void handleChangeClientModality(activeClient, e.target.value as PaidConsultancyModality)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 max-w-full"
-                >
-                  <option value="orientativa">Consultoria Orientativa</option>
-                  <option value="completa">Consultoria Completa</option>
-                </select>
-              )}
+          </div>
+
+          {/* Linha 4: Liberações Rápidas do Cliente (Portal & Parecer) */}
+          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={async () => {
@@ -2252,15 +2443,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     await handleSaveCaseField({ portalLiberado: !activeCase.portalLiberado }, 'portalLiberado');
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border max-w-full ${
-                  (activeClient ? activeClient.portalLiberado : activeCase.portalLiberado)
-                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
-                    : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  portalIsReleased
+                    ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
+                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200 hover:border-[#C9A86A]/70'
                 }`}
               >
-                {(activeClient ? activeClient.portalLiberado : activeCase.portalLiberado)
-                  ? 'Portal Liberado ao Cliente'
-                  : 'Liberar Portal do Cliente'}
+                {portalIsReleased ? 'Portal Liberado ao Cliente' : 'Liberar Portal do Cliente'}
               </button>
               <button
                 type="button"
@@ -2283,42 +2472,133 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     }
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border max-w-full ${
-                  activeCase.relatorioViabilidadeLiberado ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300' : 'bg-white dark:bg-[#0D1422] border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-200'
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  activeCase.relatorioViabilidadeLiberado
+                    ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
+                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200 hover:border-[#C9A86A]/70'
                 }`}
               >
                 {activeCase.relatorioViabilidadeLiberado ? 'Parecer Visível ao Cliente' : 'Liberar Parecer ao Cliente'}
               </button>
-              {canManageClients && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDeleteTarget({
-                      kind: 'case',
-                      item: activeCase,
-                      label: activeCase.titulo,
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  Excluir Processo
-                </button>
-              )}
             </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Prontidão operacional: <strong className="text-slate-900 dark:text-white">{casePlaybook.completedGatesCount}/{casePlaybook.gates.length} marcos ({casePlaybook.readinessPct}%)</strong>
+            </p>
+          </div>
+        </div>
+
+        {/* Central de Prontidão & Próximo Passo Guiado */}
+        <section
+          aria-label="Prontidão e próximo passo do processo"
+          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4 no-print"
+        >
+          {/* Próximo Passo Recomendado */}
+          <div
+            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              casePlaybook.nextAction.severity === 'critical'
+                ? 'border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30'
+                : casePlaybook.nextAction.severity === 'attention'
+                  ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25'
+                  : 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              {casePlaybook.nextAction.severity === 'critical' || casePlaybook.nextAction.severity === 'attention' ? (
+                <AlertCircle
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    casePlaybook.nextAction.severity === 'critical'
+                      ? 'text-[#C82333] dark:text-red-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" />
+              )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Próximo Passo Recomendado
+                </p>
+                <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                  {casePlaybook.nextAction.title}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                  {casePlaybook.nextAction.detail}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleExecuteGuidedAction()}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 whitespace-nowrap shrink-0"
+            >
+              <span>{casePlaybook.nextAction.ctaLabel}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          {/* 8 Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-[#1E2E47] pt-2 no-print">
+          {/* 6 Marcos de Prontidão Clicáveis */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {casePlaybook.gates.map((gate) => {
+              const hiddenForAssistente = gate.targetTab === 'financeiro' && isAssistente;
+              return (
+                <button
+                  key={gate.id}
+                  type="button"
+                  disabled={hiddenForAssistente}
+                  onClick={() => {
+                    if (gate.id === 'contrato' && gate.status !== 'done') {
+                      setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
+                      setContractModalOpen(true);
+                    } else if (!hiddenForAssistente) {
+                      setCaseTab(gate.targetTab);
+                    }
+                  }}
+                  className={`text-left rounded-lg border p-2.5 transition-colors disabled:opacity-60 ${
+                    gate.status === 'done'
+                      ? 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 hover:border-emerald-300'
+                      : gate.status === 'attention'
+                        ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 hover:border-amber-300'
+                        : 'border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#111C30] hover:border-[#C9A86A]/70'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {gate.label}
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold shrink-0 ${
+                        gate.status === 'done'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : gate.status === 'attention'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {gate.status === 'done' ? 'OK' : gate.status === 'attention' ? 'Ação' : 'Pend.'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate" title={gate.detail}>
+                    {gate.detail}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Área de Trabalho das Abas do Processo */}
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-4 overflow-hidden">
+          {/* 8 Abas do Processo */}
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-[#1E2E47] no-print">
             {visibleTabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setCaseTab(t.id)}
-                className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
                   caseTab === t.id
-                    ? 'border-[var(--color-primary)] text-[var(--color-primary)]'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800'
+                    ? 'border-[#0B1F33] dark:border-[#E5C77B] text-[#0B1F33] dark:text-[#E5C77B]'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 {t.label}
@@ -2327,13 +2607,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           </div>
 
           {feedback && (
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium no-print">
-              {feedback}
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium flex items-center justify-between gap-2 no-print">
+              <span>{feedback}</span>
+              <button type="button" onClick={() => setFeedback(null)} className="text-[11px] font-semibold underline shrink-0">
+                Fechar
+              </button>
             </div>
           )}
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium no-print">
-              {errorMsg}
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium flex items-center justify-between gap-2 no-print">
+              <span>{errorMsg}</span>
+              <button type="button" onClick={() => setErrorMsg(null)} className="text-[11px] font-semibold underline shrink-0">
+                Fechar
+              </button>
             </div>
           )}
 
@@ -2395,85 +2681,115 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Subcategoria SERMIG</label>
-                  <select
-                    value={activeCase.visaCategoryId || 'visa_15_mercosul'}
-                    onChange={(e) => void handleSaveCaseField({ visaCategoryId: e.target.value }, 'visaCategoryId')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    {visaCategories.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        Cód. {v.codigo} — {v.nomePortugues}
-                      </option>
-                    ))}
-                  </select>
+              {/* Blocos Organizados: Identificação SERMIG vs. Prazos-Chave */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="space-y-3">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-[#1E2E47] pb-1.5">
+                    1. Enquadramento &amp; Protocolo SERMIG
+                  </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Subcategoria SERMIG
+                      </label>
+                      <select
+                        value={activeCase.visaCategoryId || 'visa_15_mercosul'}
+                        onChange={(e) => void handleSaveCaseField({ visaCategoryId: e.target.value }, 'visaCategoryId')}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100"
+                      >
+                        {visaCategories.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            Cód. {v.codigo} — {v.nomePortugues}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                          Número do Pedido SERMIG
+                        </label>
+                        <input
+                          defaultValue={activeCase.numeroPedidoSermig || ''}
+                          onBlur={(e) => {
+                            if (e.target.value !== (activeCase.numeroPedidoSermig || '')) {
+                              void handleSaveCaseField({ numeroPedidoSermig: e.target.value }, 'numeroPedidoSermig');
+                            }
+                          }}
+                          placeholder="Ex.: SOL-2026-000123"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                          Data do Protocolo
+                        </label>
+                        <input
+                          type="date"
+                          defaultValue={activeCase.dataProtocolo || ''}
+                          onBlur={(e) => {
+                            if (e.target.value !== (activeCase.dataProtocolo || '')) {
+                              void handleSaveCaseField({ dataProtocolo: e.target.value }, 'dataProtocolo');
+                            }
+                          }}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Número do Pedido SERMIG</label>
-                  <input
-                    defaultValue={activeCase.numeroPedidoSermig || ''}
-                    onBlur={(e) => {
-                      if (e.target.value !== (activeCase.numeroPedidoSermig || '')) {
-                        void handleSaveCaseField({ numeroPedidoSermig: e.target.value }, 'numeroPedidoSermig');
-                      }
-                    }}
-                    placeholder="Ex.: SOL-2026-000123"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data do Protocolo</label>
-                  <input
-                    type="date"
-                    defaultValue={activeCase.dataProtocolo || ''}
-                    onBlur={(e) => {
-                      if (e.target.value !== (activeCase.dataProtocolo || '')) {
-                        void handleSaveCaseField({ dataProtocolo: e.target.value }, 'dataProtocolo');
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data Limite Entrada (90d Estampado)</label>
-                  <input
-                    type="date"
-                    defaultValue={activeCase.dataLimiteEntrada || ''}
-                    onBlur={(e) => {
-                      if (e.target.value !== (activeCase.dataLimiteEntrada || '')) {
-                        void handleSaveCaseField({ dataLimiteEntrada: e.target.value }, 'dataLimiteEntrada');
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Vencimento da Residência (Janela Prorrogação)</label>
-                  <input
-                    type="date"
-                    defaultValue={activeCase.dataVencimentoResidencia || ''}
-                    onBlur={(e) => {
-                      if (e.target.value !== (activeCase.dataVencimentoResidencia || '')) {
-                        void handleSaveCaseField({ dataVencimentoResidencia: e.target.value }, 'dataVencimentoResidencia');
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Prazo Requerimento / Descargos</label>
-                  <input
-                    type="date"
-                    defaultValue={activeCase.prazoRequerimento || ''}
-                    onBlur={(e) => {
-                      if (e.target.value !== (activeCase.prazoRequerimento || '')) {
-                        void handleSaveCaseField({ prazoRequerimento: e.target.value }, 'prazoRequerimento');
-                      }
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
+
+                <div className="space-y-3">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-[#1E2E47] pb-1.5">
+                    2. Prazos Legais &amp; Janelas Críticas
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Entrada (90d Estampado)
+                      </label>
+                      <input
+                        type="date"
+                        defaultValue={activeCase.dataLimiteEntrada || ''}
+                        onBlur={(e) => {
+                          if (e.target.value !== (activeCase.dataLimiteEntrada || '')) {
+                            void handleSaveCaseField({ dataLimiteEntrada: e.target.value }, 'dataLimiteEntrada');
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Vencimento Residência
+                      </label>
+                      <input
+                        type="date"
+                        defaultValue={activeCase.dataVencimentoResidencia || ''}
+                        onBlur={(e) => {
+                          if (e.target.value !== (activeCase.dataVencimentoResidencia || '')) {
+                            void handleSaveCaseField({ dataVencimentoResidencia: e.target.value }, 'dataVencimentoResidencia');
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Prazo Requerimento
+                      </label>
+                      <input
+                        type="date"
+                        defaultValue={activeCase.prazoRequerimento || ''}
+                        onBlur={(e) => {
+                          if (e.target.value !== (activeCase.prazoRequerimento || '')) {
+                            void handleSaveCaseField({ prazoRequerimento: e.target.value }, 'prazoRequerimento');
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -5025,6 +5341,57 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         })()
       )}
 
+      {/* Faixa Interativa dos 5 Marcos do Pipeline (Filtro em 1 Clique para Processos) */}
+      {subView === 'casos' && (
+        <div
+          aria-label="Filtrar processos por marco do pipeline"
+          className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+        >
+          {MACRO_FUNNEL_STAGES.map((macro) => {
+            const activeList = cases.filter((c) => !c.arquivado);
+            const count = activeList.filter((c) => getMacroStageForCase(c).id === macro.id).length;
+            const filterKey = `macro:${macro.id}`;
+            const isSelected = caseStageFilter === filterKey;
+            const pct = activeList.length > 0 ? Math.round((count / activeList.length) * 100) : 0;
+            return (
+              <button
+                key={macro.id}
+                type="button"
+                onClick={() => setCaseStageFilter(isSelected ? 'all' : filterKey)}
+                className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
+                  isSelected
+                    ? 'border-[#C9A86A] bg-[#0B1F33] text-white dark:bg-[#14233C]'
+                    : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#C9A86A]/75'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-semibold truncate ${
+                      isSelected ? 'text-[#E5C77B]' : 'text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {macro.ordem}. {macro.nome}
+                  </span>
+                  <span
+                    className={`font-mono text-sm font-bold tabular-nums shrink-0 ${
+                      isSelected ? 'text-white' : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </div>
+                <div className="h-1 rounded-full bg-slate-100 dark:bg-[#1E2E47] mt-2 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{ width: `${pct}%`, backgroundColor: isSelected ? '#E5C77B' : macro.corHex }}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Barra Única de Busca e Filtros Rápidos (1 linha equilibrada) */}
       <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3">
         <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 text-xs min-w-0">
@@ -5344,14 +5711,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           )}
         </div>
       ) : casesLayout === 'lista' ? (
-        <div className="bg-white dark:bg-[#0D1E31] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-x-auto max-w-full">
+        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto max-w-full">
           {filteredCases.length === 0 ? (
             <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum caso encontrado.</div>
           ) : (
-            <table className="w-full min-w-[940px] text-left border-collapse text-sm">
+            <table className="w-full min-w-[960px] text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E5DFD2] dark:border-[#1C324B] text-xs text-[#4A5A6D] dark:text-slate-400 bg-[#FAF9F6] dark:bg-[#11263D]">
-                  <th className="py-3 px-4 font-semibold">Processo &amp; Prioridade</th>
+                <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-xs text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0A111D]">
+                  <th className="py-3 px-4 font-semibold">Processo &amp; Próximo Passo</th>
                   <th className="py-3 px-4 font-semibold">Etapa Pipeline</th>
                   <th className="py-3 px-4 font-semibold">Status SERMIG &amp; Prazos</th>
                   <th className="py-3 px-4 font-semibold">Docs</th>
@@ -5359,29 +5726,40 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1EDE4] dark:divide-[#1C324B]">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
                 {filteredCases.map((c) => {
                   const cl = clientMap.get(c.clientId);
                   const cDocs = docs.filter((d) => d.caseId === c.id);
                   const pendingDocs = cDocs.filter((d) => d.status !== 'Aprovado').length;
                   const t = calcularTermometroDocumentos(cDocs);
                   const stageSummary = formatCaseStageSummary(c.etapaPipeline);
+                  const rowPlaybook = evaluateCaseProcessState({
+                    caseItem: c,
+                    client: cl,
+                    docs,
+                    tasks,
+                    deadlines,
+                    generatedDocuments,
+                    assessments: viabilityAssessments,
+                    communicationLogs,
+                    bloqueioProtocoloMinimo: empresa.bloqueioProtocoloMinimo || 100,
+                  });
                   const nextDl = deadlines
                     .filter((d) => d.caseId === c.id && !d.concluido)
                     .sort((a, b) => a.dataLimite.localeCompare(b.dataLimite))[0];
                   const cFin = !isAssistente ? caseFinancials.find((f) => f.caseId === c.id) : null;
 
                   return (
-                    <tr key={c.id} className="hover:bg-[#FAF9F6]/80 dark:hover:bg-[#11263D]/60">
+                    <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors">
                       <td className="py-3 px-4">
                         <button
                           type="button"
-                          onClick={() => setQuickDrawerCaseId(c.id)}
-                          className="font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] dark:hover:text-[#E5C76B] hover:underline text-left"
+                          onClick={() => onSelectCase(c.id)}
+                          className="font-semibold text-slate-900 dark:text-slate-100 hover:text-[#8C6D14] dark:hover:text-[#E5C77B] hover:underline text-left"
                         >
                           {c.titulo}
                         </button>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#4A5A6D] dark:text-slate-400">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                           <span>{cl?.nomeCompleto || '—'} · {c.tipoServico}</span>
                           <InlineStatusSelect
                             value={c.prioridade}
@@ -5400,6 +5778,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             }
                           />
                         </div>
+                        <p
+                          className={`mt-1 text-[11px] font-semibold ${
+                            rowPlaybook.rowBadgeTone === 'critical'
+                              ? 'text-[#C82333] dark:text-red-400'
+                              : rowPlaybook.rowBadgeTone === 'warning'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : rowPlaybook.rowBadgeTone === 'done'
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          {rowPlaybook.rowBadgeLabel}
+                        </p>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
                         <InlineStatusSelect
@@ -5415,7 +5806,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             void handleInlineCasePatch(c, { etapaPipeline: Number(val) }, 'etapaPipeline')
                           }
                         />
-                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 mt-1">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                           Marco {stageSummary.macro.ordem}: {stageSummary.macro.nome}
                         </p>
                       </td>
@@ -5443,7 +5834,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           }
                         />
                         {nextDl && (
-                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 mt-1 tabular-nums">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                             Próx.: {formatDateBR(nextDl.dataLimite)}
                           </p>
                         )}
@@ -5452,19 +5843,37 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <p className="font-bold tabular-nums" style={{ color: t.corHex }}>
                           {t.notaGeral}%
                         </p>
-                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">{pendingDocs} pendência(s)</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{pendingDocs} pendência(s)</p>
                       </td>
                       {!isAssistente && (
-                        <td className="py-3 px-4 text-xs tabular-nums text-[#0B1F33] dark:text-slate-200 whitespace-nowrap">
+                        <td className="py-3 px-4 text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                           {cFin ? formatCurrency(cFin.valorContrato, cFin.moeda) : '—'}
                         </td>
                       )}
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap justify-end items-center gap-1.5">
+                          {rowPlaybook.canQuickAdvance && rowPlaybook.nextSubStage && (
+                            <button
+                              type="button"
+                              disabled={inlineSavingCaseId === c.id}
+                              onClick={() =>
+                                void handleInlineCasePatch(
+                                  c,
+                                  { etapaPipeline: rowPlaybook.nextSubStage!.numero },
+                                  'etapaPipeline',
+                                )
+                              }
+                              title={`Avançar para Etapa ${rowPlaybook.nextSubStage.numero}: ${rowPlaybook.nextSubStage.nome}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 whitespace-nowrap disabled:opacity-50"
+                            >
+                              <span>Et. {rowPlaybook.nextSubStage.numero}</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setQuickDrawerCaseId(c.id)}
-                            className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C] whitespace-nowrap"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap"
                           >
                             Rápido
                           </button>
@@ -5980,6 +6389,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         caseItem={quickDrawerCase}
         client={quickDrawerCase ? clientMap.get(quickDrawerCase.clientId) : undefined}
         docs={docs}
+        tasks={tasks}
+        deadlines={deadlines}
+        generatedDocuments={generatedDocuments}
+        assessments={viabilityAssessments}
+        communicationLogs={communicationLogs}
+        bloqueioProtocoloMinimo={empresa.bloqueioProtocoloMinimo || 100}
+        brandName={empresa.nome_empresa}
         onClose={() => setQuickDrawerCaseId(null)}
         role={role}
         userName={userProfile.nome || userProfile.email}

@@ -1965,6 +1965,108 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
+          {/* Barra Sequencial do Fluxo Operacional (Etapas 1 → 6) com Critério de Passagem */}
+          {activeStageItem && !selectedCaseId && stageCadence.stages.length > 1 && (() => {
+            const currentIdx = stageCadence.stages.findIndex((s) => s.stage.id === activeStageItem.stage.id);
+            const prevStageItem = currentIdx > 0 ? stageCadence.stages[currentIdx - 1] : null;
+            const nextStageItem =
+              currentIdx >= 0 && currentIdx < stageCadence.stages.length - 1
+                ? stageCadence.stages[currentIdx + 1]
+                : null;
+            return (
+              <section
+                aria-label="Fluxo operacional por etapas"
+                data-testid="operational-stage-stepper"
+                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2.5 no-print"
+              >
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {stageCadence.stages.map((item, idx) => {
+                    const isCurrent = item.stage.id === activeStageItem.stage.id;
+                    const isPast = idx < currentIdx;
+                    return (
+                      <React.Fragment key={item.stage.id}>
+                        <button
+                          type="button"
+                          aria-current={isCurrent ? 'step' : undefined}
+                          onClick={() => handleSelectWorkflowStage(item.stage)}
+                          className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                            isCurrent
+                              ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
+                              : isPast
+                                ? 'bg-slate-100/90 dark:bg-[#142034] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-[#1C2E4A]'
+                                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034] hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className={`font-mono text-[10px] font-bold tabular-nums w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                              isCurrent
+                                ? 'bg-[#E5C77B] text-[#070E1C] dark:bg-[#070E1C] dark:text-[#E5C77B]'
+                                : 'bg-slate-200/80 dark:bg-[#1E2E47] text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {item.displayStep}
+                          </span>
+                          <span>{item.stage.shortLabel}</span>
+                          {item.volumeCount > 0 && (
+                            <span
+                              className={`font-mono text-[11px] tabular-nums ${
+                                isCurrent
+                                  ? 'opacity-90'
+                                  : item.tone === 'critical'
+                                    ? 'text-[#C82333] dark:text-red-400 font-bold'
+                                    : item.tone === 'warning'
+                                      ? 'text-amber-700 dark:text-amber-400 font-bold'
+                                      : 'opacity-75'
+                              }`}
+                            >
+                              {item.volumeCount}
+                            </span>
+                          )}
+                        </button>
+                        {idx < stageCadence.stages.length - 1 && (
+                          <ChevronRight
+                            className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+                <div className="pt-2 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <p className="text-slate-600 dark:text-slate-300 min-w-0">
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      Etapa 0{activeStageItem.displayStep} · {activeStageItem.stage.phaseLabel}:
+                    </span>{' '}
+                    {activeStageItem.stage.handoffCriteria}
+                  </p>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {prevStageItem && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectWorkflowStage(prevStageItem.stage)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>{prevStageItem.stage.shortLabel}</span>
+                      </button>
+                    )}
+                    {nextStageItem && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectWorkflowStage(nextStageItem.stage)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                      >
+                        <span>Próxima: {nextStageItem.stage.shortLabel}</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Sub-visões internas limpas para módulos multi-visão (Comercial, Documentação e Administração) */}
           {activeHub === 'financeiro' && visibleFinanceiroTabs.length > 1 && (
             <div
@@ -2739,6 +2841,13 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 : undefined
             }
             docs={effectiveWorkspace.caseDocuments}
+            tasks={effectiveWorkspace.tasks}
+            deadlines={effectiveWorkspace.deadlines}
+            generatedDocuments={effectiveWorkspace.generatedDocuments}
+            assessments={effectiveWorkspace.viabilityAssessments}
+            communicationLogs={effectiveWorkspace.communicationLogs}
+            bloqueioProtocoloMinimo={empresa.bloqueioProtocoloMinimo || 100}
+            brandName={empresa.nome_empresa}
             onClose={() => setPanelDrawerCaseId(null)}
             role={userProfile.role}
             userName={userProfile.nome || userProfile.email}
