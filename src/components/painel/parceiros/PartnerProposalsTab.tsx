@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   ExternalLink,
   Kanban,
@@ -148,6 +150,32 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
   onConvertAndEdit,
   onDelete,
 }) => {
+  const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyProposalEmail = async (propId: string, email: string) => {
+    if (!email.trim()) return;
+    try {
+      await navigator.clipboard.writeText(email.trim());
+      setCopiedEmailId(propId);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedEmailId((prev) => (prev === propId ? null : prev));
+        copyTimerRef.current = null;
+      }, 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
   const canDelete = role === 'admin' || role === 'consultor';
   const hasFilters = Boolean(
     search.trim() ||
@@ -560,7 +588,24 @@ export const PartnerProposalsTab: React.FC<PartnerProposalsTabProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span>Responsável: {prop.responsavel}</span>
                       <span>·</span>
-                      <span>{prop.email}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span>{prop.email}</span>
+                        {prop.email && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyProposalEmail(prop.id, prop.email)}
+                            title="Copiar e-mail"
+                            aria-label={`Copiar e-mail de ${prop.nome_empresa}`}
+                            className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                          >
+                            {copiedEmailId === prop.id ? (
+                              <Check className="w-3 h-3 text-[#146B43] dark:text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
+                      </span>
                       {prop.whatsapp && (
                         <>
                           <span>·</span>

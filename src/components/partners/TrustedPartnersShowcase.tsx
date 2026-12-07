@@ -18,6 +18,7 @@ import {
 import type { PartnerPublic } from '../../types/domain';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
+  getPartnerMacroGroupLabel,
   matchesPartnerMacroGroup,
   PARTNER_MACRO_GROUPS,
   sanitizePartnerImageUrl,
@@ -30,7 +31,7 @@ import {
   buildPartnerValidationSeals,
   resolvePartnerDisplayPhoto,
 } from '../../utils/trustedPartnersShowcase';
-import type { SiteLocale } from '../../utils/i18n';
+import { pickLocaleCopy, type SiteLocale } from '../../utils/i18n';
 import { OptimizedImage } from '../OptimizedImage';
 import { CuratedPartnerNetwork } from './CuratedPartnerNetwork';
 
@@ -90,8 +91,115 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
   onSelectPartner,
   onOpenProposalTab,
 }) => {
-  const isEs = locale === 'es-CL';
   const [macroGroup, setMacroGroup] = useState<PartnerMacroGroupId>('Todos');
+
+  const copy = pickLocaleCopy(locale, {
+    'pt-BR': {
+      defaultEyebrow: 'Parceiros de Confiança · Ponte de Indicação Curada',
+      defaultTitle:
+        'Parceiros de Confiança: atuamos exclusivamente em imigração e conectamos você a especialistas validados',
+      defaultSubtitle:
+        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e especialistas de confiança.',
+      mapBtn: 'Mapa no Chile',
+      exploreCta: 'Explorar Parceiros de Confiança',
+      filterAria: 'Filtrar parceiros cadastrados por área',
+      showingOf: (v: number, t: number) => `Exibindo ${v} de ${t} parceiros homologados`,
+      waGreeting: (name: string) =>
+        `Olá! Recebi a indicação curada da D&M Integra Chile para falar com ${name}. Gostaria de solicitar informações diretamente sobre atendimento.`,
+      waCta: 'Falar via indicação',
+      validatedLabel: 'Parceiro validado',
+      viewDetails: 'Ver detalhes →',
+      b2bTitle:
+        'É empresa de RH, corretor imobiliário, tradutor, contador ou advogado no Brasil ou no Chile?',
+      b2bSubtitle:
+        'Candidate-se ao Selo de Curadoria D&M sem mensalidade fixa para receber indicações qualificadas com contratação direta.',
+      b2bCta: 'Quero ser Parceiro de Confiança',
+    },
+    'es-CL': {
+      defaultEyebrow: 'Aliados de Confianza · Puente de Derivación',
+      defaultTitle:
+        'Aliados de Confianza: actuación exclusiva en inmigración e indicación curada',
+      defaultSubtitle:
+        'D&M Integra Chile se dedica exclusivamente a la asesoría de inmigración (Visa SERMIG y RUT) y actúa como puente transparente hacia aliados inmobiliarios y especialistas de confianza.',
+      mapBtn: 'Ver mapa en Chile',
+      exploreCta: 'Explorar Red de Confianza',
+      filterAria: 'Filtrar aliados registrados por especialidad',
+      showingOf: (v: number, t: number) => `Mostrando ${v} de ${t} aliados homologados`,
+      waGreeting: (name: string) =>
+        `¡Hola! Recibí la derivación curada de D&M Integra Chile para contactar a ${name}. Me gustaría consultar directamente por sus servicios.`,
+      waCta: 'Indicación WhatsApp',
+      validatedLabel: 'Aliado validado',
+      viewDetails: 'Ver perfil →',
+      b2bTitle:
+        '¿Eres empresa de RR.HH., corredor inmobiliario, traductor, contador o abogado en Brasil o Chile?',
+      b2bSubtitle:
+        'Postula al Sello de Curaduría D&M sin cuota mensual fija y recibe derivaciones cualificadas con contratación directa.',
+      b2bCta: 'Postular como Aliado de Confianza',
+    },
+    'en-US': {
+      defaultEyebrow: 'Trusted Partners · Curated Referral Bridge',
+      defaultTitle:
+        'Trusted Partners: dedicated immigration advisory connected to vetted specialists',
+      defaultSubtitle:
+        'D&M Integra Chile focuses exclusively on immigration advisory (SERMIG Visa & RUT) and connects you directly to vetted real estate, HR, legal, and accounting partners.',
+      mapBtn: 'Map in Chile',
+      exploreCta: 'Explore Trusted Partners',
+      filterAria: 'Filter accredited partners by area',
+      showingOf: (v: number, t: number) => `Showing ${v} of ${t} accredited partners`,
+      waGreeting: (name: string) =>
+        `Hello! I received the curated referral from D&M Integra Chile to contact ${name}. I would like to inquire directly about your services.`,
+      waCta: 'WhatsApp Referral',
+      validatedLabel: 'Verified partner',
+      viewDetails: 'View profile →',
+      b2bTitle:
+        'Are you an HR firm, real estate broker, certified translator, accountant, or lawyer in Brazil or Chile?',
+      b2bSubtitle:
+        'Apply for the D&M Curation Seal with zero fixed monthly fees and receive qualified referrals with direct hiring.',
+      b2bCta: 'Become a Trusted Partner',
+    },
+    'fr-FR': {
+      defaultEyebrow: 'Partenaires de Confiance · Pont de Recommandation',
+      defaultTitle:
+        'Partenaires de Confiance : conseil exclusif en immigration et spécialistes vérifiés',
+      defaultSubtitle:
+        'D&M Integra Chile se consacre exclusivement à l’immigration (Visa SERMIG et RUT) et vous met directement en relation avec des partenaires immobiliers, RH, juridiques et comptables vérifiés.',
+      mapBtn: 'Carte au Chili',
+      exploreCta: 'Explorer les Partenaires',
+      filterAria: 'Filtrer les partenaires par domaine',
+      showingOf: (v: number, t: number) => `Affichage de ${v} sur ${t} partenaires agréés`,
+      waGreeting: (name: string) =>
+        `Bonjour ! J'ai reçu la recommandation de D&M Integra Chile pour contacter ${name}. Je souhaite obtenir des informations sur vos services.`,
+      waCta: 'Contacter sur WhatsApp',
+      validatedLabel: 'Partenaire vérifié',
+      viewDetails: 'Voir le profil →',
+      b2bTitle:
+        'Vous êtes cabinet RH, agence immobilière, traducteur, comptable ou avocat au Brésil ou au Chili ?',
+      b2bSubtitle:
+        'Postulez au Label de Curation D&M sans abonnement mensuel pour recevoir des mises en relation qualifiées.',
+      b2bCta: 'Devenir Partenaire de Confiance',
+    },
+    'it-IT': {
+      defaultEyebrow: 'Partner di Fiducia · Ponte di Segnalazione',
+      defaultTitle:
+        'Partner di Fiducia: consulenza esclusiva in immigrazione e specialisti verificati',
+      defaultSubtitle:
+        'D&M Integra Chile si dedica esclusivamente alla consulenza migratoria (Visto SERMIG e RUT) e ti mette in contatto diretto con partner immobiliari, HR, legali e contabili verificati.',
+      mapBtn: 'Mappa in Cile',
+      exploreCta: 'Esplora i Partner',
+      filterAria: 'Filtra i partner accreditati per area',
+      showingOf: (v: number, t: number) => `Visualizzati ${v} di ${t} partner accreditati`,
+      waGreeting: (name: string) =>
+        `Buongiorno! Ho ricevuto la segnalazione di D&M Integra Chile per contattare ${name}. Vorrei informazioni dirette sui vostri servizi.`,
+      waCta: 'Scrivi su WhatsApp',
+      validatedLabel: 'Partner verificato',
+      viewDetails: 'Vedi profilo →',
+      b2bTitle:
+        'Sei una società HR, agenzia immobiliare, traduttore, commercialista o avvocato in Brasile o in Cile?',
+      b2bSubtitle:
+        'Candidati al Sigillo di Selezione D&M senza canone mensile fisso e ricevi segnalazioni qualificate.',
+      b2bCta: 'Diventa Partner di Fiducia',
+    },
+  });
 
   const filteredLivePartners =
     macroGroup === 'Todos'
@@ -101,23 +209,9 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
   const effectiveLimit = variant === 'home' ? Math.min(3, maxLiveItems) : maxLiveItems;
   const visibleLivePartners = filteredLivePartners.slice(0, effectiveLimit);
 
-  const buildPartnerWaGreeting = (partner: PartnerPublic) =>
-    isEs
-      ? `¡Hola! Recibí la derivación curada de D&M Integra Chile para contactar a ${partner.nome}. Me gustaría consultar directamente por sus servicios.`
-      : `Olá! Recebi a indicação curada da D&M Integra Chile para falar com ${partner.nome}. Gostaria de solicitar informações diretamente sobre atendimento.`;
-
-  const resolvedEyebrow =
-    eyebrow || (isEs ? 'Aliados de Confianza · Puente de Derivación' : 'Parceiros de Confiança · Ponte de Indicação Curada');
-  const resolvedTitle =
-    title ||
-    (isEs
-      ? 'Aliados de Confianza: actuación exclusiva en inmigración e indicación curada'
-      : 'Parceiros de Confiança: atuamos exclusivamente em imigração e conectamos você a especialistas validados');
-  const resolvedSubtitle =
-    subtitle ||
-    (isEs
-      ? 'D&M Integra Chile se dedica exclusivamente a la asesoría de inmigración (Visa SERMIG y RUT) y actúa como puente transparente hacia aliados inmobiliarios y especialistas de confianza.'
-      : 'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e especialistas de confiança.');
+  const resolvedEyebrow = eyebrow || copy.defaultEyebrow;
+  const resolvedTitle = title || copy.defaultTitle;
+  const resolvedSubtitle = subtitle || copy.defaultSubtitle;
 
   const innerContent = (
     <div data-testid="trusted-partners-showcase" className="space-y-12">
@@ -147,7 +241,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:border-[#0B1628] dark:hover:border-white transition-colors whitespace-nowrap"
             >
               <MapPin className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              {isEs ? 'Ver mapa en Chile' : 'Mapa no Chile'}
+              {copy.mapBtn}
             </button>
             <button
               type="button"
@@ -155,7 +249,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
               onClick={() => onNavigate(ctaDestination)}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
             >
-              {ctaLabel || (isEs ? 'Explorar Red de Confianza' : 'Explorar Parceiros de Confiança')}
+              {ctaLabel || copy.exploreCta}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -185,7 +279,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div
               role="group"
-              aria-label={isEs ? 'Filtrar aliados registrados por especialidad' : 'Filtrar parceiros cadastrados por área'}
+              aria-label={copy.filterAria}
               className="flex flex-wrap items-center gap-2"
             >
               {PARTNER_MACRO_GROUPS.map((group) => {
@@ -207,15 +301,13 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                         : 'bg-white dark:bg-[#0D1422] text-[#4B5563] dark:text-slate-300 border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0B1628]/40 dark:hover:border-slate-500 hover:text-[#0B1628] dark:hover:text-white'
                     }`}
                   >
-                    {isEs ? group.labelEs : group.labelPt} ({count})
+                    {getPartnerMacroGroupLabel(group.id, locale)} ({count})
                   </button>
                 );
               })}
             </div>
             <p className="text-xs text-[#6B7280] dark:text-slate-400 font-mono tabular-nums">
-              {isEs
-                ? `Mostrando ${visibleLivePartners.length} de ${filteredLivePartners.length} aliados homologados`
-                : `Exibindo ${visibleLivePartners.length} de ${filteredLivePartners.length} parceiros homologados`}
+              {copy.showingOf(visibleLivePartners.length, filteredLivePartners.length)}
             </p>
           </div>
 
@@ -245,19 +337,21 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                       {displayPhoto.source !== 'logo' && (
                         <div
                           aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/85 via-transparent to-transparent"
+                          className="absolute inset-0 bg-gradient-to-t from-[#070E1C]/90 via-[#070E1C]/20 to-transparent"
                         />
                       )}
-                      <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 border border-[#E5C77B]/40 text-[10px] font-mono font-semibold text-[#E5C77B] truncate">
-                          <BadgeCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{seals[0]}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#070E1C]/85 text-[11px] font-mono font-semibold text-white tabular-nums shrink-0">
-                          <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
-                          {Number(p.avaliacao || 5).toFixed(1)}
-                        </span>
-                      </div>
+                      {displayPhoto.source !== 'logo' && (
+                        <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2 text-[11px] font-medium text-white">
+                          <span className="inline-flex items-center gap-1 text-[#E5C77B] truncate">
+                            <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{seals[0]}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums shrink-0">
+                            <Star className="w-3 h-3 fill-[#E5C77B] text-[#E5C77B]" />
+                            {Number(p.avaliacao || 5).toFixed(1)}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="p-5 space-y-3.5">
@@ -307,17 +401,17 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                   <div className="px-5 py-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex items-center justify-between gap-3 text-xs">
                     {p.whatsapp ? (
                       <a
-                        href={buildWhatsAppUrl(p.whatsapp, buildPartnerWaGreeting(p))}
+                        href={buildWhatsAppUrl(p.whatsapp, copy.waGreeting(p.nome))}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 font-semibold text-[#047857] dark:text-emerald-400 hover:underline whitespace-nowrap"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        {isEs ? 'Indicación WhatsApp' : 'Falar via indicação'}
+                        {copy.waCta}
                       </a>
                     ) : (
                       <span className="text-[#6B7280] dark:text-slate-400 truncate">
-                        {isEs ? 'Aliado validado' : 'Parceiro validado'}
+                        {copy.validatedLabel}
                       </span>
                     )}
                     {onSelectPartner ? (
@@ -326,7 +420,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                         onClick={() => onSelectPartner(p)}
                         className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
                       >
-                        {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
+                        {copy.viewDetails}
                       </button>
                     ) : onNavigate ? (
                       <button
@@ -335,7 +429,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                         onClick={() => onNavigate(`/parceiros?parceiro=${encodeURIComponent(p.id)}`)}
                         className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
                       >
-                        {isEs ? 'Ver perfil →' : 'Ver detalhes →'}
+                        {copy.viewDetails}
                       </button>
                     ) : null}
                   </div>
@@ -350,14 +444,10 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
       <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-6 sm:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="space-y-1 max-w-2xl">
           <p className="text-sm font-bold text-[#0B1628] dark:text-white">
-            {isEs
-              ? '¿Eres empresa de RR.HH., corredor inmobiliario, traductor, contador o abogado en Brasil o Chile?'
-              : 'É empresa de RH, corretor imobiliário, tradutor, contador ou advogado no Brasil ou no Chile?'}
+            {copy.b2bTitle}
           </p>
           <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300">
-            {isEs
-              ? 'Postula al Sello de Curaduría D&M sin cuota mensual fija y recibe derivaciones cualificadas con contratación directa.'
-              : 'Candidate-se ao Selo de Curadoria D&M sem mensalidade fixa para receber indicações qualificadas com contratação direta.'}
+            {copy.b2bSubtitle}
           </p>
         </div>
         <button
@@ -372,7 +462,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
           }}
           className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-[#0B1628] dark:border-white text-xs font-semibold text-[#0B1628] dark:text-white hover:bg-[#0B1628] hover:text-white dark:hover:bg-white dark:hover:text-[#0B1628] transition-colors whitespace-nowrap shrink-0"
         >
-          {isEs ? 'Postular como Aliado de Confianza' : 'Quero ser Parceiro de Confiança'}
+          {copy.b2bCta}
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>

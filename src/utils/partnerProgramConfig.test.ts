@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildPartnerPublicShareUrl,
   HIGH_DEMAND_AREAS,
   resolveDemandAreaFromParam,
   resolvePartnerQueryIntent,
@@ -31,6 +32,7 @@ test('resolvePartnerQueryIntent opens candidatura tab for seja-parceiro query, a
   assert.equal(legacyIntent.mainTab, 'candidatura');
   assert.equal(legacyIntent.targetArea, 'Imobiliária');
   assert.equal(legacyIntent.scrollTargetId, 'seja-parceiro-form');
+  assert.equal(legacyIntent.directoryView, 'lista');
 
   const tabIntent = resolvePartnerQueryIntent('?aba=candidatura');
   assert.equal(tabIntent.mainTab, 'candidatura');
@@ -40,37 +42,63 @@ test('resolvePartnerQueryIntent opens candidatura tab for seja-parceiro query, a
   assert.equal(routeDefaultIntent.mainTab, 'candidatura');
 });
 
-test('resolvePartnerQueryIntent maps credenciados sub-views and filters cleanly', () => {
+test('resolvePartnerQueryIntent maps credenciados sub-views, map view, and filters cleanly', () => {
   const defaultIntent = resolvePartnerQueryIntent('');
   assert.equal(defaultIntent.mainTab, 'credenciados');
   assert.equal(defaultIntent.subTab, 'diretorio');
+  assert.equal(defaultIntent.directoryView, 'lista');
 
   const macroIntent = resolvePartnerQueryIntent('?macro=RH');
   assert.equal(macroIntent.mainTab, 'credenciados');
   assert.equal(macroIntent.subTab, 'diretorio');
+  assert.equal(macroIntent.directoryView, 'lista');
   assert.equal(macroIntent.macroGroup, 'RH');
   assert.equal(macroIntent.scrollTargetId, 'parceiros-conteudo');
 
   const rhIntent = resolvePartnerQueryIntent('?secao=rh');
   assert.equal(rhIntent.mainTab, 'credenciados');
   assert.equal(rhIntent.subTab, 'rh');
+  assert.equal(rhIntent.directoryView, 'lista');
 
   const sinergyIntent = resolvePartnerQueryIntent('?secao=sinergia');
   assert.equal(sinergyIntent.mainTab, 'credenciados');
   assert.equal(sinergyIntent.subTab, 'sinergia');
 
-  const mapIntent = resolvePartnerQueryIntent('', '#mapa-parceiros');
-  assert.equal(mapIntent.mainTab, 'credenciados');
-  assert.equal(mapIntent.partnerId, null);
-  assert.equal(mapIntent.scrollTargetId, 'mapa-parceiros');
+  const mapHashIntent = resolvePartnerQueryIntent('', '#mapa-parceiros');
+  assert.equal(mapHashIntent.mainTab, 'credenciados');
+  assert.equal(mapHashIntent.directoryView, 'mapa');
+  assert.equal(mapHashIntent.partnerId, null);
+  assert.equal(mapHashIntent.scrollTargetId, 'mapa-parceiros');
+
+  const mapQueryIntent = resolvePartnerQueryIntent('?secao=mapa');
+  assert.equal(mapQueryIntent.mainTab, 'credenciados');
+  assert.equal(mapQueryIntent.subTab, 'diretorio');
+  assert.equal(mapQueryIntent.directoryView, 'mapa');
+  assert.equal(mapQueryIntent.scrollTargetId, 'mapa-parceiros');
 
   const partnerDeepLink = resolvePartnerQueryIntent('?parceiro=%20part_andes_01%20');
   assert.equal(partnerDeepLink.mainTab, 'credenciados');
   assert.equal(partnerDeepLink.subTab, 'diretorio');
+  assert.equal(partnerDeepLink.directoryView, 'lista');
   assert.equal(partnerDeepLink.partnerId, 'part_andes_01');
   assert.equal(partnerDeepLink.macroGroup, null);
   assert.equal(partnerDeepLink.scrollTargetId, 'parceiros-conteudo');
 
   const blankPartnerLink = resolvePartnerQueryIntent('?parceiro=%20%20');
   assert.equal(blankPartnerLink.partnerId, null);
+});
+
+test('buildPartnerPublicShareUrl normalizes trailing slashes and encodes partner ids cleanly', () => {
+  assert.equal(
+    buildPartnerPublicShareUrl('https://dmintegrachile.vercel.app/', 'part 1'),
+    'https://dmintegrachile.vercel.app/parceiros?parceiro=part%201',
+  );
+  assert.equal(
+    buildPartnerPublicShareUrl('https://dmintegrachile.vercel.app///', 'part_andes_01'),
+    'https://dmintegrachile.vercel.app/parceiros?parceiro=part_andes_01',
+  );
+  assert.equal(
+    buildPartnerPublicShareUrl('', 'part_01'),
+    '/parceiros?parceiro=part_01',
+  );
 });

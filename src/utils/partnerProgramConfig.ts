@@ -137,13 +137,22 @@ export function resolveDemandAreaFromParam(rawArea: string | null | undefined): 
   );
 }
 
+export type ClientDirectoryView = 'lista' | 'mapa';
+
 export interface PartnerQueryIntent {
   mainTab: PartnerMainTab;
   targetArea: PartnerCategory | null;
   subTab: ClientDirectorySubTab;
+  directoryView: ClientDirectoryView;
   macroGroup: PartnerMacroGroupId | null;
   partnerId: string | null;
   scrollTargetId: string | null;
+}
+
+export function buildPartnerPublicShareUrl(origin: string, partnerId: string): string {
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(partnerId.trim());
+  return `${cleanOrigin}/parceiros?parceiro=${encodedId}`;
 }
 
 /**
@@ -172,6 +181,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'candidatura',
       targetArea: areaParam?.category || null,
       subTab: 'diretorio',
+      directoryView: 'lista',
       macroGroup: null,
       partnerId: null,
       scrollTargetId: areaParam || secao === 'seja-parceiro' ? 'seja-parceiro-form' : null,
@@ -183,6 +193,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'credenciados',
       targetArea: null,
       subTab: 'diretorio',
+      directoryView: 'lista',
       macroGroup: null,
       partnerId: partnerIdParam,
       scrollTargetId: 'parceiros-conteudo',
@@ -194,6 +205,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'credenciados',
       targetArea: null,
       subTab: 'diretorio',
+      directoryView: 'lista',
       macroGroup: macroParam as PartnerMacroGroupId,
       partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
@@ -205,6 +217,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'credenciados',
       targetArea: null,
       subTab: 'rh',
+      directoryView: 'lista',
       macroGroup: null,
       partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
@@ -216,6 +229,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'credenciados',
       targetArea: null,
       subTab: 'sinergia',
+      directoryView: 'lista',
       macroGroup: null,
       partnerId: null,
       scrollTargetId: 'parceiros-conteudo',
@@ -227,6 +241,7 @@ export function resolvePartnerQueryIntent(
       mainTab: 'credenciados',
       targetArea: null,
       subTab: 'diretorio',
+      directoryView: 'mapa',
       macroGroup: null,
       partnerId: null,
       scrollTargetId: 'mapa-parceiros',
@@ -237,6 +252,7 @@ export function resolvePartnerQueryIntent(
     mainTab: 'credenciados',
     targetArea: null,
     subTab: 'diretorio',
+    directoryView: 'lista',
     macroGroup: null,
     partnerId: null,
     scrollTargetId: null,

@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  Link2,
   List,
   MapPin,
   MessageSquare,
@@ -40,6 +41,7 @@ export interface PartnerDirectoryTabProps {
   filteredPartners: Partner[];
   partnerTipoCounts: Map<'Todos' | PartnerTipo, number>;
   incompletePartnersCount: number;
+  readyToPublishHiddenCount?: number;
   selectedPartnerIds: string[];
   allFilteredSelected: boolean;
   partnerSearch: string;
@@ -53,11 +55,13 @@ export interface PartnerDirectoryTabProps {
   partnerViewMode: 'cards' | 'tabela';
   hideCommissions: boolean;
   partnerIncompleteOnly: boolean;
+  partnerReadyToPublishOnly?: boolean;
   canDeletePartners: boolean;
   bulkActionLoading: boolean;
   bulkTipoTarget: PartnerTipo;
   togglingPartnerId: string | null;
   copiedReferralId: string | null;
+  copiedPublicLinkId?: string | null;
   onSearchChange: (value: string) => void;
   onPaisFilterChange: (value: 'Todos' | 'Brasil' | 'Chile' | 'Ambos') => void;
   onCatFilterChange: (value: string) => void;
@@ -69,6 +73,7 @@ export interface PartnerDirectoryTabProps {
   onViewModeChange: (mode: 'cards' | 'tabela') => void;
   onToggleHideCommissions: () => void;
   onToggleIncompleteOnly: () => void;
+  onToggleReadyToPublishOnly?: () => void;
   onClearAllFilters: () => void;
   onToggleSelectPartner: (id: string) => void;
   onToggleSelectAllFiltered: () => void;
@@ -85,6 +90,7 @@ export interface PartnerDirectoryTabProps {
   onDuplicatePartner: (partner: Partner) => void;
   onOpenValidationMedia: (partner: Partner) => void;
   onCopyReferral: (partner: Partner) => void;
+  onCopyPublicLink?: (partner: Partner) => void;
   onDeletePartner: (partner: Partner) => void;
 }
 
@@ -105,6 +111,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   filteredPartners,
   partnerTipoCounts,
   incompletePartnersCount,
+  readyToPublishHiddenCount = 0,
   selectedPartnerIds,
   allFilteredSelected,
   partnerSearch,
@@ -118,11 +125,13 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   partnerViewMode,
   hideCommissions,
   partnerIncompleteOnly,
+  partnerReadyToPublishOnly = false,
   canDeletePartners,
   bulkActionLoading,
   bulkTipoTarget,
   togglingPartnerId,
   copiedReferralId,
+  copiedPublicLinkId = null,
   onSearchChange,
   onPaisFilterChange,
   onCatFilterChange,
@@ -134,6 +143,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   onViewModeChange,
   onToggleHideCommissions,
   onToggleIncompleteOnly,
+  onToggleReadyToPublishOnly,
   onClearAllFilters,
   onToggleSelectPartner,
   onToggleSelectAllFiltered,
@@ -150,6 +160,7 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
   onDuplicatePartner,
   onOpenValidationMedia,
   onCopyReferral,
+  onCopyPublicLink,
   onDeletePartner,
 }) => {
   const hasActiveFilters = Boolean(
@@ -160,7 +171,8 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
       partnerMacroFilter !== 'Todos' ||
       partnerStatusFilter !== 'Todos' ||
       partnerVisibilityFilter !== 'Todos' ||
-      partnerIncompleteOnly,
+      partnerIncompleteOnly ||
+      partnerReadyToPublishOnly,
   );
 
   return (
@@ -307,10 +319,24 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+            {onToggleReadyToPublishOnly && (readyToPublishHiddenCount > 0 || partnerReadyToPublishOnly) && (
+              <button
+                type="button"
+                onClick={onToggleReadyToPublishOnly}
+                className={`inline-flex items-center gap-1.5 font-medium transition-colors tabular-nums whitespace-nowrap ${
+                  partnerReadyToPublishOnly
+                    ? 'text-[#146B43] dark:text-emerald-400 font-semibold underline underline-offset-4'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Prontos p/ publicar ({readyToPublishHiddenCount})
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleIncompleteOnly}
-              className={`inline-flex items-center gap-1.5 font-medium transition-colors tabular-nums ${
+              className={`inline-flex items-center gap-1.5 font-medium transition-colors tabular-nums whitespace-nowrap ${
                 partnerIncompleteOnly
                   ? 'text-amber-700 dark:text-amber-300 font-semibold underline underline-offset-4'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -660,6 +686,21 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                           >
                             <Award className="w-3.5 h-3.5" />
                           </button>
+                          {published && onCopyPublicLink && (
+                            <button
+                              type="button"
+                              onClick={() => onCopyPublicLink(partner)}
+                              title="Copiar link público (/parceiros?parceiro=...)"
+                              aria-label={`Copiar link público de ${partner.nome}`}
+                              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-[#0F3D91] dark:hover:text-[#60A5FA]"
+                            >
+                              {copiedPublicLinkId === partner.id ? (
+                                <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                              ) : (
+                                <Link2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onCopyReferral(partner)}
@@ -837,6 +878,21 @@ export const PartnerDirectoryTab: React.FC<PartnerDirectoryTabProps> = ({
                     >
                       <Award className="w-3.5 h-3.5" />
                     </button>
+                    {published && onCopyPublicLink && (
+                      <button
+                        type="button"
+                        onClick={() => onCopyPublicLink(partner)}
+                        title="Copiar link público (/parceiros)"
+                        aria-label={`Copiar link público de ${partner.nome}`}
+                        className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#16233B] hover:text-[#0F3D91] dark:hover:text-[#60A5FA]"
+                      >
+                        {copiedPublicLinkId === partner.id ? (
+                          <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                        ) : (
+                          <Link2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onCopyReferral(partner)}

@@ -3,11 +3,14 @@ import {
   Award,
   BadgeCheck,
   Check,
+  CheckCircle2,
+  Circle,
   Copy,
   Edit3,
   ExternalLink,
   Eye,
   EyeOff,
+  Link2,
   Mail,
   MapPin,
   MessageSquare,
@@ -28,6 +31,8 @@ import {
   buildPartnerOnboardingMessage,
   buildPartnerWhatsappDirectUrl,
   evaluatePartnerCompleteness,
+  type PartnerCommLang,
+  type PartnerFormFocusSection,
 } from '../../../utils/partnerAdminMetrics';
 import { PartnerAvatar } from './PartnerAvatar';
 import { PartnerVitrinePreview } from './PartnerVitrinePreview';
@@ -42,14 +47,17 @@ export interface PartnerDetailDrawerProps {
   updatingStatus: boolean;
   updatingRating: boolean;
   copiedReferral: boolean;
+  copiedPublicLink?: boolean;
   onClose: () => void;
   onTogglePublic: (partner: Partner) => void;
   onQuickStatusChange: (partner: Partner, status: Partner['statusHomologacao']) => void;
   onQuickRatingChange: (partner: Partner, rating: number) => void;
   onEdit: (partner: Partner) => void;
+  onEditSection?: (partner: Partner, section: PartnerFormFocusSection) => void;
   onDuplicate: (partner: Partner) => void;
   onOpenValidationMedia: (partner: Partner) => void;
-  onCopyReferral: (partner: Partner, lang?: 'pt-BR' | 'es') => void;
+  onCopyReferral: (partner: Partner, lang?: PartnerCommLang) => void;
+  onCopyPublicLink?: (partner: Partner) => void;
   onDelete: (partner: Partner) => void;
 }
 
@@ -69,17 +77,20 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
   updatingStatus,
   updatingRating,
   copiedReferral,
+  copiedPublicLink = false,
   onClose,
   onTogglePublic,
   onQuickStatusChange,
   onQuickRatingChange,
   onEdit,
+  onEditSection,
   onDuplicate,
   onOpenValidationMedia,
   onCopyReferral,
+  onCopyPublicLink,
   onDelete,
 }) => {
-  const [commLang, setCommLang] = useState<'pt-BR' | 'es'>(
+  const [commLang, setCommLang] = useState<PartnerCommLang>(
     partner.pais === 'Chile' ? 'es' : 'pt-BR',
   );
   const [showVitrinePreview, setShowVitrinePreview] = useState(false);
@@ -106,12 +117,16 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
   const gmailOnboardingUrl = buildPartnerGmailDirectUrl({
     to: partner.email,
     subject:
-      commLang === 'es'
-        ? `Homologación en vitrina oficial · ${empresaName} & ${partner.nome}`
-        : `Homologação na vitrine oficial · ${empresaName} & ${partner.nome}`,
+      commLang === 'en'
+        ? `Official Partner Showcase Accreditation · ${empresaName} & ${partner.nome}`
+        : commLang === 'es'
+          ? `Homologación en vitrina oficial · ${empresaName} & ${partner.nome}`
+          : `Homologação na vitrine oficial · ${empresaName} & ${partner.nome}`,
     body: onboardingText,
   });
   const currentRating = Math.round(Number(partner.avaliacao || 5));
+  const commLangShort = commLang === 'pt-BR' ? 'PT' : commLang === 'es' ? 'ES' : 'EN';
+  const publicHashHref = `#/parceiros?parceiro=${encodeURIComponent(partner.id)}`;
 
   return (
     <div
@@ -173,7 +188,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
                 type="button"
                 disabled={togglingPublic}
                 onClick={() => onTogglePublic(partner)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
                   published
                     ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-[#146B43] dark:text-emerald-300'
                     : 'border-slate-300 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200'
@@ -183,6 +198,33 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
                 {togglingPublic ? 'Salvando...' : published ? 'Publicado' : 'Publicar'}
               </button>
             </div>
+
+            {published && (
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {onCopyPublicLink && (
+                  <button
+                    type="button"
+                    onClick={() => onCopyPublicLink(partner)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] bg-slate-50 dark:bg-[#0B1220] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap"
+                  >
+                    {copiedPublicLink ? (
+                      <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
+                    ) : (
+                      <Link2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
+                    )}
+                    {copiedPublicLink ? 'Link copiado' : 'Copiar link público'}
+                  </button>
+                )}
+                <a
+                  href={publicHashHref}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Abrir na vitrine
+                </a>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -210,43 +252,72 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
               </div>
             </div>
 
-            {/* Avaliação + Completude */}
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-slate-500 dark:text-slate-400 mr-1">Nota:</span>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    disabled={updatingRating}
-                    onClick={() => onQuickRatingChange(partner, star)}
-                    aria-label={`Definir nota ${star}`}
-                    className="p-0.5 hover:scale-110 transition-transform disabled:opacity-50"
-                  >
-                    <Star
-                      className={`w-4 h-4 ${
-                        star <= currentRating
-                          ? 'fill-amber-400 text-amber-500'
-                          : 'text-slate-300 dark:text-slate-600'
-                      }`}
-                    />
-                  </button>
-                ))}
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 ml-1 tabular-nums">
-                  {Number(partner.avaliacao || 5).toFixed(1)}
+            {/* Avaliação + Checklist Interativo de Completude */}
+            <div className="pt-2 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 mr-1">Nota:</span>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      disabled={updatingRating}
+                      onClick={() => onQuickRatingChange(partner, star)}
+                      aria-label={`Definir nota ${star}`}
+                      className="p-0.5 hover:scale-110 transition-transform disabled:opacity-50"
+                    >
+                      <Star
+                        className={`w-4 h-4 ${
+                          star <= currentRating
+                            ? 'fill-amber-400 text-amber-500'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 ml-1 tabular-nums">
+                    {Number(partner.avaliacao || 5).toFixed(1)}
+                  </span>
+                </div>
+
+                <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                  Ficha: {completeness.scorePct}% ({completeness.filledCount}/{completeness.totalChecks})
                 </span>
               </div>
 
-              <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                Completude: {completeness.scorePct}%
-              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                {completeness.checks.map((item) => (
+                  <div
+                    key={item.key}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                      item.ok
+                        ? 'border-slate-200/70 dark:border-[#1E293B] bg-slate-50/50 dark:bg-[#0B1220]/70 text-slate-600 dark:text-slate-300'
+                        : 'border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                      {item.ok ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400 shrink-0" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      )}
+                      <span className="truncate font-medium">{item.label}</span>
+                    </span>
+                    {!item.ok && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onEditSection ? onEditSection(partner, item.section) : onEdit(partner)
+                        }
+                        className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        Preencher →
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-
-            {completeness.missingLabels.length > 0 && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                Itens pendentes na ficha: {completeness.missingLabels.join(', ')}.
-              </p>
-            )}
           </section>
 
           {/* Canais de Contato */}
@@ -344,14 +415,14 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
             </div>
           </section>
 
-          {/* Comunicação Rápida & Indicação Bilíngue */}
+          {/* Comunicação Rápida & Indicação Trilíngue */}
           <section className="px-6 py-4 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-bold text-slate-900 dark:text-white">
                 Indicação &amp; Boas-Vindas ao Parceiro
               </h3>
               <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#24324A] overflow-hidden">
-                {(['pt-BR', 'es'] as const).map((lang) => (
+                {(['pt-BR', 'es', 'en'] as const).map((lang) => (
                   <button
                     key={lang}
                     type="button"
@@ -362,7 +433,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
                         : 'bg-white dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#16233B]'
                     }`}
                   >
-                    {lang === 'pt-BR' ? 'PT' : 'ES'}
+                    {lang === 'pt-BR' ? 'PT' : lang === 'es' ? 'ES' : 'EN'}
                   </button>
                 ))}
               </div>
@@ -371,21 +442,21 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onCopyReferral(partner, commLang)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
               >
                 {copiedReferral ? (
                   <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                {copiedReferral ? 'Copiado' : `Copiar indicação (${commLang === 'pt-BR' ? 'PT' : 'ES'})`}
+                {copiedReferral ? 'Copiado' : `Copiar indicação (${commLangShort})`}
               </button>
               {waOnboardingUrl && (
                 <a
                   href={waOnboardingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-[#146B43] dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50 whitespace-nowrap"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   Boas-vindas WhatsApp
@@ -396,7 +467,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
                   href={gmailOnboardingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16233B] whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
                   Boas-vindas Gmail
@@ -455,19 +526,19 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
             <button
               type="button"
               onClick={() => onCopyReferral(partner, commLang)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B] whitespace-nowrap"
             >
               {copiedReferral ? (
                 <Check className="w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
-              {copiedReferral ? 'Copiado' : `Indicação (${commLang === 'pt-BR' ? 'PT' : 'ES'})`}
+              {copiedReferral ? 'Copiado' : `Indicação (${commLangShort})`}
             </button>
             <button
               type="button"
               onClick={() => onDuplicate(partner)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B] whitespace-nowrap"
             >
               Duplicar
             </button>
@@ -486,7 +557,7 @@ export const PartnerDetailDrawer: React.FC<PartnerDetailDrawerProps> = ({
           <button
             type="button"
             onClick={() => onEdit(partner)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold whitespace-nowrap"
           >
             <Edit3 className="w-3.5 h-3.5" />
             Editar Ficha

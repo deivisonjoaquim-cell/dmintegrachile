@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Download,
   ExternalLink,
   Globe,
   Plus,
+  RefreshCw,
   Send,
   Sparkles,
   X,
@@ -47,6 +49,7 @@ import {
   buildPartnerProposalsCsv,
   buildPartnersCsv,
   computePartnerEcosystemCoverage,
+  computePartnerHealthSummary,
   computeProposalPipelineCounts,
   countUrgentSlaProposals,
   evaluatePartnerCompleteness,
@@ -58,12 +61,14 @@ import {
   resolveFirstMissingPartnerSection,
   validatePartnerFormDraft,
   type PartnerAdminSortBy,
+  type PartnerCommLang,
   type PartnerFormFocusSection,
   type PartnerProposalSortBy,
   type PartnerQuickTemplate,
   type PartnerStatusFilter,
   type PartnerVisibilityFilter,
 } from '../../../utils/partnerAdminMetrics';
+import { buildPartnerPublicShareUrl } from '../../../utils/partnerProgramConfig';
 import {
   compactLegalSourcesForAi,
   compactProposalForAi,
@@ -125,6 +130,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
   const [partnerViewMode, setPartnerViewMode] = useState<'cards' | 'tabela'>('tabela');
   const [hideCommissions, setHideCommissions] = useState(false);
   const [partnerIncompleteOnly, setPartnerIncompleteOnly] = useState(false);
+  const [partnerReadyToPublishOnly, setPartnerReadyToPublishOnly] = useState(false);
   const [selectedPartnerIds, setSelectedPartnerIds] = useState<string[]>([]);
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
   const [bulkTipoTarget, setBulkTipoTarget] = useState<PartnerTipo>('Recrutamento/RH');
@@ -146,6 +152,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
 
   // Estados de Ação Individual
   const [copiedReferralId, setCopiedReferralId] = useState<string | null>(null);
+  const [copiedPublicLinkId, setCopiedPublicLinkId] = useState<string | null>(null);
+  const [resyncingVitrine, setResyncingVitrine] = useState(false);
+  const copiedReferralTimerRef = useRef<number | null>(null);
+  const copiedPublicLinkTimerRef = useRef<number | null>(null);
   const [statusChangingPartnerId, setStatusChangingPartnerId] = useState<string | null>(null);
   const [ratingChangingPartnerId, setRatingChangingPartnerId] = useState<string | null>(null);
   const [togglingPartnerId, setTogglingPartnerId] = useState<string | null>(null);
@@ -223,10 +233,22 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     };
   }, [actionsMenuOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (copiedReferralTimerRef.current !== null) window.clearTimeout(copiedReferralTimerRef.current);
+      if (copiedPublicLinkTimerRef.current !== null) window.clearTimeout(copiedPublicLinkTimerRef.current);
+    };
+  }, []);
+
   // Métricas derivadas
   const partnerMetrics = useMemo(
     () => computePartnerNetworkMetrics(partners, partnerProposals),
     [partners, partnerProposals],
+  );
+
+  const healthSummary = useMemo(
+    () => computePartnerHealthSummary(partners),
+    [partners],
   );
 
   const ecosystemCoverage = useMemo(
@@ -278,6 +300,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         statusHomologacao: partnerStatusFilter,
         visibility: partnerVisibilityFilter,
         incompleteOnly: partnerIncompleteOnly,
+        readyToPublishOnly: partnerReadyToPublishOnly,
         sortBy: partnerSortBy,
       }),
     [
@@ -290,6 +313,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
       partnerStatusFilter,
       partnerVisibilityFilter,
       partnerIncompleteOnly,
+      partnerReadyToPublishOnly,
       partnerSortBy,
     ],
   );
@@ -376,6 +400,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     setPartnerStatusFilter('Todos');
     setPartnerVisibilityFilter('Todos');
     setPartnerIncompleteOnly(false);
+    setPartnerReadyToPublishOnly(false);
   };
 
   const openBlankPartnerModal = (overrides?: Partial<Partner>) => {
@@ -752,21 +777,68 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
     });
   };
 
-  const handleCopyReferralMessage = async (partner: Partner, lang: 'pt-BR' | 'es' = 'pt-BR') => {
+  const handleCopyReferralMessage = async (partner: Partner, lang: PartnerCommLang = 'pt-BR') => {
     const text = buildClientPartnerReferralMessage(partner, empresa.nome_empresa, lang);
+    const langName = lang === 'en' ? 'Inglês' : lang === 'es' ? 'Espanhol' : 'Português';
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
       }
       setCopiedReferralId(partner.id);
-      setFeedback(
-        `Texto de indicação (${lang === 'es' ? 'Espanhol' : 'Português'}) de "${partner.nome}" copiado.`,
-      );
-      window.setTimeout(() => {
+      setFeedback(`Texto de indicação (${langName}) de "${partner.nome}" copiado.`);
+      if (copiedReferralTimerRef.current !== null) {
+        window.clearTimeout(copiedReferralTimerRef.current);
+      }
+      copiedReferralTimerRef.current = window.setTimeout(() => {
         setCopiedReferralId((prev) => (prev === partner.id ? null : prev));
+        copiedReferralTimerRef.current = null;
       }, 2600);
     } catch {
       setErrorMsg('Não foi possível copiar o texto automaticamente.');
+    }
+  };
+
+  const handleCopyPublicLink = async (partner: Partner) => {
+    const url = buildPartnerPublicShareUrl(window.location.origin, partner.id);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
+      setCopiedPublicLinkId(partner.id);
+      setFeedback(`Link público de "${partner.nome}" copiado (${url}).`);
+      if (copiedPublicLinkTimerRef.current !== null) {
+        window.clearTimeout(copiedPublicLinkTimerRef.current);
+      }
+      copiedPublicLinkTimerRef.current = window.setTimeout(() => {
+        setCopiedPublicLinkId((prev) => (prev === partner.id ? null : prev));
+        copiedPublicLinkTimerRef.current = null;
+      }, 2400);
+    } catch {
+      setErrorMsg('Não foi possível copiar o link automaticamente.');
+    }
+  };
+
+  const handleResyncPublicVitrine = async () => {
+    if (resyncingVitrine) return;
+    setActionsMenuOpen(false);
+    setResyncingVitrine(true);
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const publishedPartners = partners.filter((p) => isPartnerPublishedPublicly(p));
+      for (const partner of publishedPartners) {
+        await syncPartnerAndPublic(partner, false, role);
+      }
+      await Promise.all([onRefresh(), onRefreshPublic()]);
+      setFeedback(
+        `Vitrine pública (/parceiros) ressincronizada com ${publishedPartners.length} parceiro(s) ativo(s).`,
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Não foi possível ressincronizar a vitrine pública.',
+      );
+    } finally {
+      setResyncingVitrine(false);
     }
   };
 
@@ -1123,6 +1195,15 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
                     <Download className="w-3.5 h-3.5 text-slate-400" />
                     Exportar propostas B2B (CSV)
                   </button>
+                  <button
+                    type="button"
+                    disabled={resyncingVitrine}
+                    onClick={() => void handleResyncPublicVitrine()}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-[#16233B] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 text-[#146B43] dark:text-emerald-400 ${resyncingVitrine ? 'animate-spin' : ''}`} />
+                    {resyncingVitrine ? 'Ressincronizando vitrine...' : 'Ressincronizar Vitrine Pública'}
+                  </button>
                   <a
                     href="#/parceiros"
                     onClick={() => setActionsMenuOpen(false)}
@@ -1248,8 +1329,10 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
         </button>
       </div>
 
-      {/* Faixa de Atenção Operacional (SLA de Propostas + Pendências na Vitrine) */}
-      {(urgentSlaProposalsCount > 0 || publishedWithWarnings.length > 0) && (
+      {/* Faixa de Atenção Operacional (SLA de Propostas + Pendências na Vitrine + Prontos p/ Publicar) */}
+      {(urgentSlaProposalsCount > 0 ||
+        publishedWithWarnings.length > 0 ||
+        healthSummary.readyToPublishHiddenCount > 0) && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-amber-950 dark:text-amber-200">
             {urgentSlaProposalsCount > 0 && (
@@ -1275,6 +1358,20 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 {publishedWithWarnings.length} parceiro(s) publicado(s) com itens recomendados pendentes
+              </button>
+            )}
+            {healthSummary.readyToPublishHiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearAllDirectoryFilters();
+                  setPartnerReadyToPublishOnly(true);
+                  setActiveTab('diretorio');
+                }}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#146B43] dark:text-emerald-400 hover:underline tabular-nums"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {healthSummary.readyToPublishHiddenCount} parceiro(s) oculto(s) pronto(s) para publicar
               </button>
             )}
           </div>
@@ -1364,6 +1461,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           filteredPartners={filteredPartners}
           partnerTipoCounts={partnerTipoCounts}
           incompletePartnersCount={incompletePartnersCount}
+          readyToPublishHiddenCount={healthSummary.readyToPublishHiddenCount}
           selectedPartnerIds={selectedPartnerIds}
           allFilteredSelected={allFilteredSelected}
           partnerSearch={partnerSearch}
@@ -1377,11 +1475,13 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           partnerViewMode={partnerViewMode}
           hideCommissions={hideCommissions}
           partnerIncompleteOnly={partnerIncompleteOnly}
+          partnerReadyToPublishOnly={partnerReadyToPublishOnly}
           canDeletePartners={canDeletePartners}
           bulkActionLoading={bulkActionLoading}
           bulkTipoTarget={bulkTipoTarget}
           togglingPartnerId={togglingPartnerId}
           copiedReferralId={copiedReferralId}
+          copiedPublicLinkId={copiedPublicLinkId}
           onSearchChange={setPartnerSearch}
           onPaisFilterChange={setPartnerPaisFilter}
           onCatFilterChange={setPartnerCatFilter}
@@ -1392,7 +1492,14 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onSortByChange={setPartnerSortBy}
           onViewModeChange={setPartnerViewMode}
           onToggleHideCommissions={() => setHideCommissions((v) => !v)}
-          onToggleIncompleteOnly={() => setPartnerIncompleteOnly((v) => !v)}
+          onToggleIncompleteOnly={() => {
+            setPartnerIncompleteOnly((v) => !v);
+            setPartnerReadyToPublishOnly(false);
+          }}
+          onToggleReadyToPublishOnly={() => {
+            setPartnerReadyToPublishOnly((v) => !v);
+            setPartnerIncompleteOnly(false);
+          }}
           onClearAllFilters={clearAllDirectoryFilters}
           onToggleSelectPartner={toggleSelectPartner}
           onToggleSelectAllFiltered={toggleSelectAllFiltered}
@@ -1409,6 +1516,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           onDuplicatePartner={handleDuplicatePartner}
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
           onCopyReferral={(p) => void handleCopyReferralMessage(p)}
+          onCopyPublicLink={(p) => void handleCopyPublicLink(p)}
           onDeletePartner={requestDeletePartner}
         />
       )}
@@ -1513,6 +1621,7 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
           updatingStatus={statusChangingPartnerId === inspectingPartner.id}
           updatingRating={ratingChangingPartnerId === inspectingPartner.id}
           copiedReferral={copiedReferralId === inspectingPartner.id}
+          copiedPublicLink={copiedPublicLinkId === inspectingPartner.id}
           onClose={() => setInspectingPartnerId(null)}
           onTogglePublic={(p) => void handleTogglePartnerPublic(p)}
           onQuickStatusChange={(p, status) => void handleQuickStatusChange(p, status)}
@@ -1521,9 +1630,14 @@ export const PartnerNetworkWorkspace: React.FC<PartnerNetworkWorkspaceProps> = (
             setInspectingPartnerId(null);
             openEditPartnerModal(p, 'identidade');
           }}
+          onEditSection={(p, section) => {
+            setInspectingPartnerId(null);
+            openEditPartnerModal(p, section);
+          }}
           onDuplicate={handleDuplicatePartner}
           onOpenValidationMedia={(p) => setValidationMediaPartnerId(p.id)}
           onCopyReferral={(p, lang) => void handleCopyReferralMessage(p, lang)}
+          onCopyPublicLink={(p) => void handleCopyPublicLink(p)}
           onDelete={requestDeletePartner}
         />
       )}

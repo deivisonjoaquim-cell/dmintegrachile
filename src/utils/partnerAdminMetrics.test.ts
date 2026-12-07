@@ -13,6 +13,7 @@ import {
   buildProposalResponseMessage,
   computePartnerCurrencyBreakdown,
   computePartnerEcosystemCoverage,
+  computePartnerHealthSummary,
   computeProposalPipelineCounts,
   countUrgentSlaProposals,
   evaluatePartnerCompleteness,
@@ -525,4 +526,86 @@ test('partner section resolver, publish warning audit, currency breakdown, and C
   assert.match(proposalsCsv, /'-10% desconto/);
   assert.match(proposalsCsv, /,Pendente,/);
 });
+
+test('evaluatePartnerCompleteness returns 7 structured checks mapped to form sections', () => {
+  const full = evaluatePartnerCompleteness(FULL_PARTNER);
+  assert.equal(full.checks.length, 7);
+  assert.ok(full.checks.every((c) => c.ok));
+
+  const sections = new Set(full.checks.map((c) => c.section));
+  assert.deepEqual([...sections].sort(), ['comercial', 'contato', 'identidade', 'midia']);
+
+  const partial = evaluatePartnerCompleteness(INCOMPLETE_PARTNER);
+  assert.equal(partial.checks.length, 7);
+  const missingChecks = partial.checks.filter((c) => !c.ok);
+  assert.equal(missingChecks.length, partial.missingLabels.length);
+  assert.ok(missingChecks.some((c) => c.section === 'identidade'));
+  assert.ok(missingChecks.some((c) => c.section === 'contato'));
+  assert.ok(missingChecks.some((c) => c.section === 'comercial'));
+  assert.ok(missingChecks.some((c) => c.section === 'midia'));
+});
+
+test('computePartnerHealthSummary and readyToPublishOnly filter track hidden publish-ready partners accurately', () => {
+  const hiddenReady: Partner = {
+    ...FULL_PARTNER,
+    id: 'p_hidden_ready',
+    recomendadoAosClientes: false,
+  };
+  const publishedNoWhatsappNoPhoto: Partner = {
+    ...FULL_PARTNER,
+    id: 'p_pub_gaps',
+    whatsapp: '',
+    logoUrl: '',
+    fotoProfissionalUrl: '',
+    tabelaValoresComissao: '',
+  };
+  const softDeleted: Partner = {
+    ...FULL_PARTNER,
+    id: 'p_deleted',
+    deletedAt: '2026-11-01T00:00:00Z',
+  };
+
+  const list = [FULL_PARTNER, INCOMPLETE_PARTNER, hiddenReady, publishedNoWhatsappNoPhoto, softDeleted];
+  const summary = computePartnerHealthSummary(list);
+
+  assert.equal(summary.publishedCount, 2);
+  assert.equal(summary.hiddenCount, 2);
+  assert.equal(summary.readyToPublishHiddenCount, 1);
+  assert.equal(summary.missingWhatsappPublishedCount, 1);
+  assert.equal(summary.missingPhotoPublishedCount, 1);
+  assert.equal(summary.missingCommissionCount, 2);
+
+  const readyOnly = filterAdminPartners(list, {
+    search: '',
+    pais: 'Todos',
+    categoria: 'Todas',
+    tipoParceiro: 'Todos',
+    macroGroup: 'Todos',
+    statusHomologacao: 'Todos',
+    visibility: 'Todos',
+    incompleteOnly: false,
+    readyToPublishOnly: true,
+    sortBy: 'avaliacao',
+  });
+  assert.deepEqual(
+    readyOnly.map((p) => p.id),
+    ['p_hidden_ready'],
+  );
+});
+
+test('English referral and onboarding messages generate clean trilingual copy', () => {
+  const enImobReferral = buildClientPartnerReferralMessage(FULL_PARTNER, 'D&M Integra Chile', 'en');
+  assert.match(enImobReferral, /SERMIG Visa & RUT/i);
+  assert.match(enImobReferral, /independent real estate/i);
+
+  const enHrReferral = buildClientPartnerReferralMessage(HR_PARTNER, 'D&M Integra Chile', 'en');
+  assert.match(enHrReferral, /independent HR/i);
+
+  const enOnboardingPublished = buildPartnerOnboardingMessage(FULL_PARTNER, 'D&M Integra Chile', 'en');
+  assert.match(enOnboardingPublished, /accredited and live/i);
+
+  const enOnboardingPending = buildPartnerOnboardingMessage(INCOMPLETE_PARTNER, 'D&M Integra Chile', 'en');
+  assert.match(enOnboardingPending, /moving forward with accrediting/i);
+});
+
 

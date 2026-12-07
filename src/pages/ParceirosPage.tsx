@@ -8,10 +8,12 @@ import { useSeoMetadata } from '../components/ui/DesignSystem';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { PartnerCategory } from '../types/domain';
+import { pickLocaleCopy } from '../utils/i18n';
 import { computePartnerNetworkMetrics, PARTNER_CATEGORIES, type PartnerMacroGroupId } from '../utils/partnerHelpers';
 import {
   resolvePartnerQueryIntent,
   type ClientDirectorySubTab,
+  type ClientDirectoryView,
   type PartnerMainTab,
 } from '../utils/partnerProgramConfig';
 
@@ -26,10 +28,10 @@ interface ParceirosPageProps {
 export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = 'credenciados' }) => {
   const { partnersPublic, empresa } = useApp();
   const { locale } = useLanguage();
-  const isEs = locale === 'es-CL';
 
   const [mainTab, setMainTab] = useState<PartnerMainTab>(defaultMainTab);
   const [subTab, setSubTab] = useState<ClientDirectorySubTab>('diretorio');
+  const [initialDirectoryView, setInitialDirectoryView] = useState<ClientDirectoryView>('lista');
   const [initialMacroGroup, setInitialMacroGroup] = useState<PartnerMacroGroupId | null>(null);
   const [initialPartnerId, setInitialPartnerId] = useState<string | null>(null);
   const [prefillArea, setPrefillArea] = useState<PartnerCategory | null>(null);
@@ -40,6 +42,7 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
       const intent = resolvePartnerQueryIntent(window.location.search, window.location.hash, defaultMainTab);
       setMainTab(intent.mainTab);
       setSubTab(intent.subTab);
+      setInitialDirectoryView(intent.directoryView);
       if (intent.macroGroup) {
         setInitialMacroGroup(intent.macroGroup);
       }
@@ -53,9 +56,9 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
         const targetId = intent.scrollTargetId;
         if (timerId) window.clearTimeout(timerId);
         timerId = window.setTimeout(() => {
-          const el = document.getElementById(targetId);
+          const el = document.getElementById(targetId) || document.getElementById('parceiros-conteudo');
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 180);
+        }, 200);
       }
     };
 
@@ -90,21 +93,162 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
 
   const isAccreditedActive = mainTab === 'credenciados';
 
+  const copy = pickLocaleCopy(locale, {
+    'pt-BR': {
+      seoTitleAccredited: `Parceiros Credenciados Brasil–Chile | ${empresa.nome_empresa}`,
+      seoTitleB2b: `Seja Parceiro B2B | ${empresa.nome_empresa}`,
+      seoDescAccredited:
+        'Rede verificada de imobiliárias, RH, tradutores juramentados, contabilidade e especialistas para brasileiros no Chile.',
+      seoDescB2b:
+        'Cadastre sua empresa na rede oficial de parceiros B2B da D&M Integra Chile sem mensalidade fixa.',
+      eyebrowAccredited: 'Rede de Parceiros · D&M Integra Chile',
+      eyebrowB2b: 'Programa de Parcerias B2B · D&M Integra Chile',
+      headlineAccredited: 'Especialistas verificados para sua mudança ao Chile',
+      headlineB2b: 'Cadastre sua empresa na rede oficial de parceiros',
+      subtitleAccredited:
+        'Nós cuidamos do seu Visto SERMIG e RUT; aqui você fala direto, sem taxa extra, com parceiros independentes de moradia, RH, tradução, contabilidade e jurídico.',
+      subtitleB2b:
+        'Receba indicações qualificadas de famílias e profissionais em mudança para o Chile. Sem mensalidade fixa e com condições comerciais em sigilo.',
+      metricPartners: 'parceiros ativos',
+      metricZeroFee: 'taxa extra',
+      metricRating: 'avaliação média',
+      metricMonthly: 'mensalidade fixa',
+      metricReply: 'retorno da curadoria',
+      metricAreas: 'áreas abertas',
+      heroAltAccredited: 'Vida e moradia em Santiago com suporte de parceiros credenciados',
+      heroAltB2b: 'Distrito corporativo El Golf em Santiago para parcerias empresariais',
+      tablistAria: 'Escolha como deseja usar esta página',
+      roleClientKicker: 'Sou Cliente',
+      roleClientTitle: 'Buscar Parceiros Credenciados',
+      roleCompanyKicker: 'Sou Empresa',
+      roleCompanyTitle: 'Quero ser Parceiro D&M',
+      noMonthlyFee: 'Sem mensalidade',
+    },
+    'es-CL': {
+      seoTitleAccredited: `Aliados Acreditados en Chile y Brasil | ${empresa.nome_empresa}`,
+      seoTitleB2b: `Postula como Aliado B2B | ${empresa.nome_empresa}`,
+      seoDescAccredited:
+        'Directorio verificado de inmobiliarias, RR.HH., traductores jurados, contabilidad y abogados para brasileños en Chile.',
+      seoDescB2b:
+        'Integra tu empresa a la red oficial de aliados B2B de D&M Integra Chile sin mensualidad fija.',
+      eyebrowAccredited: 'Red de Aliados · D&M Integra Chile',
+      eyebrowB2b: 'Alianzas B2B · D&M Integra Chile',
+      headlineAccredited: 'Especialistas verificados para tu vida en Chile',
+      headlineB2b: 'Postula tu empresa como aliado oficial en Chile y Brasil',
+      subtitleAccredited:
+        'Cuidamos de tu Visa SERMIG y RUT; aquí conectas directo y sin recargos con aliados de vivienda, RR.HH., traducciones, contabilidad y soporte legal.',
+      subtitleB2b:
+        'Recibe derivaciones calificadas de familias y ejecutivos con visa en curso. Sin cuota mensual y con condiciones comerciales bajo reserva.',
+      metricPartners: 'aliados acreditados',
+      metricZeroFee: 'recargo de D&M',
+      metricRating: 'calificación media',
+      metricMonthly: 'mensualidad fija',
+      metricReply: 'respuesta de curaduría',
+      metricAreas: 'especialidades abiertas',
+      heroAltAccredited: 'Familia brasileña en Santiago con soporte de aliados acreditados',
+      heroAltB2b: 'Distrito corporativo El Golf en Santiago para alianzas empresariales',
+      tablistAria: 'Elige cómo quieres usar esta página',
+      roleClientKicker: 'Soy Cliente',
+      roleClientTitle: 'Buscar Aliados Verificados',
+      roleCompanyKicker: 'Soy Empresa',
+      roleCompanyTitle: 'Quiero ser Aliado D&M',
+      noMonthlyFee: 'Sin mensualidad',
+    },
+    'en-US': {
+      seoTitleAccredited: `Verified Partners Brazil–Chile | ${empresa.nome_empresa}`,
+      seoTitleB2b: `Become a B2B Partner | ${empresa.nome_empresa}`,
+      seoDescAccredited:
+        'Verified directory of real estate brokers, HR consultancies, certified translators, accounting firms, and legal specialists in Chile.',
+      seoDescB2b:
+        'Join the official D&M Integra Chile B2B partner network with zero fixed monthly fee.',
+      eyebrowAccredited: 'Partner Network · D&M Integra Chile',
+      eyebrowB2b: 'B2B Partner Program · D&M Integra Chile',
+      headlineAccredited: 'Verified specialists for your relocation to Chile',
+      headlineB2b: 'Apply to join our official Brazil–Chile partner network',
+      subtitleAccredited:
+        'We handle your SERMIG Visa and RUT; here you connect directly, with no extra fees, to independent housing, HR, translation, accounting, and legal specialists.',
+      subtitleB2b:
+        'Receive qualified referrals of relocating families and executives. Zero fixed monthly fees and confidential commercial terms.',
+      metricPartners: 'verified partners',
+      metricZeroFee: 'extra fee',
+      metricRating: 'average rating',
+      metricMonthly: 'fixed monthly fee',
+      metricReply: 'curation response',
+      metricAreas: 'open specialties',
+      heroAltAccredited: 'Relocation lifestyle in Santiago supported by accredited partners',
+      heroAltB2b: 'El Golf corporate district in Santiago for business partnerships',
+      tablistAria: 'Choose how you want to use this page',
+      roleClientKicker: 'I am a Client',
+      roleClientTitle: 'Browse Verified Partners',
+      roleCompanyKicker: 'I am a Company',
+      roleCompanyTitle: 'Become a D&M Partner',
+      noMonthlyFee: 'No monthly fee',
+    },
+    'fr-FR': {
+      seoTitleAccredited: `Partenaires Vérifiés Brésil–Chili | ${empresa.nome_empresa}`,
+      seoTitleB2b: `Devenir Partenaire B2B | ${empresa.nome_empresa}`,
+      seoDescAccredited:
+        'Réseau vérifié d’agences immobilières, cabinets RH, traducteurs assermentés, comptables et avocats au Chili.',
+      seoDescB2b:
+        'Rejoignez le réseau officiel de partenaires B2B D&M Integra Chile sans frais mensuels fixes.',
+      eyebrowAccredited: 'Réseau de Partenaires · D&M Integra Chile',
+      eyebrowB2b: 'Programme Partenaires B2B · D&M Integra Chile',
+      headlineAccredited: 'Spécialistes vérifiés pour votre installation au Chili',
+      headlineB2b: 'Inscrivez votre entreprise au réseau officiel de partenaires',
+      subtitleAccredited:
+        'Nous gérons votre Visa SERMIG et RUT ; ici vous contactez directement, sans surcoût, nos partenaires indépendants en logement, RH, traduction, comptabilité et juridique.',
+      subtitleB2b:
+        'Recevez des recommandations qualifiées de familles et cadres s’installant au Chili. Sans abonnement mensuel et en toute confidentialité.',
+      metricPartners: 'partenaires vérifiés',
+      metricZeroFee: 'frais supplémentaires',
+      metricRating: 'note moyenne',
+      metricMonthly: 'frais mensuels',
+      metricReply: 'délai de réponse',
+      metricAreas: 'domaines ouverts',
+      heroAltAccredited: 'Installation à Santiago avec l’appui de partenaires accrédités',
+      heroAltB2b: 'Quartier d’affaires El Golf à Santiago pour partenariats B2B',
+      tablistAria: 'Choisissez comment utiliser cette page',
+      roleClientKicker: 'Je suis Client',
+      roleClientTitle: 'Explorer les Partenaires Vérifiés',
+      roleCompanyKicker: 'Je suis une Entreprise',
+      roleCompanyTitle: 'Devenir Partenaire D&M',
+      noMonthlyFee: 'Sans abonnement',
+    },
+    'it-IT': {
+      seoTitleAccredited: `Partner Verificati Brasile–Cile | ${empresa.nome_empresa}`,
+      seoTitleB2b: `Diventa Partner B2B | ${empresa.nome_empresa}`,
+      seoDescAccredited:
+        'Rete verificata di agenzie immobiliari, consulenti HR, traduttori giurati, commercialisti e avvocati in Cile.',
+      seoDescB2b:
+        'Candida la tua azienda alla rete ufficiale di partner B2B D&M Integra Chile senza canone mensile fisso.',
+      eyebrowAccredited: 'Rete di Partner · D&M Integra Chile',
+      eyebrowB2b: 'Programma Partnership B2B · D&M Integra Chile',
+      headlineAccredited: 'Specialisti verificati per il tuo trasferimento in Cile',
+      headlineB2b: 'Candida la tua azienda nella rete ufficiale di partner',
+      subtitleAccredited:
+        'Gestiamo noi il tuo Visto SERMIG e il RUT; qui parli direttamente, senza costi extra, con partner indipendenti per casa, HR, traduzioni, contabilità e legale.',
+      subtitleB2b:
+        'Ricevi segnalazioni qualificate di famiglie e professionisti in trasferimento in Cile. Nessun canone fisso e condizioni commerciali riservate.',
+      metricPartners: 'partner attivi',
+      metricZeroFee: 'costi extra',
+      metricRating: 'valutazione media',
+      metricMonthly: 'canone mensile',
+      metricReply: 'risposta selezione',
+      metricAreas: 'aree aperte',
+      heroAltAccredited: 'Vita a Santiago con il supporto di partner accreditati',
+      heroAltB2b: 'Distretto finanziario El Golf a Santiago per partnership aziendali',
+      tablistAria: 'Scegli come utilizzare questa pagina',
+      roleClientKicker: 'Sono un Cliente',
+      roleClientTitle: 'Cerca Partner Verificati',
+      roleCompanyKicker: 'Sono un’Azienda',
+      roleCompanyTitle: 'Diventa Partner D&M',
+      noMonthlyFee: 'Senza canone',
+    },
+  });
+
   useSeoMetadata({
-    title: isAccreditedActive
-      ? isEs
-        ? `Aliados Acreditados en Chile y Brasil | ${empresa.nome_empresa}`
-        : `Parceiros Credenciados Brasil–Chile | ${empresa.nome_empresa}`
-      : isEs
-        ? `Postula como Aliado B2B | ${empresa.nome_empresa}`
-        : `Seja Parceiro B2B | ${empresa.nome_empresa}`,
-    description: isAccreditedActive
-      ? isEs
-        ? 'Directorio verificado de inmobiliarias, RR.HH., traductores jurados, contabilidad y abogados para brasileños en Chile.'
-        : 'Rede verificada de imobiliárias, RH, tradutores juramentados, contabilidade e especialistas para brasileiros no Chile.'
-      : isEs
-        ? 'Integra tu empresa a la red oficial de aliados B2B de D&M Integra Chile sin mensualidad fija.'
-        : 'Cadastre sua empresa na rede oficial de parceiros B2B da D&M Integra Chile sem mensalidade fixa.',
+    title: isAccreditedActive ? copy.seoTitleAccredited : copy.seoTitleB2b,
+    description: isAccreditedActive ? copy.seoDescAccredited : copy.seoDescB2b,
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
@@ -119,33 +263,15 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center pb-7 sm:pb-8">
               <div className="lg:col-span-8 space-y-3.5">
                 <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#E5C77B]">
-                  {isAccreditedActive
-                    ? isEs
-                      ? 'Red de Aliados · D&M Integra Chile'
-                      : 'Rede de Parceiros · D&M Integra Chile'
-                    : isEs
-                      ? 'Alianzas B2B · D&M Integra Chile'
-                      : 'Programa de Parcerias B2B · D&M Integra Chile'}
+                  {isAccreditedActive ? copy.eyebrowAccredited : copy.eyebrowB2b}
                 </p>
 
                 <h1 className="font-display text-[clamp(1.75rem,3.2vw,2.75rem)] font-bold tracking-tight leading-[1.1] text-white text-balance">
-                  {isAccreditedActive
-                    ? isEs
-                      ? 'Especialistas verificados para tu vida en Chile'
-                      : 'Especialistas verificados para sua mudança ao Chile'
-                    : isEs
-                      ? 'Postula tu empresa como aliado oficial en Chile y Brasil'
-                      : 'Cadastre sua empresa na rede oficial de parceiros'}
+                  {isAccreditedActive ? copy.headlineAccredited : copy.headlineB2b}
                 </h1>
 
                 <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                  {isAccreditedActive
-                    ? isEs
-                      ? 'Cuidamos de tu Visa SERMIG y RUT; aquí conectas directo y sin recargos con aliados de vivienda, RR.HH., traducciones, contabilidad y soporte legal.'
-                      : 'Nós cuidamos do seu Visto SERMIG e RUT; aqui você fala direto, sem taxa extra, com parceiros independentes de moradia, RH, tradução, contabilidade e jurídico.'
-                    : isEs
-                      ? 'Recibe derivaciones calificadas de familias y ejecutivos con visa en curso. Sin cuota mensual y con condiciones comerciales bajo reserva.'
-                      : 'Receba indicações qualificadas de famílias e profissionais em mudança para o Chile. Sem mensalidade fixa e com condições comerciais em sigilo.'}
+                  {isAccreditedActive ? copy.subtitleAccredited : copy.subtitleB2b}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-0.5 text-xs text-slate-300 tabular-nums">
@@ -155,36 +281,36 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                         <strong className="font-mono text-sm text-[#E5C77B]">
                           {metrics.totalPartners > 0 ? metrics.totalPartners : 8}
                         </strong>{' '}
-                        {isEs ? 'aliados acreditados' : 'parceiros ativos'}
+                        {copy.metricPartners}
                       </span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">0%</strong>{' '}
-                        {isEs ? 'recargo de D&M' : 'taxa extra'}
+                        {copy.metricZeroFee}
                       </span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">
                           {metrics.averageRating > 0 ? metrics.averageRating.toFixed(1) : '5.0'}
                         </strong>{' '}
-                        {isEs ? 'calificación media' : 'avaliação média'}
+                        {copy.metricRating}
                       </span>
                     </>
                   ) : (
                     <>
                       <span>
-                        <strong className="font-mono text-sm text-[#E5C77B]">R$ 0</strong>{' '}
-                        {isEs ? 'mensualidad fija' : 'mensalidade fixa'}
+                        <strong className="font-mono text-sm text-[#E5C77B]">0</strong>{' '}
+                        {copy.metricMonthly}
                       </span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">48h</strong>{' '}
-                        {isEs ? 'respuesta de curaduría' : 'retorno da curadoria'}
+                        {copy.metricReply}
                       </span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span>
                         <strong className="font-mono text-sm text-white">{PARTNER_CATEGORIES.length - 1}</strong>{' '}
-                        {isEs ? 'especialidades abiertas' : 'áreas abertas'}
+                        {copy.metricAreas}
                       </span>
                     </>
                   )}
@@ -194,15 +320,7 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
               <div className="hidden lg:block lg:col-span-4 relative rounded-2xl overflow-hidden border border-white/10 h-[196px]">
                 <OptimizedImage
                   src={isAccreditedActive ? CLIENT_HERO_IMAGE : HERO_B2B_IMAGE}
-                  alt={
-                    isAccreditedActive
-                      ? isEs
-                        ? 'Familia brasileña en Santiago con soporte de aliados acreditados'
-                        : 'Vida e moradia em Santiago com suporte de parceiros credenciados'
-                      : isEs
-                        ? 'Distrito corporativo El Golf en Santiago para alianzas empresariales'
-                        : 'Distrito corporativo El Golf em Santiago para parcerias empresariais'
-                  }
+                  alt={isAccreditedActive ? copy.heroAltAccredited : copy.heroAltB2b}
                   priority
                   placeholderTone="dark"
                   sizes="34vw"
@@ -220,7 +338,7 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
             <div
               data-testid="parceiros-main-tabs"
               role="tablist"
-              aria-label={isEs ? 'Elige cómo quieres usar esta página' : 'Escolha como deseja usar esta página'}
+              aria-label={copy.tablistAria}
               className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 pb-5 sm:pb-0"
             >
               <button
@@ -252,10 +370,10 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                         isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
                       }`}
                     >
-                      {isEs ? 'Soy Cliente' : 'Sou Cliente'}
+                      {copy.roleClientKicker}
                     </span>
                     <span className="block text-sm sm:text-base font-bold leading-snug">
-                      {isEs ? 'Buscar Aliados Verificados' : 'Buscar Parceiros Credenciados'}
+                      {copy.roleClientTitle}
                     </span>
                   </div>
                 </div>
@@ -299,10 +417,10 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                         !isAccreditedActive ? 'text-[#0F3D91] dark:text-[#E5C77B]' : 'text-[#E5C77B]'
                       }`}
                     >
-                      {isEs ? 'Soy Empresa' : 'Sou Empresa'}
+                      {copy.roleCompanyKicker}
                     </span>
                     <span className="block text-sm sm:text-base font-bold leading-snug">
-                      {isEs ? 'Quiero ser Aliado D&M' : 'Quero ser Parceiro D&M'}
+                      {copy.roleCompanyTitle}
                     </span>
                   </div>
                 </div>
@@ -311,7 +429,7 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
                     !isAccreditedActive ? 'text-[#4B5563] dark:text-slate-400' : 'text-slate-400'
                   }`}
                 >
-                  {isEs ? 'Sin mensualidad' : 'Sem mensalidade'}
+                  {copy.noMonthlyFee}
                 </span>
               </button>
             </div>
@@ -329,6 +447,7 @@ export const ParceirosPage: React.FC<ParceirosPageProps> = ({ defaultMainTab = '
               <AccreditedPartnersTab
                 subTab={subTab}
                 onSubTabChange={setSubTab}
+                initialDirectoryView={initialDirectoryView}
                 initialMacroGroup={initialMacroGroup}
                 initialPartnerId={initialPartnerId}
                 onConsumeInitialPartnerId={() => setInitialPartnerId(null)}

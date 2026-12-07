@@ -17,25 +17,55 @@ export type PartnerStatusFilter = 'Todos' | Partner['statusHomologacao'];
 export type PartnerVisibilityFilter = 'Todos' | 'publicados' | 'ocultos';
 export type PartnerProposalSortBy = 'prioridade' | 'sla_urgencia' | 'recentes' | 'empresa';
 
+export type PartnerFormFocusSection = 'identidade' | 'contato' | 'comercial' | 'midia';
+
+export interface PartnerCompletenessCheck {
+  key: string;
+  ok: boolean;
+  label: string;
+  section: PartnerFormFocusSection;
+}
+
 export interface PartnerProfileCompleteness {
   scorePct: number;
   filledCount: number;
   totalChecks: number;
   missingLabels: string[];
+  checks: PartnerCompletenessCheck[];
   readyToPublish: boolean;
 }
 
 export function evaluatePartnerCompleteness(partner: Partner): PartnerProfileCompleteness {
   const hasVisual = Boolean(partner.fotoProfissionalUrl?.trim() || partner.logoUrl?.trim());
   const hasSeals = Array.isArray(partner.selosValidacao) && partner.selosValidacao.length > 0;
-  const checks: Array<{ ok: boolean; label: string }> = [
-    { ok: Boolean(partner.nome?.trim()), label: 'Nome' },
-    { ok: Boolean(partner.whatsapp?.trim() || partner.email?.trim()), label: 'Contato' },
-    { ok: Boolean(partner.cidadeRegiao?.trim()), label: 'Cidade/Região' },
-    { ok: Boolean(partner.descricaoPublica?.trim() && partner.descricaoPublica.trim().length >= 20), label: 'Descrição pública' },
-    { ok: Boolean(partner.tabelaValoresComissao?.trim()), label: 'Regra de comissão' },
-    { ok: hasVisual, label: 'Foto/Logo' },
-    { ok: hasSeals, label: 'Selos de validação' },
+  const checks: PartnerCompletenessCheck[] = [
+    { key: 'nome', ok: Boolean(partner.nome?.trim()), label: 'Nome', section: 'identidade' },
+    {
+      key: 'contato',
+      ok: Boolean(partner.whatsapp?.trim() || partner.email?.trim()),
+      label: 'Contato',
+      section: 'contato',
+    },
+    {
+      key: 'cidade',
+      ok: Boolean(partner.cidadeRegiao?.trim()),
+      label: 'Cidade/Região',
+      section: 'contato',
+    },
+    {
+      key: 'descricao',
+      ok: Boolean(partner.descricaoPublica?.trim() && partner.descricaoPublica.trim().length >= 20),
+      label: 'Descrição pública',
+      section: 'identidade',
+    },
+    {
+      key: 'comissao',
+      ok: Boolean(partner.tabelaValoresComissao?.trim()),
+      label: 'Regra de comissão',
+      section: 'comercial',
+    },
+    { key: 'midia', ok: hasVisual, label: 'Foto/Logo', section: 'midia' },
+    { key: 'selos', ok: hasSeals, label: 'Selos de validação', section: 'midia' },
   ];
 
   const filledCount = checks.filter((c) => c.ok).length;
@@ -52,7 +82,53 @@ export function evaluatePartnerCompleteness(partner: Partner): PartnerProfileCom
     filledCount,
     totalChecks: checks.length,
     missingLabels,
+    checks,
     readyToPublish,
+  };
+}
+
+export interface PartnerHealthSummary {
+  publishedCount: number;
+  hiddenCount: number;
+  readyToPublishHiddenCount: number;
+  missingWhatsappPublishedCount: number;
+  missingPhotoPublishedCount: number;
+  missingCommissionCount: number;
+}
+
+export function computePartnerHealthSummary(partners: Partner[]): PartnerHealthSummary {
+  let publishedCount = 0;
+  let hiddenCount = 0;
+  let readyToPublishHiddenCount = 0;
+  let missingWhatsappPublishedCount = 0;
+  let missingPhotoPublishedCount = 0;
+  let missingCommissionCount = 0;
+
+  for (const p of partners) {
+    if (p.deleted || p.deletedAt) continue;
+    const published = isPartnerPublishedPublicly(p);
+    if (published) {
+      publishedCount++;
+      if (!p.whatsapp?.trim()) missingWhatsappPublishedCount++;
+      if (!p.fotoProfissionalUrl?.trim() && !p.logoUrl?.trim()) missingPhotoPublishedCount++;
+    } else {
+      hiddenCount++;
+      if (evaluatePartnerCompleteness(p).readyToPublish) {
+        readyToPublishHiddenCount++;
+      }
+    }
+    if (!p.tabelaValoresComissao?.trim()) {
+      missingCommissionCount++;
+    }
+  }
+
+  return {
+    publishedCount,
+    hiddenCount,
+    readyToPublishHiddenCount,
+    missingWhatsappPublishedCount,
+    missingPhotoPublishedCount,
+    missingCommissionCount,
   };
 }
 
@@ -65,6 +141,7 @@ export interface AdminPartnerDirectoryFilters {
   statusHomologacao: PartnerStatusFilter;
   visibility: PartnerVisibilityFilter;
   incompleteOnly: boolean;
+  readyToPublishOnly?: boolean;
   sortBy: PartnerAdminSortBy;
 }
 
@@ -74,6 +151,7 @@ export function filterAdminPartners(
 ): Partner[] {
   const q = filters.search.trim().toLowerCase();
   const filtered = partners.filter((p) => {
+    if (p.deletedAt) return false;
     if (filters.pais !== 'Todos' && p.pais !== filters.pais) return false;
     if (filters.tipoParceiro !== 'Todos' && resolvePartnerTipo(p) !== filters.tipoParceiro) return false;
     if (filters.categoria !== 'Todas' && p.categoria !== filters.categoria) return false;
@@ -83,6 +161,7 @@ export function filterAdminPartners(
     if (filters.visibility === 'publicados' && !published) return false;
     if (filters.visibility === 'ocultos' && published) return false;
     if (filters.incompleteOnly && evaluatePartnerCompleteness(p).scorePct >= 80) return false;
+    if (filters.readyToPublishOnly && (published || !evaluatePartnerCompleteness(p).readyToPublish)) return false;
     if (!q) return true;
     const sealsText = Array.isArray(p.selosValidacao) ? p.selosValidacao.join(' ') : '';
     return `${p.nome} ${p.categoria} ${resolvePartnerTipo(p)} ${p.pais} ${p.cidadeRegiao} ${p.contato} ${p.email} ${p.whatsapp} ${p.tabelaValoresComissao} ${p.descricaoPublica} ${sealsText}`
@@ -271,12 +350,39 @@ export function sortAdminPartners(partners: Partner[], sortBy: PartnerAdminSortB
   return copy;
 }
 
+export type PartnerCommLang = 'pt-BR' | 'es' | 'en';
+
 export function buildClientPartnerReferralMessage(
   partner: Partner,
   empresaName = 'D&M Integra Chile',
-  lang: 'pt-BR' | 'es' = 'pt-BR',
+  lang: PartnerCommLang = 'pt-BR',
 ): string {
   const cityText = partner.cidadeRegiao ? ` (${partner.cidadeRegiao} · ${partner.pais})` : ` (${partner.pais})`;
+
+  if (lang === 'en') {
+    const contactLineEn = partner.whatsapp
+      ? `Partner WhatsApp: ${partner.whatsapp}`
+      : partner.email
+        ? `Partner Email: ${partner.email}`
+        : 'Contact details available in our accredited partners showcase.';
+
+    const scopeDisclaimerEn =
+      partner.categoria === 'Imobiliária'
+        ? 'D&M Integra Chile focuses exclusively on immigration advisory (SERMIG Visa & RUT) and connects you directly with independent real estate specialists for direct negotiation.'
+        : isRecruitmentPartner(partner)
+          ? 'D&M Integra Chile focuses exclusively on immigration advisory (SERMIG Visa & RUT) and facilitates direct contact with independent HR consultancies to support your employability in Chile.'
+          : 'D&M Integra Chile focuses exclusively on immigration advisory (SERMIG Visa & RUT); this is a curated referral to an independent accredited specialist.';
+
+    return (
+      `Verified Partner Referral — ${empresaName}\n\n` +
+      `Professional/Company: ${partner.nome}\n` +
+      `Specialty: ${partner.categoria}${cityText}\n` +
+      `${contactLineEn}\n` +
+      `${partner.siteInstagram ? `Website/Instagram: ${partner.siteInstagram}\n` : ''}` +
+      `${partner.descricaoPublica ? `\nAbout the service: ${partner.descricaoPublica}\n` : ''}` +
+      `\n${scopeDisclaimerEn}`
+    );
+  }
 
   if (lang === 'es') {
     const contactLineEs = partner.whatsapp
@@ -330,10 +436,24 @@ export function buildClientPartnerReferralMessage(
 export function buildPartnerOnboardingMessage(
   partner: Partner,
   empresaName = 'D&M Integra Chile',
-  lang: 'pt-BR' | 'es' = 'pt-BR',
+  lang: PartnerCommLang = 'pt-BR',
 ): string {
   const contactName = partner.contato?.trim() || partner.nome;
   const published = isPartnerPublishedPublicly(partner);
+  if (lang === 'en') {
+    return [
+      `Hello ${contactName},`,
+      '',
+      published
+        ? `We are pleased to confirm that ${partner.nome} is now accredited and live on the official partner showcase of ${empresaName}!`
+        : `We are moving forward with accrediting ${partner.nome} in the independent partner network of ${empresaName}.`,
+      '',
+      'You can view our institutional partner showcase at: https://dmintegrachile.vercel.app/parceiros',
+      'If you would like to update your professional photo, logo, service area, or public description, just reply here.',
+      '',
+      `Best regards,\n${empresaName} Team`,
+    ].join('\n');
+  }
   if (lang === 'es') {
     return [
       `Hola ${contactName},`,
@@ -437,8 +557,6 @@ export function buildPartnerGmailDirectUrl(params: {
   });
   return `https://mail.google.com/mail/?${qs.toString()}`;
 }
-
-export type PartnerFormFocusSection = 'identidade' | 'contato' | 'comercial' | 'midia';
 
 export function resolveFirstMissingPartnerSection(partner: Partner): PartnerFormFocusSection {
   if (!partner.nome?.trim() || !partner.descricaoPublica?.trim() || partner.descricaoPublica.trim().length < 20) {
