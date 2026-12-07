@@ -185,3 +185,152 @@ export function mapFirebaseEmailAuthErrorPT(
       return 'Não foi possível entrar com e-mail e senha. Verifique seus dados e tente novamente.';
   }
 }
+
+export interface ClientEmailProviderInfo {
+  isValid: boolean;
+  normalizedEmail: string;
+  domain: string;
+  isGoogleDomain: boolean;
+  providerLabel: string;
+  shortTag: string;
+  adminHint: string;
+}
+
+const GOOGLE_EMAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
+
+const KNOWN_EXTERNAL_PROVIDERS: Array<{ domains: string[]; label: string }> = [
+  {
+    domains: ['outlook.com', 'outlook.com.br', 'hotmail.com', 'hotmail.com.br', 'live.com', 'msn.com'],
+    label: 'Outlook / Hotmail',
+  },
+  {
+    domains: ['icloud.com', 'me.com', 'mac.com'],
+    label: 'Apple iCloud',
+  },
+  {
+    domains: ['yahoo.com', 'yahoo.com.br', 'ymail.com'],
+    label: 'Yahoo Mail',
+  },
+  {
+    domains: ['uol.com.br', 'bol.com.br', 'terra.com.br', 'globo.com', 'globomail.com', 'ig.com.br'],
+    label: 'E-mail brasileiro',
+  },
+  {
+    domains: ['proton.me', 'protonmail.com'],
+    label: 'Proton Mail',
+  },
+];
+
+export function classifyClientEmailProvider(rawEmail: string | undefined | null): ClientEmailProviderInfo {
+  const normalizedEmail = normalizeAuthEmail(rawEmail || '');
+  if (!isValidAuthEmail(normalizedEmail)) {
+    return {
+      isValid: false,
+      normalizedEmail,
+      domain: '',
+      isGoogleDomain: false,
+      providerLabel: 'E-mail não informado',
+      shortTag: 'E-mail pendente',
+      adminHint: 'Aceita qualquer e-mail: Gmail (entra com Google) ou Outlook, Hotmail, iCloud, Yahoo e corporativos (cria senha no Portal).',
+    };
+  }
+
+  const atIndex = normalizedEmail.lastIndexOf('@');
+  const domain = atIndex >= 0 ? normalizedEmail.slice(atIndex + 1) : '';
+  const isGoogleDomain = GOOGLE_EMAIL_DOMAINS.has(domain);
+
+  if (isGoogleDomain) {
+    return {
+      isValid: true,
+      normalizedEmail,
+      domain,
+      isGoogleDomain: true,
+      providerLabel: 'Gmail / Google',
+      shortTag: 'Gmail',
+      adminHint: 'Conta Gmail: o cliente pode entrar em 1 clique com Google ou criar senha no Portal usando este mesmo e-mail.',
+    };
+  }
+
+  const known = KNOWN_EXTERNAL_PROVIDERS.find((p) => p.domains.includes(domain));
+  const providerLabel = known ? known.label : `Domínio próprio (${domain})`;
+
+  return {
+    isValid: true,
+    normalizedEmail,
+    domain,
+    isGoogleDomain: false,
+    providerLabel,
+    shortTag: 'Sem Gmail · Senha',
+    adminHint: `E-mail fora do Gmail (${providerLabel}): funciona normalmente! O cliente acessa o Portal clicando em "Criar cadastro" com este e-mail, define uma senha e confirma o link na caixa de entrada.`,
+  };
+}
+
+export interface ClientPortalLinkState {
+  statusText: string;
+  detailText: string;
+  isNonGoogle: boolean;
+  isLinked: boolean;
+}
+
+export function describeClientPortalLinkState(client: {
+  email?: string;
+  userId?: string;
+  portalLiberado?: boolean;
+}): ClientPortalLinkState {
+  const provider = classifyClientEmailProvider(client.email);
+  const isLinked = Boolean(client.userId);
+  const isNonGoogle = provider.isValid && !provider.isGoogleDomain;
+
+  if (isLinked) {
+    return {
+      statusText: isNonGoogle ? 'Conta vinculada (e-mail e senha)' : 'Conta vinculada',
+      detailText: isNonGoogle
+        ? `Acesso sincronizado para ${provider.normalizedEmail} (${provider.providerLabel}).`
+        : 'Conta do cliente sincronizada com o Portal.',
+      isNonGoogle,
+      isLinked: true,
+    };
+  }
+
+  if (isNonGoogle) {
+    return {
+      statusText: 'Sem Gmail · Cliente cria senha no 1º acesso',
+      detailText: `O cliente cria senha em /acompanhar com ${provider.normalizedEmail} e confirma o e-mail para vincular automaticamente.`,
+      isNonGoogle: true,
+      isLinked: false,
+    };
+  }
+
+  return {
+    statusText: 'Ativa no 1º acesso (Google ou senha)',
+    detailText: 'Será vinculado automaticamente assim que o cliente entrar com este e-mail no Portal.',
+    isNonGoogle: false,
+    isLinked: false,
+  };
+}
+
+export function buildClientPortalInviteMessage(params: {
+  clientName: string;
+  clientEmail: string;
+  modalityName: string;
+  portalUrl: string;
+}): string {
+  const name = (params.clientName || 'Cliente').trim();
+  const provider = classifyClientEmailProvider(params.clientEmail);
+  const emailDisplay = provider.normalizedEmail || (params.clientEmail || '').trim();
+  const modality = (params.modalityName || 'Consultoria').trim();
+  const url = params.portalUrl.trim();
+
+  if (provider.isValid && !provider.isGoogleDomain) {
+    return [
+      `Olá, ${name}! Seu Portal do Cliente D&M Integra Chile (${modality}) está liberado.`,
+      `Como seu e-mail (${emailDisplay}) não é Gmail, siga este passo rápido:`,
+      `1) Acesse ${url}`,
+      `2) Clique em "Criar cadastro" e informe exatamente o e-mail ${emailDisplay} para criar sua senha`,
+      `3) Confirme o link enviado para sua caixa de entrada (ou pasta de spam) e pronto — seu processo já aparecerá automaticamente.`,
+    ].join('\n');
+  }
+
+  return `Olá, ${name}! Seu Portal do Cliente D&M Integra Chile (${modality}) está liberado. Acesse em ${url} entrando com Google ou criando sua senha com o e-mail ${emailDisplay}.`;
+}
+

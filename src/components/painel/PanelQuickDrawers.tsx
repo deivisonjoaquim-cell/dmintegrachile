@@ -39,6 +39,12 @@ import {
 } from '../../services/firestoreService';
 import { PIPELINE_STAGES } from '../../data/seeds';
 import { formatDateBR, buildWhatsAppUrl, openExternalSafe } from '../../utils/formatters';
+import { CONSULTANCY_PLANS, normalizePaidModality } from '../../utils/portalAccess';
+import {
+  buildClientPortalInviteMessage,
+  classifyClientEmailProvider,
+  describeClientPortalLinkState,
+} from '../../utils/clientEmailAuth';
 import {
   buildLeadFollowUpCadence,
   type LeadFollowUpScript,
@@ -500,20 +506,34 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
     [client, cases],
   );
 
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
   const handleSaveProfile = async () => {
     if (!client) return;
     setSaving(true);
     try {
       const updated = buildUpdatedClientFromDrawer(client, form);
+      const normalizedEmail = (updated.email || '').trim().toLowerCase();
+      const normalizedUpdated: Client = { ...updated, email: normalizedEmail };
       await saveDocumentAudited(
         'clients',
         client.id,
-        updated as unknown as Record<string, unknown>,
+        normalizedUpdated as unknown as Record<string, unknown>,
         false,
         role,
         'cliente_gaveta',
         client,
       );
+      const emailChanged = normalizedEmail !== (client.email || '').trim().toLowerCase();
+      if (emailChanged && (role === 'admin' || role === 'consultor')) {
+        const res = await setClientPortalAccessAudited({
+          client: normalizedUpdated,
+          portalLiberado: Boolean(normalizedUpdated.portalLiberado),
+          modalidadeConsultoria: normalizePaidModality(normalizedUpdated.modalidadeConsultoria),
+          role,
+        });
+        setForm(res.updatedClient);
+      }
       await onRefresh();
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 2000);
@@ -648,14 +668,29 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                 </div>
                 <div className="space-y-1">
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    E-mail (login do Portal)
+                    E-mail de acesso ao Portal
                   </label>
                   <input
                     type="email"
                     value={form.email || ''}
                     onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    placeholder="Gmail, Outlook, Hotmail, iCloud ou corporativo"
                     className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100"
                   />
+                  {(() => {
+                    const providerInfo = classifyClientEmailProvider(form.email);
+                    return (
+                      <p
+                        className={`text-[10px] leading-snug ${
+                          providerInfo.isValid && !providerInfo.isGoogleDomain
+                            ? 'text-[#8C6D14] dark:text-[#E5C77B]'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {providerInfo.adminHint}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div className="space-y-1">
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
@@ -921,7 +956,20 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
             </div>
           )}
 
-          {tab === 'portal' && (
+          {tab === 'portal' && (() => {
+            const emailProvider = classifyClientEmailProvider(form.email || client.email);
+            const portalLink = describeClientPortalLinkState({
+              email: form.email || client.email,
+              userId: form.userId ?? client.userId,
+              portalLiberado: form.portalLiberado,
+            });
+            const inviteMessage = buildClientPortalInviteMessage({
+              clientName: form.nomeCompleto || client.nomeCompleto,
+              clientEmail: form.email || client.email,
+              modalityName: CONSULTANCY_PLANS[normalizePaidModality(form.modalidadeConsultoria)].nome,
+              portalUrl: `${window.location.origin}/acompanhar`,
+            });
+            return (
             <div className="space-y-4">
               <div className="p-4 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -930,7 +978,7 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                       Acesso ao Portal do Cliente
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Status atual: {form.portalLiberado ? 'Liberado' : 'Bloqueado / Não liberado'}
+                      Status atual: {form.portalLiberado ? 'Liberado' : 'Bloqueado / Não liberado'} · {portalLink.statusText}
                     </p>
                   </div>
                   {(role === 'admin' || role === 'consultor') && (
@@ -965,6 +1013,48 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                 )}
               </div>
 
+              <div className="p-4 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0D1E31] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
+                    Método de acesso ({emailProvider.providerLabel})
+                  </p>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate max-w-[220px]">
+                    {emailProvider.normalizedEmail || 'Sem e-mail'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {emailProvider.adminHint}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(inviteMessage);
+                        setCopiedInvite(true);
+                        window.setTimeout(() => setCopiedInvite(false), 2200);
+                      } catch {
+                        // ignore clipboard failure
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16304C]"
+                  >
+                    {copiedInvite ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedInvite ? 'Instruções copiadas' : 'Copiar instruções de acesso'}
+                  </button>
+                  {(form.whatsapp || client.whatsapp) && (
+                    <button
+                      type="button"
+                      onClick={() => openExternalSafe(buildWhatsAppUrl(form.whatsapp || client.whatsapp, inviteMessage))}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#0B1F33] text-xs font-semibold"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      Enviar por WhatsApp
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
                 <p>
                   <strong className="text-[#0B1F33] dark:text-slate-100">Aceite LGPD:</strong>{' '}
@@ -974,7 +1064,8 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                 </p>
               </div>
             </div>
-          )}
+            );
+          })()}
         </>
       )}
     </SlideOverDrawer>

@@ -123,9 +123,9 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
           'Na Consultoria Orientativa, o cliente visualiza a trilha de 6 etapas guiadas, checklist na ordem de validade e revisão documental. Na Consultoria Completa, vê a linha do tempo integral de 15 etapas executada pela equipe.',
       },
       {
-        title: 'Liberação segura e revogação imediata',
+        title: 'Liberação segura e acesso para clientes com ou sem Gmail',
         detail:
-          'Ao marcar "Liberar Portal" na ficha do cliente, o sistema sincroniza o e-mail verificado do Google com as regras do Firestore. Se precisar suspender o acesso ou arquivar o cliente, o bloqueio é instantâneo.',
+          'Ao marcar "Liberar Portal" na ficha do cliente, o sistema aceita qualquer e-mail (Gmail, Outlook, Hotmail, iCloud, Yahoo ou corporativo) e sincroniza o e-mail verificado com as regras do Firestore. Clientes sem Gmail clicam em "Criar cadastro" em /acompanhar, definem uma senha e confirmam o link enviado para a caixa de entrada. Se precisar suspender o acesso ou arquivar o cliente, o bloqueio é instantâneo.',
       },
       {
         title: 'Liberação do Simulador SERMIG por cliente',
@@ -135,7 +135,8 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
       },
     ],
     checklist: [
-      'Confirmar se o e-mail do cliente no cadastro é exatamente o Gmail usado no login',
+      'Confirmar se o e-mail salvo no cadastro do cliente é idêntico ao e-mail usado no login (Google ou cadastro com senha)',
+      'Para clientes sem Gmail (Hotmail, Outlook, iCloud, corporativo), enviar o convite com o passo a passo de "Criar cadastro" e confirmação de e-mail',
       'Selecionar corretamente a modalidade (Orientativa ou Completa) antes de liberar o Portal',
       'Ativar o Simulador SERMIG apenas para clientes que já passaram pela validação documental',
     ],
@@ -284,9 +285,16 @@ export interface ManualShortcutItem {
 export const ADMIN_MANUAL_FAQS: ManualFaqItem[] = [
   {
     id: 'faq-portal-login',
-    question: 'O cliente fez login com Google, mas não vê o caso completo no Portal. O que fazer?',
+    question: 'O cliente entrou no Portal, mas não vê o caso completo. O que fazer?',
     answer:
-      'Verifique na Etapa 3 (Clientes & Portal) se o botão "Portal Liberado" está ativo e se o e-mail salvo no cadastro é idêntico ao Gmail usado pelo cliente no login.',
+      'Verifique na Etapa 3 (Clientes & Portal) se o botão "Portal Liberado" está ativo, se o e-mail salvo no cadastro é idêntico ao e-mail usado no login (Google ou cadastro com senha) e, caso o cliente não use Gmail, se ele já clicou no link de confirmação enviado para sua caixa de entrada.',
+    whereToFix: 'Etapa 3 · Clientes & Portal',
+  },
+  {
+    id: 'faq-portal-sem-gmail',
+    question: 'O cliente não usa Gmail (usa Outlook, Hotmail, iCloud ou e-mail corporativo). Como ele acessa?',
+    answer:
+      'Cadastre o e-mail normal do cliente na Etapa 3 e libere o Portal. O botão "Convite" (ou "Copiar instruções") gera automaticamente o passo a passo personalizado: o cliente acessa /acompanhar, clica em "Criar cadastro" usando exatamente o e-mail cadastrado, define sua senha e confirma o link recebido na caixa de entrada.',
     whereToFix: 'Etapa 3 · Clientes & Portal',
   },
   {

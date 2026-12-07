@@ -59,6 +59,11 @@ import {
   uploadFileToServer,
 } from '../../services/firestoreService';
 import { CONSULTANCY_PLANS, normalizePaidModality } from '../../utils/portalAccess';
+import {
+  buildClientPortalInviteMessage,
+  classifyClientEmailProvider,
+  describeClientPortalLinkState,
+} from '../../utils/clientEmailAuth';
 import { translateAppError } from '../../services/errorService';
 import { formatFileSizeBytes, formatReviewTagLabel } from '../../utils/documentUploadMetadata';
 import { markStaffChatQuestionsRead, sendStaffDocumentChatReply } from '../../services/chatService';
@@ -315,7 +320,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const [chatReplySending, setChatReplySending] = useState(false);
 
   // Filtros de Clientes e Casos
-  const [clientPortalFilter, setClientPortalFilter] = useState<'all' | 'liberado' | 'pendente'>('all');
+  const [clientPortalFilter, setClientPortalFilter] = useState<'all' | 'liberado' | 'pendente' | 'sem_gmail'>('all');
   const [clientPassportFilter, setClientPassportFilter] = useState<'all' | 'expiring_12m'>('all');
   const [clientPendingFilter, setClientPendingFilter] = useState<'all' | 'com_pendencias'>('all');
   const [showArchivedClients, setShowArchivedClients] = useState(false);
@@ -625,6 +630,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       if (!showArchivedClients && c.arquivado) return false;
       if (clientPortalFilter === 'liberado' && !c.portalLiberado) return false;
       if (clientPortalFilter === 'pendente' && c.portalLiberado) return false;
+      if (clientPortalFilter === 'sem_gmail') {
+        const provider = classifyClientEmailProvider(c.email);
+        if (!provider.isValid || provider.isGoogleDomain) return false;
+      }
       if (clientPassportFilter === 'expiring_12m') {
         const days = daysUntilDate(c.passaporte?.validade);
         if (days === null || days > 365) return false;
@@ -754,14 +763,17 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         modalidadeConsultoria: chosenModality,
         role,
       });
+      const emailProvider = classifyClientEmailProvider(payload.email);
       setClientModalOpen(false);
       setEditingClient(null);
       setFeedback(
         `Cliente "${payload.nomeCompleto}" salvo (${CONSULTANCY_PLANS[chosenModality].nome}). ${
           payload.portalLiberado
             ? syncRes.userLinked
-              ? 'Portal liberado e conta Google sincronizada!'
-              : 'Portal liberado! Ativará automaticamente no 1º login com o e-mail Google cadastrado.'
+              ? 'Portal liberado e conta do cliente sincronizada!'
+              : !emailProvider.isGoogleDomain && emailProvider.isValid
+                ? 'Portal liberado! Como o e-mail não é Gmail, oriente o cliente a clicar em "Criar cadastro" em /acompanhar com este mesmo e-mail.'
+                : 'Portal liberado! Ativará automaticamente no 1º acesso do cliente (Google ou cadastro com senha).'
             : 'Portal mantido como pendente.'
         }`,
       );
@@ -786,12 +798,15 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       modalidadeConsultoria: modality,
       role,
     });
+    const emailProvider = classifyClientEmailProvider(cl.email);
     setFeedback(
       nextLib
         ? `Portal LIBERADO para ${cl.nomeCompleto} (${CONSULTANCY_PLANS[modality].nome}). ${
             res.userLinked
-              ? 'Conta Google sincronizada imediatamente.'
-              : 'Será ativado automaticamente assim que o cliente entrar com o e-mail Google.'
+              ? 'Conta do cliente sincronizada imediatamente.'
+              : !emailProvider.isGoogleDomain && emailProvider.isValid
+                ? 'Cliente sem Gmail: basta criar senha em /acompanhar com este e-mail e confirmar o link recebido.'
+                : 'Será ativado automaticamente assim que o cliente entrar com este e-mail (Google ou senha).'
           }`
         : `Acesso ao Portal bloqueado para ${cl.nomeCompleto}.`,
     );
@@ -813,7 +828,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const handleSendPortalInvite = async (cl: Client) => {
     const portalUrl = `${window.location.origin}/acompanhar`;
     const modality = normalizePaidModality(cl.modalidadeConsultoria);
-    const msg = `Olá, ${cl.nomeCompleto}! Seu acesso ao Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse em ${portalUrl} entrando com Google ou criando sua senha com o e-mail ${cl.email}.`;
+    const msg = buildClientPortalInviteMessage({
+      clientName: cl.nomeCompleto,
+      clientEmail: cl.email,
+      modalityName: CONSULTANCY_PLANS[modality].nome,
+      portalUrl,
+    });
     if (cl.whatsapp) {
       openExternalSafe(buildWhatsAppUrl(cl.whatsapp, msg));
     }
@@ -826,8 +846,32 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       extraClientFields: { conviteEnviadoEm: nowIso },
     });
     await onLogWhatsApp(cl.id, undefined, 'Convite Portal do Cliente', msg);
-    setFeedback(`Convite enviado e Portal LIBERADO para ${cl.nomeCompleto} (${CONSULTANCY_PLANS[modality].nome}).`);
+    const provider = classifyClientEmailProvider(cl.email);
+    setFeedback(
+      `Convite enviado e Portal LIBERADO para ${cl.nomeCompleto} (${CONSULTANCY_PLANS[modality].nome}).${
+        !provider.isGoogleDomain && provider.isValid
+          ? ' Instrução passo a passo de acesso sem Gmail incluída na mensagem.'
+          : ''
+      }`,
+    );
     await onRefresh();
+  };
+
+  const handleCopyPortalInstructions = async (cl: Client) => {
+    const portalUrl = `${window.location.origin}/acompanhar`;
+    const modality = normalizePaidModality(cl.modalidadeConsultoria);
+    const msg = buildClientPortalInviteMessage({
+      clientName: cl.nomeCompleto,
+      clientEmail: cl.email,
+      modalityName: CONSULTANCY_PLANS[modality].nome,
+      portalUrl,
+    });
+    try {
+      await navigator.clipboard.writeText(msg);
+      setFeedback(`Instruções de acesso de ${cl.nomeCompleto} copiadas para a área de transferência.`);
+    } catch {
+      setErrorMsg('Não foi possível copiar automaticamente. Use o botão Convite ou o Dossiê do cliente.');
+    }
   };
 
   // CSV Import Parsing & Bulk Creation
@@ -5414,13 +5458,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             <>
               <select
                 value={clientPortalFilter}
-                onChange={(e) => setClientPortalFilter(e.target.value as 'all' | 'liberado' | 'pendente')}
+                onChange={(e) => setClientPortalFilter(e.target.value as 'all' | 'liberado' | 'pendente' | 'sem_gmail')}
                 aria-label="Filtrar por status do portal"
                 className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 shrink-0"
               >
                 <option value="all">Portal: Todos</option>
                 <option value="liberado">Portal Liberado</option>
                 <option value="pendente">Portal Pendente</option>
+                <option value="sem_gmail">Sem Gmail (e-mail e senha)</option>
               </select>
               <select
                 value={clientPassportFilter}
@@ -5605,6 +5650,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
                 {filteredClients.map((cl) => {
                   const modality = normalizePaidModality(cl.modalidadeConsultoria);
+                  const emailProvider = classifyClientEmailProvider(cl.email);
+                  const portalLink = describeClientPortalLinkState(cl);
                   return (
                   <tr key={cl.id} className={`hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors ${cl.arquivado ? 'opacity-60' : ''}`}>
                     <td className="py-3 px-4">
@@ -5616,7 +5663,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         {cl.nomeCompleto}
                         {cl.arquivado ? ' (Arquivado)' : ''}
                       </button>
-                      <p className="text-xs text-[#4A5A6D] dark:text-slate-400 break-all">{cl.email}</p>
+                      <p className="text-xs text-[#4A5A6D] dark:text-slate-400 break-all">
+                        {cl.email}
+                        {emailProvider.isValid && !emailProvider.isGoogleDomain && (
+                          <span className="ml-1.5 text-[10px] font-semibold text-[#8C6D14] dark:text-[#E5C77B]">
+                            · {emailProvider.shortTag}
+                          </span>
+                        )}
+                      </p>
                     </td>
                     <td className="py-3 px-4 text-xs text-[#4A5A6D] dark:text-slate-300 tabular-nums">
                       {cl.cpf || 'CPF pendente'} · {cl.whatsapp}
@@ -5641,8 +5695,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       <span className={cl.portalLiberado ? 'text-[#1E7E34] dark:text-emerald-400 font-semibold' : 'text-slate-600 dark:text-slate-400'}>
                         {cl.portalLiberado ? 'Liberado' : cl.statusAcessoPortal}
                       </span>
-                      <p className="text-[11px] text-slate-400">
-                        {cl.userId ? 'Conta Google vinculada' : 'Ativa no 1º login Google'}
+                      <p className={`text-[11px] ${portalLink.isNonGoogle && !portalLink.isLinked ? 'text-[#8C6D14] dark:text-[#E5C77B]' : 'text-slate-400'}`}>
+                        {portalLink.statusText}
                       </p>
                       {cl.conviteEnviadoEm && (
                         <p className="text-[11px] text-slate-400 tabular-nums">Convite: {formatDateBR(cl.conviteEnviadoEm)}</p>
@@ -5673,9 +5727,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             <button
                               type="button"
                               onClick={() => void handleSendPortalInvite(cl)}
+                              title={emailProvider.isValid && !emailProvider.isGoogleDomain ? 'Envia passo a passo para criar senha (sem Gmail) via WhatsApp e libera o Portal' : 'Envia convite via WhatsApp e libera o Portal'}
                               className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs font-medium text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap"
                             >
                               Convite
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyPortalInstructions(cl)}
+                              title="Copiar instruções de acesso ao Portal (Google ou e-mail e senha)"
+                              aria-label={`Copiar instruções de acesso de ${cl.nomeCompleto}`}
+                              className="p-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
@@ -6116,14 +6180,29 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail Google *</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail de acesso ao Portal *</label>
                 <input
                   required
                   type="email"
                   value={editingClient.email || ''}
                   onChange={(e) => setEditingClient({ ...editingClient, email: e.target.value })}
+                  placeholder="cliente@email.com (Gmail, Outlook, iCloud, corporativo...)"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
+                {(() => {
+                  const providerInfo = classifyClientEmailProvider(editingClient.email);
+                  return (
+                    <p
+                      className={`mt-1 text-[11px] leading-snug ${
+                        providerInfo.isValid && !providerInfo.isGoogleDomain
+                          ? 'text-[#8C6D14] dark:text-[#E5C77B]'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {providerInfo.adminHint}
+                    </p>
+                  );
+                })()}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp *</label>
@@ -6176,7 +6255,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   checked={Boolean(editingClient.portalLiberado)}
                   onChange={(e) => setEditingClient({ ...editingClient, portalLiberado: e.target.checked })}
                 />
-                Liberar acesso ao Portal do Cliente imediatamente (sincroniza automaticamente com a conta Google)
+                Liberar acesso ao Portal do Cliente imediatamente (sincroniza com Google ou cadastro por e-mail e senha)
               </label>
               <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                 <input

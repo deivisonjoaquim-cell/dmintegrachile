@@ -27,6 +27,7 @@ import {
   setClientPortalAccessAudited,
 } from '../../services/firestoreService';
 import { toIsoDate } from '../../utils/formatters';
+import { classifyClientEmailProvider } from '../../utils/clientEmailAuth';
 import {
   CIDADES_UF_OPTIONS,
   ESCOLARIDADES_OPTIONS,
@@ -530,21 +531,36 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
 
                 <div className="space-y-1">
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    E-mail (usado para login no Portal) *
+                    E-mail de acesso ao Portal *
                   </label>
                   <input
                     type="email"
                     value={draft.email}
                     onChange={(e) => patchDraft({ email: e.target.value })}
-                    placeholder="cliente@email.com"
+                    placeholder="cliente@email.com (Gmail, Outlook, iCloud, corporativo...)"
                     className={`w-full px-3 py-2 rounded-lg border text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 ${
                       errors.email
                         ? 'border-red-400 dark:border-red-600'
                         : 'border-[#D5CEC0] dark:border-[#243B56]'
                     }`}
                   />
-                  {errors.email && (
+                  {errors.email ? (
                     <p className="text-[11px] text-red-600 dark:text-red-400">{errors.email}</p>
+                  ) : (
+                    (() => {
+                      const providerInfo = classifyClientEmailProvider(draft.email);
+                      return (
+                        <p
+                          className={`text-[10px] leading-snug ${
+                            providerInfo.isValid && !providerInfo.isGoogleDomain
+                              ? 'text-[#8C6D14] dark:text-[#E5C77B]'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {providerInfo.adminHint}
+                        </p>
+                      );
+                    })()
                   )}
                 </div>
 

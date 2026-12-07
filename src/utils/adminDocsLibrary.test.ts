@@ -41,16 +41,17 @@ const sampleEmpresa: EmpresaConfig = {
 };
 
 describe('adminDocsLibrary — Manual de Uso & Apresentações Comerciais', () => {
-  it('provides 6 structured operational manual chapters, 3 routines, 6 FAQs, and 4 shortcuts', () => {
+  it('provides 6 structured operational manual chapters, 3 routines, 7 FAQs (including non-Gmail access), and 4 shortcuts', () => {
     assert.equal(ADMIN_MANUAL_CHAPTERS.length, 6);
     assert.equal(ADMIN_DAILY_ROUTINES.length, 3);
-    assert.equal(ADMIN_MANUAL_FAQS.length, 6);
+    assert.equal(ADMIN_MANUAL_FAQS.length, 7);
     assert.equal(ADMIN_MANUAL_SHORTCUTS.length, 4);
     for (const ch of ADMIN_MANUAL_CHAPTERS) {
       assert.ok(ch.steps.length >= 3, `Chapter ${ch.id} should have at least 3 detailed steps`);
       assert.ok(ch.checklist.length >= 3, `Chapter ${ch.id} should have at least 3 checklist items`);
     }
     assert.ok(filterManualFaqs('simulador').length >= 1);
+    assert.ok(filterManualFaqs('outlook').some((f) => f.id === 'faq-portal-sem-gmail'));
     assert.equal(filterManualFaqs('').length, ADMIN_MANUAL_FAQS.length);
   });
 

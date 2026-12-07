@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildClientPortalInviteMessage,
+  classifyClientEmailProvider,
+  describeClientPortalLinkState,
   evaluatePasswordStrength,
   mapFirebaseEmailAuthErrorPT,
   shouldRequireEmailVerification,
@@ -117,4 +120,65 @@ test('mapFirebaseEmailAuthErrorPT maps common Firebase error codes to helpful Po
     mapFirebaseEmailAuthErrorPT({ code: 'auth/too-many-requests' }, 'verify'),
     /Muitas tentativas/i,
   );
+});
+
+test('classifyClientEmailProvider distinguishes Gmail from Outlook, iCloud, and corporate domains', () => {
+  const gmail = classifyClientEmailProvider('  Maria@GMAIL.com ');
+  assert.equal(gmail.isValid, true);
+  assert.equal(gmail.isGoogleDomain, true);
+  assert.equal(gmail.shortTag, 'Gmail');
+
+  const outlook = classifyClientEmailProvider('carlos@hotmail.com');
+  assert.equal(outlook.isValid, true);
+  assert.equal(outlook.isGoogleDomain, false);
+  assert.equal(outlook.providerLabel, 'Outlook / Hotmail');
+  assert.equal(outlook.shortTag, 'Sem Gmail · Senha');
+
+  const icloud = classifyClientEmailProvider('ana@icloud.com');
+  assert.equal(icloud.isGoogleDomain, false);
+  assert.equal(icloud.providerLabel, 'Apple iCloud');
+
+  const corp = classifyClientEmailProvider('contato@minhaempresa.cl');
+  assert.equal(corp.isGoogleDomain, false);
+  assert.match(corp.providerLabel, /minhaempresa\.cl/);
+
+  const invalid = classifyClientEmailProvider('');
+  assert.equal(invalid.isValid, false);
+});
+
+test('describeClientPortalLinkState reports accurate status for Gmail and non-Gmail clients', () => {
+  const unlinkedOutlook = describeClientPortalLinkState({ email: 'joao@outlook.com', userId: '' });
+  assert.equal(unlinkedOutlook.isNonGoogle, true);
+  assert.equal(unlinkedOutlook.isLinked, false);
+  assert.match(unlinkedOutlook.statusText, /cria senha/i);
+
+  const linkedOutlook = describeClientPortalLinkState({ email: 'joao@outlook.com', userId: 'uid_123' });
+  assert.equal(linkedOutlook.isLinked, true);
+  assert.match(linkedOutlook.statusText, /e-mail e senha/i);
+
+  const unlinkedGmail = describeClientPortalLinkState({ email: 'maria@gmail.com' });
+  assert.equal(unlinkedGmail.isNonGoogle, false);
+  assert.match(unlinkedGmail.statusText, /Google ou senha/i);
+});
+
+test('buildClientPortalInviteMessage generates step-by-step password signup instructions for non-Gmail clients', () => {
+  const nonGmailMsg = buildClientPortalInviteMessage({
+    clientName: 'Carlos Mendes',
+    clientEmail: 'CARLOS@HOTMAIL.COM',
+    modalityName: 'Consultoria Completa',
+    portalUrl: 'https://integrachile.app/acompanhar',
+  });
+  assert.match(nonGmailMsg, /não é Gmail/i);
+  assert.match(nonGmailMsg, /Criar cadastro/);
+  assert.match(nonGmailMsg, /carlos@hotmail\.com/);
+  assert.match(nonGmailMsg, /caixa de entrada/i);
+
+  const gmailMsg = buildClientPortalInviteMessage({
+    clientName: 'Maria Souza',
+    clientEmail: 'maria@gmail.com',
+    modalityName: 'Consultoria Orientativa',
+    portalUrl: 'https://integrachile.app/acompanhar',
+  });
+  assert.match(gmailMsg, /Google ou criando sua senha/i);
+  assert.match(gmailMsg, /maria@gmail\.com/);
 });

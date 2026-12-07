@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   Archive,
   Briefcase,
+  Copy,
   Download,
   Eye,
   FileText,
   GitMerge,
   Lock,
   MessageCircle,
+  RefreshCw,
   Send,
   Shield,
   Trash2,
@@ -30,6 +32,11 @@ import {
   uploadFileToServer,
 } from '../../services/firestoreService';
 import { CONSULTANCY_PLANS, normalizePaidModality } from '../../utils/portalAccess';
+import {
+  buildClientPortalInviteMessage,
+  classifyClientEmailProvider,
+  describeClientPortalLinkState,
+} from '../../utils/clientEmailAuth';
 import type {
   Appointment,
   AuditLog,
@@ -282,7 +289,12 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
   const handleSendInvite = async () => {
     const portalUrl = `${window.location.origin}/acompanhar`;
     const modality = normalizePaidModality(form.modalidadeConsultoria);
-    const msg = `Olá, ${form.nomeCompleto}! Seu Portal do Cliente D&M Integra Chile (${CONSULTANCY_PLANS[modality].nome}) está liberado. Acesse em ${portalUrl} entrando com Google ou criando sua senha com o e-mail ${form.email}.`;
+    const msg = buildClientPortalInviteMessage({
+      clientName: form.nomeCompleto,
+      clientEmail: form.email,
+      modalityName: CONSULTANCY_PLANS[modality].nome,
+      portalUrl,
+    });
     openExternalSafe(buildWhatsAppUrl(form.whatsapp, msg));
     const now = new Date().toISOString();
     const res = await setClientPortalAccessAudited({
@@ -294,12 +306,34 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
     });
     await onLogWhatsApp(client.id, clientCases[0]?.id, 'Convite Portal do Cliente', msg);
     setForm(res.updatedClient);
+    const provider = classifyClientEmailProvider(res.updatedClient.email);
     setFeedback(
       `Convite enviado via WhatsApp e Portal LIBERADO (${CONSULTANCY_PLANS[modality].nome})! ${
-        res.userLinked ? 'Conta Google sincronizada.' : 'Ativará no 1º login Google do cliente.'
+        res.userLinked
+          ? 'Conta do cliente sincronizada.'
+          : !provider.isGoogleDomain && provider.isValid
+            ? 'Cliente sem Gmail: passo a passo para criar senha em /acompanhar incluído na mensagem.'
+            : 'Ativará automaticamente no 1º acesso do cliente (Google ou senha).'
       }`,
     );
     await onRefresh();
+  };
+
+  const handleCopyInviteInstructions = async () => {
+    const portalUrl = `${window.location.origin}/acompanhar`;
+    const modality = normalizePaidModality(form.modalidadeConsultoria);
+    const msg = buildClientPortalInviteMessage({
+      clientName: form.nomeCompleto,
+      clientEmail: form.email,
+      modalityName: CONSULTANCY_PLANS[modality].nome,
+      portalUrl,
+    });
+    try {
+      await navigator.clipboard.writeText(msg);
+      setFeedback('Instruções de acesso ao Portal copiadas para a área de transferência.');
+    } catch {
+      setErrorMsg('Não foi possível copiar automaticamente. Tente enviar pelo botão de WhatsApp.');
+    }
   };
 
   const handleExportLgpdJson = () => {
@@ -488,8 +522,22 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail Google *</label>
-                  <input required type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
+                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail de acesso ao Portal *</label>
+                  <input required type="email" disabled={!canEdit} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Gmail, Outlook, Hotmail, iCloud ou corporativo" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
+                  {(() => {
+                    const providerInfo = classifyClientEmailProvider(form.email);
+                    return (
+                      <p
+                        className={`mt-1 text-[11px] leading-snug ${
+                          providerInfo.isValid && !providerInfo.isGoogleDomain
+                            ? 'text-[#8C6D14] dark:text-[#E5C77B]'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {providerInfo.adminHint}
+                      </p>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp *</label>
@@ -1056,7 +1104,10 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
           )}
 
           {/* TAB 8: PORTAL & LGPD */}
-          {tab === 'portal_lgpd' && (
+          {tab === 'portal_lgpd' && (() => {
+            const emailProvider = classifyClientEmailProvider(form.email);
+            const portalLink = describeClientPortalLinkState(form);
+            return (
             <div className="space-y-4 text-xs">
               <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1066,7 +1117,8 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       Status atual: <strong>{form.portalLiberado ? 'Liberado' : form.statusAcessoPortal}</strong>
                       {' · '}
                       Modalidade: <strong>{CONSULTANCY_PLANS[normalizePaidModality(form.modalidadeConsultoria)].nome}</strong>
-                      {form.userId ? ' · Conta Google vinculada' : ' · Ativará no 1º login Google'}
+                      {' · '}
+                      {portalLink.statusText}
                       {form.conviteEnviadoEm ? ` · Convite enviado em ${formatDateTimeBR(form.conviteEnviadoEm)}` : ''}
                     </p>
                   </div>
@@ -1075,6 +1127,10 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                       <UiButton type="button" size="sm" variant="success" onClick={() => void handleSendInvite()}>
                         <Send className="w-3.5 h-3.5" />
                         Enviar Convite WhatsApp &amp; Liberar
+                      </UiButton>
+                      <UiButton type="button" size="sm" variant="outline" onClick={() => void handleCopyInviteInstructions()}>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copiar instruções
                       </UiButton>
                       <UiButton
                         type="button"
@@ -1093,7 +1149,11 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                           setFeedback(
                             nextLib
                               ? `Portal LIBERADO (${CONSULTANCY_PLANS[modality].nome}). ${
-                                  res.userLinked ? 'Conta Google sincronizada imediatamente!' : 'Será ativado no 1º login Google do cliente.'
+                                  res.userLinked
+                                    ? 'Conta do cliente sincronizada imediatamente!'
+                                    : !emailProvider.isGoogleDomain && emailProvider.isValid
+                                      ? 'Cliente sem Gmail: oriente a criar senha em /acompanhar com este mesmo e-mail.'
+                                      : 'Será ativado no 1º acesso do cliente (Google ou senha).'
                                 }`
                               : 'Portal bloqueado com segurança.',
                           );
@@ -1103,6 +1163,50 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                         {form.portalLiberado ? 'Bloquear Portal' : 'Liberar Acesso Agora'}
                       </UiButton>
                     </div>
+                  )}
+                </div>
+
+                {/* Diagnóstico de provedor de e-mail (Gmail vs Sem Gmail) */}
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-[#243754] bg-slate-50/70 dark:bg-[#0A1322] flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <p className="font-semibold text-slate-800 dark:text-slate-100">
+                      E-mail de acesso: <span className="font-mono">{emailProvider.normalizedEmail || 'Não informado'}</span>
+                      <span className="ml-2 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C77B]">
+                        ({emailProvider.providerLabel})
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {emailProvider.adminHint}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {portalLink.detailText}
+                    </p>
+                  </div>
+                  {canEdit && (
+                    <UiButton
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        const modality = normalizePaidModality(form.modalidadeConsultoria);
+                        const res = await setClientPortalAccessAudited({
+                          client: form,
+                          portalLiberado: form.portalLiberado,
+                          modalidadeConsultoria: modality,
+                          role,
+                        });
+                        setForm(res.updatedClient);
+                        setFeedback(
+                          res.userLinked
+                            ? 'Vínculo verificado e sincronizado com a conta do cliente!'
+                            : 'Cadastro conferido. Assim que o cliente concluir o 1º acesso verificado, o vínculo será ativado automaticamente.',
+                        );
+                        await onRefresh();
+                      }}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Re-sincronizar vínculo
+                    </UiButton>
                   )}
                 </div>
 
@@ -1222,7 +1326,8 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 9: HISTÓRICO */}
           {tab === 'historico' && (

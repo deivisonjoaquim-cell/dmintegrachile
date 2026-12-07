@@ -1777,16 +1777,28 @@ export async function setClientPortalAccessAudited(params: {
   const nextModality: PaidConsultancyModality =
     modalidadeConsultoria || client.modalidadeConsultoria || 'completa';
 
-  // 1. Procura conta Google (users/{uid}) correspondente ao cliente
+  // 1. Procura conta do cliente (Google ou cadastro com e-mail e senha) em users/{uid}
   let matchedUserUid = client.userId || '';
   let matchedUserData: UserProfile | null = null;
+  let staleUserUid = '';
+  let staleUserIsClient = false;
 
   try {
     if (matchedUserUid) {
       const uSnap = await safeGetDoc(doc(db, 'users', matchedUserUid));
       if (uSnap.exists()) {
-        matchedUserData = uSnap.data() as UserProfile;
+        const candidateData = uSnap.data() as UserProfile;
+        const candidateEmail = (candidateData.email || '').trim().toLowerCase();
+        if (!normalizedEmail || !candidateEmail || candidateEmail === normalizedEmail) {
+          matchedUserData = candidateData;
+        } else {
+          // E-mail alterado no cadastro (ex.: migração para e-mail sem Gmail) — limpa vínculo antigo
+          staleUserUid = matchedUserUid;
+          staleUserIsClient = candidateData.role === 'cliente';
+          matchedUserUid = '';
+        }
       } else {
+        staleUserUid = matchedUserUid;
         matchedUserUid = '';
       }
     }
@@ -1811,15 +1823,16 @@ export async function setClientPortalAccessAudited(params: {
       }
     }
   } catch {
-    // Non-blocking: se usuário ainda não criou conta Google, será sincronizado no 1º login
+    // Non-blocking: se usuário ainda não criou conta (Google ou e-mail/senha), será sincronizado no 1º acesso verificado
   }
 
   // 2. Atualiza clients/{clientId} com e-mail normalizado, modalidade e userId vinculado
+  const nextUserId = matchedUserUid || (staleUserUid ? '' : client.userId || '');
   const updatedClient: Client = {
     ...client,
     ...extraClientFields,
     email: normalizedEmail || client.email,
-    userId: matchedUserUid || client.userId,
+    userId: nextUserId,
     portalLiberado,
     statusAcessoPortal: portalLiberado ? 'Liberado' : 'Pendente liberação',
     modalidadeConsultoria: nextModality,
@@ -1840,7 +1853,20 @@ export async function setClientPortalAccessAudited(params: {
     },
   );
 
-  // 3. Sincroniza users/{uid} se o cliente já fez login alguma vez (somente role === 'cliente')
+  // 2b. Se o e-mail do cliente mudou e havia conta antiga vinculada, revoga o vínculo obsoleto
+  if (staleUserUid && staleUserIsClient && staleUserUid !== matchedUserUid) {
+    try {
+      await updateDoc(doc(db, 'users', staleUserUid), {
+        clientId: '',
+        status: 'pendente',
+        updatedAt: now,
+      });
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  // 3. Sincroniza users/{uid} se o cliente já fez login/cadastro (somente role === 'cliente')
   let userLinked = false;
   if (matchedUserUid && matchedUserData && matchedUserData.role === 'cliente') {
     try {
