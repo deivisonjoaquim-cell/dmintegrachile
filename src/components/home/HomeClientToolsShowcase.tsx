@@ -25,7 +25,7 @@ interface HomeClientToolsShowcaseProps {
 export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = ({
   onNavigateAction,
 }) => {
-  const { isEsCL } = useLanguage();
+  const { isEsCL, pickLocale } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
   const openTool = (toolId: ExtendedToolId) => {
@@ -102,14 +102,22 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
-            {isEsCL
-              ? '9 Herramientas Exclusivas · Acceso Libre + Dossier PDF'
-              : '9 Ferramentas Exclusivas · Acesso Livre + Dossiê PDF'}
+            {pickLocale({
+              'pt-BR': '9 Ferramentas Exclusivas · Cadastro Gratuito + Dossiê PDF',
+              'es-CL': '9 Herramientas Exclusivas · Registro Gratuito + Dossier PDF',
+              'en-US': '9 Exclusive Tools · Free Registration + PDF Dossier',
+              'fr-FR': '9 Outils Exclusifs · Inscription Gratuite + Dossier PDF',
+              'it-IT': '9 Strumenti Esclusivi · Registrazione Gratuita + Dossier PDF',
+            })}
           </p>
           <h3 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-tight text-balance">
-            {isEsCL
-              ? 'Audita riesgos SERMIG, simula tu residencia fiscal y calcula tu capital familiar antes de viajar'
-              : 'Audite riscos no SERMIG, simule sua residência fiscal e calcule seu capital familiar antes de embarcar'}
+            {pickLocale({
+              'pt-BR': 'Audite riscos no SERMIG, simule sua residência fiscal e calcule seu capital familiar antes de embarcar',
+              'es-CL': 'Audita riesgos SERMIG, simula tu residencia fiscal y calcula tu capital familiar antes de viajar',
+              'en-US': 'Audit SERMIG risks, model your tax residency, and calculate your family capital before moving',
+              'fr-FR': 'Auditez les risques SERMIG, simulez votre résidence fiscale et calculez votre budget avant le départ',
+              'it-IT': 'Verifica i rischi SERMIG, simula la residenza fiscale e calcola il capitale familiare prima di partire',
+            })}
           </h3>
         </div>
         <button
@@ -118,7 +126,13 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
           onClick={() => onNavigateAction('/ferramentas')}
           className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline underline-offset-4 whitespace-nowrap shrink-0 self-start lg:self-auto"
         >
-          {isEsCL ? 'Explorar las 9 herramientas gratis' : 'Explorar todas as 9 ferramentas'}
+          {pickLocale({
+            'pt-BR': 'Cadastrar e explorar as 9 ferramentas',
+            'es-CL': 'Registrarse y explorar las 9 herramientas',
+            'en-US': 'Register & explore all 9 tools',
+            'fr-FR': 'S’inscrire et explorer les 9 outils',
+            'it-IT': 'Registrati ed esplora i 9 strumenti',
+          })}
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>

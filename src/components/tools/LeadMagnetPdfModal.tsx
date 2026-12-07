@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,10 +15,12 @@ import { submitDiagnosticLeadPublic } from '../../services/firestoreService';
 import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import { downloadLeadMagnetDossierPdf } from '../../utils/leadMagnetPdf';
+import type { ToolRegisteredProfile } from '../../utils/toolsAccessGate';
 
 interface LeadMagnetPdfModalProps {
   open: boolean;
   dossier: LeadMagnetDossierPayload | null;
+  initialRegistrant?: ToolRegisteredProfile | null;
   onClose: () => void;
   onNavigate: (path: string) => void;
 }
@@ -26,20 +28,29 @@ interface LeadMagnetPdfModalProps {
 export const LeadMagnetPdfModal: React.FC<LeadMagnetPdfModalProps> = ({
   open,
   dossier,
+  initialRegistrant,
   onClose,
   onNavigate,
 }) => {
   const { empresa } = useApp();
   const { isEsCL } = useLanguage();
 
-  const [nome, setNome] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  const [email, setEmail] = useState('');
-  const [cidadeUf, setCidadeUf] = useState('');
+  const [nome, setNome] = useState(initialRegistrant?.nome || '');
+  const [whatsapp, setWhatsapp] = useState(initialRegistrant?.whatsapp || '');
+  const [email, setEmail] = useState(initialRegistrant?.email || '');
+  const [cidadeUf, setCidadeUf] = useState(initialRegistrant?.cidadeUf || '');
   const [lgpdAceito, setLgpdAceito] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [completedProtocol, setCompletedProtocol] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !initialRegistrant) return;
+    setNome((prev) => prev || initialRegistrant.nome || '');
+    setWhatsapp((prev) => prev || initialRegistrant.whatsapp || '');
+    setEmail((prev) => prev || initialRegistrant.email || '');
+    setCidadeUf((prev) => prev || initialRegistrant.cidadeUf || '');
+  }, [open, initialRegistrant]);
 
   if (!open || !dossier) return null;
 

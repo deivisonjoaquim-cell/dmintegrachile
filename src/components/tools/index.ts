@@ -6,5 +6,6 @@ export { LeadMagnetPdfModal } from './LeadMagnetPdfModal';
 export { RelocationTimelinePlanner } from './RelocationTimelinePlanner';
 export { SalaryPurchasingPowerTool } from './SalaryPurchasingPowerTool';
 export { SermigRiskScannerTool } from './SermigRiskScannerTool';
+export { ToolsRegistrationGate } from './ToolsRegistrationGate';
 export { TotalMoveCapitalSimulator } from './TotalMoveCapitalSimulator';
 export { VisaQuizComparatorTool } from './VisaQuizComparatorTool';

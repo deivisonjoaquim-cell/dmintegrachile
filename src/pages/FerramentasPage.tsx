@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -6,6 +6,8 @@ import {
   Compass,
   FileCheck2,
   Landmark,
+  Lock,
+  LogOut,
   Map,
   MessageCircle,
   RefreshCw,
@@ -15,8 +17,9 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  UserCheck,
 } from 'lucide-react';
-import { useSeoMetadata } from '../components/ui/DesignSystem';
+import { SkeletonBlock, useSeoMetadata } from '../components/ui/DesignSystem';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../hooks/useLiveExchangeRate';
@@ -28,6 +31,13 @@ import {
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../utils/breakthroughToolsEngine';
 import { formatClp } from '../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../utils/formatters';
+import {
+  TOOLS_ACCESS_STORAGE_KEY,
+  clearToolRegisteredProfile,
+  readToolRegisteredProfile,
+  resolveEffectiveToolRegistrant,
+  type ToolRegisteredProfile,
+} from '../utils/toolsAccessGate';
 import {
   TOOL_PILLARS,
   VALID_TOOL_IDS,
@@ -46,6 +56,7 @@ import {
   RelocationTimelinePlanner,
   SalaryPurchasingPowerTool,
   SermigRiskScannerTool,
+  ToolsRegistrationGate,
   TotalMoveCapitalSimulator,
   VisaQuizComparatorTool,
 } from '../components/tools';
@@ -81,20 +92,59 @@ function readInitialToolFromUrl(): ExtendedToolId {
 }
 
 export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) => {
-  const { empresa } = useApp();
+  const { empresa, firebaseUser, userProfile, authLoading } = useApp();
   const { locale, pickLocale } = useLanguage();
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeTool, setActiveTool] = useState<ExtendedToolId>(readInitialToolFromUrl);
   const [pdfDossier, setPdfDossier] = useState<LeadMagnetDossierPayload | null>(null);
   const [copiedToolLink, setCopiedToolLink] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+  const [storedRegistrant, setStoredRegistrant] = useState<ToolRegisteredProfile | null>(() =>
+    readToolRegisteredProfile(),
+  );
 
   useEffect(() => {
     const syncTool = () => {
       setActiveTool(readInitialToolFromUrl());
     };
+    const syncStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === TOOLS_ACCESS_STORAGE_KEY) {
+        setStoredRegistrant(readToolRegisteredProfile());
+      }
+    };
     window.addEventListener('popstate', syncTool);
-    return () => window.removeEventListener('popstate', syncTool);
+    window.addEventListener('storage', syncStorage);
+    return () => {
+      window.removeEventListener('popstate', syncTool);
+      window.removeEventListener('storage', syncStorage);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
   }, []);
+
+  const activeRegistrant = useMemo(
+    () =>
+      resolveEffectiveToolRegistrant({
+        userProfile,
+        firebaseUser,
+        storedProfile: storedRegistrant,
+      }),
+    [userProfile, firebaseUser, storedRegistrant],
+  );
+  const isToolsUnlocked = Boolean(activeRegistrant);
+  const isResolvingAccess = authLoading && !storedRegistrant;
+
+  const handleRegistered = (profile: ToolRegisteredProfile) => {
+    if (profile.authMethod === 'form') {
+      setStoredRegistrant(profile);
+    }
+  };
+
+  const handleSwitchRegistration = () => {
+    clearToolRegisteredProfile();
+    setStoredRegistrant(null);
+  };
 
   const handleSelectTool = (toolId: ExtendedToolId) => {
     setActiveTool(toolId);
@@ -126,7 +176,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       const url = `${window.location.origin}/ferramentas?tool=${encodeURIComponent(activeEntry.id)}`;
       void navigator.clipboard?.writeText(url);
       setCopiedToolLink(true);
-      window.setTimeout(() => setCopiedToolLink(false), 2400);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        setCopiedToolLink(false);
+        copiedTimerRef.current = null;
+      }, 2400);
     } catch {
       // Ignore clipboard restriction
     }
@@ -169,11 +225,11 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
                   {pickLocale({
-                    'pt-BR': 'Suíte Exclusiva de Planejamento · 3 Pilares · 9 Ferramentas Gratuitas',
-                    'es-CL': 'Suite Exclusiva de Herramientas · 3 Pilares · 9 Simuladores Gratuitos',
-                    'en-US': 'Exclusive Planning Suite · 3 Pillars · 9 Free Simulators',
-                    'fr-FR': 'Suite de Planification · 3 Piliers · 9 Simulateurs Gratuits',
-                    'it-IT': 'Suite di Pianificazione · 3 Pilastri · 9 Simulatori Gratuiti',
+                    'pt-BR': 'Suíte Exclusiva · 3 Pilares · 9 Ferramentas · Cadastro Gratuito',
+                    'es-CL': 'Suite Exclusiva · 3 Pilares · 9 Simuladores · Registro Gratuito',
+                    'en-US': 'Exclusive Suite · 3 Pillars · 9 Simulators · Free Registration',
+                    'fr-FR': 'Suite Exclusive · 3 Piliers · 9 Simulateurs · Inscription Gratuite',
+                    'it-IT': 'Suite Esclusiva · 3 Pilastri · 9 Simulatori · Registrazione Gratuita',
                   })}
                 </p>
               </div>
@@ -396,100 +452,165 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             </span>
             <span aria-hidden="true">·</span>
             <span>{activeEntryText.shortDesc}</span>
+            {activeRegistrant ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span
+                  data-testid="tools-registrant-status"
+                  className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400"
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': `Liberado para ${activeRegistrant.nome}`,
+                    'es-CL': `Habilitado para ${activeRegistrant.nome}`,
+                    'en-US': `Unlocked for ${activeRegistrant.nome}`,
+                    'fr-FR': `Débloqué pour ${activeRegistrant.nome}`,
+                    'it-IT': `Sbloccato per ${activeRegistrant.nome}`,
+                  })}
+                </span>
+              </>
+            ) : !isResolvingAccess ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-[#E5C77B]">
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Cadastro gratuito obrigatório',
+                    'es-CL': 'Registro gratuito obligatorio',
+                    'en-US': 'Free registration required',
+                    'fr-FR': 'Inscription gratuite requise',
+                    'it-IT': 'Registrazione gratuita obbligatoria',
+                  })}
+                </span>
+              </>
+            ) : null}
           </div>
-          <button
-            type="button"
-            onClick={handleCopyToolShareLink}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#60A5FA] text-xs font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
-          >
-            {copiedToolLink ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeRegistrant && activeRegistrant.authMethod === 'form' && (
+              <button
+                type="button"
+                data-testid="tools-switch-registration-btn"
+                onClick={handleSwitchRegistration}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-rose-400 dark:hover:border-rose-500/60 text-xs font-semibold text-[#4B5563] dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 {pickLocale({
-                  'pt-BR': 'Link copiado',
-                  'es-CL': 'Enlace copiado',
-                  'en-US': 'Link copied',
-                  'fr-FR': 'Lien copié',
-                  'it-IT': 'Link copiato',
+                  'pt-BR': 'Trocar cadastro',
+                  'es-CL': 'Cambiar registro',
+                  'en-US': 'Switch registration',
+                  'fr-FR': 'Changer de compte',
+                  'it-IT': 'Cambia registrazione',
                 })}
-              </>
-            ) : (
-              <>
-                <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-                {pickLocale({
-                  'pt-BR': 'Copiar link da ferramenta',
-                  'es-CL': 'Compartir esta herramienta',
-                  'en-US': 'Copy tool link',
-                  'fr-FR': 'Copier le lien',
-                  'it-IT': 'Copia link strumento',
-                })}
-              </>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={handleCopyToolShareLink}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#60A5FA] text-xs font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+            >
+              {copiedToolLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Link copiado',
+                    'es-CL': 'Enlace copiado',
+                    'en-US': 'Link copied',
+                    'fr-FR': 'Lien copié',
+                    'it-IT': 'Link copiato',
+                  })}
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Copiar link da ferramenta',
+                    'es-CL': 'Compartir esta herramienta',
+                    'en-US': 'Copy tool link',
+                    'fr-FR': 'Copier le lien',
+                    'it-IT': 'Copia link strumento',
+                  })}
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
-        {activeTool === 'quiz_visto' && (
-          <VisaQuizComparatorTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
+        {isResolvingAccess ? (
+          <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 sm:p-8">
+            <SkeletonBlock rows={4} />
+          </div>
+        ) : !isToolsUnlocked ? (
+          <ToolsRegistrationGate
+            activeTool={activeEntry}
+            onRegistered={handleRegistered}
           />
-        )}
-        {activeTool === 'residencia_fiscal' && (
-          <BrazilChileTaxResidencyTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'radar_risco' && (
-          <SermigRiskScannerTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'mapa_chile' && (
-          <ChileInteractiveMapExplorer
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'capital_total' && (
-          <TotalMoveCapitalSimulator
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'embarque' && (
-          <RelocationTimelinePlanner
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'cidades' && (
-          <ChileCityMatcherTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'renda' && (
-          <SalaryPurchasingPowerTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
-        )}
-        {activeTool === 'checklist' && (
-          <DocumentFeeEstimatorTool
-            whatsapp={empresa.whatsapp}
-            onNavigate={onNavigate}
-            onRequestPdf={setPdfDossier}
-          />
+        ) : (
+          <>
+            {activeTool === 'quiz_visto' && (
+              <VisaQuizComparatorTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'residencia_fiscal' && (
+              <BrazilChileTaxResidencyTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'radar_risco' && (
+              <SermigRiskScannerTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'mapa_chile' && (
+              <ChileInteractiveMapExplorer
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'capital_total' && (
+              <TotalMoveCapitalSimulator
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'embarque' && (
+              <RelocationTimelinePlanner
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'cidades' && (
+              <ChileCityMatcherTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'renda' && (
+              <SalaryPurchasingPowerTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+            {activeTool === 'checklist' && (
+              <DocumentFeeEstimatorTool
+                whatsapp={empresa.whatsapp}
+                onNavigate={onNavigate}
+                onRequestPdf={setPdfDossier}
+              />
+            )}
+          </>
         )}
 
         {/* Guided Next-Tool Progression Strip */}
@@ -609,6 +730,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       <LeadMagnetPdfModal
         open={Boolean(pdfDossier)}
         dossier={pdfDossier}
+        initialRegistrant={activeRegistrant}
         onClose={() => setPdfDossier(null)}
         onNavigate={onNavigate}
       />
