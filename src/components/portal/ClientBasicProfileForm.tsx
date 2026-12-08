@@ -189,6 +189,10 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
     setStatusMsg(null);
     setSaving(true);
     try {
+      const existingPassEmissao =
+        client?.passaporte && typeof client.passaporte === 'object' && 'emissao' in client.passaporte
+          ? ((client.passaporte as { emissao?: string }).emissao || '').trim()
+          : '';
       const formPayload = {
         nomeCompleto,
         whatsapp,
@@ -200,6 +204,9 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
         enderecoCompleto,
         profissao,
         escolaridade,
+        passaporte: existingPassEmissao
+          ? { numero: passaporteNumero, emissao: existingPassEmissao, validade: passaporteValidade }
+          : undefined,
         passaporteNumero,
         passaporteValidade,
         preferenciaContato,

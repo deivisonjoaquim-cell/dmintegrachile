@@ -1273,7 +1273,7 @@ service cloud.firestore {
         && (!('lgpdAceito' in data.diff(prev).affectedKeys()) || isOptBool(data, 'lgpdAceito'))
         && (!('lgpdAceitoEm' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdAceitoEm', 64))
         && (!('lgpdVersao' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdVersao', 30))
-        && isOptString(data, 'updatedAt', 64);
+        && (!('updatedAt' in data.diff(prev).affectedKeys()) || isOptString(data, 'updatedAt', 64));
     }
 
     function isValidCaseClientNpsUpdate(data) {
@@ -1640,19 +1640,21 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidClient(incoming())) ||
         (isClientAuth()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'updatedAt'])
+          && 'userId' in incoming()
+          && incoming().userId == request.auth.uid
+          && (!('userId' in existing()) || existing().userId == null || existing().userId == '' || existing().userId == request.auth.uid)
           && (
             ('email' in existing() && matchesSignedInEmail(existing().email)) ||
             (hasUserDoc() && isNonInactiveClientUserData(userDoc()) && 'clientId' in userDoc() && userDoc().clientId == clientId)
           )
-          && (!('userId' in existing()) || existing().userId == null || existing().userId == '' || existing().userId == request.auth.uid)
-          && incoming().userId == request.auth.uid
-          && isOptString(incoming(), 'updatedAt', 64)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'updatedAt'])) ||
-        ((isAuthorizedClientFor(clientId) || (isClientAuth() && (!hasUserDoc() || isNonInactiveClientUserData(userDoc()))))
+          && isOptString(incoming(), 'updatedAt', 64)) ||
+        (isClientAuth()
+          && (!hasUserDoc() || isNonInactiveClientUserData(userDoc()))
           && (
             ('userId' in existing() && existing().userId == request.auth.uid) ||
-            ('email' in existing() && matchesSignedInEmail(existing().email)) ||
-            (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId)
+            (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
+            ('email' in existing() && matchesSignedInEmail(existing().email))
           )
           && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'updatedAt'])
           && isValidClientSelfUpdate(incoming(), existing()))
@@ -2056,7 +2058,7 @@ service cloud.firestore {
       allow update: if isClientAuth() && isValidId(uid)
         && request.auth.uid == uid
         && isValidUserPresence(incoming(), uid)
-        && incoming().uid == existing().uid;
+        && (!('uid' in existing()) || incoming().uid == existing().uid);
       allow delete: if isValidId(uid) && ((isClientAuth() && request.auth.uid == uid) || isValidatedAdmin());
     }
   }
