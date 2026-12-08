@@ -220,6 +220,8 @@ export async function generateB2BDraftViaGemini(params: {
   regiao: string;
   nicho: string;
   siteOuRede?: string;
+  stage?: 'initial' | 'followup_1' | 'followup_2';
+  tone?: 'executivo' | 'consultivo' | 'direto';
 }): Promise<{ subject: string; body: string; model: string; provider?: string }> {
   const headers = await getAuthHeaders(true);
   const res = await fetch('/api/b2b/draft', {

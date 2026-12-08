@@ -1507,13 +1507,21 @@ app.post(
         regiao?: unknown;
         nicho?: unknown;
         siteOuRede?: unknown;
+        stage?: unknown;
+        tone?: unknown;
       };
+      const stage =
+        body.stage === 'followup_1' || body.stage === 'followup_2' ? body.stage : 'initial';
+      const tone =
+        body.tone === 'consultivo' || body.tone === 'direto' ? body.tone : 'executivo';
       const result = await generateSpanishB2BDraft({
         empresa: typeof body.empresa === 'string' ? body.empresa : '',
         responsavel: typeof body.responsavel === 'string' ? body.responsavel : '',
         regiao: typeof body.regiao === 'string' ? body.regiao : 'Chile',
         nicho: typeof body.nicho === 'string' ? body.nicho : 'Servicios Profesionales',
         siteOuRede: typeof body.siteOuRede === 'string' ? body.siteOuRede : undefined,
+        stage,
+        tone,
       });
       res.json({ ok: true, ...result });
     } catch (err) {
