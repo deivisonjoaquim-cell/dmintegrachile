@@ -1517,6 +1517,17 @@ export interface B2BProspectionAttachmentConfig {
   sizeBytes: number;
   uploadedAt: string;
   uploadedBy: string;
+  versionId?: string;
+  chunkCount?: number;
+  contentSha256?: string;
+}
+
+export interface B2BProspectionAttachmentChunk {
+  id: string;
+  versionId: string;
+  chunkIndex: number;
+  dataBase64: string;
+  createdAt: string;
 }
 
 export type AccessDeniedConflictOrigin =

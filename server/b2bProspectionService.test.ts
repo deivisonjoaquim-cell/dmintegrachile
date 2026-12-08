@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  clearPinnedB2BAttachment,
   getB2BMailTransportStatus,
+  getPinnedB2BAttachment,
+  PinnedAttachmentMissingError,
   plainTextToExecutiveHtml,
   savePinnedB2BAttachment,
   sendB2BProposalEmail,
@@ -23,6 +26,22 @@ test('getSmtpConfigFromEnv auto-detects Gmail SMTP host/port and strips spaces f
   assert.equal(cfg.secure, true);
   assert.equal(cfg.pass, 'abcdefghijklmnop');
   assert.equal(cfg.missingVars.length, 0);
+
+  const inferredCfg = getSmtpConfigFromEnv({
+    ADMIN_EMAILS: 'equipe@dmintegrachile.com, deivisonjoaquim@gmail.com',
+    GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+  });
+  assert.equal(inferredCfg.configured, true);
+  assert.equal(inferredCfg.user, 'deivisonjoaquim@gmail.com');
+  assert.equal(inferredCfg.host, 'smtp.gmail.com');
+  assert.equal(inferredCfg.pass, 'abcdefghijklmnop');
+
+  const missingUserStatus = getB2BMailTransportStatus({
+    GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+  });
+  assert.equal(missingUserStatus.ready, false);
+  assert.ok(missingUserStatus.missingVars.includes('GMAIL_USER'));
+  assert.match(missingUserStatus.hint, /GMAIL_USER/);
 });
 
 test('getB2BMailTransportStatus detects SMTP, Brevo, Resend, and unconfigured fallback cleanly', () => {
@@ -48,6 +67,46 @@ test('getB2BMailTransportStatus detects SMTP, Brevo, Resend, and unconfigured fa
   });
   assert.equal(resendStatus.ready, true);
   assert.equal(resendStatus.provider, 'resend');
+});
+
+test('getPinnedB2BAttachment recovers from in-memory cache if ephemeral disk files disappear and sendB2BProposalEmail enforces requirePinnedPdf', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2b-pdf-persist-'));
+  try {
+    savePinnedB2BAttachment({
+      uploadDir: tmpDir,
+      buffer: Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF', 'ascii'),
+      originalFilename: 'Apresentacao B2B.pdf',
+      uploadedBy: 'admin@dmintegrachile.com',
+    });
+
+    // Simulate ephemeral disk cleanup
+    fs.rmSync(path.join(tmpDir, 'b2b-attachments'), { recursive: true, force: true });
+
+    const recovered = getPinnedB2BAttachment(tmpDir);
+    assert.equal(recovered.config?.filename, 'Apresentacao B2B.pdf');
+    assert.ok(recovered.buffer && recovered.buffer.byteLength > 10);
+
+    // Explicit clear removes both disk and memory cache, triggering PinnedAttachmentMissingError when required
+    clearPinnedB2BAttachment(tmpDir);
+    await assert.rejects(
+      () =>
+        sendB2BProposalEmail({
+          to: 'contacto@araucaniapropiedades.cl',
+          subject: 'Propuesta B2B',
+          body: 'Estimado equipo, adjuntamos nuestra presentación oficial de alianza estratégica.',
+          uploadDir: tmpDir,
+          attachPinnedPdf: true,
+          requirePinnedPdf: true,
+          env: {
+            BREVO_API_KEY: 'xkeysib-test-key',
+          },
+        }),
+      (err: unknown) => err instanceof PinnedAttachmentMissingError && err.code === 'PINNED_PDF_MISSING',
+    );
+  } finally {
+    clearPinnedB2BAttachment(tmpDir);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('sendB2BProposalEmail dispatches via Brevo with pinned PDF attachment and escapes HTML safely', async () => {
@@ -100,6 +159,7 @@ test('sendB2BProposalEmail dispatches via Brevo with pinned PDF attachment and e
     const html = plainTextToExecutiveHtml('Visite https://dmintegrachile.vercel.app/parceiros');
     assert.match(html, /href="https:\/\/dmintegrachile\.vercel\.app\/parceiros"/);
   } finally {
+    clearPinnedB2BAttachment(tmpDir);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -1235,7 +1235,10 @@ service cloud.firestore {
 
     function isValidB2BProspectionConfig(data) {
       return data.keys().hasAll(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
-        && data.keys().hasOnly(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
+        && data.keys().hasOnly([
+          'id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy',
+          'versionId', 'chunkCount', 'contentSha256'
+        ])
         && data.id == 'default'
         && isReqString(data, 'filename', 4, 200)
         && isReqString(data, 'storedPath', 4, 200)
@@ -1243,7 +1246,25 @@ service cloud.firestore {
         && data.sizeBytes > 0
         && data.sizeBytes <= 10485760
         && isReqString(data, 'uploadedAt', 10, 64)
-        && isReqString(data, 'uploadedBy', 1, 200);
+        && isReqString(data, 'uploadedBy', 1, 200)
+        && (!('versionId' in data) || (data.versionId is string && data.versionId.size() >= 4 && data.versionId.size() <= 80 && data.versionId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 32))
+        && (!('contentSha256' in data) || (data.contentSha256 is string && data.contentSha256.size() == 64 && data.contentSha256.matches('^[a-f0-9]{64}$')));
+    }
+
+    function isValidB2BProspectionAttachmentChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'versionId', 'chunkIndex', 'dataBase64', 'createdAt'])
+        && data.keys().hasOnly(['id', 'versionId', 'chunkIndex', 'dataBase64', 'createdAt'])
+        && isReqString(data, 'id', 1, 64)
+        && data.id == chunkId
+        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && isReqString(data, 'versionId', 4, 80)
+        && data.versionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.chunkIndex is number
+        && data.chunkIndex >= 0
+        && data.chunkIndex < 32
+        && isReqString(data, 'dataBase64', 4, 650000)
+        && isReqString(data, 'createdAt', 10, 64);
     }
 
     // =========================================================================
@@ -2152,6 +2173,25 @@ service cloud.firestore {
         && isValidatedAdmin()
         && isValidB2BProspectionConfig(incoming());
       allow delete: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(configId) && configId == 'default'
+          && isValidId(chunkId)
+          && isValidatedAdmin()
+          && exists(/databases/$(database)/documents/b2bProspectionConfig/$(configId));
+        allow list: if isValidatedAdmin() && configId == 'default';
+        allow create, update: if isSignedIn() && isValidId(configId) && configId == 'default'
+          && isValidId(chunkId)
+          && isValidatedAdmin()
+          && isValidB2BProspectionAttachmentChunk(incoming(), chunkId)
+          && (
+            exists(/databases/$(database)/documents/b2bProspectionConfig/$(configId)) ||
+            existsAfter(/databases/$(database)/documents/b2bProspectionConfig/$(configId))
+          );
+        allow delete: if isSignedIn() && isValidId(configId) && configId == 'default'
+          && isValidId(chunkId)
+          && isValidatedAdmin();
+      }
     }
 
     // Real-time User Presence & Client Portal Activity Monitor (Owner write, Admin/Consultor read)

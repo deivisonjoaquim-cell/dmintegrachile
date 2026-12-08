@@ -93,6 +93,7 @@ import {
   getB2BMailTransportStatus,
   getPinnedB2BAttachment,
   MAX_B2B_PDF_BYTES,
+  PinnedAttachmentMissingError,
   savePinnedB2BAttachment,
   sendB2BProposalEmail,
   sendB2BTestEmail,
@@ -1578,15 +1579,19 @@ app.delete('/api/b2b/attachment', requireAuth, requireRole(['admin']), (_req: Au
 
 app.get('/api/b2b/attachment/download', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
   const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  if (!pinned.config || !pinned.filePath) {
-    res.status(404).json({ error: 'Nenhum PDF institucional fixado no servidor.' });
+  if (!pinned.config || (!pinned.filePath && !pinned.buffer)) {
+    res.status(404).json({ code: 'PINNED_PDF_MISSING', error: 'Nenhum PDF institucional fixado no servidor.' });
     return;
   }
   const safeName = pinned.config.filename.replace(/["\\\r\n]/g, '');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.sendFile(pinned.filePath);
+  if (pinned.filePath) {
+    res.sendFile(pinned.filePath);
+    return;
+  }
+  res.end(pinned.buffer);
 });
 
 app.post(
@@ -1731,6 +1736,7 @@ app.post(
         subject?: unknown;
         body?: unknown;
         attachPinnedPdf?: unknown;
+        requirePinnedPdf?: unknown;
         campaignId?: unknown;
         campaignName?: unknown;
         prospectId?: unknown;
@@ -1759,6 +1765,7 @@ app.post(
         body: typeof body.body === 'string' ? body.body : '',
         uploadDir: UPLOAD_DIR,
         attachPinnedPdf: body.attachPinnedPdf !== false,
+        requirePinnedPdf: body.requirePinnedPdf === true,
         trackingPixelUrl,
       });
 
@@ -1783,6 +1790,10 @@ app.post(
         trackingPixelActive: Boolean(trackingPixelUrl),
       });
     } catch (err) {
+      if (err instanceof PinnedAttachmentMissingError) {
+        res.status(409).json({ code: err.code, error: err.message });
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Falha ao disparar o e-mail B2B.';
       res.status(400).json({ error: message });
     }

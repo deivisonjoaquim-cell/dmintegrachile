@@ -11,6 +11,7 @@ import type {
   B2BDeliveryTransport,
   B2BFollowUpCampaign,
   B2BProspect,
+  B2BProspectionAttachmentChunk,
   B2BProspectionAttachmentConfig,
   B2BTrackedDeliveryRecord,
   B2BTrackingSummaryResponse,
@@ -21,12 +22,23 @@ import {
   type VerifiedProspectCandidate,
 } from '../utils/b2bProspection';
 import {
+  clearPinnedPdfFromLocalStore,
+  computePdfSha256Hex,
+  isValidPdfBytes,
+  loadPinnedPdfFromLocalStore,
+  MAX_B2B_PDF_CHUNKS,
+  reassemblePdfBytesFromChunks,
+  savePinnedPdfToLocalStore,
+  splitPdfBytesToChunks,
+  type StoredPinnedPdfRecord,
+} from '../utils/b2bPinnedPdfStorage';
+import {
   devE2eDeleteDocument,
   devE2eSaveDocument,
   getDevE2eDataset,
   isDevE2eActive,
 } from '../utils/devE2eBridge';
-import { safeGetDocs } from '../utils/firestoreQuotaGuard';
+import { safeGetDoc, safeGetDocs } from '../utils/firestoreQuotaGuard';
 
 export interface B2BMailStatus {
   ready: boolean;
@@ -176,6 +188,103 @@ export async function deleteB2BProspect(prospectId: string): Promise<void> {
   await deleteDoc(doc(db, B2B_PROSPECTS_COLLECTION, prospectId));
 }
 
+const B2B_CONFIG_CHUNKS_SUBCOLLECTION = 'chunks';
+let inFlightRehydratePromise: Promise<B2BProspectionAttachmentConfig | null> | null = null;
+
+async function uploadPdfBytesToServerOnly(
+  bytes: Uint8Array,
+  filename: string,
+): Promise<B2BProspectionAttachmentConfig> {
+  const safeBytes = new Uint8Array(bytes.byteLength);
+  safeBytes.set(bytes);
+  const blob = new Blob([safeBytes], { type: 'application/pdf' });
+  const file = new File([blob], filename || 'DM Integra Chile - Alianza B2B (ES).pdf', {
+    type: 'application/pdf',
+  });
+  const form = new FormData();
+  form.append('file', file);
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/attachment', {
+    method: 'POST',
+    headers,
+    body: form,
+  });
+  const data = await parseJsonOrThrow<{ ok: boolean; pinnedAttachment: B2BProspectionAttachmentConfig }>(res);
+  return data.pinnedAttachment;
+}
+
+async function loadPinnedPdfFromFirestoreCloud(): Promise<StoredPinnedPdfRecord | null> {
+  try {
+    const configSnap = await safeGetDoc(doc(db, B2B_CONFIG_COLLECTION, 'default'));
+    if (!configSnap.exists()) return null;
+    const config = configSnap.data() as B2BProspectionAttachmentConfig;
+    const expectedCount = Number(config.chunkCount || 0);
+    if (!Number.isFinite(expectedCount) || expectedCount <= 0) return null;
+
+    const chunksSnap = await safeGetDocs(
+      query(
+        collection(db, B2B_CONFIG_COLLECTION, 'default', B2B_CONFIG_CHUNKS_SUBCOLLECTION),
+        limit(MAX_B2B_PDF_CHUNKS),
+      ),
+    );
+    const chunks = chunksSnap.docs.map((d) => d.data() as B2BProspectionAttachmentChunk);
+    const bytes = reassemblePdfBytesFromChunks(chunks, config.versionId, expectedCount);
+    if (!bytes) return null;
+
+    const record: StoredPinnedPdfRecord = { config, bytes };
+    await savePinnedPdfToLocalStore(record);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+async function loadBestPersistedPinnedPdf(): Promise<StoredPinnedPdfRecord | null> {
+  const localRecord = await loadPinnedPdfFromLocalStore();
+  if (localRecord) return localRecord;
+  return loadPinnedPdfFromFirestoreCloud();
+}
+
+/**
+ * Automatically restores the persisted pinned PDF (IndexedDB -> Firestore chunks)
+ * back onto the ephemeral Express server container so it never disappears after
+ * restarts, cold starts, or tab switches.
+ */
+export async function rehydratePinnedPdfToServer(): Promise<B2BProspectionAttachmentConfig | null> {
+  if (isDevE2eActive()) return null;
+  if (inFlightRehydratePromise) return inFlightRehydratePromise;
+
+  const task = (async (): Promise<B2BProspectionAttachmentConfig | null> => {
+    const persisted = await loadBestPersistedPinnedPdf();
+    if (!persisted) return null;
+    try {
+      const serverConfig = await uploadPdfBytesToServerOnly(
+        persisted.bytes,
+        persisted.config.filename,
+      );
+      const merged: B2BProspectionAttachmentConfig = {
+        ...persisted.config,
+        ...serverConfig,
+        versionId: persisted.config.versionId,
+        chunkCount: persisted.config.chunkCount,
+        contentSha256: persisted.config.contentSha256,
+      };
+      await savePinnedPdfToLocalStore({ config: merged, bytes: persisted.bytes });
+      return merged;
+    } catch {
+      // Keep persisted config visible so user still sees the pinned PDF and can retry/download
+      return persisted.config;
+    }
+  })();
+
+  inFlightRehydratePromise = task;
+  try {
+    return await task;
+  } finally {
+    inFlightRehydratePromise = null;
+  }
+}
+
 export async function fetchB2BServerStatus(): Promise<B2BServerStatusResponse> {
   if (isDevE2eActive()) {
     const configDocs = (getDevE2eDataset()[B2B_CONFIG_COLLECTION] || []) as B2BProspectionAttachmentConfig[];
@@ -204,7 +313,19 @@ export async function fetchB2BServerStatus(): Promise<B2BServerStatusResponse> {
 
   const headers = await getAuthHeaders(false);
   const res = await fetch('/api/b2b/status', { headers });
-  return parseJsonOrThrow<B2BServerStatusResponse>(res);
+  const status = await parseJsonOrThrow<B2BServerStatusResponse>(res);
+
+  if (!status.pinnedAttachment) {
+    const restored = await rehydratePinnedPdfToServer();
+    if (restored) {
+      return {
+        ...status,
+        pinnedAttachment: restored,
+      };
+    }
+  }
+
+  return status;
 }
 
 export async function searchB2BLeadsViaGemini(params: {
@@ -254,25 +375,63 @@ export async function uploadPinnedB2BPdf(file: File): Promise<B2BProspectionAtta
     return cfg;
   }
 
-  const form = new FormData();
-  form.append('file', file);
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/attachment', {
-    method: 'POST',
-    headers,
-    body: form,
-  });
-  const data = await parseJsonOrThrow<{ ok: boolean; pinnedAttachment: B2BProspectionAttachmentConfig }>(res);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isValidPdfBytes(bytes)) {
+    throw new Error('Arquivo inválido. Envie um PDF válido (até 10 MB).');
+  }
+
+  const serverConfig = await uploadPdfBytesToServerOnly(bytes, file.name);
+  const versionId = `v_${Date.now()}`;
+  const contentSha256 = await computePdfSha256Hex(bytes);
+  const chunks = splitPdfBytesToChunks(bytes, versionId, serverConfig.uploadedAt);
+
+  const enrichedConfig: B2BProspectionAttachmentConfig = {
+    ...serverConfig,
+    versionId,
+    chunkCount: chunks.length,
+    ...(contentSha256 ? { contentSha256 } : {}),
+  };
+
+  // 1. Immediate durable browser cache (IndexedDB — 0 Firestore reads on future reloads)
+  await savePinnedPdfToLocalStore({ config: enrichedConfig, bytes });
+
+  // 2. Cross-device / post-restart cloud backup in Firestore (bounded chunks <= 500 KB base64)
   try {
     await setDoc(
       doc(db, B2B_CONFIG_COLLECTION, 'default'),
-      stripUndefined(data.pinnedAttachment as unknown as Record<string, unknown>),
+      stripUndefined(enrichedConfig as unknown as Record<string, unknown>),
       { merge: false },
     );
+
+    const existingChunksSnap = await safeGetDocs(
+      query(
+        collection(db, B2B_CONFIG_COLLECTION, 'default', B2B_CONFIG_CHUNKS_SUBCOLLECTION),
+        limit(MAX_B2B_PDF_CHUNKS),
+      ),
+    ).catch(() => null);
+
+    await Promise.all(
+      chunks.map((chunk) =>
+        setDoc(
+          doc(db, B2B_CONFIG_COLLECTION, 'default', B2B_CONFIG_CHUNKS_SUBCOLLECTION, chunk.id),
+          chunk,
+          { merge: false },
+        ),
+      ),
+    );
+
+    if (existingChunksSnap) {
+      const keepIds = new Set(chunks.map((c) => c.id));
+      const staleDocs = existingChunksSnap.docs.filter((d) => !keepIds.has(d.id));
+      if (staleDocs.length > 0) {
+        await Promise.all(staleDocs.map((d) => deleteDoc(d.ref).catch(() => undefined)));
+      }
+    }
   } catch {
-    // Server disk metadata remains authoritative even if Firestore metadata sync is skipped
+    // IndexedDB + Server cache still keep the PDF available immediately
   }
-  return data.pinnedAttachment;
+
+  return enrichedConfig;
 }
 
 export async function removePinnedB2BPdf(): Promise<void> {
@@ -280,6 +439,7 @@ export async function removePinnedB2BPdf(): Promise<void> {
     devE2eDeleteDocument(B2B_CONFIG_COLLECTION, 'default');
     return;
   }
+  await clearPinnedPdfFromLocalStore();
   const headers = await getAuthHeaders(false);
   const res = await fetch('/api/b2b/attachment', {
     method: 'DELETE',
@@ -287,6 +447,15 @@ export async function removePinnedB2BPdf(): Promise<void> {
   });
   await parseJsonOrThrow<{ ok: boolean }>(res);
   try {
+    const existingChunksSnap = await safeGetDocs(
+      query(
+        collection(db, B2B_CONFIG_COLLECTION, 'default', B2B_CONFIG_CHUNKS_SUBCOLLECTION),
+        limit(MAX_B2B_PDF_CHUNKS),
+      ),
+    ).catch(() => null);
+    if (existingChunksSnap && existingChunksSnap.docs.length > 0) {
+      await Promise.all(existingChunksSnap.docs.map((d) => deleteDoc(d.ref).catch(() => undefined)));
+    }
     await deleteDoc(doc(db, B2B_CONFIG_COLLECTION, 'default'));
   } catch {
     // Ignore missing Firestore config doc
@@ -437,16 +606,44 @@ export async function sendB2BEmailViaServer(params: {
   stepOrder?: number;
   stepTitle?: string;
 }): Promise<B2BSendEmailResult> {
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/send', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(params),
-  });
+  const sendOnce = async () => {
+    const headers = await getAuthHeaders(true);
+    return fetch('/api/b2b/send', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...params,
+        requirePinnedPdf: params.attachPinnedPdf,
+      }),
+    });
+  };
+
+  let res = await sendOnce();
+  if (res.status === 409 && params.attachPinnedPdf) {
+    const payload = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+    if (payload.code === 'PINNED_PDF_MISSING') {
+      const restored = await rehydratePinnedPdfToServer();
+      if (restored) {
+        res = await sendOnce();
+      } else {
+        throw new Error(
+          payload.error ||
+            'O PDF institucional fixado não está disponível no servidor. Clique em "Fixar PDF" para reenviá-lo.',
+        );
+      }
+    } else {
+      throw new Error(payload.error || `Erro HTTP ${res.status} ao comunicar com o servidor.`);
+    }
+  }
   return parseJsonOrThrow<B2BSendEmailResult>(res);
 }
 
 export async function sendB2BTestEmailViaServer(to?: string): Promise<B2BTestEmailResult> {
+  // Ensure the server container has our persisted PDF before running the live test email
+  const local = await loadPinnedPdfFromLocalStore();
+  if (local) {
+    await uploadPdfBytesToServerOnly(local.bytes, local.config.filename).catch(() => undefined);
+  }
   const headers = await getAuthHeaders(true);
   const res = await fetch('/api/b2b/test-mail', {
     method: 'POST',
@@ -459,11 +656,21 @@ export async function sendB2BTestEmailViaServer(to?: string): Promise<B2BTestEma
 export async function downloadPinnedB2BPdf(filename: string): Promise<void> {
   const headers = await getAuthHeaders(false);
   const res = await fetch('/api/b2b/attachment/download', { headers });
-  if (!res.ok) {
-    const payload = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(payload.error || 'Não foi possível baixar o PDF institucional.');
+  let blob: Blob;
+  if (res.ok) {
+    blob = await res.blob();
+  } else {
+    const persisted = await loadBestPersistedPinnedPdf();
+    if (!persisted) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(payload.error || 'Não foi possível baixar o PDF institucional.');
+    }
+    const copy = new Uint8Array(persisted.bytes.byteLength);
+    copy.set(persisted.bytes);
+    blob = new Blob([copy], { type: 'application/pdf' });
+    // Opportunistically restore to the server container in the background
+    void uploadPdfBytesToServerOnly(persisted.bytes, persisted.config.filename).catch(() => undefined);
   }
-  const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = blobUrl;

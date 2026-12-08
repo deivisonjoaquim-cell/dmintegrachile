@@ -13,6 +13,21 @@ export const MAX_B2B_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 const META_FILENAME = 'pinned-attachment.json';
 const STORED_PDF_FILENAME = 'dm-integra-alianza-b2b.pdf';
 
+export class PinnedAttachmentMissingError extends Error {
+  readonly code = 'PINNED_PDF_MISSING';
+  constructor(
+    message = 'O PDF institucional fixado não foi encontrado no cache temporário do servidor. Reenvie ou aguarde a ressincronização automática antes de disparar.',
+  ) {
+    super(message);
+    this.name = 'PinnedAttachmentMissingError';
+  }
+}
+
+const memoryPinnedStore = new Map<
+  string,
+  { config: B2BProspectionAttachmentConfig; buffer: Buffer }
+>();
+
 export function getB2BAttachmentsDir(uploadDir: string): string {
   const dir = path.resolve(uploadDir, 'b2b-attachments');
   try {
@@ -50,8 +65,6 @@ export function savePinnedB2BAttachment(params: {
   const pdfPath = assertPathInsideBaseDir(path.join(dir, STORED_PDF_FILENAME), dir);
   const metaPath = assertPathInsideBaseDir(path.join(dir, META_FILENAME), dir);
 
-  fs.writeFileSync(pdfPath, params.buffer);
-
   const config: B2BProspectionAttachmentConfig = {
     id: 'default',
     filename: sanitizePdfDisplayFilename(params.originalFilename),
@@ -61,37 +74,66 @@ export function savePinnedB2BAttachment(params: {
     uploadedBy: params.uploadedBy.slice(0, 180),
   };
 
-  fs.writeFileSync(metaPath, JSON.stringify(config, null, 2), 'utf8');
+  // Always retain an in-memory copy so transient disk/tmp resets never drop the PDF mid-process
+  memoryPinnedStore.set(dir, {
+    config,
+    buffer: Buffer.from(params.buffer),
+  });
+
+  try {
+    fs.writeFileSync(pdfPath, params.buffer);
+    fs.writeFileSync(metaPath, JSON.stringify(config, null, 2), 'utf8');
+  } catch {
+    // Even if ephemeral disk is read-only or unavailable, in-memory cache keeps dispatch operational
+  }
   return config;
 }
 
 export function getPinnedB2BAttachment(uploadDir: string): {
   config: B2BProspectionAttachmentConfig | null;
   filePath: string | null;
+  buffer: Buffer | null;
 } {
   const dir = getB2BAttachmentsDir(uploadDir);
   const metaPath = assertPathInsideBaseDir(path.join(dir, META_FILENAME), dir);
   const pdfPath = assertPathInsideBaseDir(path.join(dir, STORED_PDF_FILENAME), dir);
 
-  if (!fs.existsSync(metaPath) || !fs.existsSync(pdfPath)) {
-    return { config: null, filePath: null };
+  if (fs.existsSync(metaPath) && fs.existsSync(pdfPath)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as B2BProspectionAttachmentConfig;
+      const resolvedPdf = assertPathInsideBaseDir(
+        path.join(dir, path.basename(raw.storedPath || STORED_PDF_FILENAME)),
+        dir,
+      );
+      if (fs.existsSync(resolvedPdf)) {
+        const buffer = fs.readFileSync(resolvedPdf);
+        if (isValidPdfBuffer(buffer)) {
+          memoryPinnedStore.set(dir, { config: raw, buffer });
+          return { config: raw, filePath: resolvedPdf, buffer };
+        }
+      }
+    } catch {
+      // Fall through to in-memory cache
+    }
   }
 
-  try {
-    const raw = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as B2BProspectionAttachmentConfig;
-    const resolvedPdf = assertPathInsideBaseDir(
-      path.join(dir, path.basename(raw.storedPath || STORED_PDF_FILENAME)),
-      dir,
-    );
-    if (!fs.existsSync(resolvedPdf)) return { config: null, filePath: null };
-    return { config: raw, filePath: resolvedPdf };
-  } catch {
-    return { config: null, filePath: null };
+  const cached = memoryPinnedStore.get(dir);
+  if (cached && isValidPdfBuffer(cached.buffer)) {
+    try {
+      fs.writeFileSync(pdfPath, cached.buffer);
+      fs.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), 'utf8');
+      return { config: cached.config, filePath: pdfPath, buffer: cached.buffer };
+    } catch {
+      return { config: cached.config, filePath: null, buffer: cached.buffer };
+    }
   }
+
+  return { config: null, filePath: null, buffer: null };
 }
 
 export function clearPinnedB2BAttachment(uploadDir: string): void {
   const dir = getB2BAttachmentsDir(uploadDir);
+  memoryPinnedStore.delete(dir);
   const metaPath = assertPathInsideBaseDir(path.join(dir, META_FILENAME), dir);
   const pdfPath = assertPathInsideBaseDir(path.join(dir, STORED_PDF_FILENAME), dir);
   try {
@@ -157,11 +199,14 @@ export function getB2BMailTransportStatus(
     };
   }
 
+  const hasGmailPassOnly = Boolean((env.GMAIL_APP_PASSWORD || '').trim()) && smtp.missingVars.includes('GMAIL_USER');
   return {
     ready: false,
     provider: 'none',
     fromLabel: '',
-    hint: 'Envio assistido via Gmail Web pronto agora. Para envio automático direto com PDF anexado, configure SMTP_USER + SMTP_PASS (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.',
+    hint: hasGmailPassOnly
+      ? 'GMAIL_APP_PASSWORD detectada! Falta apenas definir GMAIL_USER com seu e-mail Gmail em Settings > Secrets para ativar o envio automático com PDF.'
+      : 'Envio assistido via Gmail Web pronto agora. Para envio automático direto com PDF anexado, configure GMAIL_USER + GMAIL_APP_PASSWORD (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.',
     missingVars: smtp.missingVars,
   };
 }
@@ -261,6 +306,7 @@ export async function sendB2BProposalEmail(params: {
   body: string;
   uploadDir: string;
   attachPinnedPdf?: boolean;
+  requirePinnedPdf?: boolean;
   trackingPixelUrl?: string | null;
   env?: Record<string, string | undefined>;
   fetchFn?: typeof fetch;
@@ -295,9 +341,11 @@ export async function sendB2BProposalEmail(params: {
   let attachedFilename: string | null = null;
   if (params.attachPinnedPdf !== false) {
     const pinned = getPinnedB2BAttachment(params.uploadDir);
-    if (pinned.config && pinned.filePath) {
-      attachmentBuffer = fs.readFileSync(pinned.filePath);
+    if (pinned.config && pinned.buffer) {
+      attachmentBuffer = pinned.buffer;
       attachedFilename = pinned.config.filename;
+    } else if (params.requirePinnedPdf) {
+      throw new PinnedAttachmentMissingError();
     }
   }
 

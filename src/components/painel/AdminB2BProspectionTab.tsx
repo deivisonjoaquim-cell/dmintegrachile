@@ -43,6 +43,7 @@ import {
   fetchB2BServerStatus,
   fetchB2BTrackingSummary,
   generateB2BDraftViaGemini,
+  rehydratePinnedPdfToServer,
   removePinnedB2BPdf,
   saveB2BProspect,
   searchB2BLeadsViaGemini,
@@ -53,6 +54,10 @@ import {
   type B2BGroundingSource,
   type B2BMailStatus,
 } from '../../services/b2bProspectionClient';
+import {
+  getAttachPdfPreference,
+  setAttachPdfPreference,
+} from '../../utils/b2bPinnedPdfStorage';
 import { makeId, syncPartnerAndPublic } from '../../services/firestoreService';
 import type {
   B2BDeliveryTransport,
@@ -253,7 +258,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [draftBody, setDraftBody] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
-  const [attachPdfEnabled, setAttachPdfEnabled] = useState(true);
+  const [attachPdfEnabled, setAttachPdfEnabled] = useState<boolean>(() => getAttachPdfPreference());
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [convertingId, setConvertingId] = useState<string | null>(null);
@@ -298,7 +303,15 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       if (statusRes) {
         setMailStatus(statusRes.mail);
         setEngineStatus(statusRes.engine || null);
-        setPinnedAttachment(statusRes.pinnedAttachment);
+        if (statusRes.pinnedAttachment) {
+          setPinnedAttachment(statusRes.pinnedAttachment);
+        } else {
+          const restored = await rehydratePinnedPdfToServer().catch(() => null);
+          setPinnedAttachment(restored);
+        }
+      } else {
+        const restored = await rehydratePinnedPdfToServer().catch(() => null);
+        if (restored) setPinnedAttachment(restored);
       }
       if (summaryRes) {
         setTrackingSummary(summaryRes);
@@ -1193,7 +1206,10 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       const cfg = await uploadPinnedB2BPdf(file);
       setPinnedAttachment(cfg);
       setAttachPdfEnabled(true);
-      setFeedback(`PDF institucional "${cfg.filename}" fixado e pronto para anexo automático nos disparos.`);
+      setAttachPdfPreference(true);
+      setFeedback(
+        `PDF institucional "${cfg.filename}" fixado com persistência em nuvem — permanecerá pronto para todos os envios.`,
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao enviar PDF institucional.');
     } finally {
@@ -1980,7 +1996,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   1. Gmail Direto (Grátis · até 500/dia)
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Gere uma Senha de App (16 dígitos) em Conta Google &gt; Segurança &gt; Senhas de app:
+                  Gere uma Senha de App (16 dígitos) em Conta Google &gt; Segurança &gt; Senhas de app e salve estes 2 segredos em <strong>Settings &gt; Secrets</strong> (pode colar com ou sem espaços):
                 </p>
                 <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
                   GMAIL_USER · GMAIL_APP_PASSWORD
@@ -2818,16 +2834,26 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0A1220] px-3.5 py-2 text-xs self-end">
                       {pinnedAttachment ? (
-                        <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={attachPdfEnabled}
-                            onChange={(e) => setAttachPdfEnabled(e.target.checked)}
-                            className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                          />
-                          <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B] shrink-0" />
-                          <span className="font-medium truncate">{pinnedAttachment.filename}</span>
-                        </label>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={attachPdfEnabled}
+                              onChange={(e) => {
+                                setAttachPdfEnabled(e.target.checked);
+                                setAttachPdfPreference(e.target.checked);
+                              }}
+                              className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
+                            />
+                            <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B] shrink-0" />
+                            <span className="font-medium truncate">{pinnedAttachment.filename}</span>
+                          </label>
+                          {!mailStatus?.ready && (
+                            <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                              (anexo automático requer GMAIL_USER + GMAIL_APP_PASSWORD em Settings &gt; Secrets)
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
                           Fixe o PDF no topo para anexar automaticamente.

@@ -121,11 +121,23 @@ export interface SmtpVerificationResult {
   message: string;
 }
 
+function extractGmailAddress(raw?: string): string {
+  if (!raw) return '';
+  const match = raw.match(/([a-zA-Z0-9._%+-]+@(?:gmail|googlemail)\.com)\b/i);
+  return match ? match[1].trim().toLowerCase() : '';
+}
+
 export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = process.env): SmtpRuntimeConfig {
-  const user = (env.SMTP_USER || env.GMAIL_USER || '').trim();
+  const hasGmailAppPass = Boolean((env.GMAIL_APP_PASSWORD || '').trim());
+  const explicitUser = (env.SMTP_USER || env.GMAIL_USER || '').trim();
+  const inferredGmailUser =
+    !explicitUser && hasGmailAppPass
+      ? extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS)
+      : '';
+  const user = explicitUser || inferredGmailUser;
   const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
   const rawHost = (env.SMTP_HOST || '').trim();
-  const host = rawHost || (isGmailUser ? 'smtp.gmail.com' : '');
+  const host = rawHost || (isGmailUser || hasGmailAppPass ? 'smtp.gmail.com' : '');
   const isGmailHost = host.toLowerCase().includes('gmail.com');
 
   const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
@@ -136,7 +148,7 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
 
   const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || '').trim();
   // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
-  const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
+  const pass = isGmailHost || hasGmailAppPass ? rawPass.replace(/\s+/g, '') : rawPass;
 
   const from = (
     env.SMTP_FROM ||
@@ -150,7 +162,7 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
 
   const missingVars: string[] = [];
   if (!host) missingVars.push('SMTP_HOST');
-  if (!user) missingVars.push('SMTP_USER');
+  if (!user) missingVars.push(hasGmailAppPass ? 'GMAIL_USER' : 'SMTP_USER');
   if (!pass) missingVars.push('SMTP_PASS');
   const configured = missingVars.length === 0;
   return {

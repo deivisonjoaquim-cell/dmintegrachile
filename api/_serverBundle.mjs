@@ -4004,11 +4004,19 @@ function renderEmailTemplatePreview(params) {
 }
 
 // server/emailReminderService.ts
+function extractGmailAddress(raw) {
+  if (!raw) return "";
+  const match = raw.match(/([a-zA-Z0-9._%+-]+@(?:gmail|googlemail)\.com)\b/i);
+  return match ? match[1].trim().toLowerCase() : "";
+}
 function getSmtpConfigFromEnv(env = process.env) {
-  const user = (env.SMTP_USER || env.GMAIL_USER || "").trim();
+  const hasGmailAppPass = Boolean((env.GMAIL_APP_PASSWORD || "").trim());
+  const explicitUser = (env.SMTP_USER || env.GMAIL_USER || "").trim();
+  const inferredGmailUser = !explicitUser && hasGmailAppPass ? extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS) : "";
+  const user = explicitUser || inferredGmailUser;
   const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
   const rawHost = (env.SMTP_HOST || "").trim();
-  const host = rawHost || (isGmailUser ? "smtp.gmail.com" : "");
+  const host = rawHost || (isGmailUser || hasGmailAppPass ? "smtp.gmail.com" : "");
   const isGmailHost = host.toLowerCase().includes("gmail.com");
   const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
   const portRaw = Number(env.SMTP_PORT || String(defaultPort));
@@ -4016,7 +4024,7 @@ function getSmtpConfigFromEnv(env = process.env) {
   const secureEnv = (env.SMTP_SECURE || "").trim().toLowerCase();
   const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
   const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || "").trim();
-  const pass = isGmailHost ? rawPass.replace(/\s+/g, "") : rawPass;
+  const pass = isGmailHost || hasGmailAppPass ? rawPass.replace(/\s+/g, "") : rawPass;
   const from = (env.SMTP_FROM || (user ? `D&M Integra Chile <${user}>` : "D&M Integra Chile <noreply@dmintegrachile.com>")).trim();
   const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
   const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
@@ -4025,7 +4033,7 @@ function getSmtpConfigFromEnv(env = process.env) {
   const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
   const missingVars = [];
   if (!host) missingVars.push("SMTP_HOST");
-  if (!user) missingVars.push("SMTP_USER");
+  if (!user) missingVars.push(hasGmailAppPass ? "GMAIL_USER" : "SMTP_USER");
   if (!pass) missingVars.push("SMTP_PASS");
   const configured = missingVars.length === 0;
   return {
@@ -9078,6 +9086,14 @@ import path7 from "node:path";
 var MAX_B2B_PDF_BYTES = 10 * 1024 * 1024;
 var META_FILENAME = "pinned-attachment.json";
 var STORED_PDF_FILENAME = "dm-integra-alianza-b2b.pdf";
+var PinnedAttachmentMissingError = class extends Error {
+  constructor(message = "O PDF institucional fixado n\xE3o foi encontrado no cache tempor\xE1rio do servidor. Reenvie ou aguarde a ressincroniza\xE7\xE3o autom\xE1tica antes de disparar.") {
+    super(message);
+    this.code = "PINNED_PDF_MISSING";
+    this.name = "PinnedAttachmentMissingError";
+  }
+};
+var memoryPinnedStore = /* @__PURE__ */ new Map();
 function getB2BAttachmentsDir(uploadDir) {
   const dir = path7.resolve(uploadDir, "b2b-attachments");
   try {
@@ -9104,7 +9120,6 @@ function savePinnedB2BAttachment(params) {
   const dir = getB2BAttachmentsDir(params.uploadDir);
   const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
   const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
-  fs7.writeFileSync(pdfPath, params.buffer);
   const config = {
     id: "default",
     filename: sanitizePdfDisplayFilename(params.originalFilename),
@@ -9113,30 +9128,53 @@ function savePinnedB2BAttachment(params) {
     uploadedAt: (/* @__PURE__ */ new Date()).toISOString(),
     uploadedBy: params.uploadedBy.slice(0, 180)
   };
-  fs7.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
+  memoryPinnedStore.set(dir, {
+    config,
+    buffer: Buffer.from(params.buffer)
+  });
+  try {
+    fs7.writeFileSync(pdfPath, params.buffer);
+    fs7.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
+  } catch {
+  }
   return config;
 }
 function getPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
   const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
   const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
-  if (!fs7.existsSync(metaPath) || !fs7.existsSync(pdfPath)) {
-    return { config: null, filePath: null };
+  if (fs7.existsSync(metaPath) && fs7.existsSync(pdfPath)) {
+    try {
+      const raw = JSON.parse(fs7.readFileSync(metaPath, "utf8"));
+      const resolvedPdf = assertPathInsideBaseDir(
+        path7.join(dir, path7.basename(raw.storedPath || STORED_PDF_FILENAME)),
+        dir
+      );
+      if (fs7.existsSync(resolvedPdf)) {
+        const buffer = fs7.readFileSync(resolvedPdf);
+        if (isValidPdfBuffer(buffer)) {
+          memoryPinnedStore.set(dir, { config: raw, buffer });
+          return { config: raw, filePath: resolvedPdf, buffer };
+        }
+      }
+    } catch {
+    }
   }
-  try {
-    const raw = JSON.parse(fs7.readFileSync(metaPath, "utf8"));
-    const resolvedPdf = assertPathInsideBaseDir(
-      path7.join(dir, path7.basename(raw.storedPath || STORED_PDF_FILENAME)),
-      dir
-    );
-    if (!fs7.existsSync(resolvedPdf)) return { config: null, filePath: null };
-    return { config: raw, filePath: resolvedPdf };
-  } catch {
-    return { config: null, filePath: null };
+  const cached = memoryPinnedStore.get(dir);
+  if (cached && isValidPdfBuffer(cached.buffer)) {
+    try {
+      fs7.writeFileSync(pdfPath, cached.buffer);
+      fs7.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), "utf8");
+      return { config: cached.config, filePath: pdfPath, buffer: cached.buffer };
+    } catch {
+      return { config: cached.config, filePath: null, buffer: cached.buffer };
+    }
   }
+  return { config: null, filePath: null, buffer: null };
 }
 function clearPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
+  memoryPinnedStore.delete(dir);
   const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
   const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
   try {
@@ -9178,11 +9216,12 @@ function getB2BMailTransportStatus(env = process.env) {
       missingVars: []
     };
   }
+  const hasGmailPassOnly = Boolean((env.GMAIL_APP_PASSWORD || "").trim()) && smtp.missingVars.includes("GMAIL_USER");
   return {
     ready: false,
     provider: "none",
     fromLabel: "",
-    hint: "Envio assistido via Gmail Web pronto agora. Para envio autom\xE1tico direto com PDF anexado, configure SMTP_USER + SMTP_PASS (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.",
+    hint: hasGmailPassOnly ? "GMAIL_APP_PASSWORD detectada! Falta apenas definir GMAIL_USER com seu e-mail Gmail em Settings > Secrets para ativar o envio autom\xE1tico com PDF." : "Envio assistido via Gmail Web pronto agora. Para envio autom\xE1tico direto com PDF anexado, configure GMAIL_USER + GMAIL_APP_PASSWORD (Senha de App do Gmail), BREVO_API_KEY ou RESEND_API_KEY em Settings > Secrets.",
     missingVars: smtp.missingVars
   };
 }
@@ -9264,9 +9303,11 @@ async function sendB2BProposalEmail(params) {
   let attachedFilename = null;
   if (params.attachPinnedPdf !== false) {
     const pinned = getPinnedB2BAttachment(params.uploadDir);
-    if (pinned.config && pinned.filePath) {
-      attachmentBuffer = fs7.readFileSync(pinned.filePath);
+    if (pinned.config && pinned.buffer) {
+      attachmentBuffer = pinned.buffer;
       attachedFilename = pinned.config.filename;
+    } else if (params.requirePinnedPdf) {
+      throw new PinnedAttachmentMissingError();
     }
   }
   const smtp = getSmtpConfigFromEnv(env);
@@ -10962,15 +11003,19 @@ app.delete("/api/b2b/attachment", requireAuth, requireRole(["admin"]), (_req, re
 });
 app.get("/api/b2b/attachment/download", requireAuth, requireRole(["admin"]), (_req, res) => {
   const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  if (!pinned.config || !pinned.filePath) {
-    res.status(404).json({ error: "Nenhum PDF institucional fixado no servidor." });
+  if (!pinned.config || !pinned.filePath && !pinned.buffer) {
+    res.status(404).json({ code: "PINNED_PDF_MISSING", error: "Nenhum PDF institucional fixado no servidor." });
     return;
   }
   const safeName = pinned.config.filename.replace(/["\\\r\n]/g, "");
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.sendFile(pinned.filePath);
+  if (pinned.filePath) {
+    res.sendFile(pinned.filePath);
+    return;
+  }
+  res.end(pinned.buffer);
 });
 app.post(
   "/api/b2b/test-mail",
@@ -11098,6 +11143,7 @@ app.post(
         body: typeof body.body === "string" ? body.body : "",
         uploadDir: UPLOAD_DIR,
         attachPinnedPdf: body.attachPinnedPdf !== false,
+        requirePinnedPdf: body.requirePinnedPdf === true,
         trackingPixelUrl
       });
       registerB2BTrackedDelivery(UPLOAD_DIR, {
@@ -11120,6 +11166,10 @@ app.post(
         trackingPixelActive: Boolean(trackingPixelUrl)
       });
     } catch (err) {
+      if (err instanceof PinnedAttachmentMissingError) {
+        res.status(409).json({ code: err.code, error: err.message });
+        return;
+      }
       const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
       res.status(400).json({ error: message });
     }
