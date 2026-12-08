@@ -51,6 +51,7 @@ import { QuickConsultantChat } from '../components/portal/QuickConsultantChat';
 import { ChileFirst90DaysGuide } from '../components/portal/ChileFirst90DaysGuide';
 import { FamilyPortalSummaryCard } from '../components/portal/FamilyPortalSummaryCard';
 import { SecureDocumentUploadSection } from '../components/portal/SecureDocumentUploadSection';
+import { ClientBasicProfileForm } from '../components/portal/ClientBasicProfileForm';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
@@ -121,11 +122,11 @@ import {
   buildBudgetDecisionPatch,
   buildCaseNpsPatch,
   buildClientLgpdAcceptancePatch,
-  buildClientPersonalDataPatch,
   buildFinancialReceiptPatch,
   buildGeneratedDocCanvasSignaturePatch,
   buildGeneratedDocPdfSignaturePatch,
   buildGeneratedDocReadConfirmPatch,
+  computeBasicProfileCompleteness,
   type ClientSignaturePatchMeta,
 } from '../utils/clientPortalPatches';
 import { formatSignatureHashShort, getSignatureMethodLabel } from '../utils/contractSignature';
@@ -176,7 +177,6 @@ import {
   formatCurrency,
   formatDateBR,
   formatDateTimeBR,
-  maskPhoneBR,
   sanitizeHtml,
 } from '../utils/formatters';
 import {
@@ -292,11 +292,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   pushActiveRef.current = pushActive;
   pushPrefsRef.current = pushPrefs;
 
-  // Edição de dados próprios e dependentes
-  const [editNome, setEditNome] = useState('');
-  const [editWhats, setEditWhats] = useState('');
-  const [editEndereco, setEditEndereco] = useState('');
-  const [editProfissao, setEditProfissao] = useState('');
   const [npsNota, setNpsNota] = useState(5);
   const [npsComent, setNpsComent] = useState('');
   const [showPortalRadar, setShowPortalRadar] = useState(false);
@@ -315,7 +310,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     prefillMessage?: string;
   }>({ nonce: 0 });
   const [mobileUtilityOpen, setMobileUtilityOpen] = useState(false);
-  const [preContractTab, setPreContractTab] = useState<'resumo' | 'custos' | 'parceiros'>('resumo');
+  const [preContractTab, setPreContractTab] = useState<'resumo' | 'dados' | 'custos' | 'parceiros'>('resumo');
   const mobileUtilityRef = useRef<HTMLDivElement | null>(null);
   const pdfMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -399,10 +394,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   useEffect(() => {
     if (portalClient) {
       setClient(portalClient);
-      setEditNome((prev) => prev || portalClient.nomeCompleto || '');
-      setEditWhats((prev) => prev || portalClient.whatsapp || '');
-      setEditEndereco((prev) => prev || portalClient.enderecoCompleto || '');
-      setEditProfissao((prev) => prev || portalClient.profissao || '');
     }
   }, [portalClient]);
 
@@ -452,12 +443,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       setFinancials(data.financialRecords);
       setGenDocs(data.generatedDocuments);
       setClientLeads(data.leads.length > 0 ? data.leads : portalLeadsRef.current);
-      if (resolvedClient) {
-        setEditNome(resolvedClient.nomeCompleto || '');
-        setEditWhats(resolvedClient.whatsapp || '');
-        setEditEndereco(resolvedClient.enderecoCompleto || '');
-        setEditProfissao(resolvedClient.profissao || '');
-      }
     } finally {
       setLoading(false);
     }
@@ -1244,6 +1229,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             {(
               [
                 { id: 'resumo', label: 'Resumo & Docs' },
+                { id: 'dados', label: 'Meus Dados' },
                 { id: 'custos', label: 'Custos no Chile' },
                 { id: 'parceiros', label: 'Parceiros' },
               ] as const
@@ -1446,6 +1432,50 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             />
           )}
 
+          {/* Convite rápido para completar dados básicos no cadastro */}
+          {(() => {
+            const rawPass = portalClient?.passaporte as string | { numero?: string } | undefined;
+            const passNum =
+              typeof rawPass === 'string'
+                ? rawPass
+                : rawPass && typeof rawPass === 'object'
+                  ? rawPass.numero || ''
+                  : userProfile.passaporteNumero || '';
+            const comp = computeBasicProfileCompleteness({
+              nomeCompleto: portalClient?.nomeCompleto || userProfile.nome,
+              whatsapp: portalClient?.whatsapp || userProfile.whatsapp,
+              cpf: portalClient?.cpf || userProfile.cpf,
+              dataNascimento: portalClient?.dataNascimento || userProfile.dataNascimento,
+              estadoCivil: portalClient?.estadoCivil || userProfile.estadoCivil,
+              nacionalidade: portalClient?.nacionalidade || userProfile.nacionalidade,
+              profissao: portalClient?.profissao || userProfile.profissao,
+              enderecoCompleto: portalClient?.enderecoCompleto || userProfile.enderecoCompleto,
+              passaporteNumero: passNum,
+            });
+            return (
+              <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs font-bold text-[#0B1628] dark:text-white inline-flex items-center gap-1.5">
+                    <User className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+                    Dados Básicos do seu Cadastro ({comp.percentage}% preenchido)
+                  </p>
+                  <p className="text-xs text-[#475569] dark:text-slate-400">
+                    {comp.percentage === 100
+                      ? 'Seus dados básicos estão completos e prontos para agilizar seu contrato e dossiê.'
+                      : 'Informe seu CPF, WhatsApp, endereço, profissão e passaporte para adiantar seu atendimento e contrato.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreContractTab('dados')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {comp.percentage === 100 ? 'Revisar meus dados' : 'Completar meus dados'}
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Documentos de identidade escaneados via câmera sempre acessíveis ao titular */}
           <ProfileIdentityDocumentsCard
             userProfile={userProfile}
@@ -1453,6 +1483,16 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             subtitle="Os documentos salvos no seu perfil ficam imediatamente disponíveis no seu dossiê assim que o portal completo for liberado."
           />
             </>
+          )}
+
+          {preContractTab === 'dados' && (
+            <ClientBasicProfileForm
+              userProfile={userProfile}
+              client={portalClient}
+              onSaved={(msg) => {
+                setFeedbackMsg(msg);
+              }}
+            />
           )}
 
           {preContractTab === 'custos' && (
@@ -1938,36 +1978,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       await loadPortal();
     } catch (err) {
       const friendly = translateAppError(err, { source: 'portal-comprovante' });
-      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-    }
-  };
-
-  const handleSavePersonalData = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!client) return;
-    try {
-      const patch = buildClientPersonalDataPatch({
-        nomeCompleto: editNome,
-        whatsapp: editWhats,
-        enderecoCompleto: editEndereco,
-        profissao: editProfissao,
-      });
-      await updateClientPortalDocAudited(
-        'clients',
-        client.id,
-        patch,
-        'dados_pessoais',
-        {
-          nomeCompleto: client.nomeCompleto,
-          whatsapp: client.whatsapp,
-          enderecoCompleto: client.enderecoCompleto,
-          profissao: client.profissao,
-        },
-      );
-      setFeedbackMsg('Seus dados foram atualizados com sucesso.');
-      await loadPortal();
-    } catch (err) {
-      const friendly = translateAppError(err, { source: 'portal-personal-data' });
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
     }
   };
@@ -3927,48 +3937,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             {/* ABA 6: MEUS DADOS, NOTIFICAÇÕES & LGPD */}
             {tab === 'dados' && (
               <div className="space-y-5">
-                <form onSubmit={handleSavePersonalData} className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <User className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                      <h2 className="font-display text-lg sm:text-xl font-bold text-[#070E1C] dark:text-white">Meus Dados Cadastrais</h2>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDocsSection('identidade');
-                        setTab('documentos');
-                      }}
-                      className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
-                    >
-                      Gerenciar Meus Docs ID →
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#070E1C] dark:text-slate-200 mb-1.5" htmlFor="pt-nome">Nome completo</label>
-                      <input id="pt-nome" value={editNome} onChange={(e) => setEditNome(e.target.value)} className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-sm text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#111B2E] focus:border-[#0F3D91] dark:focus:border-[#60A5FA] focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#070E1C] dark:text-slate-200 mb-1.5" htmlFor="pt-whats">WhatsApp</label>
-                      <input id="pt-whats" value={editWhats} onChange={(e) => setEditWhats(maskPhoneBR(e.target.value))} className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-sm font-mono tabular-nums text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#111B2E] focus:border-[#0F3D91] dark:focus:border-[#60A5FA] focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#070E1C] dark:text-slate-200 mb-1.5" htmlFor="pt-prof">Profissão</label>
-                      <input id="pt-prof" value={editProfissao} onChange={(e) => setEditProfissao(e.target.value)} className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-sm text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#111B2E] focus:border-[#0F3D91] dark:focus:border-[#60A5FA] focus:outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#070E1C] dark:text-slate-200 mb-1.5" htmlFor="pt-end">Endereço completo</label>
-                      <input id="pt-end" value={editEndereco} onChange={(e) => setEditEndereco(e.target.value)} className="w-full px-3.5 py-2.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-sm text-[#070E1C] dark:text-white focus:bg-white dark:focus:bg-[#111B2E] focus:border-[#0F3D91] dark:focus:border-[#60A5FA] focus:outline-none" />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95 transition-opacity"
-                  >
-                    Salvar alterações
-                  </button>
-                </form>
+                <ClientBasicProfileForm
+                  userProfile={userProfile}
+                  client={resolvedClient}
+                  onOpenIdentityDocs={() => {
+                    setDocsSection('identidade');
+                    setTab('documentos');
+                  }}
+                  onSaved={async (msg) => {
+                    setFeedbackMsg(msg);
+                    await loadPortal();
+                  }}
+                />
 
                 {/* Preferências de Notificações Push (organizadas fora da tela inicial) */}
                 <section

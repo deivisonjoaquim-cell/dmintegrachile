@@ -7,6 +7,7 @@ import {
   FINANCIAL_RECORD_ALLOWED_CLIENT_KEYS,
   GENERATED_DOC_ALLOWED_CLIENT_KEYS,
   NOTIFICATION_ALLOWED_CLIENT_KEYS,
+  USER_PROFILE_ALLOWED_SELF_UPDATE_KEYS,
   buildBudgetDecisionPatch,
   buildCaseNpsPatch,
   buildClientLgpdAcceptancePatch,
@@ -16,6 +17,8 @@ import {
   buildGeneratedDocCanvasSignaturePatch,
   buildGeneratedDocPdfSignaturePatch,
   buildGeneratedDocReadConfirmPatch,
+  buildUserBasicProfilePatch,
+  computeBasicProfileCompleteness,
   needsUserClientLinkSync,
 } from './clientPortalPatches';
 import { translateAppError } from '../services/errorService';
@@ -51,6 +54,52 @@ test('client personal data and LGPD patches only contain allowed keys (no id/ema
 function CLIENT_ALLOWED_CLIENT_KEYS_OR_SELF() {
   return CLIENT_ALLOWED_SELF_UPDATE_KEYS;
 }
+
+test('full client & user basic profile patches enforce allowlists and compute completeness accurately', () => {
+  const fullInput = {
+    nomeCompleto: '  João Pedro Souza  ',
+    whatsapp: '+55 (21) 98888-7777',
+    cpf: '123.456.789-01',
+    dataNascimento: '1990-05-14',
+    estadoCivil: 'Casado(a)',
+    nacionalidade: 'Brasileira',
+    naturalidade: 'Rio de Janeiro - RJ',
+    profissao: 'Desenvolvedor',
+    escolaridade: 'Ensino Superior Completo',
+    enderecoCompleto: 'Av. Atlântica, 500 - Rio de Janeiro/RJ',
+    passaporteNumero: 'GC778899',
+    passaporteValidade: '2030-08-01',
+    preferenciaContato: 'WhatsApp' as const,
+    contatoEmergencia: 'Ana Souza (+55 21 97777-6666)',
+    objetivoChile: 'Residência Temporal – Acordo Mercosul',
+    dataPrevistaMudanca: 'Outubro/2026',
+  };
+
+  const clientPatch = buildClientPersonalDataPatch(fullInput);
+  assertOnlyAllowedKeys(clientPatch, CLIENT_ALLOWED_SELF_UPDATE_KEYS);
+  assert.equal(clientPatch.cpf, '123.456.789-01');
+  assert.deepEqual(clientPatch.passaporte, { numero: 'GC778899', validade: '2030-08-01' });
+  assert.equal('portalLiberado' in clientPatch, false);
+  assert.equal('role' in clientPatch, false);
+
+  const userPatch = buildUserBasicProfilePatch(fullInput);
+  assertOnlyAllowedKeys(userPatch, USER_PROFILE_ALLOWED_SELF_UPDATE_KEYS);
+  assert.equal(userPatch.nome, 'João Pedro Souza');
+  assert.equal(userPatch.passaporteNumero, 'GC778899');
+  assert.equal('uid' in userPatch, false);
+  assert.equal('email' in userPatch, false);
+  assert.equal('role' in userPatch, false);
+  assert.equal('status' in userPatch, false);
+
+  const compFull = computeBasicProfileCompleteness(fullInput);
+  assert.equal(compFull.percentage, 100);
+  assert.equal(compFull.missingLabels.length, 0);
+
+  const compPartial = computeBasicProfileCompleteness({ nomeCompleto: 'João Pedro' });
+  assert.equal(compPartial.filled, 1);
+  assert.ok(compPartial.missingLabels.includes('CPF'));
+  assert.ok(compPartial.missingLabels.includes('WhatsApp'));
+});
 
 test('generatedDocuments client patches (read confirm, canvas/typed signature, PDF upload + SHA-256 audit meta) match firestore.rules allowlist', () => {
   const readPatch = buildGeneratedDocReadConfirmPatch('Maria Silva');

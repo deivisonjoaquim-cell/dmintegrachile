@@ -2182,7 +2182,7 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
             }}
           >
             <Text style={{ fontSize: 7.2, fontFamily: 'Helvetica-Bold', color: '#8C6D14' }}>
-              CONTRATADO(A) · {effectiveDirectorRole.toUpperCase()}
+              CONTRATADO · {effectiveDirectorRole.toUpperCase()}
             </Text>
             <View>
               {safeDirectorSig ? (
@@ -2192,7 +2192,7 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
                 />
               ) : (
                 <Text style={{ fontSize: 8.5, fontFamily: 'Times-Italic', color: '#94A3B8', marginBottom: 8 }}>
-                  Aguardando assinatura do Diretor Técnico
+                  Aguardando assinatura do Contratado
                 </Text>
               )}
               <View style={{ borderTopWidth: 0.8, borderTopColor: '#94A3B8', paddingTop: 4 }}>
@@ -2203,7 +2203,7 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
                   {effectiveDirectorRole} · {safeStr(empresa.nome_empresa)}
                 </Text>
                 <Text style={{ fontSize: 7, color: '#4A5A6D', marginTop: 1 }}>
-                  {effectiveDirectorDoc ? `Doc.: ${effectiveDirectorDoc} · ` : ''}
+                  {effectiveDirectorDoc ? `${effectiveDirectorDoc} · ` : ''}
                   {diretorAssinadoEm
                     ? `Assinado em ${formatDateTimeBR(diretorAssinadoEm)}`
                     : safeStr(empresa.razao_social_cnpj_rut)}

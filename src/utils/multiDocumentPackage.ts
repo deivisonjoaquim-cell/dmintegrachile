@@ -278,12 +278,13 @@ export function renderTemplateForClient(params: {
   } = params;
 
   const director = resolveDirectorIdentity(empresa);
+  const formattedDirectorDoc = director.documento || 'CPF 091.201.117-38';
   const valorFmt = `${formatCurrency(valorNumerico, moeda)} (${valorPorExtenso(valorNumerico, moeda)})`;
   const baseText =
     template.id === 'doc_contrato' && empresa.textoContratoPadrao
       ? empresa.textoContratoPadrao
       : template.id === 'doc_recibo' && empresa.textoReciboPadrao
-        ? `RECIBO OFICIAL DE PAGAMENTO E QUITAÇÃO Nº ${reciboNumero || 'REC-AUTO'}\n\nRECEBEDOR(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — Marca {{empresa_nome}} ({{empresa_doc}}), {{empresa_endereco}}.\nPAGADOR(A): {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.\n\nCLÁUSULA 1ª – DA IMPORTÂNCIA RECEBIDA\n1.1. ${empresa.textoReciboPadrao}\n1.2. Meio e condição de pagamento: {{forma_pagamento}}.\n\nCLÁUSULA 2ª – DISTINÇÃO DE TAXAS E QUITAÇÃO\n2.1. Os valores de honorários e eventuais reembolsos de taxas oficiais (SERMIG, Registro Civil, Apostila de Haia e traduções) seguem discriminados conforme aprovação contratual, dando-se quitação exclusiva da quantia efetivamente recebida.\n\n{{empresa_endereco}}, {{data_atual}}.`
+        ? `RECIBO OFICIAL DE PAGAMENTO E QUITAÇÃO Nº ${reciboNumero || 'REC-AUTO'}\n\nRECEBEDOR: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, com atendimento em {{empresa_endereco}}.\nPAGADOR(A): {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.\n\nCLÁUSULA 1ª – DA IMPORTÂNCIA RECEBIDA\n1.1. ${empresa.textoReciboPadrao}\n1.2. Meio e condição de pagamento: {{forma_pagamento}}.\n\nCLÁUSULA 2ª – DISTINÇÃO DE TAXAS E QUITAÇÃO\n2.1. Os valores de honorários e eventuais reembolsos de taxas oficiais (SERMIG, Registro Civil, Apostila de Haia e traduções) seguem discriminados conforme aprovação contratual, dando-se quitação exclusiva da quantia efetivamente recebida.\n\n{{empresa_endereco}}, {{data_atual}}.`
         : template.conteudoHtml;
 
   let filled = applyTemplateVariables(baseText, {
@@ -294,7 +295,7 @@ export function renderTemplateForClient(params: {
     empresa_email: empresa.email || '',
     empresa_diretor_nome: director.nome,
     empresa_diretor_cargo: director.cargo,
-    empresa_diretor_documento: director.documento,
+    empresa_diretor_documento: formattedDirectorDoc,
     foro_comarca: empresa.foro_comarca,
     cliente_nome: client.nomeCompleto || '[preencher nome completo]',
     cliente_nacionalidade: client.nacionalidade || 'Brasileira',
@@ -319,8 +320,8 @@ export function renderTemplateForClient(params: {
     const modalitySpec = CONSULTANCY_PLANS[modality];
     const extras: string[] = [
       modality === 'orientativa'
-        ? `CLÁUSULA DE MODALIDADE – CONSULTORIA ORIENTATIVA\nFica expressamente ajustado que o presente contrato refere-se à modalidade ${modalitySpec.nome}. Caberá à CONTRATADA fornecer diagnóstico técnico, checklist personalizado na ordem de validade, conferência prévia dos documentos enviados no Portal e orientação passo a passo por reunião/chat. O protocolo oficial no sistema do SERMIG (Servicio Nacional de Migraciones) e o acompanhamento direto das notificações oficiais serão realizados pelo próprio CONTRATANTE.`
-        : `CLÁUSULA DE MODALIDADE – CONSULTORIA COMPLETA (GESTÃO INTEGRAL)\nFica expressamente ajustado que o presente contrato refere-se à modalidade ${modalitySpec.nome}. Caberá à CONTRATADA conduzir integralmente a organização do dossiê, conferência documental, realização do protocolo oficial junto ao SERMIG, monitoramento de prazos e eventuais requerimentos oficiais, além das orientações pós-aprovação (Estampado Eletrônico e Cédula / RUT).`,
+        ? `CLÁUSULA DE MODALIDADE – CONSULTORIA ORIENTATIVA\nFica expressamente ajustado que o presente contrato refere-se à modalidade ${modalitySpec.nome}. Caberá ao CONTRATADO fornecer diagnóstico técnico, checklist personalizado na ordem de validade, conferência prévia dos documentos enviados no Portal e orientação passo a passo por reunião/chat. O protocolo oficial no sistema do SERMIG (Servicio Nacional de Migraciones) e o acompanhamento direto das notificações oficiais serão realizados pelo(a) próprio(a) CONTRATANTE.`
+        : `CLÁUSULA DE MODALIDADE – CONSULTORIA COMPLETA (GESTÃO INTEGRAL)\nFica expressamente ajustado que o presente contrato refere-se à modalidade ${modalitySpec.nome}. Caberá ao CONTRATADO conduzir integralmente a organização do dossiê, conferência documental, realização do protocolo oficial junto ao SERMIG, monitoramento de prazos e eventuais requerimentos oficiais, além das orientações pós-aprovação (Estampado Eletrônico e Cédula / RUT).`,
     ];
 
     if (incluirDependentes && dependents.length > 0) {

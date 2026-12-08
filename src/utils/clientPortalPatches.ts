@@ -9,13 +9,42 @@
 export const CLIENT_ALLOWED_SELF_UPDATE_KEYS = [
   'nomeCompleto',
   'whatsapp',
+  'cpf',
+  'dataNascimento',
+  'estadoCivil',
+  'nacionalidade',
+  'naturalidade',
   'enderecoCompleto',
   'profissao',
   'escolaridade',
   'passaporte',
+  'preferenciaContato',
+  'contatoEmergencia',
+  'objetivoChile',
+  'dataPrevistaMudanca',
   'lgpdAceito',
   'lgpdAceitoEm',
   'lgpdVersao',
+  'updatedAt',
+] as const;
+
+export const USER_PROFILE_ALLOWED_SELF_UPDATE_KEYS = [
+  'nome',
+  'whatsapp',
+  'cpf',
+  'dataNascimento',
+  'estadoCivil',
+  'nacionalidade',
+  'naturalidade',
+  'profissao',
+  'escolaridade',
+  'enderecoCompleto',
+  'passaporteNumero',
+  'passaporteValidade',
+  'preferenciaContato',
+  'contatoEmergencia',
+  'objetivoChile',
+  'dataPrevistaMudanca',
   'updatedAt',
 ] as const;
 
@@ -59,15 +88,37 @@ export const CASE_ALLOWED_CLIENT_NPS_KEYS = [
   'updatedAt',
 ] as const;
 
+export type PreferenciaContatoValue = 'WhatsApp' | 'E-mail' | 'Ligação' | '';
+
+export interface ClientBasicProfileInput {
+  nomeCompleto: string;
+  whatsapp?: string;
+  cpf?: string;
+  dataNascimento?: string;
+  estadoCivil?: string;
+  nacionalidade?: string;
+  naturalidade?: string;
+  enderecoCompleto?: string;
+  profissao?: string;
+  escolaridade?: string;
+  passaporte?: string | { numero?: string; emissao?: string; validade?: string };
+  passaporteNumero?: string;
+  passaporteValidade?: string;
+  preferenciaContato?: PreferenciaContatoValue;
+  contatoEmergencia?: string;
+  objetivoChile?: string;
+  dataPrevistaMudanca?: string;
+}
+
+const VALID_PREFERENCIA_CONTATO = new Set(['WhatsApp', 'E-mail', 'Ligação']);
+
+function sanitizePreferenciaContato(raw?: string): PreferenciaContatoValue {
+  const trimmed = (raw ?? '').trim();
+  return VALID_PREFERENCIA_CONTATO.has(trimmed) ? (trimmed as PreferenciaContatoValue) : '';
+}
+
 export function buildClientPersonalDataPatch(
-  input: {
-    nomeCompleto: string;
-    whatsapp?: string;
-    enderecoCompleto?: string;
-    profissao?: string;
-    escolaridade?: string;
-    passaporte?: string;
-  },
+  input: ClientBasicProfileInput,
   nowIso = new Date().toISOString(),
 ): Record<string, unknown> {
   const nome = input.nomeCompleto.trim().slice(0, 200);
@@ -81,13 +132,134 @@ export function buildClientPersonalDataPatch(
     profissao: (input.profissao ?? '').trim().slice(0, 160),
     updatedAt: nowIso,
   };
+  if (input.cpf !== undefined) {
+    patch.cpf = input.cpf.trim().slice(0, 20);
+  }
+  if (input.dataNascimento !== undefined) {
+    patch.dataNascimento = input.dataNascimento.trim().slice(0, 30);
+  }
+  if (input.estadoCivil !== undefined) {
+    patch.estadoCivil = input.estadoCivil.trim().slice(0, 60);
+  }
+  if (input.nacionalidade !== undefined) {
+    patch.nacionalidade = input.nacionalidade.trim().slice(0, 80);
+  }
+  if (input.naturalidade !== undefined) {
+    patch.naturalidade = input.naturalidade.trim().slice(0, 120);
+  }
   if (input.escolaridade !== undefined) {
     patch.escolaridade = input.escolaridade.trim().slice(0, 120);
   }
   if (input.passaporte !== undefined) {
-    patch.passaporte = input.passaporte.trim().slice(0, 60);
+    if (typeof input.passaporte === 'string') {
+      patch.passaporte = input.passaporte.trim().slice(0, 60);
+    } else if (input.passaporte && typeof input.passaporte === 'object') {
+      const passObj: Record<string, string> = {};
+      if (input.passaporte.numero !== undefined) {
+        passObj.numero = input.passaporte.numero.trim().slice(0, 60);
+      }
+      if (input.passaporte.emissao !== undefined) {
+        passObj.emissao = input.passaporte.emissao.trim().slice(0, 30);
+      }
+      if (input.passaporte.validade !== undefined) {
+        passObj.validade = input.passaporte.validade.trim().slice(0, 30);
+      }
+      patch.passaporte = passObj;
+    }
+  } else if (input.passaporteNumero !== undefined || input.passaporteValidade !== undefined) {
+    patch.passaporte = {
+      numero: (input.passaporteNumero ?? '').trim().slice(0, 60),
+      validade: (input.passaporteValidade ?? '').trim().slice(0, 30),
+    };
+  }
+  if (input.preferenciaContato !== undefined) {
+    patch.preferenciaContato = sanitizePreferenciaContato(input.preferenciaContato);
+  }
+  if (input.contatoEmergencia !== undefined) {
+    patch.contatoEmergencia = input.contatoEmergencia.trim().slice(0, 200);
+  }
+  if (input.objetivoChile !== undefined) {
+    patch.objetivoChile = input.objetivoChile.trim().slice(0, 200);
+  }
+  if (input.dataPrevistaMudanca !== undefined) {
+    patch.dataPrevistaMudanca = input.dataPrevistaMudanca.trim().slice(0, 40);
   }
   return patch;
+}
+
+export function buildUserBasicProfilePatch(
+  input: ClientBasicProfileInput,
+  nowIso = new Date().toISOString(),
+): Record<string, unknown> {
+  const nome = input.nomeCompleto.trim().slice(0, 200);
+  if (nome.length < 2) {
+    throw new Error('Informe seu nome completo (mínimo de 2 caracteres).');
+  }
+  const passNum =
+    typeof input.passaporte === 'string'
+      ? input.passaporte
+      : input.passaporte?.numero ?? input.passaporteNumero ?? '';
+  const passVal =
+    typeof input.passaporte === 'object' && input.passaporte
+      ? input.passaporte.validade ?? input.passaporteValidade ?? ''
+      : input.passaporteValidade ?? '';
+
+  return {
+    nome,
+    whatsapp: (input.whatsapp ?? '').trim().slice(0, 40),
+    cpf: (input.cpf ?? '').trim().slice(0, 20),
+    dataNascimento: (input.dataNascimento ?? '').trim().slice(0, 30),
+    estadoCivil: (input.estadoCivil ?? '').trim().slice(0, 60),
+    nacionalidade: (input.nacionalidade ?? '').trim().slice(0, 80),
+    naturalidade: (input.naturalidade ?? '').trim().slice(0, 120),
+    profissao: (input.profissao ?? '').trim().slice(0, 160),
+    escolaridade: (input.escolaridade ?? '').trim().slice(0, 120),
+    enderecoCompleto: (input.enderecoCompleto ?? '').trim().slice(0, 300),
+    passaporteNumero: passNum.trim().slice(0, 60),
+    passaporteValidade: passVal.trim().slice(0, 30),
+    preferenciaContato: sanitizePreferenciaContato(input.preferenciaContato),
+    contatoEmergencia: (input.contatoEmergencia ?? '').trim().slice(0, 200),
+    objetivoChile: (input.objetivoChile ?? '').trim().slice(0, 200),
+    dataPrevistaMudanca: (input.dataPrevistaMudanca ?? '').trim().slice(0, 40),
+    updatedAt: nowIso,
+  };
+}
+
+export function computeBasicProfileCompleteness(input: {
+  nomeCompleto?: string;
+  whatsapp?: string;
+  cpf?: string;
+  dataNascimento?: string;
+  estadoCivil?: string;
+  nacionalidade?: string;
+  profissao?: string;
+  enderecoCompleto?: string;
+  passaporteNumero?: string;
+}): {
+  filled: number;
+  total: number;
+  percentage: number;
+  missingLabels: string[];
+} {
+  const checks: Array<{ ok: boolean; label: string }> = [
+    { ok: Boolean(input.nomeCompleto?.trim() && input.nomeCompleto.trim().length >= 2), label: 'Nome completo' },
+    { ok: Boolean(input.whatsapp?.trim()), label: 'WhatsApp' },
+    { ok: Boolean(input.cpf?.trim()), label: 'CPF' },
+    { ok: Boolean(input.dataNascimento?.trim()), label: 'Data de nascimento' },
+    { ok: Boolean(input.estadoCivil?.trim()), label: 'Estado civil' },
+    { ok: Boolean(input.nacionalidade?.trim()), label: 'Nacionalidade' },
+    { ok: Boolean(input.profissao?.trim()), label: 'Profissão' },
+    { ok: Boolean(input.enderecoCompleto?.trim()), label: 'Endereço completo' },
+    { ok: Boolean(input.passaporteNumero?.trim()), label: 'Passaporte' },
+  ];
+  const filled = checks.filter((c) => c.ok).length;
+  const total = checks.length;
+  return {
+    filled,
+    total,
+    percentage: Math.round((filled / total) * 100),
+    missingLabels: checks.filter((c) => !c.ok).map((c) => c.label),
+  };
 }
 
 export function buildClientLgpdAcceptancePatch(

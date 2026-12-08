@@ -143,7 +143,9 @@ export function buildVisualProgressPdfModel(input: VisualProgressPdfInput): Visu
   const primaryColor = safeHexColor(empresa.corPrimaria, '#0F2537');
   const accentColor = safeHexColor(empresa.corDestaque, '#D4AF37');
   const brandName = (empresa.nome_empresa || 'D&M Integra Chile – Relocation & Assessoria').trim();
-  const brandSub = (empresa.razao_social_cnpj_rut || 'Atuação como Pessoa Física · Marca própria D&M Integra Chile').trim();
+  const brandSub = (
+    empresa.razao_social_cnpj_rut || 'Pessoa Física · CPF 091.201.117-38 · Representante da D&M Integra Chile'
+  ).trim();
   const contactLine = [empresa.email, empresa.whatsapp, empresa.endereco_cidade].filter(Boolean).join(' · ');
   const generatedAt = formatDateTimeBR(now);
 

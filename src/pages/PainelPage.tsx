@@ -495,12 +495,45 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       const clientId = makeId('cli');
       const normalizedEmail = input.email.trim().toLowerCase();
       const modality = input.modalidadeConsultoria || 'completa';
+      const registeredUser = liveRegisteredUsers.find((u) => u.uid === input.uid);
+      const hasPassaporte = Boolean(
+        registeredUser?.passaporteNumero?.trim() || registeredUser?.passaporteValidade?.trim(),
+      );
       const newClient: Client = {
         id: clientId,
-        nomeCompleto: input.nome.trim() || normalizedEmail.split('@')[0] || 'Cliente',
-        cpf: '',
+        nomeCompleto:
+          registeredUser?.nome?.trim() ||
+          input.nome.trim() ||
+          normalizedEmail.split('@')[0] ||
+          'Cliente',
+        cpf: (registeredUser?.cpf || '').trim(),
         email: normalizedEmail,
-        whatsapp: (input.whatsapp || '').trim(),
+        whatsapp: (registeredUser?.whatsapp || input.whatsapp || '').trim(),
+        ...(registeredUser?.dataNascimento ? { dataNascimento: registeredUser.dataNascimento } : {}),
+        ...(registeredUser?.estadoCivil ? { estadoCivil: registeredUser.estadoCivil } : {}),
+        ...(registeredUser?.nacionalidade ? { nacionalidade: registeredUser.nacionalidade } : {}),
+        ...(registeredUser?.naturalidade ? { naturalidade: registeredUser.naturalidade } : {}),
+        ...(registeredUser?.profissao ? { profissao: registeredUser.profissao } : {}),
+        ...(registeredUser?.escolaridade ? { escolaridade: registeredUser.escolaridade } : {}),
+        ...(registeredUser?.enderecoCompleto ? { enderecoCompleto: registeredUser.enderecoCompleto } : {}),
+        ...(hasPassaporte
+          ? {
+              passaporte: {
+                numero: (registeredUser?.passaporteNumero || '').trim(),
+                validade: (registeredUser?.passaporteValidade || '').trim(),
+              },
+            }
+          : {}),
+        ...(registeredUser?.preferenciaContato
+          ? { preferenciaContato: registeredUser.preferenciaContato }
+          : {}),
+        ...(registeredUser?.contatoEmergencia
+          ? { contatoEmergencia: registeredUser.contatoEmergencia }
+          : {}),
+        ...(registeredUser?.objetivoChile ? { objetivoChile: registeredUser.objetivoChile } : {}),
+        ...(registeredUser?.dataPrevistaMudanca
+          ? { dataPrevistaMudanca: registeredUser.dataPrevistaMudanca }
+          : {}),
         userId: input.uid,
         portalLiberado: true,
         statusAcessoPortal: 'Liberado',
@@ -524,7 +557,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       });
       await handleRefreshAll();
     },
-    [userProfile, handleRefreshAll],
+    [userProfile, liveRegisteredUsers, handleRefreshAll],
   );
 
   const handleLinkAndUnlockClientFromPresence = useCallback(

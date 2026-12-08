@@ -84,6 +84,11 @@ import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
 import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { resolveDirectorIdentity } from '../../utils/contractSignature';
+import {
+  DEFAULT_CONTRATO_TEMPLATE,
+  DEFAULT_EMPRESA_CONFIG,
+  DEFAULT_TERMO_LGPD,
+} from '../../data/seeds';
 
 interface PainelAdminConfigProps {
   role: UserRole;
@@ -1340,7 +1345,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
           <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-6">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Dados Institucionais, Canais &amp; Parâmetros Operacionais</h2>
             <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
-              Atuação como <strong>Pessoa Física</strong> com a marca de exposição <strong>D&amp;M Integra Chile</strong> (sem necessidade de CNPJ ou RUT). Preencha seu nome completo e CPF opcional nos campos abaixo quando desejar exibir nos contratos e recibos.
+              Atuação como <strong>Pessoa Física</strong> na qualidade de representante da marca <strong>D&amp;M Integra Chile</strong> (sem necessidade de CNPJ ou RUT). Os dados de <strong>Contratado (PF)</strong> abaixo — nome completo, qualificação (ex.: Bacharel em Direito) e CPF — são preenchidos automaticamente em todos os contratos, recibos, procurações e termos.
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1353,20 +1358,20 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Identificação Pessoa Física / Marca (CPF opcional)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Identificação Pessoa Física / Marca (CPF)</label>
                 <input
                   value={cfg.razao_social_cnpj_rut}
                   onChange={(e) => setCfg({ ...cfg, razao_social_cnpj_rut: e.target.value })}
-                  placeholder="Atuação como Pessoa Física · Marca própria D&M Integra Chile"
+                  placeholder="Pessoa Física · CPF 091.201.117-38 · Representante da D&M Integra Chile"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Titular / Responsável (Pessoa Física)</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Titular / Representante Legal (Pessoa Física)</label>
                 <input
                   value={cfg.responsavel_tecnico}
                   onChange={(e) => setCfg({ ...cfg, responsavel_tecnico: e.target.value })}
-                  placeholder="Seu nome completo (Pessoa Física)"
+                  placeholder="Deivison Luiz de Souza Joaquim — Bacharel em Direito · Representante da D&M Integra Chile"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
                 />
               </div>
@@ -1475,29 +1480,29 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
                     <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome do Diretor Técnico</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Nome do Contratado / Representante (PF)</label>
                         <input
                           value={cfg.diretorTecnicoNome ?? cfg.responsavel_tecnico ?? ''}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoNome: e.target.value })}
-                          placeholder="Deivison Joaquim"
+                          placeholder="Deivison Luiz de Souza Joaquim"
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Cargo Oficial</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">Qualificação / Cargo nos Documentos</label>
                         <input
-                          value={cfg.diretorTecnicoCargo ?? 'Diretor Técnico'}
+                          value={cfg.diretorTecnicoCargo ?? 'Bacharel em Direito · Representante da D&M Integra Chile'}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoCargo: e.target.value })}
-                          placeholder="Diretor Técnico"
+                          placeholder="Bacharel em Direito · Representante da D&M Integra Chile"
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">CPF / RUN / Registro (opcional)</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">CPF do Contratado (Pessoa Física)</label>
                         <input
                           value={cfg.diretorTecnicoDocumento ?? ''}
                           onChange={(e) => setCfg({ ...cfg, diretorTecnicoDocumento: e.target.value })}
-                          placeholder="000.000.000-00"
+                          placeholder="CPF 091.201.117-38"
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-mono text-slate-900 dark:text-slate-100"
                         />
                       </div>
@@ -1750,24 +1755,40 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
               {legalTextTab === 'contrato' && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Contrato</label>
-                      <input
-                        value={cfg.textoContratoVersao || '1.0'}
-                        onChange={(e) => setCfg({ ...cfg, textoContratoVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-[240px]">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Contrato</label>
+                        <input
+                          value={cfg.textoContratoVersao || '3.0'}
+                          onChange={(e) => setCfg({ ...cfg, textoContratoVersao: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
+                        <input
+                          type="date"
+                          value={cfg.textoContratoVigencia || ''}
+                          onChange={(e) => setCfg({ ...cfg, textoContratoVigencia: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
-                      <input
-                        type="date"
-                        value={cfg.textoContratoVigencia || ''}
-                        onChange={(e) => setCfg({ ...cfg, textoContratoVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCfg({
+                          ...cfg,
+                          textoContratoPadrao: DEFAULT_CONTRATO_TEMPLATE,
+                          textoContratoVersao: '3.0',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238] whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restaurar modelo oficial PF (v3.0)
+                    </button>
                   </div>
                   <textarea
                     rows={8}
@@ -1780,24 +1801,40 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
               {legalTextTab === 'recibo' && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Recibo</label>
-                      <input
-                        value={cfg.textoReciboVersao || '1.0'}
-                        onChange={(e) => setCfg({ ...cfg, textoReciboVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-[240px]">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Recibo</label>
+                        <input
+                          value={cfg.textoReciboVersao || '3.0'}
+                          onChange={(e) => setCfg({ ...cfg, textoReciboVersao: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
+                        <input
+                          type="date"
+                          value={cfg.textoReciboVigencia || ''}
+                          onChange={(e) => setCfg({ ...cfg, textoReciboVigencia: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
-                      <input
-                        type="date"
-                        value={cfg.textoReciboVigencia || ''}
-                        onChange={(e) => setCfg({ ...cfg, textoReciboVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCfg({
+                          ...cfg,
+                          textoReciboPadrao: DEFAULT_EMPRESA_CONFIG.textoReciboPadrao,
+                          textoReciboVersao: '3.0',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238] whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restaurar modelo oficial PF (v3.0)
+                    </button>
                   </div>
                   <textarea
                     rows={6}
@@ -1810,24 +1847,40 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
               {legalTextTab === 'lgpd' && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Termo LGPD</label>
-                      <input
-                        value={cfg.termoLgpdVersao}
-                        onChange={(e) => setCfg({ ...cfg, termoLgpdVersao: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-[240px]">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Versão do Termo LGPD</label>
+                        <input
+                          value={cfg.termoLgpdVersao}
+                          onChange={(e) => setCfg({ ...cfg, termoLgpdVersao: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
+                        <input
+                          type="date"
+                          value={cfg.termoLgpdVigencia || ''}
+                          onChange={(e) => setCfg({ ...cfg, termoLgpdVigencia: e.target.value })}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de Vigência</label>
-                      <input
-                        type="date"
-                        value={cfg.termoLgpdVigencia || ''}
-                        onChange={(e) => setCfg({ ...cfg, termoLgpdVigencia: e.target.value })}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCfg({
+                          ...cfg,
+                          termoLgpd: DEFAULT_TERMO_LGPD,
+                          termoLgpdVersao: '3.0',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238] whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Restaurar modelo oficial PF (v3.0)
+                    </button>
                   </div>
                   <textarea
                     rows={6}

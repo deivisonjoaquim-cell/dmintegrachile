@@ -5,6 +5,7 @@ import { formatDateBR, formatDateTimeBR, sanitizeHtml } from '../../utils/format
 import { parseContractDocumentLayout } from '../../utils/contractDocumentLayout';
 import {
   buildSignatureCertificateSummary,
+  formatDirectorDocumentLabel,
   resolveDirectorIdentity,
 } from '../../utils/contractSignature';
 import { QrCodeSvg } from '../ui/DesignSystem';
@@ -107,8 +108,11 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
               {empresa.razao_social_cnpj_rut} · {empresa.endereco_cidade}
             </p>
             <p className="text-[11px] text-[#4A5A6D]">
-              Direção Técnica: {cert.directorName || director.nome} ({cert.directorRole || director.cargo}) ·{' '}
-              {empresa.email} · {empresa.whatsapp}
+              Contratado (PF): {cert.directorName || director.nome} ({cert.directorRole || director.cargo})
+              {formatDirectorDocumentLabel(cert.directorDocument || director.documento)
+                ? ` · ${formatDirectorDocumentLabel(cert.directorDocument || director.documento)}`
+                : ''}{' '}
+              · {empresa.email} · {empresa.whatsapp}
             </p>
           </div>
           <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
@@ -282,7 +286,7 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
             <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#8C6D14]">
               <span className="inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>CONTRATADO(A) · {cert.directorRole || 'Diretor Técnico'}</span>
+                <span>CONTRATADO · {cert.directorRole || director.cargo}</span>
               </span>
               {cert.hasDirectorSignature ? (
                 <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-700 tabular-nums">
@@ -301,12 +305,12 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
               {cert.directorSignatureImageUrl ? (
                 <img
                   src={cert.directorSignatureImageUrl}
-                  alt={`Assinatura do ${cert.directorRole || 'Diretor Técnico'}`}
+                  alt={`Assinatura do Contratado ${cert.directorName || director.nome}`}
                   className="h-12 max-w-full object-contain mb-1.5"
                 />
               ) : (
                 <div className="h-10 flex items-end pb-1 text-[11px] italic text-[#94A3B8]">
-                  Aguardando assinatura eletrônica do Diretor Técnico
+                  Aguardando assinatura eletrônica do Contratado
                 </div>
               )}
               <div className="border-t border-[#CBD5E1] pt-2">
@@ -316,9 +320,9 @@ export const ContractDocumentSheet: React.FC<ContractDocumentSheetProps> = ({
                 <p className="text-[11px] font-semibold text-[#8C6D14]">
                   {cert.directorRole || director.cargo} · {empresa.nome_empresa}
                 </p>
-                {(cert.directorDocument || director.documento) && (
+                {formatDirectorDocumentLabel(cert.directorDocument || director.documento) && (
                   <p className="text-[10.5px] font-mono text-[#4A5A6D] mt-0.5">
-                    Doc.: {cert.directorDocument || director.documento}
+                    {formatDirectorDocumentLabel(cert.directorDocument || director.documento)}
                   </p>
                 )}
               </div>

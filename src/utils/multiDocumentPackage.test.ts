@@ -206,3 +206,50 @@ test('document type metadata, group filters, presets, and WhatsApp notice work c
   assert.match(msg, /Recibo Oficial REC-001/);
   assert.match(msg, /Visto e RUT/);
 });
+
+test('all 13 document templates render Contratado Pessoa Física (Deivison Luiz de Souza Joaquim, Bacharel em Direito, CPF 091.201.117-38) cleanly', () => {
+  assert.equal(SEED_DOCUMENT_TEMPLATES.length, 13);
+  for (const tpl of SEED_DOCUMENT_TEMPLATES) {
+    const rendered = renderTemplateForClient({
+      template: tpl,
+      empresa: DEFAULT_EMPRESA_CONFIG,
+      client: MOCK_CLIENT,
+      caseItem: MOCK_CASE,
+      valorNumerico: 3800,
+      moeda: 'BRL',
+      formaPagamento: 'Pix',
+      reciboNumero: 'REC-2026-099',
+    });
+    assert.match(
+      rendered.conteudoHtml,
+      /Deivison Luiz de Souza Joaquim/,
+      `Template ${tpl.id} deve conter o nome completo do Contratado PF`,
+    );
+    assert.match(
+      rendered.conteudoHtml,
+      /Bacharel em Direito/,
+      `Template ${tpl.id} deve conter a qualificação Bacharel em Direito`,
+    );
+    assert.match(
+      rendered.conteudoHtml,
+      /CPF 091\.201\.117-38/,
+      `Template ${tpl.id} deve conter CPF 091.201.117-38 formatado`,
+    );
+    assert.doesNotMatch(
+      rendered.conteudoHtml,
+      /CPF\s+CPF/i,
+      `Template ${tpl.id} não pode duplicar o prefixo CPF`,
+    );
+    assert.doesNotMatch(
+      rendered.conteudoHtml,
+      /\bCONTRATADA\b/,
+      `Template ${tpl.id} não deve conter o papel PJ feminino CONTRATADA`,
+    );
+    assert.doesNotMatch(
+      rendered.conteudoHtml,
+      /CONTRATADO\(A\)|CNPJ\/RUT/i,
+      `Template ${tpl.id} não deve conter termos antigos (CONTRATADO(A) / CNPJ/RUT)`,
+    );
+  }
+});
+

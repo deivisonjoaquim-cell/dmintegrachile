@@ -40,7 +40,7 @@ test('parseContractDocumentLayout structures parties, clauses, closing date and 
 
   assert.match(parsed.title, /^CONTRATO DE PRESTAÇÃO DE SERVIÇOS/i);
   assert.equal(parsed.parties.length, 2);
-  assert.equal(parsed.parties[0].role, 'CONTRATADO(A)');
+  assert.equal(parsed.parties[0].role, 'CONTRATADO');
   assert.equal(parsed.parties[1].role, 'CONTRATANTE');
   assert.ok(parsed.clauses.length >= 6);
   assert.equal(parsed.closingDateLine?.endsWith('28/11/2026.'), true);
@@ -55,7 +55,7 @@ test('all 13 upgraded SEED_DOCUMENT_TEMPLATES parse cleanly with structured titl
 
   for (const tpl of SEED_DOCUMENT_TEMPLATES) {
     assert.equal(tpl.requerAssinaturaDiretor, true, `${tpl.id} should require director signature`);
-    assert.equal(tpl.versaoModelo, '2.0', `${tpl.id} should be upgraded to v2.0`);
+    assert.equal(tpl.versaoModelo, '3.0', `${tpl.id} should be upgraded to v3.0`);
     const sampleText = tpl.conteudoHtml.replace(/\{\{[^}]+\}\}/g, 'Valor Exemplo');
     const parsed = parseContractDocumentLayout(sampleText);
     assert.ok(parsed.title.length >= 5, `${tpl.id} must have a structured title`);

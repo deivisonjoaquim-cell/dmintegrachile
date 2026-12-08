@@ -352,6 +352,29 @@ export interface DirectorTechnicalIdentity {
   isConfigured: boolean;
 }
 
+export const DEFAULT_CONTRATADO_PF_NOME = 'Deivison Luiz de Souza Joaquim';
+export const DEFAULT_CONTRATADO_PF_CARGO = 'Bacharel em Direito · Representante da D&M Integra Chile';
+export const DEFAULT_CONTRATADO_PF_CPF = 'CPF 091.201.117-38';
+
+/**
+ * Formata o documento do Contratado (PF) evitando duplicidade como "CPF CPF 091.201.117-38".
+ * Se vier apenas 11 dígitos (com ou sem máscara), padroniza como "CPF 000.000.000-00".
+ */
+export function formatDirectorDocumentLabel(raw?: string | null): string {
+  const cleaned = (raw || '').trim();
+  if (!cleaned) return '';
+  const withoutPrefix = cleaned.replace(/^cpf\s*(?:n[º°.]?\s*)?:?\s*/i, '').trim();
+  const digits = withoutPrefix.replace(/\D/g, '');
+  if (digits.length === 11 && /^[\d.\-\s]+$/.test(withoutPrefix)) {
+    const formatted = `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+    return `CPF ${formatted}`;
+  }
+  if (/^cpf\b/i.test(cleaned)) {
+    return cleaned.replace(/^cpf\s*(?:n[º°.]?\s*)?:?\s*/i, 'CPF ').trim();
+  }
+  return cleaned;
+}
+
 export function resolveDirectorIdentity(
   empresa?: Partial<EmpresaConfig> | null,
   fallbackUser?: Pick<UserProfile, 'nome' | 'email'> | null,
@@ -362,9 +385,10 @@ export function resolveDirectorIdentity(
     (empresa?.diretorTecnicoNome || '').trim() ||
     (parsedFromResp && !/titular\s*\/\s*respons[áa]vel/i.test(parsedFromResp) ? parsedFromResp : '') ||
     (fallbackUser?.nome || '').trim() ||
-    'Diretor Técnico';
-  const cargo = (empresa?.diretorTecnicoCargo || '').trim() || 'Diretor Técnico';
-  const documento = (empresa?.diretorTecnicoDocumento || '').trim();
+    DEFAULT_CONTRATADO_PF_NOME;
+  const cargo = (empresa?.diretorTecnicoCargo || '').trim() || DEFAULT_CONTRATADO_PF_CARGO;
+  const rawDoc = (empresa?.diretorTecnicoDocumento || '').trim();
+  const documento = rawDoc ? formatDirectorDocumentLabel(rawDoc) : '';
   const email = (empresa?.diretorTecnicoEmail || empresa?.email || fallbackUser?.email || '').trim();
   const signatureDataUrl = (empresa?.diretorTecnicoAssinaturaDataUrl || '').trim();
   const signatureMethod: 'desenhada' | 'tipografica' =
@@ -395,7 +419,7 @@ export interface DirectorSignatureRecord {
 }
 
 /**
- * Monta o pacote criptográfico SHA-256 de assinatura do Diretor Técnico para persistir no GeneratedDocument.
+ * Monta o pacote criptográfico SHA-256 de assinatura do Contratado / Representante para persistir no GeneratedDocument.
  */
 export async function buildDirectorSignatureRecord(params: {
   doc: Pick<GeneratedDocument, 'id' | 'titulo' | 'conteudoHtml' | 'versao' | 'codigoVerificacao'>;
@@ -409,13 +433,13 @@ export async function buildDirectorSignatureRecord(params: {
 }): Promise<DirectorSignatureRecord> {
   const validated = validateAndNormalizeSignatureDataUrl(params.signatureDataUrl);
   if (!validated.valid) {
-    throw new Error(validated.error || 'Assinatura do Diretor Técnico inválida.');
+    throw new Error(validated.error || 'Assinatura do Contratado / Representante inválida.');
   }
   const nowIso = params.nowIso || new Date().toISOString();
-  const nome = params.directorNome.trim().slice(0, 200) || 'Diretor Técnico';
-  const cargo = (params.directorCargo || 'Diretor Técnico').trim().slice(0, 120) || 'Diretor Técnico';
+  const nome = params.directorNome.trim().slice(0, 200) || DEFAULT_CONTRATADO_PF_NOME;
+  const cargo = (params.directorCargo || DEFAULT_CONTRATADO_PF_CARGO).trim().slice(0, 120) || DEFAULT_CONTRATADO_PF_CARGO;
   const email = (params.directorEmail || '').trim().toLowerCase().slice(0, 200);
-  const documento = (params.directorDocumento || '').trim().slice(0, 80);
+  const documento = formatDirectorDocumentLabel(params.directorDocumento || '').slice(0, 80);
 
   const hash = await computeDocumentContentHash({
     docId: `${params.doc.id || 'doc'}::DIRECTOR::${nome}::${cargo}::${nowIso}`,

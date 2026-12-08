@@ -17,7 +17,7 @@ export const DEFAULT_AVISO_LEGAL =
 
 export const DEFAULT_TERMO_LGPD = `TERMO DE CIÊNCIA, PRIVACIDADE E CONSENTIMENTO PARA TRATAMENTO DE DADOS PESSOAIS (LGPD – LEI Nº 13.709/2018)
 
-CONTROLADOR: D&M Integra Chile – Relocation & Assessoria (atuação profissional como Pessoa Física sob marca própria), representada por seu Diretor Técnico.
+CONTROLADOR: Deivison Luiz de Souza Joaquim, pessoa física, Bacharel em Direito, inscrito no CPF 091.201.117-38, atuando como representante da D&M Integra Chile – Relocation & Assessoria.
 
 SEÇÃO 1 – FINALIDADE E BASE LEGAL DO TRATAMENTO
 1.1. Os dados pessoais, documentos civis, registros familiares e comprovantes fornecidos pelo(a) Titular serão tratados exclusivamente para pré-análise migratória, elaboração de diagnóstico técnico, assessoria e instrução documental junto ao Servicio Nacional de Migraciones (SERMIG) da República do Chile, apostilamentos (Convenção da Haia / CNJ), traduções juramentadas, emissão de contratos/recibos e comunicações operacionais.
@@ -38,30 +38,30 @@ export const DEFAULT_CONTRATO_TEMPLATE = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS D
 
 Pelo presente instrumento particular de prestação de serviços técnicos, firmam as partes abaixo qualificadas e identificadas:
 
-CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando como Pessoa Física sob a marca própria {{empresa_nome}} ({{empresa_doc}}), com atendimento em {{empresa_endereco}}, e-mail oficial {{empresa_email}}.
+CONTRATADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, com atendimento em {{empresa_endereco}}, e-mail oficial {{empresa_email}}.
 CONTRATANTE: {{cliente_nome}}, nacionalidade {{cliente_nacionalidade}}, estado civil {{cliente_estado_civil}}, profissão {{cliente_profissao}}, portador(a) do CPF nº {{cliente_cpf}} e Passaporte nº {{cliente_passaporte}}, residente e domiciliado(a) em {{cliente_endereco}}, e-mail {{cliente_email}}, WhatsApp {{cliente_whatsapp}}.
 
 CLÁUSULA 1ª – DO OBJETO E DO ESCOPO EXCLUSIVO DE IMIGRAÇÃO
-1.1. O presente contrato tem por objeto a prestação de serviços especializados de consultoria e assessoria técnico-operacional migratória para {{objeto_servico}}, sob supervisão da Direção Técnica do(a) CONTRATADO(A), em conformidade com a Ley Nº 21.325 de Migración y Extranjería e o Decreto Supremo Nº 177/2022 da República do Chile.
+1.1. O presente contrato tem por objeto a prestação de serviços especializados de consultoria e assessoria técnico-operacional migratória para {{objeto_servico}}, sob responsabilidade direta do CONTRATADO, em conformidade com a Ley Nº 21.325 de Migración y Extranjería e o Decreto Supremo Nº 177/2022 da República do Chile.
 1.2. O escopo operacional abrange: (a) enquadramento técnico da subcategoria migratória aplicável; (b) emissão de cronograma reverso e checklist documental individualizado por ordem de validade; (c) conferência técnica prévia de legibilidade, apostilamento de Haia (CNJ) e traduções juramentadas; (d) orientação ou condução do protocolo eletrônico no sistema Trámites Digitales do Servicio Nacional de Migraciones (SERMIG), conforme modalidade contratada; e (e) orientações pós-aprovação para emissão do Estampado Electrónico, ingresso regular no Chile e obtenção da Cédula de Identidade para Estrangeiros (RUT) no Registro Civil.
 1.3. Todas as etapas, entregas, documentos oficiais, prazos e comunicações serão registrados no Portal do Cliente, garantindo transparência e rastreabilidade contínua.
 
 CLÁUSULA 2ª – TRANSPARÊNCIA SOBRE ESCOPO, MORADIA E PARCEIROS INDEPENDENTES
-2.1. A atuação da {{empresa_nome}} concentra-se exclusivamente em assessoria de imigração (Visto SERMIG e processo de emissão do RUT). A busca, intermediação, garantia ou locação de imóveis/moradia no Chile NÃO integra este contrato e NÃO é executada diretamente pelo(a) CONTRATADO(A).
-2.2. Caso o(a) CONTRATANTE necessite de serviços complementares — tais como corretores imobiliários, tradutores juramentados, despachantes cartorários, contabilidade, câmbio/remessas internacionais ou advocacia em áreas não migratórias — o(a) CONTRATADO(A) poderá atuar apenas como ponte de indicação curada de parceiros independentes, sendo toda negociação, contratação, pagamento e responsabilidade técnica celebrados diretamente entre o(a) CONTRATANTE e o prestador escolhido.
+2.1. A atuação do CONTRATADO, como representante da {{empresa_nome}}, concentra-se exclusivamente em assessoria de imigração (Visto SERMIG e processo de emissão do RUT). A busca, intermediação, garantia ou locação de imóveis/moradia no Chile NÃO integra este contrato e NÃO é executada diretamente pelo CONTRATADO.
+2.2. Caso o(a) CONTRATANTE necessite de serviços complementares — tais como corretores imobiliários, tradutores juramentados, despachantes cartorários, contabilidade, câmbio/remessas internacionais ou advocacia em áreas não migratórias — o CONTRATADO poderá atuar apenas como ponte de indicação curada de parceiros independentes, sendo toda negociação, contratação, pagamento e responsabilidade técnica celebrados diretamente entre o(a) CONTRATANTE e o prestador escolhido.
 
 CLÁUSULA 3ª – OBRIGAÇÃO DE MEIO, DILIGÊNCIA TÉCNICA E AUTONOMIA DO SERMIG
-3.1. Os serviços ora contratados configuram obrigação de meio, obrigando-se o(a) CONTRATADO(A) a aplicar rigor técnico, organização documental e atualização normativa em todas as etapas sob sua gestão.
+3.1. Os serviços ora contratados configuram obrigação de meio, obrigando-se o CONTRATADO a aplicar rigor técnico, organização documental e atualização normativa em todas as etapas sob sua gestão.
 3.2. A decisão administrativa final de deferimento, eventual solicitação de documentos adicionais (subsanación), a fixação de taxas oficiais e o prazo efetivo de tramitação competem exclusivamente às autoridades públicas chilenas (SERMIG, PDI e Servicio de Registro Civil e Identificación), não havendo garantia de resultado ou prazo governamental fixo.
 
 CLÁUSULA 4ª – DOS HONORÁRIOS, FORMA DE PAGAMENTO E DESPESAS OFICIAIS
-4.1. Pelos serviços técnico-operacionais descritos neste instrumento, o(a) CONTRATANTE pagará ao(à) CONTRATADO(A) o valor total de {{valor_contrato}}, mediante a seguinte condição: {{forma_pagamento}}.
+4.1. Pelos serviços técnico-operacionais descritos neste instrumento, o(a) CONTRATANTE pagará ao CONTRATADO o valor total de {{valor_contrato}}, mediante a seguinte condição: {{forma_pagamento}}.
 4.2. Taxas governamentais chilenas (SERMIG e Registro Civil), taxas consulares, emolumentos de cartório, Apostila de Haia (CNJ), traduções juramentadas, emissão de segundas vias e despesas com prestadores independentes NÃO estão incluídas nos honorários, salvo discriminação expressa em orçamento formalmente aprovado pelas partes.
-4.3. Os pagamentos efetuados serão formalizados mediante Recibo Oficial emitido na plataforma com código de verificação único e assinatura do Diretor Técnico.
+4.3. Os pagamentos efetuados serão formalizados mediante Recibo Oficial emitido na plataforma com código de verificação único e assinatura do CONTRATADO.
 
 CLÁUSULA 5ª – DEVERES DO CONTRATANTE E PRAZOS CRÍTICOS DE VALIDADE
 5.1. O(A) CONTRATANTE declara serem verdadeiras, autênticas e íntegras todas as informações e certidões fornecidas, responsabilizando-se integralmente por sua veracidade perante as autoridades brasileiras e chilenas.
-5.2. O(A) CONTRATANTE declara ciência expressa de que certidões como o Certificado de Antecedentes Criminais da Polícia Federal possuem prazo estrito de validade (60 dias corridos até a data do protocolo no SERMIG), devendo respeitar a ordem cronológica orientada pela Direção Técnica para evitar vencimentos e custos de reemissão.
+5.2. O(A) CONTRATANTE declara ciência expressa de que certidões como o Certificado de Antecedentes Criminais da Polícia Federal possuem prazo estrito de validade (60 dias corridos até a data do protocolo no SERMIG), devendo respeitar a ordem cronológica orientada pelo CONTRATADO para evitar vencimentos e custos de reemissão.
 5.3. Após o deferimento do visto e expedição do Estampado Electrónico, caberá ao(à) CONTRATANTE cumprir a janela legal de ingresso no território chileno e o prazo oficial para agendamento e solicitação presencial da Cédula de Identidade (RUT).
 
 CLÁUSULA 6ª – CONFIDENCIALIDADE E PROTEÇÃO DE DADOS PESSOAIS (LGPD)
@@ -74,7 +74,7 @@ CLÁUSULA 7ª – VIGÊNCIA, SUSPENSÃO E RESCISÃO
 7.3. A inércia documental do(a) CONTRATANTE por prazo superior a 90 (noventa) dias consecutivos sem justificativa formal poderá ensejar a suspensão administrativa do cronograma, com retomada sujeita à atualização das certidões vencidas.
 
 CLÁUSULA 8ª – DA ASSINATURA ELETRÔNICA BILATERAL E DO FORO
-8.1. As partes reconhecem expressamente a autenticidade, integridade e plena eficácia jurídica deste instrumento formalizado por assinatura eletrônica bilateral (CONTRATANTE e Diretor Técnico do CONTRATADO), com registro de data/hora (UTC), identificação dos signatários e selo criptográfico SHA-256, nos termos da Lei nº 14.063/2020 e da Medida Provisória nº 2.200-2/2001.
+8.1. As partes reconhecem expressamente a autenticidade, integridade e plena eficácia jurídica deste instrumento formalizado por assinatura eletrônica bilateral (CONTRATANTE e CONTRATADO — {{empresa_diretor_nome}}, representante da {{empresa_nome}}), com registro de data/hora (UTC), identificação dos signatários e selo criptográfico SHA-256, nos termos da Lei nº 14.063/2020 e da Medida Provisória nº 2.200-2/2001.
 8.2. Para dirimir quaisquer dúvidas ou controvérsias oriundas deste contrato, as partes elegem o foro da {{foro_comarca}}, com renúncia expressa a qualquer outro, por mais privilegiado que seja.
 
 E, por estarem justas e contratadas, firmam o presente instrumento eletronicamente para que produza seus devidos efeitos legais.
@@ -83,11 +83,11 @@ E, por estarem justas e contratadas, firmam o presente instrumento eletronicamen
 
 export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   nome_empresa: 'D&M Integra Chile – Relocation & Assessoria',
-  razao_social_cnpj_rut: 'Atuação como Pessoa Física · Marca própria D&M Integra Chile',
-  responsavel_tecnico: 'Deivison Joaquim — Diretor Técnico · D&M Integra Chile',
-  diretorTecnicoNome: 'Deivison Joaquim',
-  diretorTecnicoCargo: 'Diretor Técnico',
-  diretorTecnicoDocumento: '',
+  razao_social_cnpj_rut: 'Pessoa Física · CPF 091.201.117-38 · Representante da D&M Integra Chile',
+  responsavel_tecnico: 'Deivison Luiz de Souza Joaquim — Bacharel em Direito · Representante da D&M Integra Chile',
+  diretorTecnicoNome: 'Deivison Luiz de Souza Joaquim',
+  diretorTecnicoCargo: 'Bacharel em Direito · Representante da D&M Integra Chile',
+  diretorTecnicoDocumento: 'CPF 091.201.117-38',
   diretorTecnicoEmail: 'deivisonjoaquim@gmail.com',
   endereco_cidade: 'Brasil · Atendimento para todo o Chile',
   foro_comarca: 'Comarca da Capital do Estado do Rio de Janeiro – RJ',
@@ -136,7 +136,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   textoReciboPadrao:
     'Recebemos de {{cliente_nome}}, portador(a) do CPF nº {{cliente_cpf}} e Passaporte nº {{cliente_passaporte}}, a importância total de {{valor_pago}}, referente à quitação de {{descricao_pagamento}}, vinculada ao processo {{caso_titulo}}.',
   termoLgpd: DEFAULT_TERMO_LGPD,
-  termoLgpdVersao: '2.0',
+  termoLgpdVersao: '3.0',
   avisoLegal: DEFAULT_AVISO_LEGAL,
   bloqueioProtocoloMinimo: 100,
   diasAlertaRevisaoLegal: 90,
@@ -157,11 +157,11 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
     fonteObservacao: 'Referência inicial cadastrada',
   },
   ultimaRevisaoNormativa: '2026-11-30',
-  textoContratoVersao: '2.0',
-  textoContratoVigencia: '2026-11-30',
-  textoReciboVersao: '2.0',
-  textoReciboVigencia: '2026-11-30',
-  termoLgpdVigencia: '2026-11-30',
+  textoContratoVersao: '3.0',
+  textoContratoVigencia: '2026-12-08',
+  textoReciboVersao: '3.0',
+  textoReciboVigencia: '2026-12-08',
+  termoLgpdVigencia: '2026-12-08',
   retencaoDadosDias: 1825,
   seoTituloPadrao: 'D&M Integra Chile – Assessoria Exclusiva de Imigração Brasil–Chile (Visto e RUT)',
   seoDescricaoPadrao:
@@ -1777,9 +1777,9 @@ export const SEED_DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     titulo: 'Contrato de Prestação de Serviços de Consultoria Migratória',
     tipo: 'contrato',
     conteudoHtml: DEFAULT_CONTRATO_TEMPLATE,
-    notaInterna: 'Modelo institucional v2.0 — assinado pelo Diretor Técnico e pelo Contratante.',
+    notaInterna: 'Modelo institucional PF v3.0 — assinado pelo Contratado (Pessoa Física) e pelo Contratante.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_recibo',
@@ -1788,23 +1788,23 @@ export const SEED_DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     tipo: 'recibo',
     conteudoHtml: `RECIBO OFICIAL DE PAGAMENTO E QUITAÇÃO
 
-RECEBEDOR(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando sob a marca {{empresa_nome}} ({{empresa_doc}}), com atendimento em {{empresa_endereco}}.
+RECEBEDOR: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, com atendimento em {{empresa_endereco}}.
 PAGADOR(A): {{cliente_nome}}, portador(a) do CPF nº {{cliente_cpf}} e Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.
 
 CLÁUSULA 1ª – DA IMPORTÂNCIA RECEBIDA E REFERÊNCIA
-1.1. Declaramos ter recebido de {{cliente_nome}} a importância total de {{valor_contrato}}, referente a {{descricao_pagamento}}, vinculada ao processo {{objeto_servico}}.
+1.1. Declaro ter recebido de {{cliente_nome}} a importância total de {{valor_contrato}}, referente a {{descricao_pagamento}}, vinculada ao processo {{objeto_servico}}.
 1.2. Meio e condição de pagamento registrados: {{forma_pagamento}}.
 
 CLÁUSULA 2ª – DA NATUREZA DOS VALORES E DISTINÇÃO DE TAXAS OFICIAIS
 2.1. O presente recibo comprova a quitação exclusiva da parcela ou honorário discriminado acima, não se confundindo com taxas governamentais chilenas (SERMIG / Registro Civil), emolumentos de cartório, Apostila de Haia (CNJ) ou traduções juramentadas, salvo menção expressa.
 
 CLÁUSULA 3ª – DA QUITAÇÃO E AUTENTICIDADE ELETRÔNICA
-3.1. Conferimos ao(à) PAGADOR(A) plena e irrevogável quitação quanto ao valor efetivamente compensado e descrito neste instrumento, validado eletronicamente pela Direção Técnica com selo SHA-256 (Lei nº 14.063/2020).
+3.1. Confiro ao(à) PAGADOR(A) plena e irrevogável quitação quanto ao valor efetivamente compensado e descrito neste instrumento, validado eletronicamente pelo RECEBEDOR com selo SHA-256 (Lei nº 14.063/2020).
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — validação obrigatória pelo Diretor Técnico.',
+    notaInterna: 'Modelo institucional PF v3.0 — validação obrigatória pelo Contratado / Recebedor.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_orcamento',
@@ -1813,7 +1813,7 @@ CLÁUSULA 3ª – DA QUITAÇÃO E AUTENTICIDADE ELETRÔNICA
     tipo: 'orcamento',
     conteudoHtml: `PROPOSTA TÉCNICA E ORÇAMENTO OFICIAL DE ASSESSORIA MIGRATÓRIA
 
-CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}), {{empresa_endereco}}.
+CONTRATADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, representante da {{empresa_nome}}, {{empresa_endereco}}.
 CONTRATANTE: {{cliente_nome}}, CPF nº {{cliente_cpf}}, e-mail {{cliente_email}}, WhatsApp {{cliente_whatsapp}}.
 
 CLÁUSULA 1ª – DO OBJETO E ESCOPO PROPOSTO
@@ -1832,9 +1832,9 @@ CLÁUSULA 4ª – ACEITE E FORMALIZAÇÃO
 4.1. A aprovação eletrônica deste orçamento autoriza a emissão do Contrato de Prestação de Serviços e a liberação do cronograma operacional no Portal do Cliente.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinado pelo Diretor Técnico e aprovado pelo cliente.',
+    notaInterna: 'Modelo institucional PF v3.0 — assinado pelo Contratado e aprovado pelo cliente.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_relacao_priorizada',
@@ -1843,22 +1843,22 @@ CLÁUSULA 4ª – ACEITE E FORMALIZAÇÃO
     tipo: 'relacao_priorizada',
     conteudoHtml: `RELAÇÃO PRIORIZADA DE EMISSÃO DOCUMENTAL E CRONOGRAMA REVERSO
 
-RESPONSÁVEL TÉCNICO: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}}.
+RESPONSÁVEL TÉCNICO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, {{empresa_diretor_documento}} — {{empresa_nome}}.
 TITULAR: {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, Processo: {{objeto_servico}}.
 
 CLÁUSULA 1ª – ORDEM ESTRATÉGICA DE EMISSÃO (CRONOGRAMA REVERSO)
 1.1. FASE 1 (Documentos de longa validade ou sem vencimento curto): Conferir validade do Passaporte (mínimo 12 meses), reunir diplomas, comprovantes de renda, vínculos profissionais ou certidões civis estruturais e iniciar eventuais traduções juramentadas.
 1.2. FASE 2 (Apostilamento de Haia – CNJ): Providenciar a Apostila de Haia eletrônica ou física apenas após validação técnica prévia dos arquivos no Portal do Cliente, evitando custos em documentos incompletos.
-1.3. FASE 3 (Documentos de validade crítica – emitir por último): Emitir o Certificado de Antecedentes Criminais da Polícia Federal (validade máxima de 60 dias corridos para protocolo no SERMIG) somente quando toda a Fase 1 estiver aprovada pela Direção Técnica.
+1.3. FASE 3 (Documentos de validade crítica – emitir por último): Emitir o Certificado de Antecedentes Criminais da Polícia Federal (validade máxima de 60 dias corridos para protocolo no SERMIG) somente quando toda a Fase 1 estiver aprovada pelo responsável técnico.
 
 CLÁUSULA 2ª – PADRÃO DE DIGITALIZAÇÃO E ENVIO NO PORTAL
 2.1. Todos os arquivos devem ser digitalizados em PDF colorido, legível, sem cortes nas bordas, sem reflexos e com selos/QR codes de apostilamento totalmente nítidos.
 2.2. O protocolo junto ao SERMIG somente será liberado após conferência integral e aprovação de 100% dos itens obrigatórios no Portal do Cliente.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — emitido sob validação do Diretor Técnico.',
+    notaInterna: 'Modelo institucional PF v3.0 — emitido sob validação do Contratado / Responsável Técnico.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_termo_sermig',
@@ -1867,14 +1867,14 @@ CLÁUSULA 2ª – PADRÃO DE DIGITALIZAÇÃO E ENVIO NO PORTAL
     tipo: 'termo_ciencia',
     conteudoHtml: `TERMO DE CIÊNCIA OPERACIONAL E NORMATIVA – SERMIG CHILE (LEY Nº 21.325)
 
-CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}).
+CONTRATADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, representante da {{empresa_nome}}.
 DECLARANTE / TITULAR: {{cliente_nome}}, nacionalidade {{cliente_nacionalidade}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, processo {{objeto_servico}}.
 
 CLÁUSULA 1ª – CIÊNCIA SOBRE PRAZOS E TRAMITAÇÃO NO SERMIG
 1.1. Declaro estar plenamente ciente de que a tramitação eletrônica junto ao Servicio Nacional de Migraciones (SERMIG) observa o prazo referencial administrativo de até 6 (seis) meses previsto no art. 27 da Ley Nº 19.880, podendo sofrer variações conforme o volume de análises do órgão ou eventuais requerimentos complementares (subsanaciones).
 
 CLÁUSULA 2ª – VALIDADE CRÍTICA DE ANTECEDENTES E CERTIDÕES
-2.1. Declaro ciência de que o Certificado de Antecedentes Criminais da Polícia Federal e certidões civis equivalentes possuem validade estrita de 60 (sessenta) dias corridos na data do protocolo eletrônico, devendo ser emitidos exclusivamente na janela orientada pela Direção Técnica.
+2.1. Declaro ciência de que o Certificado de Antecedentes Criminais da Polícia Federal e certidões civis equivalentes possuem validade estrita de 60 (sessenta) dias corridos na data do protocolo eletrônico, devendo ser emitidos exclusivamente na janela orientada pelo CONTRATADO.
 
 CLÁUSULA 3ª – REGRA DE PROTOCOLO DO EXTERIOR E INGRESSO NO CHILE
 3.1. Nos pedidos de primeira Residência Temporal sujeitos à solicitação a partir do exterior (como Acordo Mercosul e demais subcategorias do D.S. Nº 177/2022), declaro ciência de que o protocolo deve ocorrer fora do território chileno e que, após a expedição do Estampado Electrónico, disporei do prazo legal (90 dias corridos, salvo disposição expressa diversa na resolução) para ingressar regularmente no Chile e solicitar a Cédula de Identidade (RUT) junto ao Registro Civil.
@@ -1883,9 +1883,9 @@ CLÁUSULA 4ª – VERACIDADE E RESPONSABILIDADE
 4.1. Comprometo-me a informar imediatamente qualquer alteração de endereço, estado civil, passaporte ou viagens internacionais que possam impactar a admissibilidade do pedido migratório.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinatura bilateral recomendada.',
+    notaInterna: 'Modelo institucional PF v3.0 — assinatura bilateral recomendada.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_carta_apresentacao',
@@ -1895,7 +1895,7 @@ CLÁUSULA 4ª – VERACIDADE E RESPONSABILIDADE
     conteudoHtml: `AL SERVICIO NACIONAL DE MIGRACIONES (SERMIG) – REPÚBLICA DE CHILE
 
 POSTULANTE: {{cliente_nome}}, nacionalidad {{cliente_nacionalidade}}, Pasaporte Nº {{cliente_passaporte}}, correo electrónico {{cliente_email}}.
-REFERENCIA: Solicitud de {{objeto_servico}} conforme a la Ley Nº 21.325 y Decreto Supremo Nº 177/2022.
+REFERENCIA: Solicitud de {{objeto_servico}} conforme a la Ley Nº 21.325 y Decreto Supremo Nº 177/2022 · Asesoría técnica de {{empresa_diretor_nome}} ({{empresa_diretor_cargo}}, {{empresa_diretor_documento}} — {{empresa_nome}}).
 
 CLÁUSULA 1ª – PRESENTACIÓN DEL POSTULANTE Y OBJETO DE LA SOLICITUD
 1.1. Por medio de la presente, se presenta formalmente el expediente de {{cliente_nome}}, ciudadano(a) de nacionalidad {{cliente_nacionalidade}}, titular del Pasaporte Nº {{cliente_passaporte}}, quien solicita acogerse a la categoría migratoria correspondiente a {{objeto_servico}} ante el Servicio Nacional de Migraciones de la República de Chile.
@@ -1909,9 +1909,9 @@ CLÁUSULA 3ª – DECLARACIÓN DE VERACIDAD Y CONTACTO OFICIAL
 Atentamente,
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional bilíngue/espanhol v2.0 — assinado pelo postulante e validado pelo Diretor Técnico.',
+    notaInterna: 'Modelo institucional bilíngue/espanhol PF v3.0 — assinado pelo postulante e validado pelo Contratado.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_aditivo',
@@ -1920,7 +1920,7 @@ Atentamente,
     tipo: 'aditivo',
     conteudoHtml: `TERMO ADITIVO AO CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE CONSULTORIA MIGRATÓRIA
 
-CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando sob a marca {{empresa_nome}} ({{empresa_doc}}), com atendimento em {{empresa_endereco}}.
+CONTRATADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, com atendimento em {{empresa_endereco}}.
 CONTRATANTE: {{cliente_nome}}, portador(a) do CPF nº {{cliente_cpf}} e Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.
 
 CLÁUSULA 1ª – DO OBJETO DO ADITIVO
@@ -1932,12 +1932,12 @@ CLÁUSULA 2ª – DOS HONORÁRIOS COMPLEMENTARES E FORMA DE PAGAMENTO
 
 CLÁUSULA 3ª – RATIFICAÇÃO DAS DEMAIS CLÁUSULAS E VALIDADE ELETRÔNICA
 3.1. Permanecem integralmente válidas, eficazes e inalteradas todas as demais cláusulas do contrato principal não modificadas expressamente por este Aditivo, incluindo obrigações de meio, escopo exclusivo de imigração, sigilo LGPD e eleição de foro ({{foro_comarca}}).
-3.2. Este instrumento é firmado eletronicamente pelo(a) CONTRATANTE e pelo Diretor Técnico do(a) CONTRATADO(A), com validade jurídica plena (Lei nº 14.063/2020 e MP nº 2.200-2/2001).
+3.2. Este instrumento é firmado eletronicamente pelo(a) CONTRATANTE e pelo CONTRATADO ({{empresa_diretor_nome}}, representante da {{empresa_nome}}), com validade jurídica plena (Lei nº 14.063/2020 e MP nº 2.200-2/2001).
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinatura bilateral obrigatória (Diretor Técnico + Contratante).',
+    notaInterna: 'Modelo institucional PF v3.0 — assinatura bilateral obrigatória (Contratado + Contratante).',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_procuracao_simples',
@@ -1947,10 +1947,10 @@ CLÁUSULA 3ª – RATIFICAÇÃO DAS DEMAIS CLÁUSULAS E VALIDADE ELETRÔNICA
     conteudoHtml: `INSTRUMENTO PARTICULAR DE AUTORIZAÇÃO E PROCURAÇÃO OPERACIONAL ADMINISTRATIVA
 
 OUTORGANTE: {{cliente_nome}}, nacionalidade {{cliente_nacionalidade}}, estado civil {{cliente_estado_civil}}, profissão {{cliente_profissao}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, residente em {{cliente_endereco}}, e-mail {{cliente_email}}.
-OUTORGADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando como Pessoa Física sob a marca {{empresa_nome}} ({{empresa_doc}}), com atendimento em {{empresa_endereco}}.
+OUTORGADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, com atendimento em {{empresa_endereco}}.
 
 CLÁUSULA 1ª – DOS PODERES OPERACIONAIS E ADMINISTRATIVOS
-1.1. Pelo presente instrumento, o(a) OUTORGANTE confere ao(à) OUTORGADO(A) poderes específicos para organizar o dossiê documental, realizar conferências técnicas, preparar formulários eletrônicos, acompanhar o andamento informativo e prestar suporte administrativo junto aos canais pertinentes ao processo {{objeto_servico}} (SERMIG e etapas operacionais do RUT).
+1.1. Pelo presente instrumento, o(a) OUTORGANTE confere ao OUTORGADO poderes específicos para organizar o dossiê documental, realizar conferências técnicas, preparar formulários eletrônicos, acompanhar o andamento informativo e prestar suporte administrativo junto aos canais pertinentes ao processo {{objeto_servico}} (SERMIG e etapas operacionais do RUT).
 
 CLÁUSULA 2ª – LIMITES DO MANDATO E ATOS PRIVATIVOS
 2.1. A presente autorização possui natureza estritamente técnico-administrativa e operacional, não abrangendo representação judicial contenciosa, recebimento de valores em nome do(a) OUTORGANTE ou prática de atos privativos de advogado habilitado no Brasil ou no Chile. Caso haja necessidade de medida judicial, será formalizado mandato específico perante profissional habilitado.
@@ -1959,9 +1959,9 @@ CLÁUSULA 3ª – VIGÊNCIA, REVOGAÇÃO E VALIDADE ELETRÔNICA
 3.1. Esta autorização vigorará durante toda a condução do processo {{objeto_servico}}, podendo ser revogada a qualquer tempo mediante comunicação formal por escrito no Portal do Cliente, sem prejuízo dos atos regularmente praticados até a data da revogação.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinatura bilateral (Outorgante + Ciência/Aceite do Diretor Técnico).',
+    notaInterna: 'Modelo institucional PF v3.0 — assinatura bilateral (Outorgante + Ciência/Aceite do Outorgado).',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_declaracao_residencia',
@@ -1971,7 +1971,7 @@ CLÁUSULA 3ª – VIGÊNCIA, REVOGAÇÃO E VALIDADE ELETRÔNICA
     conteudoHtml: `DECLARACIÓN SIMPLE DE APOYO Y DOMICILIO EN LA REPÚBLICA DE CHILE
 
 DECLARANTE: [preencher nome completo do declarante/responsável], documento de identidad/RUT Nº [preencher RUT/Passaporte], domiciliado(a) en [preencher endereço completo no Chile].
-BENEFICIARIO(A): {{cliente_nome}}, nacionalidad {{cliente_nacionalidade}}, Pasaporte Nº {{cliente_passaporte}}.
+BENEFICIARIO(A): {{cliente_nome}}, nacionalidad {{cliente_nacionalidade}}, Pasaporte Nº {{cliente_passaporte}} · Expediente asesorado por {{empresa_diretor_nome}} ({{empresa_diretor_cargo}}, {{empresa_diretor_documento}} — {{empresa_nome}}).
 
 CLÁUSULA 1ª – DECLARACIÓN DE DOMICILIO Y APOYO DE RESIDENCIA
 1.1. Yo, [preencher nome completo do declarante/responsável], declaro libre y voluntariamente, para los fines administrativos pertinentes ante el Servicio Nacional de Migraciones (SERMIG) de la República de Chile, que {{cliente_nome}}, titular del Pasaporte Nº {{cliente_passaporte}}, contará con domicilio de referencia y apoyo de alojamiento ubicado en [preencher endereço completo no Chile] durante su etapa de instalación vinculada al proceso {{objeto_servico}}.
@@ -1980,9 +1980,9 @@ CLÁUSULA 2ª – VERACIDAD Y COMPROMISO DE ACTUALIZACIÓN
 2.1. Declaro que la información consignada en este documento es verídica, adjuntando copia de documento de identidad y comprobante de domicilio cuando sea requerido por la autoridad migratoria chilena.
 
 Santiago, República de Chile, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — revisar campos editáveis antes da liberação.',
+    notaInterna: 'Modelo institucional PF v3.0 — revisar campos editáveis antes da liberação.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_termo_lgpd',
@@ -1991,7 +1991,7 @@ Santiago, República de Chile, {{data_atual}}.`,
     tipo: 'termo_lgpd',
     conteudoHtml: `TERMO DE CIÊNCIA, PRIVACIDADE E CONSENTIMENTO LGPD – LEI Nº 13.709/2018
 
-CONTROLADOR: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — Marca {{empresa_nome}} ({{empresa_doc}}), {{empresa_endereco}}.
+CONTROLADOR: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, atuando como representante da {{empresa_nome}}, {{empresa_endereco}}.
 TITULAR: {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.
 
 CLÁUSULA 1ª – DO CONSENTIMENTO E FINALIDADE ESPECÍFICA
@@ -2005,9 +2005,9 @@ CLÁUSULA 3ª – DIREITOS DO TITULAR (ART. 18 DA LGPD)
 3.1. O(A) TITULAR poderá exercer a qualquer momento seus direitos de confirmação, acesso, retificação, portabilidade, revogação do consentimento e eliminação de dados após os prazos legais de retenção, diretamente pelo Portal do Cliente ou via {{empresa_email}}.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinado pelo Diretor Técnico (Controlador) e pelo Titular.',
+    notaInterna: 'Modelo institucional PF v3.0 — assinado pelo Controlador (Pessoa Física) e pelo Titular.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_encerramento',
@@ -2016,7 +2016,7 @@ CLÁUSULA 3ª – DIREITOS DO TITULAR (ART. 18 DA LGPD)
     tipo: 'termo_encerramento',
     conteudoHtml: `TERMO DE ENCERRAMENTO DE ASSESSORIA MIGRATÓRIA E QUITAÇÃO RECÍPROCA
 
-CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}), {{empresa_endereco}}.
+CONTRATADO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, representante da {{empresa_nome}}, {{empresa_endereco}}.
 CONTRATANTE: {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.
 
 CLÁUSULA 1ª – DA CONCLUSÃO DOS SERVIÇOS CONTRATADOS
@@ -2029,9 +2029,9 @@ CLÁUSULA 3ª – MANUTENÇÃO DO SIGILO E PROTEÇÃO DE DADOS (LGPD)
 3.1. O encerramento do contrato não extingue os deveres de confidencialidade e proteção de dados pessoais previstos na Lei nº 13.709/2018 (LGPD), permanecendo disponível ao(à) CONTRATANTE o download de seu acervo digital conforme política de retenção.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — assinatura bilateral obrigatória (Diretor Técnico + Contratante).',
+    notaInterna: 'Modelo institucional PF v3.0 — assinatura bilateral obrigatória (Contratado + Contratante).',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_notificacao_pendencia',
@@ -2040,7 +2040,7 @@ CLÁUSULA 3ª – MANUTENÇÃO DO SIGILO E PROTEÇÃO DE DADOS (LGPD)
     tipo: 'notificacao_pendencia',
     conteudoHtml: `NOTIFICAÇÃO FORMAL DE PENDÊNCIA DOCUMENTAL E PRAZO OPERACIONAL
 
-EMISSOR: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}).
+EMISSOR: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, inscrito no {{empresa_diretor_documento}}, representante da {{empresa_nome}}.
 DESTINATÁRIO: {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, Processo: {{objeto_servico}}.
 
 CLÁUSULA 1ª – IDENTIFICAÇÃO DAS PENDÊNCIAS E PRAZO LIMITE
@@ -2054,9 +2054,9 @@ CLÁUSULA 3ª – REGISTRO DE CIÊNCIA E CONTINUIDADE
 3.1. A confirmação de leitura ou assinatura eletrônica desta notificação registra a ciência do prazo informado. Nossa equipe permanece disponível no chat do Portal para esclarecer qualquer item pendente.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — emitido e assinado pelo Diretor Técnico.',
+    notaInterna: 'Modelo institucional PF v3.0 — emitido e assinado pelo Contratado / Emissor.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
   {
     id: 'doc_checklist_personalizado',
@@ -2065,20 +2065,20 @@ CLÁUSULA 3ª – REGISTRO DE CIÊNCIA E CONTINUIDADE
     tipo: 'checklist_personalizado',
     conteudoHtml: `CHECKLIST TÉCNICO PERSONALIZADO – {{objeto_servico}}
 
-DIREÇÃO TÉCNICA: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}}.
+RESPONSÁVEL TÉCNICO: {{empresa_diretor_nome}}, pessoa física, {{empresa_diretor_cargo}}, {{empresa_diretor_documento}} — {{empresa_nome}}.
 TITULAR: {{cliente_nome}}, CPF nº {{cliente_cpf}}, Passaporte nº {{cliente_passaporte}}, e-mail {{cliente_email}}.
 
 CLÁUSULA 1ª – DIRETRIZES ESPECÍFICAS DO DOSSIÊ
-1.1. Este checklist consolida as orientações individualizadas da Direção Técnica para o processo {{objeto_servico}}, definindo requisitos de emissão, apostilamento de Haia (CNJ), tradução juramentada e padrão de digitalização.
+1.1. Este checklist consolida as orientações individualizadas do responsável técnico para o processo {{objeto_servico}}, definindo requisitos de emissão, apostilamento de Haia (CNJ), tradução juramentada e padrão de digitalização.
 
 CLÁUSULA 2ª – ITENS PRIORITÁRIOS E OBSERVAÇÕES DO CASO
 2.1. Observações e itens complementares específicos: [preencher itens adicionais ou observações específicas do caso].
 2.2. Qualquer documento com rasura, corte de margem, QR code ilegível ou data de validade expirada deverá ser substituído antes da etapa de protocolo no SERMIG.
 
 {{empresa_endereco}}, {{data_atual}}.`,
-    notaInterna: 'Modelo institucional v2.0 — emitido sob validação do Diretor Técnico.',
+    notaInterna: 'Modelo institucional PF v3.0 — emitido sob validação do Contratado / Responsável Técnico.',
     requerAssinaturaDiretor: true,
-    versaoModelo: '2.0',
+    versaoModelo: '3.0',
   },
 ];
 

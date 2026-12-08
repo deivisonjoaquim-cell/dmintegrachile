@@ -277,6 +277,21 @@ service cloud.firestore {
         && isOptString(data, 'clientId', 128)
         && (!('authProvider' in data) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
         && isOptString(data, 'lastLoginAt', 64)
+        && isOptString(data, 'whatsapp', 40)
+        && isOptString(data, 'cpf', 20)
+        && isOptString(data, 'dataNascimento', 30)
+        && isOptString(data, 'estadoCivil', 60)
+        && isOptString(data, 'nacionalidade', 80)
+        && isOptString(data, 'naturalidade', 120)
+        && isOptString(data, 'profissao', 160)
+        && isOptString(data, 'escolaridade', 120)
+        && isOptString(data, 'enderecoCompleto', 300)
+        && isOptString(data, 'passaporteNumero', 60)
+        && isOptString(data, 'passaporteValidade', 30)
+        && (!('preferenciaContato' in data) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
+        && isOptString(data, 'contatoEmergencia', 200)
+        && isOptString(data, 'objetivoChile', 200)
+        && isOptString(data, 'dataPrevistaMudanca', 40)
         && isOptString(data, 'quemSomosBio', 5000)
         && isOptString(data, 'quemSomosFormacao', 2000)
         && isOptString(data, 'quemSomosExperiencia', 2000)
@@ -802,6 +817,17 @@ service cloud.firestore {
         && isOptString(data, 'dataPublicacao', 64);
     }
 
+    function isValidPassaporteValue(data) {
+      return !('passaporte' in data)
+        || data.passaporte == null
+        || (data.passaporte is string && data.passaporte.size() <= 60)
+        || (data.passaporte is map
+          && data.passaporte.keys().hasOnly(['numero', 'emissao', 'validade'])
+          && isOptString(data.passaporte, 'numero', 60)
+          && isOptString(data.passaporte, 'emissao', 30)
+          && isOptString(data.passaporte, 'validade', 30));
+    }
+
     function isValidClient(data) {
       return data.keys().hasAll(['nomeCompleto', 'email', 'portalLiberado'])
         && isReqString(data, 'nomeCompleto', 2, 200)
@@ -812,11 +838,19 @@ service cloud.firestore {
         && (!('modalidadeConsultoria' in data) || data.modalidadeConsultoria == null || data.modalidadeConsultoria == '' || data.modalidadeConsultoria in ['orientativa', 'completa'])
         && isOptBool(data, 'simuladorSermigLiberado')
         && isOptString(data, 'cpf', 20)
+        && isOptString(data, 'dataNascimento', 30)
+        && isOptString(data, 'estadoCivil', 60)
+        && isOptString(data, 'nacionalidade', 80)
+        && isOptString(data, 'naturalidade', 120)
         && isOptString(data, 'userId', 128)
         && isOptString(data, 'enderecoCompleto', 300)
         && isOptString(data, 'profissao', 160)
         && isOptString(data, 'escolaridade', 120)
-        && (!('passaporte' in data) || data.passaporte == null || (data.passaporte is string && data.passaporte.size() <= 60) || data.passaporte is map)
+        && isValidPassaporteValue(data)
+        && (!('preferenciaContato' in data) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
+        && isOptString(data, 'contatoEmergencia', 200)
+        && isOptString(data, 'objetivoChile', 200)
+        && isOptString(data, 'dataPrevistaMudanca', 40)
         && isOptBool(data, 'lgpdAceito')
         && isOptString(data, 'lgpdAceitoEm', 64)
         && isOptString(data, 'lgpdVersao', 30)
@@ -1192,10 +1226,19 @@ service cloud.firestore {
     function isValidClientSelfUpdate(data, prev) {
       return (!('nomeCompleto' in data.diff(prev).affectedKeys()) || isReqString(data, 'nomeCompleto', 2, 200))
         && (!('whatsapp' in data.diff(prev).affectedKeys()) || isOptString(data, 'whatsapp', 40))
+        && (!('cpf' in data.diff(prev).affectedKeys()) || isOptString(data, 'cpf', 20))
+        && (!('dataNascimento' in data.diff(prev).affectedKeys()) || isOptString(data, 'dataNascimento', 30))
+        && (!('estadoCivil' in data.diff(prev).affectedKeys()) || isOptString(data, 'estadoCivil', 60))
+        && (!('nacionalidade' in data.diff(prev).affectedKeys()) || isOptString(data, 'nacionalidade', 80))
+        && (!('naturalidade' in data.diff(prev).affectedKeys()) || isOptString(data, 'naturalidade', 120))
         && (!('enderecoCompleto' in data.diff(prev).affectedKeys()) || isOptString(data, 'enderecoCompleto', 300))
         && (!('profissao' in data.diff(prev).affectedKeys()) || isOptString(data, 'profissao', 160))
         && (!('escolaridade' in data.diff(prev).affectedKeys()) || isOptString(data, 'escolaridade', 120))
-        && (!('passaporte' in data.diff(prev).affectedKeys()) || !('passaporte' in data) || data.passaporte == null || (data.passaporte is string && data.passaporte.size() <= 60) || data.passaporte is map)
+        && (!('passaporte' in data.diff(prev).affectedKeys()) || isValidPassaporteValue(data))
+        && (!('preferenciaContato' in data.diff(prev).affectedKeys()) || !('preferenciaContato' in data) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
+        && (!('contatoEmergencia' in data.diff(prev).affectedKeys()) || isOptString(data, 'contatoEmergencia', 200))
+        && (!('objetivoChile' in data.diff(prev).affectedKeys()) || isOptString(data, 'objetivoChile', 200))
+        && (!('dataPrevistaMudanca' in data.diff(prev).affectedKeys()) || isOptString(data, 'dataPrevistaMudanca', 40))
         && (!('lgpdAceito' in data.diff(prev).affectedKeys()) || isOptBool(data, 'lgpdAceito'))
         && (!('lgpdAceitoEm' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdAceitoEm', 64))
         && (!('lgpdVersao' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdVersao', 30))
@@ -1291,7 +1334,7 @@ service cloud.firestore {
           isValidatedAdmin() ||
           (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt']))
         )) ||
-        (isClientAuth() && isValidUser(incoming()) && request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])) ||
+        (isClientAuth() && isValidUser(incoming()) && request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && 'email' in existing() && incoming().email == existing().email && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'profissao', 'escolaridade', 'enderecoCompleto', 'passaporteNumero', 'passaporteValidade', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])) ||
         (isClientAuth()
           && request.auth.uid == uid
           && isNonInactiveClientUserData(existing())
@@ -1571,13 +1614,13 @@ service cloud.firestore {
           && incoming().userId == request.auth.uid
           && isOptString(incoming(), 'updatedAt', 64)
           && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'updatedAt'])) ||
-        (isAuthorizedClientFor(clientId)
+        ((isAuthorizedClientFor(clientId) || (isClientAuth() && (!hasUserDoc() || isNonInactiveClientUserData(userDoc()))))
           && (
             ('userId' in existing() && existing().userId == request.auth.uid) ||
             ('email' in existing() && matchesSignedInEmail(existing().email)) ||
             (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId)
           )
-          && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'updatedAt'])
           && isValidClientSelfUpdate(incoming(), existing()))
       );
       allow delete: if isAdminOrConsultor() && isValidId(clientId);
