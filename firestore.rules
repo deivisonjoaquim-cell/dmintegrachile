@@ -1154,7 +1154,6 @@ service cloud.firestore {
           'siteOuRede', 'fonteVerificada', 'status', 'assuntoRascunho', 'corpoRascunho',
           'cc', 'anexoNome', 'enviadoEm', 'enviadoPor', 'transportUsado',
           'messageId', 'partnerIdConvertido', 'notasInternas', 'followUpCount',
-          'campaignId', 'campaignName', 'cadenceStep', 'lastTrackingToken', 'openedAt', 'openCount',
           'createdAt', 'updatedAt'
         ])
         && isReqString(data, 'id', 1, 128)
@@ -1178,67 +1177,13 @@ service cloud.firestore {
         && isOptString(data, 'partnerIdConvertido', 128)
         && isOptString(data, 'notasInternas', 1500)
         && (!('followUpCount' in data) || data.followUpCount == null || (data.followUpCount is number && data.followUpCount >= 0 && data.followUpCount <= 50))
-        && isOptString(data, 'campaignId', 128)
-        && isOptString(data, 'campaignName', 180)
-        && (!('cadenceStep' in data) || data.cadenceStep == null || (data.cadenceStep is number && data.cadenceStep >= 0 && data.cadenceStep <= 10))
-        && isOptString(data, 'lastTrackingToken', 128)
-        && isOptString(data, 'openedAt', 64)
-        && (!('openCount' in data) || data.openCount == null || (data.openCount is number && data.openCount >= 0 && data.openCount <= 10000))
-        && isReqString(data, 'createdAt', 10, 64)
-        && isReqString(data, 'updatedAt', 10, 64);
-    }
-
-    function isValidB2BFollowUpStep(step) {
-      return step is map
-        && step.keys().hasAll(['ordem', 'titulo', 'diasAposAnterior', 'assuntoTemplate', 'corpoTemplate'])
-        && step.keys().hasOnly(['ordem', 'titulo', 'diasAposAnterior', 'assuntoTemplate', 'corpoTemplate'])
-        && step.ordem is number && step.ordem >= 1 && step.ordem <= 5
-        && isReqString(step, 'titulo', 2, 120)
-        && step.diasAposAnterior is number && step.diasAposAnterior >= 0 && step.diasAposAnterior <= 60
-        && isReqString(step, 'assuntoTemplate', 3, 260)
-        && isReqString(step, 'corpoTemplate', 20, 12000);
-    }
-
-    function isValidB2BFollowUpCampaign(data) {
-      return data.keys().hasAll([
-          'id', 'nome', 'status', 'regiaoAlvo', 'nichoAlvo',
-          'anexarPdfInstitucional', 'intervaloEntreEnviosSeg', 'pararAoResponder',
-          'etapas', 'totalEnviados', 'totalAberturasUnicas', 'totalAberturas',
-          'createdBy', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'id', 'nome', 'descricao', 'status', 'regiaoAlvo', 'nichoAlvo',
-          'anexarPdfInstitucional', 'intervaloEntreEnviosSeg', 'pararAoResponder',
-          'etapas', 'totalEnviados', 'totalAberturasUnicas', 'totalAberturas',
-          'ultimoDisparoEm', 'createdBy', 'createdAt', 'updatedAt'
-        ])
-        && isReqString(data, 'id', 1, 128)
-        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
-        && isReqString(data, 'nome', 2, 180)
-        && isOptString(data, 'descricao', 400)
-        && data.status in ['ativa', 'pausada', 'concluida']
-        && isReqString(data, 'regiaoAlvo', 2, 160)
-        && isReqString(data, 'nichoAlvo', 2, 140)
-        && data.anexarPdfInstitucional is bool
-        && data.intervaloEntreEnviosSeg is number && data.intervaloEntreEnviosSeg >= 5 && data.intervaloEntreEnviosSeg <= 120
-        && data.pararAoResponder is bool
-        && data.etapas is list && data.etapas.size() >= 1 && data.etapas.size() <= 5
-        && isValidB2BFollowUpStep(data.etapas[0])
-        && data.totalEnviados is number && data.totalEnviados >= 0 && data.totalEnviados <= 100000
-        && data.totalAberturasUnicas is number && data.totalAberturasUnicas >= 0 && data.totalAberturasUnicas <= 100000
-        && data.totalAberturas is number && data.totalAberturas >= 0 && data.totalAberturas <= 500000
-        && isOptString(data, 'ultimoDisparoEm', 64)
-        && isReqString(data, 'createdBy', 1, 200)
         && isReqString(data, 'createdAt', 10, 64)
         && isReqString(data, 'updatedAt', 10, 64);
     }
 
     function isValidB2BProspectionConfig(data) {
       return data.keys().hasAll(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
-        && data.keys().hasOnly([
-          'id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy',
-          'versionId', 'chunkCount', 'contentSha256'
-        ])
+        && data.keys().hasOnly(['id', 'filename', 'storedPath', 'sizeBytes', 'uploadedAt', 'uploadedBy'])
         && data.id == 'default'
         && isReqString(data, 'filename', 4, 200)
         && isReqString(data, 'storedPath', 4, 200)
@@ -1246,25 +1191,7 @@ service cloud.firestore {
         && data.sizeBytes > 0
         && data.sizeBytes <= 10485760
         && isReqString(data, 'uploadedAt', 10, 64)
-        && isReqString(data, 'uploadedBy', 1, 200)
-        && (!('versionId' in data) || (data.versionId is string && data.versionId.size() >= 4 && data.versionId.size() <= 80 && data.versionId.matches('^[a-zA-Z0-9_\\-]+$')))
-        && (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 32))
-        && (!('contentSha256' in data) || (data.contentSha256 is string && data.contentSha256.size() == 64 && data.contentSha256.matches('^[a-f0-9]{64}$')));
-    }
-
-    function isValidB2BProspectionAttachmentChunk(data, chunkId) {
-      return data.keys().hasAll(['id', 'versionId', 'chunkIndex', 'dataBase64', 'createdAt'])
-        && data.keys().hasOnly(['id', 'versionId', 'chunkIndex', 'dataBase64', 'createdAt'])
-        && isReqString(data, 'id', 1, 64)
-        && data.id == chunkId
-        && data.id.matches('^[a-zA-Z0-9_\\-]+$')
-        && isReqString(data, 'versionId', 4, 80)
-        && data.versionId.matches('^[a-zA-Z0-9_\\-]+$')
-        && data.chunkIndex is number
-        && data.chunkIndex >= 0
-        && data.chunkIndex < 32
-        && isReqString(data, 'dataBase64', 4, 650000)
-        && isReqString(data, 'createdAt', 10, 64);
+        && isReqString(data, 'uploadedBy', 1, 200);
     }
 
     // =========================================================================
@@ -2150,21 +2077,6 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(prospectId) && isValidatedAdmin();
     }
 
-    match /b2bFollowUpCampaigns/{campaignId} {
-      allow get: if isSignedIn() && isValidId(campaignId) && isValidatedAdmin();
-      allow list: if isValidatedAdmin();
-      allow create: if isSignedIn() && isValidId(campaignId)
-        && isValidatedAdmin()
-        && isValidB2BFollowUpCampaign(incoming())
-        && incoming().id == campaignId;
-      allow update: if isSignedIn() && isValidId(campaignId)
-        && isValidatedAdmin()
-        && isValidB2BFollowUpCampaign(incoming())
-        && incoming().id == campaignId
-        && incoming().createdAt == existing().createdAt;
-      allow delete: if isSignedIn() && isValidId(campaignId) && isValidatedAdmin();
-    }
-
     match /b2bProspectionConfig/{configId} {
       allow get: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
       allow list: if isValidatedAdmin();
@@ -2173,25 +2085,6 @@ service cloud.firestore {
         && isValidatedAdmin()
         && isValidB2BProspectionConfig(incoming());
       allow delete: if isSignedIn() && isValidId(configId) && isValidatedAdmin();
-
-      match /chunks/{chunkId} {
-        allow get: if isSignedIn() && isValidId(configId) && configId == 'default'
-          && isValidId(chunkId)
-          && isValidatedAdmin()
-          && exists(/databases/$(database)/documents/b2bProspectionConfig/$(configId));
-        allow list: if isValidatedAdmin() && configId == 'default';
-        allow create, update: if isSignedIn() && isValidId(configId) && configId == 'default'
-          && isValidId(chunkId)
-          && isValidatedAdmin()
-          && isValidB2BProspectionAttachmentChunk(incoming(), chunkId)
-          && (
-            exists(/databases/$(database)/documents/b2bProspectionConfig/$(configId)) ||
-            existsAfter(/databases/$(database)/documents/b2bProspectionConfig/$(configId))
-          );
-        allow delete: if isSignedIn() && isValidId(configId) && configId == 'default'
-          && isValidId(chunkId)
-          && isValidatedAdmin();
-      }
     }
 
     // Real-time User Presence & Client Portal Activity Monitor (Owner write, Admin/Consultor read)

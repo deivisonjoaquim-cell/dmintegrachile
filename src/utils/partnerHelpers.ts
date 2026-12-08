@@ -1,5 +1,5 @@
-import type { Partner, PartnerCategory, PartnerProposal, PartnerPublic, PartnerTipo } from '../types/domain.ts';
-import type { SiteLocale } from './i18n.ts';
+import type { Partner, PartnerCategory, PartnerProposal, PartnerPublic, PartnerTipo } from '../types/domain';
+import type { SiteLocale } from './i18n';
 
 export const PARTNER_CATEGORIES: readonly PartnerCategory[] = [
   'Escritório de Advocacia',

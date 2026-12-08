@@ -121,60 +121,8 @@ export interface SmtpVerificationResult {
   message: string;
 }
 
-function extractGmailAddress(raw?: string): string {
-  if (!raw) return '';
-  const match = raw.match(/([a-zA-Z0-9._%+-]+@(?:gmail|googlemail)\.com)\b/i);
-  return match ? match[1].trim().toLowerCase() : '';
-}
-
 export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = process.env): SmtpRuntimeConfig {
-  const gmailAppPassRaw = (env.GMAIL_APP_PASSWORD || '').trim();
-  const hasGmailAppPass = Boolean(gmailAppPassRaw);
-  const gmailUserExplicit = (env.GMAIL_USER || '').trim();
-  const smtpUserExplicit = (env.SMTP_USER || '').trim();
-
-  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || '30');
-  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
-  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || '7');
-  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
-  const replyTo = (env.SMTP_REPLY_TO || '').trim() || undefined;
-
-  // When GMAIL_APP_PASSWORD is explicitly configured, prefer dedicated Gmail App Password credentials
-  // over legacy/stale SMTP_* secrets so Gmail SMTP (smtp.gmail.com:465) works reliably out of the box.
-  if (hasGmailAppPass) {
-    const inferredGmailUser =
-      gmailUserExplicit ||
-      extractGmailAddress(smtpUserExplicit) ||
-      extractGmailAddress(env.SMTP_FROM) ||
-      extractGmailAddress(env.ADMIN_EMAILS);
-    const user = inferredGmailUser;
-    const host = 'smtp.gmail.com';
-    const port = 465;
-    const secure = true;
-    // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
-    const pass = gmailAppPassRaw.replace(/\s+/g, '');
-    const from = user
-      ? `D&M Integra Chile <${user}>`
-      : 'D&M Integra Chile <noreply@dmintegrachile.com>';
-    const missingVars: string[] = [];
-    if (!user) missingVars.push('GMAIL_USER');
-    if (!pass) missingVars.push('GMAIL_APP_PASSWORD');
-    return {
-      host,
-      port,
-      secure,
-      user,
-      pass,
-      from,
-      replyTo,
-      alertDays,
-      cooldownDays,
-      configured: missingVars.length === 0,
-      missingVars,
-    };
-  }
-
-  const user = smtpUserExplicit || gmailUserExplicit;
+  const user = (env.SMTP_USER || env.GMAIL_USER || '').trim();
   const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
   const rawHost = (env.SMTP_HOST || '').trim();
   const host = rawHost || (isGmailUser ? 'smtp.gmail.com' : '');
@@ -186,13 +134,19 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
   const secureEnv = (env.SMTP_SECURE || '').trim().toLowerCase();
   const secure = secureEnv === 'true' || secureEnv === '1' || port === 465;
 
-  const rawPass = (env.SMTP_PASS || '').trim();
+  const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || '').trim();
+  // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
   const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
 
   const from = (
     env.SMTP_FROM ||
     (user ? `D&M Integra Chile <${user}>` : 'D&M Integra Chile <noreply@dmintegrachile.com>')
   ).trim();
+  const replyTo = (env.SMTP_REPLY_TO || '').trim() || undefined;
+  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || '30');
+  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
+  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || '7');
+  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
 
   const missingVars: string[] = [];
   if (!host) missingVars.push('SMTP_HOST');
@@ -554,7 +508,7 @@ export async function verifySmtpConnection(params?: {
       alertDays: smtp.alertDays,
       cooldownDays: smtp.cooldownDays,
       message:
-        'Defina GMAIL_USER e GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas variáveis/segredos do servidor onde o app está hospedado e republique para habilitar o envio real.',
+        'Defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor (conforme .env.example) para habilitar o envio real pelo Nodemailer.',
     };
   }
 
@@ -618,7 +572,7 @@ export async function sendTestExpirationEmail(params: {
       ok: false,
       smtpConfigured: false,
       message:
-        'SMTP não configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas variáveis de ambiente e republique).',
+        'SMTP do Nodemailer não configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor).',
     };
   }
 
@@ -869,7 +823,7 @@ export async function dispatchExpirationReminderEmails(
       skippedNoEmail,
       failedCount: 0,
       warning:
-        'Serviço SMTP ainda não configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas variáveis de ambiente e republique). Use "Pré-visualizar E-mail" para validar o modelo.',
+        'Serviço SMTP do Nodemailer ainda não configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor). Use "Pré-visualizar E-mail" para validar o modelo.',
       outcomes,
       createdLogs: [],
     };

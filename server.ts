@@ -93,20 +93,10 @@ import {
   getB2BMailTransportStatus,
   getPinnedB2BAttachment,
   MAX_B2B_PDF_BYTES,
-  PinnedAttachmentMissingError,
   savePinnedB2BAttachment,
   sendB2BProposalEmail,
   sendB2BTestEmail,
 } from './server/b2bProspectionService.ts';
-import {
-  buildSafePublicTrackingPixelUrl,
-  generateTrackingToken,
-  getB2BTrackingSummary,
-  isValidTrackingToken,
-  recordB2BOpenEvent,
-  registerB2BTrackedDelivery,
-  TRANSPARENT_1X1_GIF_BUFFER,
-} from './server/b2bTrackingStore.ts';
 
 const firebaseConfig = loadFirebaseServerConfig();
 
@@ -1517,21 +1507,13 @@ app.post(
         regiao?: unknown;
         nicho?: unknown;
         siteOuRede?: unknown;
-        stage?: unknown;
-        tone?: unknown;
       };
-      const stage =
-        body.stage === 'followup_1' || body.stage === 'followup_2' ? body.stage : 'initial';
-      const tone =
-        body.tone === 'consultivo' || body.tone === 'direto' ? body.tone : 'executivo';
       const result = await generateSpanishB2BDraft({
         empresa: typeof body.empresa === 'string' ? body.empresa : '',
         responsavel: typeof body.responsavel === 'string' ? body.responsavel : '',
         regiao: typeof body.regiao === 'string' ? body.regiao : 'Chile',
         nicho: typeof body.nicho === 'string' ? body.nicho : 'Servicios Profesionales',
         siteOuRede: typeof body.siteOuRede === 'string' ? body.siteOuRede : undefined,
-        stage,
-        tone,
       });
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -1579,19 +1561,15 @@ app.delete('/api/b2b/attachment', requireAuth, requireRole(['admin']), (_req: Au
 
 app.get('/api/b2b/attachment/download', requireAuth, requireRole(['admin']), (_req: AuthedRequest, res: Response) => {
   const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  if (!pinned.config || (!pinned.filePath && !pinned.buffer)) {
-    res.status(404).json({ code: 'PINNED_PDF_MISSING', error: 'Nenhum PDF institucional fixado no servidor.' });
+  if (!pinned.config || !pinned.filePath) {
+    res.status(404).json({ error: 'Nenhum PDF institucional fixado no servidor.' });
     return;
   }
   const safeName = pinned.config.filename.replace(/["\\\r\n]/g, '');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (pinned.filePath) {
-    res.sendFile(pinned.filePath);
-    return;
-  }
-  res.end(pinned.buffer);
+  res.sendFile(pinned.filePath);
 });
 
 app.post(
@@ -1618,111 +1596,6 @@ app.post(
   }),
 );
 
-const b2bTrackRateLimit = createBoundedRateLimiter({
-  windowMs: 60 * 1000,
-  maxReqs: 240,
-  keyFn: (req) => req.ip || 'anon',
-  errorMessage: 'Muitas requisições de rastreamento.',
-});
-
-// Pixel 1x1 transparente para rastreamento real de abertura de e-mails B2B
-app.get('/api/b2b/track/open/:tokenFile', b2bTrackRateLimit, (req: Request, res: Response) => {
-  const rawParam = String(req.params.tokenFile || '').trim();
-  const token = rawParam.endsWith('.gif') ? rawParam.slice(0, -4) : rawParam;
-  if (isValidTrackingToken(token)) {
-    try {
-      recordB2BOpenEvent(UPLOAD_DIR, token, String(req.headers['user-agent'] || ''));
-    } catch {
-      // Never fail pixel response
-    }
-  }
-  res.status(200);
-  res.setHeader('Content-Type', 'image/gif');
-  res.setHeader('Content-Length', String(TRANSPARENT_1X1_GIF_BUFFER.length));
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
-  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-  res.end(TRANSPARENT_1X1_GIF_BUFFER);
-});
-
-app.get(
-  '/api/b2b/tracking/summary',
-  requireAuth,
-  requireRole(['admin']),
-  (_req: AuthedRequest, res: Response) => {
-    const summary = getB2BTrackingSummary(UPLOAD_DIR);
-    res.json(summary);
-  },
-);
-
-app.post(
-  '/api/b2b/tracking/register',
-  requireAuth,
-  requireRole(['admin']),
-  b2bSendRateLimit,
-  (req: AuthedRequest, res: Response) => {
-    const body = (req.body || {}) as {
-      campaignId?: unknown;
-      campaignName?: unknown;
-      prospectId?: unknown;
-      prospectName?: unknown;
-      prospectEmpresa?: unknown;
-      to?: unknown;
-      subject?: unknown;
-      stepOrder?: unknown;
-      stepTitle?: unknown;
-      transport?: unknown;
-    };
-    const to = typeof body.to === 'string' ? body.to.trim().toLowerCase() : '';
-    const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
-    if (!to || !subject) {
-      res.status(400).json({ error: 'Destinatário e assunto são obrigatórios para registrar rastreamento.' });
-      return;
-    }
-    const allowedTransports = new Set(['smtp', 'brevo', 'resend', 'gmail_web', 'mailto']);
-    const transport =
-      typeof body.transport === 'string' && allowedTransports.has(body.transport)
-        ? (body.transport as 'smtp' | 'brevo' | 'resend' | 'gmail_web' | 'mailto')
-        : 'gmail_web';
-
-    const record = registerB2BTrackedDelivery(UPLOAD_DIR, {
-      campaignId: typeof body.campaignId === 'string' ? body.campaignId : undefined,
-      campaignName: typeof body.campaignName === 'string' ? body.campaignName : undefined,
-      prospectId: typeof body.prospectId === 'string' ? body.prospectId : undefined,
-      prospectName: typeof body.prospectName === 'string' ? body.prospectName : undefined,
-      prospectEmpresa: typeof body.prospectEmpresa === 'string' ? body.prospectEmpresa : undefined,
-      to,
-      subject,
-      stepOrder: Number(body.stepOrder) || 1,
-      stepTitle: typeof body.stepTitle === 'string' ? body.stepTitle : undefined,
-      transport,
-    });
-    res.json({ ok: true, record });
-  },
-);
-
-app.post(
-  '/api/b2b/tracking/test-open',
-  requireAuth,
-  requireRole(['admin']),
-  b2bSearchRateLimit,
-  (req: AuthedRequest, res: Response) => {
-    const body = (req.body || {}) as { token?: unknown };
-    const token = typeof body.token === 'string' ? body.token.trim() : '';
-    if (!isValidTrackingToken(token)) {
-      res.status(400).json({ error: 'Token de rastreamento inválido.' });
-      return;
-    }
-    const result = recordB2BOpenEvent(UPLOAD_DIR, token, 'dm-admin-test');
-    if (!result.found) {
-      res.status(404).json({ error: 'Registro de envio não encontrado para este token.' });
-      return;
-    }
-    res.json({ ok: true, record: result.record });
-  },
-);
-
 app.post(
   '/api/b2b/send',
   requireAuth,
@@ -1736,28 +1609,7 @@ app.post(
         subject?: unknown;
         body?: unknown;
         attachPinnedPdf?: unknown;
-        requirePinnedPdf?: unknown;
-        campaignId?: unknown;
-        campaignName?: unknown;
-        prospectId?: unknown;
-        prospectName?: unknown;
-        prospectEmpresa?: unknown;
-        stepOrder?: unknown;
-        stepTitle?: unknown;
       };
-      const trackingToken = generateTrackingToken();
-      const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
-        .split(',')[0]
-        .trim();
-      const requestHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-        .split(',')[0]
-        .trim();
-      const trackingPixelUrl = buildSafePublicTrackingPixelUrl({
-        token: trackingToken,
-        requestProtocol: forwardedProto,
-        requestHost,
-      });
-
       const result = await sendB2BProposalEmail({
         to: typeof body.to === 'string' ? body.to : '',
         cc: typeof body.cc === 'string' ? body.cc : undefined,
@@ -1765,35 +1617,9 @@ app.post(
         body: typeof body.body === 'string' ? body.body : '',
         uploadDir: UPLOAD_DIR,
         attachPinnedPdf: body.attachPinnedPdf !== false,
-        requirePinnedPdf: body.requirePinnedPdf === true,
-        trackingPixelUrl,
       });
-
-      registerB2BTrackedDelivery(UPLOAD_DIR, {
-        token: trackingToken,
-        campaignId: typeof body.campaignId === 'string' ? body.campaignId : undefined,
-        campaignName: typeof body.campaignName === 'string' ? body.campaignName : undefined,
-        prospectId: typeof body.prospectId === 'string' ? body.prospectId : undefined,
-        prospectName: typeof body.prospectName === 'string' ? body.prospectName : undefined,
-        prospectEmpresa: typeof body.prospectEmpresa === 'string' ? body.prospectEmpresa : undefined,
-        to: typeof body.to === 'string' ? body.to : '',
-        subject: typeof body.subject === 'string' ? body.subject : '',
-        stepOrder: Number(body.stepOrder) || 1,
-        stepTitle: typeof body.stepTitle === 'string' ? body.stepTitle : undefined,
-        transport: result.transport,
-        sentAt: result.sentAt,
-      });
-
-      res.json({
-        ...result,
-        trackingToken,
-        trackingPixelActive: Boolean(trackingPixelUrl),
-      });
+      res.json(result);
     } catch (err) {
-      if (err instanceof PinnedAttachmentMissingError) {
-        res.status(409).json({ code: err.code, error: err.message });
-        return;
-      }
       const message = err instanceof Error ? err.message : 'Falha ao disparar o e-mail B2B.';
       res.status(400).json({ error: message });
     }

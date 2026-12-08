@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   Copy,
   Download,
   ExternalLink,
@@ -22,28 +21,24 @@ import {
   MessageSquareReply,
   Paperclip,
   PenLine,
-  Play,
   Plus,
   RefreshCw,
   Search,
   Send,
+  ShieldCheck,
   SkipForward,
   Sparkles,
-  Square,
   Trash2,
   Upload,
   UserCheck,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   deleteB2BProspect,
   downloadPinnedB2BPdf,
   fetchB2BProspects,
   fetchB2BServerStatus,
-  fetchB2BTrackingSummary,
   generateB2BDraftViaGemini,
-  rehydratePinnedPdfToServer,
   removePinnedB2BPdf,
   saveB2BProspect,
   searchB2BLeadsViaGemini,
@@ -54,58 +49,33 @@ import {
   type B2BGroundingSource,
   type B2BMailStatus,
 } from '../../services/b2bProspectionClient';
-import {
-  getAttachPdfPreference,
-  setAttachPdfPreference,
-} from '../../utils/b2bPinnedPdfStorage';
 import { makeId, syncPartnerAndPublic } from '../../services/firestoreService';
 import type {
   B2BDeliveryTransport,
   B2BProspect,
   B2BProspectStatus,
   B2BProspectionAttachmentConfig,
-  B2BTrackingSummaryResponse,
   Partner,
   UserProfile,
   UserRole,
 } from '../../types/domain';
 import {
-  analyzeB2BProspect,
-  B2B_CAMPAIGN_PLAYBOOKS,
-  buildB2BDraftByStage,
   buildB2BHistoryCsv,
   buildGmailComposeUrl,
   buildMailtoUrl,
   buildPartnerFromB2BProspect,
   buildProspectDocumentId,
+  buildSpanishFollowUpB2BEmail,
   buildStandardSpanishB2BEmail,
   CHILE_NICHE_PRESETS,
   CHILE_REGION_PRESETS,
   computeB2BQueueCounts,
   ensureMandatoryB2BSignature,
-  isCorporateEmailDomain,
   isRealBusinessEmail,
   normalizeProspectEmail,
   parseBulkProspectText,
-  sortB2BProspectsIntelligently,
-  type B2BCampaignPlaybook,
-  type B2BDraftStage,
-  type B2BDraftTone,
-  type B2BEmailExportScope,
-  type B2BSortMode,
 } from '../../utils/b2bProspection';
-import {
-  B2B_ENGAGEMENT_LABELS,
-  B2B_OPEN_RATE_BAND_LABELS,
-  buildProspectEngagementMap,
-  filterB2BProspectsTable,
-  type B2BEngagementStatus,
-  type B2BOpenRateBand,
-} from '../../utils/b2bProspectionFilters';
-import { downloadB2BProspectionExecutivePdf } from '../../utils/b2bProspectionPdf';
 import { getSafeHref } from '../../utils/formatters';
-import { B2BCadenceAutomationPanel } from './B2BCadenceAutomationPanel';
-import { B2BEmailExportModal } from './B2BEmailExportModal';
 
 interface AdminB2BProspectionTabProps {
   role: UserRole;
@@ -116,25 +86,20 @@ interface AdminB2BProspectionTabProps {
   onOpenPartners?: () => void;
 }
 
-type B2BViewTab = 'fila' | 'cadencia' | 'historico';
+type B2BViewTab = 'fila' | 'historico';
 type AddDrawerMode = 'single' | 'bulk';
 
-interface BatchProgressState {
-  kind: 'campaign' | 'prepare_drafts' | 'auto_send';
-  label: string;
-  current: number;
-  total: number;
-  succeeded: number;
-  failed: number;
-  detail: string;
-}
-
-const STATUS_TEXT_TONES: Record<B2BProspectStatus, string> = {
-  Pendente: 'text-amber-700 dark:text-amber-300',
-  'Rascunho Pronto': 'text-sky-700 dark:text-sky-300',
-  Enviado: 'text-emerald-700 dark:text-emerald-400',
-  Respondeu: 'text-violet-700 dark:text-violet-300',
-  Pulado: 'text-slate-500 dark:text-slate-400',
+const STATUS_BADGE_STYLES: Record<B2BProspectStatus, string> = {
+  Pendente:
+    'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
+  'Rascunho Pronto':
+    'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
+  Enviado:
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
+  Respondeu:
+    'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/60',
+  Pulado:
+    'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700',
 };
 
 const TRANSPORT_LABELS: Record<B2BDeliveryTransport, string> = {
@@ -143,18 +108,6 @@ const TRANSPORT_LABELS: Record<B2BDeliveryTransport, string> = {
   resend: 'Resend',
   gmail_web: 'Gmail Web',
   mailto: 'App E-mail',
-};
-
-const STAGE_LABELS: Record<B2BDraftStage, string> = {
-  initial: '1º Contato',
-  followup_1: 'Follow-up #1',
-  followup_2: 'Último Toque',
-};
-
-const TONE_LABELS: Record<B2BDraftTone, string> = {
-  executivo: 'Executivo',
-  consultivo: 'Consultivo',
-  direto: 'Direto',
 };
 
 function formatFileSize(bytes: number): string {
@@ -180,21 +133,6 @@ function sanitizeExternalUrl(raw?: string): string | null {
   return getSafeHref(raw, { allowRelativeUpload: false });
 }
 
-function sleepAbortable(ms: number, stopRef: React.MutableRefObject<boolean>): Promise<boolean> {
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      if (stopRef.current) {
-        window.clearInterval(timer);
-        resolve(false);
-      } else if (Date.now() - started >= ms) {
-        window.clearInterval(timer);
-        resolve(true);
-      }
-    }, 250);
-  });
-}
-
 export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   role,
   userProfile,
@@ -214,12 +152,11 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [showMailSetupGuide, setShowMailSetupGuide] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Search & Playbook state
+  // Search form state
   const [regiao, setRegiao] = useState<string>(CHILE_REGION_PRESETS[0]);
   const [nicho, setNicho] = useState<string>(CHILE_NICHE_PRESETS[0]);
   const [quantidade, setQuantidade] = useState<number>(5);
   const [searching, setSearching] = useState(false);
-  const [showPlaybooks, setShowPlaybooks] = useState(false);
   const [lastSearchSummary, setLastSearchSummary] = useState<{
     added: number;
     discardedDuplicates: number;
@@ -244,47 +181,25 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [bulkText, setBulkText] = useState('');
   const [savingManual, setSavingManual] = useState(false);
 
-  // Queue, Selection & Review Studio state
+  // Queue & Review Studio state
   const [queueFilter, setQueueFilter] = useState<'Todos' | B2BProspectStatus>('Todos');
-  const [queueSearch, setQueueSearch] = useState('');
-  const [sortMode, setSortMode] = useState<B2BSortMode>('inteligente');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draftStage, setDraftStage] = useState<B2BDraftStage>('initial');
-  const [draftTone, setDraftTone] = useState<B2BDraftTone>('executivo');
   const [draftTo, setDraftTo] = useState('');
   const [draftCc, setDraftCc] = useState('');
   const [draftSubject, setDraftSubject] = useState('');
   const [draftBody, setDraftBody] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
-  const [attachPdfEnabled, setAttachPdfEnabled] = useState<boolean>(() => getAttachPdfPreference());
+  const [attachPdfEnabled, setAttachPdfEnabled] = useState(true);
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Automation & Cadence state
-  const [followUpAfterDays, setFollowUpAfterDays] = useState<number>(4);
-  const [autoSendDelaySec, setAutoSendDelaySec] = useState<number>(8);
-  const [batchProgress, setBatchProgress] = useState<BatchProgressState | null>(null);
-  const stopBatchRef = useRef(false);
-
-  // Email Export Modal state
-  const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [exportModalScope, setExportModalScope] = useState<B2BEmailExportScope | undefined>(undefined);
-
-  // History filters (including engagement, open-rate band, and sector)
-  const [trackingSummary, setTrackingSummary] = useState<B2BTrackingSummaryResponse | null>(null);
+  // History filters
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyStatus, setHistoryStatus] = useState<'Todos' | B2BProspectStatus>('Todos');
-  const [historyEngagement, setHistoryEngagement] = useState<'Todos' | B2BEngagementStatus>('Todos');
-  const [historyOpenRateBand, setHistoryOpenRateBand] = useState<'Todas' | B2BOpenRateBand>('Todas');
-  const [historySector, setHistorySector] = useState('Todos');
   const [historyRegion, setHistoryRegion] = useState('Todas');
-  const [historyNiche, setHistoryNiche] = useState('Todos');
-  const [historyCorporateOnly, setHistoryCorporateOnly] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Notifications
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -294,33 +209,15 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     setLoadingList(true);
     setErrorMsg(null);
     try {
-      let statusLoadError: string | null = null;
-      const [loadedProspects, statusRes, summaryRes] = await Promise.all([
+      const [loadedProspects, statusRes] = await Promise.all([
         fetchB2BProspects(),
-        fetchB2BServerStatus().catch((err) => {
-          statusLoadError =
-            err instanceof Error ? err.message : 'Não foi possível verificar o status de envio no servidor.';
-          return null;
-        }),
-        fetchB2BTrackingSummary().catch(() => null),
+        fetchB2BServerStatus().catch(() => null),
       ]);
       setProspects(loadedProspects);
       if (statusRes) {
         setMailStatus(statusRes.mail);
         setEngineStatus(statusRes.engine || null);
-        if (statusRes.pinnedAttachment) {
-          setPinnedAttachment(statusRes.pinnedAttachment);
-        } else {
-          const restored = await rehydratePinnedPdfToServer().catch(() => null);
-          setPinnedAttachment(restored);
-        }
-      } else {
-        if (statusLoadError) setErrorMsg(statusLoadError);
-        const restored = await rehydratePinnedPdfToServer().catch(() => null);
-        if (restored) setPinnedAttachment(restored);
-      }
-      if (summaryRes) {
-        setTrackingSummary(summaryRes);
+        setPinnedAttachment(statusRes.pinnedAttachment);
       }
       setSelectedId((prev) => {
         if (prev && loadedProspects.some((p) => p.id === prev)) return prev;
@@ -342,94 +239,24 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   }, [role, loadWorkspace]);
 
-  useEffect(() => {
-    if (role === 'admin' && activeView === 'historico') {
-      void fetchB2BTrackingSummary()
-        .then((res) => setTrackingSummary(res))
-        .catch(() => undefined);
-    }
-  }, [role, activeView]);
-
-  // Keep selectedIds pruned if prospects are deleted
-  useEffect(() => {
-    const idSet = new Set(prospects.map((p) => p.id));
-    setSelectedIds((prev) => prev.filter((id) => idSet.has(id)));
-  }, [prospects]);
-
   const counts = useMemo(() => computeB2BQueueCounts(prospects), [prospects]);
-
-  const intelligenceMap = useMemo(() => {
-    const now = Date.now();
-    const map = new Map<string, ReturnType<typeof analyzeB2BProspect>>();
-    for (const p of prospects) {
-      map.set(p.id, analyzeB2BProspect(p, now, followUpAfterDays));
-    }
-    return map;
-  }, [prospects, followUpAfterDays]);
-
-  const followUpDueList = useMemo(
-    () =>
-      sortB2BProspectsIntelligently(
-        prospects.filter((p) => intelligenceMap.get(p.id)?.followUpDue),
-        'followup',
-        Date.now(),
-        followUpAfterDays,
-      ),
-    [prospects, intelligenceMap, followUpAfterDays],
-  );
-
-  const awaitingReplyList = useMemo(
-    () =>
-      sortB2BProspectsIntelligently(
-        prospects.filter(
-          (p) => p.status === 'Enviado' && !p.partnerIdConvertido && !intelligenceMap.get(p.id)?.followUpDue,
-        ),
-        'followup',
-        Date.now(),
-        followUpAfterDays,
-      ),
-    [prospects, intelligenceMap, followUpAfterDays],
-  );
 
   const funnelStats = useMemo(() => {
     const naFila = counts.Pendente + counts['Rascunho Pronto'];
     const enviadosTotal = counts.Enviado + counts.Respondeu;
     const responseRate = enviadosTotal > 0 ? Math.round((counts.Respondeu / enviadosTotal) * 100) : 0;
-    const corporateCount = prospects.filter((p) => isCorporateEmailDomain(p.email)).length;
-    return {
-      naFila,
-      enviadosTotal,
-      responseRate,
-      corporateCount,
-      followUpDueCount: followUpDueList.length,
-    };
-  }, [counts, prospects, followUpDueList.length]);
+    return { naFila, enviadosTotal, responseRate };
+  }, [counts]);
 
   const selectedProspect = useMemo(
     () => prospects.find((p) => p.id === selectedId) || null,
     [prospects, selectedId],
   );
 
-  const selectedIntel = useMemo(
-    () => (selectedProspect ? intelligenceMap.get(selectedProspect.id) || null : null),
-    [selectedProspect, intelligenceMap],
-  );
-
   const queueFiltered = useMemo(() => {
-    const q = queueSearch.trim().toLowerCase();
-    const filtered = prospects.filter((p) => {
-      if (queueFilter !== 'Todos' && p.status !== queueFilter) return false;
-      if (!q) return true;
-      return (
-        p.empresa.toLowerCase().includes(q) ||
-        p.email.toLowerCase().includes(q) ||
-        p.regiao.toLowerCase().includes(q) ||
-        p.nicho.toLowerCase().includes(q) ||
-        (p.responsavel || '').toLowerCase().includes(q)
-      );
-    });
-    return sortB2BProspectsIntelligently(filtered, sortMode, Date.now(), followUpAfterDays);
-  }, [prospects, queueFilter, queueSearch, sortMode, followUpAfterDays]);
+    if (queueFilter === 'Todos') return prospects;
+    return prospects.filter((p) => p.status === queueFilter);
+  }, [prospects, queueFilter]);
 
   const availableRegions = useMemo(() => {
     const set = new Set<string>();
@@ -439,94 +266,24 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
   }, [prospects]);
 
-  const availableNiches = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of prospects) {
-      if (p.nicho?.trim()) set.add(p.nicho.trim());
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
-  }, [prospects]);
+  const historyFiltered = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return prospects.filter((p) => {
+      if (historyStatus !== 'Todos' && p.status !== historyStatus) return false;
+      if (historyRegion !== 'Todas' && p.regiao !== historyRegion) return false;
+      if (!q) return true;
+      return (
+        p.empresa.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        p.regiao.toLowerCase().includes(q) ||
+        p.nicho.toLowerCase().includes(q) ||
+        (p.responsavel || '').toLowerCase().includes(q) ||
+        (p.notasInternas || '').toLowerCase().includes(q)
+      );
+    });
+  }, [prospects, historyQuery, historyStatus, historyRegion]);
 
-  const engagementMap = useMemo(
-    () => buildProspectEngagementMap(prospects, trackingSummary),
-    [prospects, trackingSummary],
-  );
-
-  const availableSectors = useMemo(() => {
-    const countsBySector = new Map<string, number>();
-    for (const p of prospects) {
-      const sec = engagementMap.get(p.id)?.sector || 'Outros Serviços';
-      countsBySector.set(sec, (countsBySector.get(sec) || 0) + 1);
-    }
-    return Array.from(countsBySector.entries())
-      .map(([sector, count]) => ({ sector, count }))
-      .sort((a, b) => b.count - a.count || a.sector.localeCompare(b.sector, 'pt-BR'));
-  }, [prospects, engagementMap]);
-
-  const engagementCounts = useMemo(() => {
-    const out: Record<B2BEngagementStatus, number> = {
-      convertido: 0,
-      respondeu: 0,
-      alto_engajamento: 0,
-      abriu_email: 0,
-      sem_abertura: 0,
-      nao_enviado: 0,
-    };
-    for (const m of engagementMap.values()) {
-      out[m.engagementStatus] = (out[m.engagementStatus] || 0) + 1;
-    }
-    return out;
-  }, [engagementMap]);
-
-  const historyCriteria = useMemo(
-    () => ({
-      query: historyQuery,
-      status: historyStatus,
-      engagement: historyEngagement,
-      openRateBand: historyOpenRateBand,
-      sector: historySector,
-      region: historyRegion,
-      niche: historyNiche,
-      corporateOnly: historyCorporateOnly,
-    }),
-    [
-      historyQuery,
-      historyStatus,
-      historyEngagement,
-      historyOpenRateBand,
-      historySector,
-      historyRegion,
-      historyNiche,
-      historyCorporateOnly,
-    ],
-  );
-
-  const hasActiveHistoryFilters =
-    Boolean(historyQuery.trim()) ||
-    historyStatus !== 'Todos' ||
-    historyEngagement !== 'Todos' ||
-    historyOpenRateBand !== 'Todas' ||
-    historySector !== 'Todos' ||
-    historyRegion !== 'Todas' ||
-    historyNiche !== 'Todos' ||
-    historyCorporateOnly;
-
-  const handleResetHistoryFilters = () => {
-    setHistoryQuery('');
-    setHistoryStatus('Todos');
-    setHistoryEngagement('Todos');
-    setHistoryOpenRateBand('Todas');
-    setHistorySector('Todos');
-    setHistoryRegion('Todas');
-    setHistoryNiche('Todos');
-    setHistoryCorporateOnly(false);
-  };
-
-  const historyFiltered = useMemo(
-    () => filterB2BProspectsTable(prospects, engagementMap, historyCriteria),
-    [prospects, engagementMap, historyCriteria],
-  );
-
+  // Compose URLs for zero-config instant delivery via Gmail Web or native Mail app
   const ensuredBodyPreview = useMemo(
     () => ensureMandatoryB2BSignature(draftBody),
     [draftBody],
@@ -554,17 +311,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     [draftTo, draftCc, draftSubject, ensuredBodyPreview],
   );
 
-  const isBatchBusy = Boolean(batchProgress);
-
-  const toggleSelectId = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
-  };
-
-  const openEmailExport = (scope?: B2BEmailExportScope) => {
-    setExportModalScope(scope);
-    setExportModalOpen(true);
-  };
-
   const copyToClipboard = async (text: string, key: string, message: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -576,11 +322,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
-  // Populate editor when selecting a prospect
+  // Populate editor when selecting a prospect; auto-generate Spanish draft if pending and cloud AI ready
   const hydrateEditorForProspect = useCallback(
     async (prospect: B2BProspect, autoAiIfEmpty: boolean) => {
-      const intel = analyzeB2BProspect(prospect, Date.now(), followUpAfterDays);
-      setDraftStage(intel.suggestedStage);
       setDraftTo(prospect.email);
       setDraftCc(prospect.cc || '');
       setDraftNotes(prospect.notasInternas || '');
@@ -592,12 +336,11 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         return;
       }
 
-      const fallback = buildB2BDraftByStage({
+      const fallback = buildStandardSpanishB2BEmail({
         empresa: prospect.empresa,
         responsavel: prospect.responsavel,
         regiao: prospect.regiao,
         nicho: prospect.nicho,
-        stage: intel.suggestedStage,
       });
       setDraftSubject(fallback.subject);
       setDraftBody(fallback.body);
@@ -617,8 +360,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           regiao: prospect.regiao,
           nicho: prospect.nicho,
           siteOuRede: prospect.siteOuRede,
-          stage: intel.suggestedStage,
-          tone: draftTone,
         });
         const ensuredBody = ensureMandatoryB2BSignature(aiDraft.body);
         setDraftSubject(aiDraft.subject);
@@ -636,7 +377,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         setGeneratingDraft(false);
       }
     },
-    [engineStatus, followUpAfterDays, draftTone],
+    [engineStatus],
   );
 
   const lastHydratedIdRef = useRef<string | null>(null);
@@ -657,8 +398,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
   const selectNextPending = useCallback(
     (list: B2BProspect[], excludeId?: string) => {
-      const sorted = sortB2BProspectsIntelligently(list, 'inteligente', Date.now(), followUpAfterDays);
-      const next = sorted.find(
+      const next = list.find(
         (item) =>
           item.id !== excludeId &&
           (item.status === 'Pendente' || item.status === 'Rascunho Pronto'),
@@ -668,67 +408,58 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         setSelectedId(next.id);
       }
     },
-    [followUpAfterDays],
+    [],
   );
 
-  // Core reusable single-step lead discovery helper
-  const executeLeadSearchStep = async (
-    step: { regiao: string; nicho: string; quantidade: number },
-    knownEmails: Set<string>,
-  ) => {
-    const res = await searchB2BLeadsViaGemini({
-      regiao: step.regiao,
-      nicho: step.nicho,
-      quantidade: step.quantidade,
-      existingEmails: Array.from(knownEmails),
-    });
-
-    const created: B2BProspect[] = [];
-    const now = new Date().toISOString();
-    for (const candidate of res.leads) {
-      const normEmail = normalizeProspectEmail(candidate.email);
-      if (knownEmails.has(normEmail)) continue;
-      knownEmails.add(normEmail);
-
-      const id = buildProspectDocumentId(normEmail);
-      const standard = buildStandardSpanishB2BEmail({
-        empresa: candidate.empresa,
-        responsavel: candidate.responsavel,
-        regiao: candidate.regiao,
-        nicho: candidate.nicho,
-      });
-
-      const saved = await saveB2BProspect({
-        id,
-        empresa: candidate.empresa,
-        responsavel: candidate.responsavel,
-        regiao: candidate.regiao,
-        nicho: candidate.nicho,
-        email: normEmail,
-        siteOuRede: candidate.siteOuRede,
-        fonteVerificada: candidate.fonteVerificada,
-        status: 'Pendente',
-        assuntoRascunho: standard.subject,
-        corpoRascunho: standard.body,
-        createdAt: now,
-        updatedAt: now,
-      });
-      created.push(saved);
-    }
-
-    return { created, res };
-  };
-
-  // Single-lot smart search
+  // Smart Lead Search (Gemini + Free Live Chilean Directories fallback)
   const handleSearchLeads = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (searching || isBatchBusy) return;
+    if (searching) return;
     setErrorMsg(null);
     setFeedback(null);
     setSearching(true);
     try {
-      const known = new Set(prospects.map((p) => normalizeProspectEmail(p.email)));
-      const { created, res } = await executeLeadSearchStep({ regiao, nicho, quantidade }, known);
+      const existingEmails = prospects.map((p) => normalizeProspectEmail(p.email));
+      const res = await searchB2BLeadsViaGemini({
+        regiao,
+        nicho,
+        quantidade,
+        existingEmails,
+      });
+
+      const created: B2BProspect[] = [];
+      const now = new Date().toISOString();
+      for (const candidate of res.leads) {
+        const id = buildProspectDocumentId(candidate.email);
+        const alreadyExists = prospects.some(
+          (p) => p.id === id || normalizeProspectEmail(p.email) === candidate.email,
+        );
+        if (alreadyExists) continue;
+
+        const standard = buildStandardSpanishB2BEmail({
+          empresa: candidate.empresa,
+          responsavel: candidate.responsavel,
+          regiao: candidate.regiao,
+          nicho: candidate.nicho,
+        });
+
+        const saved = await saveB2BProspect({
+          id,
+          empresa: candidate.empresa,
+          responsavel: candidate.responsavel,
+          regiao: candidate.regiao,
+          nicho: candidate.nicho,
+          email: candidate.email,
+          siteOuRede: candidate.siteOuRede,
+          fonteVerificada: candidate.fonteVerificada,
+          status: 'Pendente',
+          assuntoRascunho: standard.subject,
+          corpoRascunho: standard.body,
+          createdAt: now,
+          updatedAt: now,
+        });
+        created.push(saved);
+      }
 
       if (created.length > 0) {
         setProspects((prev) => [...created, ...prev]);
@@ -749,7 +480,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
       setFeedback(
         created.length > 0
-          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila${
+          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila de disparo${
               res.providerLabel ? ` (${res.providerLabel})` : ''
             }.`
           : 'Nenhuma nova empresa inédita com e-mail comercial verificado foi encontrada nesse lote. Tente ajustar a cidade ou nicho.',
@@ -762,322 +493,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       );
     } finally {
       setSearching(false);
-    }
-  };
-
-  // Automated Multi-Step Campaign Playbook Runner
-  const handleRunCampaignPlaybook = async (playbook: B2BCampaignPlaybook) => {
-    if (searching || isBatchBusy) return;
-    setErrorMsg(null);
-    setFeedback(null);
-    stopBatchRef.current = false;
-
-    const known = new Set(prospects.map((p) => normalizeProspectEmail(p.email)));
-    const allCreated: B2BProspect[] = [];
-    let totalDup = 0;
-    let totalInvalid = 0;
-    const allSources: B2BGroundingSource[] = [];
-    let lastProviderLabel: string | undefined;
-    let failedSteps = 0;
-
-    setBatchProgress({
-      kind: 'campaign',
-      label: `Campanha: ${playbook.titulo}`,
-      current: 0,
-      total: playbook.etapas.length,
-      succeeded: 0,
-      failed: 0,
-      detail: 'Iniciando varredura multi-região no Chile...',
-    });
-
-    try {
-      for (let i = 0; i < playbook.etapas.length; i++) {
-        if (stopBatchRef.current) break;
-        const step = playbook.etapas[i];
-        setRegiao(step.regiao);
-        setNicho(step.nicho);
-        setQuantidade(step.quantidade);
-
-        setBatchProgress({
-          kind: 'campaign',
-          label: `Campanha: ${playbook.titulo}`,
-          current: i + 1,
-          total: playbook.etapas.length,
-          succeeded: allCreated.length,
-          failed: failedSteps,
-          detail: `Pesquisando ${step.nicho} em ${step.regiao}...`,
-        });
-
-        try {
-          const { created, res } = await executeLeadSearchStep(step, known);
-          allCreated.push(...created);
-          totalDup += res.discardedDuplicates;
-          totalInvalid += res.discardedInvalid;
-          lastProviderLabel = res.providerLabel;
-          for (const src of res.groundingSources) {
-            if (!allSources.some((s) => s.url === src.url)) allSources.push(src);
-          }
-          if (created.length > 0) {
-            setProspects((prev) => [...created, ...prev]);
-          }
-        } catch {
-          failedSteps += 1;
-        }
-      }
-
-      if (allCreated.length > 0) {
-        lastHydratedIdRef.current = null;
-        setSelectedId(allCreated[0].id);
-        setActiveView('fila');
-        setQueueFilter('Todos');
-      }
-
-      setLastSearchSummary({
-        added: allCreated.length,
-        discardedDuplicates: totalDup,
-        discardedInvalid: totalInvalid,
-        sources: allSources.slice(0, 20),
-        providerLabel: lastProviderLabel,
-      });
-
-      setFeedback(
-        stopBatchRef.current
-          ? `Campanha interrompida: ${allCreated.length} empresa(s) adicionada(s) até a pausa.`
-          : `Campanha "${playbook.titulo}" concluída: ${allCreated.length} nova(s) empresa(s) adicionada(s) à fila com trava anti-duplicidade.`,
-      );
-    } finally {
-      setBatchProgress(null);
-      stopBatchRef.current = false;
-    }
-  };
-
-  // Batch Automated Draft Personalization (AI / Executive Spanish Engine)
-  const handleBatchPrepareDrafts = async (
-    targetProspects: B2BProspect[],
-    stageOverride?: B2BDraftStage,
-  ) => {
-    if (isBatchBusy || targetProspects.length === 0) return;
-    setErrorMsg(null);
-    setFeedback(null);
-    stopBatchRef.current = false;
-
-    const batch = targetProspects.slice(0, 25);
-    let succeeded = 0;
-    let failed = 0;
-
-    setBatchProgress({
-      kind: 'prepare_drafts',
-      label: stageOverride ? `Preparando ${STAGE_LABELS[stageOverride]} em lote` : 'Preparando rascunhos em lote',
-      current: 0,
-      total: batch.length,
-      succeeded: 0,
-      failed: 0,
-      detail: 'Iniciando personalização em espanhol...',
-    });
-
-    try {
-      for (let i = 0; i < batch.length; i++) {
-        if (stopBatchRef.current) break;
-        const item = batch[i];
-        const intel = analyzeB2BProspect(item, Date.now(), followUpAfterDays);
-        const stage = stageOverride || intel.suggestedStage;
-
-        setBatchProgress({
-          kind: 'prepare_drafts',
-          label: stageOverride ? `Preparando ${STAGE_LABELS[stageOverride]} em lote` : 'Preparando rascunhos em lote',
-          current: i + 1,
-          total: batch.length,
-          succeeded,
-          failed,
-          detail: `Personalizando proposta para ${item.empresa} (${STAGE_LABELS[stage]})...`,
-        });
-
-        try {
-          const aiDraft = await generateB2BDraftViaGemini({
-            empresa: item.empresa,
-            responsavel: item.responsavel,
-            regiao: item.regiao,
-            nicho: item.nicho,
-            siteOuRede: item.siteOuRede,
-            stage,
-            tone: draftTone,
-          });
-          const ensuredBody = ensureMandatoryB2BSignature(aiDraft.body);
-          const saved = await saveB2BProspect({
-            ...item,
-            status:
-              item.status === 'Enviado' || item.status === 'Respondeu'
-                ? item.status
-                : 'Rascunho Pronto',
-            assuntoRascunho: aiDraft.subject,
-            corpoRascunho: ensuredBody,
-          });
-          setProspects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-          if (selectedId === saved.id) {
-            setDraftStage(stage);
-            setDraftSubject(saved.assuntoRascunho || '');
-            setDraftBody(saved.corpoRascunho || '');
-          }
-          succeeded += 1;
-        } catch {
-          failed += 1;
-        }
-      }
-
-      setFeedback(
-        stopBatchRef.current
-          ? `Preparação pausada: ${succeeded} rascunho(s) atualizado(s).`
-          : `Automação concluída: ${succeeded} proposta(s) personalizada(s) e pronta(s) para disparo${
-              failed > 0 ? ` (${failed} falha(s))` : ''
-            }.`,
-      );
-    } finally {
-      setBatchProgress(null);
-      stopBatchRef.current = false;
-    }
-  };
-
-  // Batch Automated Cadenced Server Dispatch (SMTP / Brevo / Resend with anti-spam delay)
-  const handleBatchAutoSend = async (
-    targetProspects: B2BProspect[],
-    stageOverride?: B2BDraftStage,
-  ) => {
-    if (isBatchBusy || !mailStatus?.ready) return;
-    const validTargets = targetProspects
-      .filter((p) => isRealBusinessEmail(p.email))
-      .slice(0, 20);
-    if (validTargets.length === 0) {
-      setErrorMsg('Nenhum contato válido selecionado para disparo automático.');
-      return;
-    }
-
-    setErrorMsg(null);
-    setFeedback(null);
-    stopBatchRef.current = false;
-
-    let succeeded = 0;
-    let failed = 0;
-    let lastErrorReason = '';
-    let abortedByConfigError = false;
-
-    setBatchProgress({
-      kind: 'auto_send',
-      label: 'Disparo Automático Cadenciado',
-      current: 0,
-      total: validTargets.length,
-      succeeded: 0,
-      failed: 0,
-      detail: `Iniciando envio seguro com intervalo de ${autoSendDelaySec}s entre empresas...`,
-    });
-
-    try {
-      for (let i = 0; i < validTargets.length; i++) {
-        if (stopBatchRef.current) break;
-        const item = validTargets[i];
-        const intel = analyzeB2BProspect(item, Date.now(), followUpAfterDays);
-        const stage = stageOverride || intel.suggestedStage;
-
-        setBatchProgress({
-          kind: 'auto_send',
-          label: 'Disparo Automático Cadenciado',
-          current: i + 1,
-          total: validTargets.length,
-          succeeded,
-          failed,
-          detail: `Enviando para ${item.empresa} (${item.email})...`,
-        });
-
-        try {
-          let subject = item.assuntoRascunho?.trim() || '';
-          let body = item.corpoRascunho?.trim() || '';
-
-          if (stageOverride || !subject || !body) {
-            const generated = buildB2BDraftByStage({
-              empresa: item.empresa,
-              responsavel: item.responsavel,
-              regiao: item.regiao,
-              nicho: item.nicho,
-              stage,
-            });
-            subject = generated.subject;
-            body = generated.body;
-          }
-          body = ensureMandatoryB2BSignature(body);
-
-          const isFollowUp = Boolean(item.enviadoEm);
-          const nextStepOrder = isFollowUp ? Math.min(5, (item.followUpCount || 0) + 2) : 1;
-          const result = await sendB2BEmailViaServer({
-            to: normalizeProspectEmail(item.email),
-            cc: item.cc?.trim() || undefined,
-            subject,
-            body,
-            attachPinnedPdf: Boolean(attachPdfEnabled && pinnedAttachment),
-            prospectId: item.id,
-            prospectName: item.responsavel || 'Equipo Directivo',
-            prospectEmpresa: item.empresa,
-            stepOrder: nextStepOrder,
-            stepTitle: STAGE_LABELS[stage],
-          });
-
-          const saved = await saveB2BProspect({
-            ...item,
-            assuntoRascunho: subject,
-            corpoRascunho: body,
-            status: item.status === 'Respondeu' ? 'Respondeu' : 'Enviado',
-            enviadoEm: result.sentAt,
-            enviadoPor: userProfile.email || userProfile.nome || 'admin',
-            transportUsado: result.transport,
-            messageId: result.messageId,
-            anexoNome: result.attachedFilename || undefined,
-            followUpCount: isFollowUp ? (item.followUpCount || 0) + 1 : item.followUpCount || 0,
-            lastTrackingToken: result.trackingToken || item.lastTrackingToken,
-          });
-          setProspects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-          succeeded += 1;
-        } catch (err) {
-          failed += 1;
-          const reason = err instanceof Error ? err.message : 'Falha desconhecida ao enviar e-mail.';
-          lastErrorReason = `${item.empresa}: ${reason}`;
-          if (
-            /SMTP|Secrets|Autenticação|GMAIL_APP_PASSWORD|Sessão inválida|permissão/i.test(reason)
-          ) {
-            abortedByConfigError = true;
-            break;
-          }
-        }
-
-        if (i < validTargets.length - 1 && !stopBatchRef.current) {
-          setBatchProgress({
-            kind: 'auto_send',
-            label: 'Disparo Automático Cadenciado',
-            current: i + 1,
-            total: validTargets.length,
-            succeeded,
-            failed,
-            detail: `Aguardando intervalo anti-spam (${autoSendDelaySec}s) antes do próximo envio...`,
-          });
-          const keepGoing = await sleepAbortable(autoSendDelaySec * 1000, stopBatchRef);
-          if (!keepGoing) break;
-        }
-      }
-
-      setSelectedIds([]);
-      if (abortedByConfigError || (failed > 0 && succeeded === 0)) {
-        setErrorMsg(
-          `Disparo em lote interrompido (${succeeded} enviado(s), ${failed} falha(s)). Motivo: ${lastErrorReason}`,
-        );
-      } else {
-        setFeedback(
-          stopBatchRef.current
-            ? `Disparo cadenciado pausado: ${succeeded} enviado(s), ${failed} falha(s).`
-            : `Disparo automático concluído: ${succeeded} e-mail(s) enviado(s) com sucesso${
-                failed > 0 ? ` e ${failed} falha(s) (${lastErrorReason})` : ''
-              }.`,
-        );
-      }
-    } finally {
-      setBatchProgress(null);
-      stopBatchRef.current = false;
     }
   };
 
@@ -1228,10 +643,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       const cfg = await uploadPinnedB2BPdf(file);
       setPinnedAttachment(cfg);
       setAttachPdfEnabled(true);
-      setAttachPdfPreference(true);
-      setFeedback(
-        `PDF institucional "${cfg.filename}" fixado com persistência em nuvem — permanecerá pronto para todos os envios.`,
-      );
+      setFeedback(`PDF institucional "${cfg.filename}" fixado e pronto para anexo automático nos disparos.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao enviar PDF institucional.');
     } finally {
@@ -1276,12 +688,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
-  const handleRegenerateDraftAi = async (stageOverride?: B2BDraftStage, toneOverride?: B2BDraftTone) => {
+  const handleRegenerateDraftAi = async () => {
     if (!selectedProspect || generatingDraft) return;
-    const stage = stageOverride || draftStage;
-    const tone = toneOverride || draftTone;
-    setDraftStage(stage);
-    setDraftTone(tone);
     setErrorMsg(null);
     setGeneratingDraft(true);
     try {
@@ -1291,8 +699,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         regiao: selectedProspect.regiao,
         nicho: selectedProspect.nicho,
         siteOuRede: selectedProspect.siteOuRede,
-        stage,
-        tone,
       });
       const ensuredBody = ensureMandatoryB2BSignature(aiDraft.body);
       setDraftSubject(aiDraft.subject);
@@ -1311,8 +717,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       setProspects((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
       setFeedback(
         aiDraft.provider === 'template_es'
-          ? `Rascunho (${STAGE_LABELS[stage]}) atualizado pelo motor executivo em espanhol.`
-          : `Rascunho personalizado (${STAGE_LABELS[stage]} · ${TONE_LABELS[tone]}) atualizado via ${aiDraft.model}.`,
+          ? 'Rascunho executivo em espanhol atualizado pelo motor gratuito com assinatura fixa.'
+          : `Rascunho personalizado em espanhol atualizado (${aiDraft.model}).`,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao gerar rascunho personalizado em espanhol.');
@@ -1321,40 +727,30 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
-  const handleApplyStageTemplate = (stage: B2BDraftStage) => {
+  const handleApplyStandardTemplate = () => {
     if (!selectedProspect) return;
-    setDraftStage(stage);
-    const tpl = buildB2BDraftByStage({
+    const tpl = buildStandardSpanishB2BEmail({
       empresa: selectedProspect.empresa,
       responsavel: selectedProspect.responsavel,
       regiao: selectedProspect.regiao,
       nicho: selectedProspect.nicho,
-      stage,
     });
     setDraftSubject(tpl.subject);
     setDraftBody(tpl.body);
-    setFeedback(`Modelo "${STAGE_LABELS[stage]}" aplicado com assinatura oficial.`);
+    setFeedback('Modelo de 1º contato em espanhol aplicado com assinatura fixa.');
   };
 
-  const handleOpenFollowUpInStudio = (prospect: B2BProspect, stage: B2BDraftStage) => {
-    const tpl = buildB2BDraftByStage({
-      empresa: prospect.empresa,
-      responsavel: prospect.responsavel,
-      regiao: prospect.regiao,
-      nicho: prospect.nicho,
-      stage,
+  const handleApplyFollowUpTemplate = () => {
+    if (!selectedProspect) return;
+    const tpl = buildSpanishFollowUpB2BEmail({
+      empresa: selectedProspect.empresa,
+      responsavel: selectedProspect.responsavel,
+      regiao: selectedProspect.regiao,
+      nicho: selectedProspect.nicho,
     });
-    lastHydratedIdRef.current = prospect.id;
-    setSelectedId(prospect.id);
-    setDraftStage(stage);
-    setDraftTo(prospect.email);
-    setDraftCc(prospect.cc || '');
-    setDraftNotes(prospect.notasInternas || '');
     setDraftSubject(tpl.subject);
     setDraftBody(tpl.body);
-    setPreviewMode(false);
-    setActiveView('fila');
-    setFeedback(`${STAGE_LABELS[stage]} carregado para "${prospect.empresa}". Revise e dispare.`);
+    setFeedback('Modelo de Follow-up gentil em espanhol aplicado com assinatura fixa.');
   };
 
   const handleSaveDraftOnly = async () => {
@@ -1421,6 +817,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
+  // Register assisted send (Gmail Web / Mailto) in Firestore and advance queue
   const handleMarkAssistedSent = async (channel: 'gmail_web' | 'mailto') => {
     if (!selectedProspect || sendingEmail) return;
     setErrorMsg(null);
@@ -1464,6 +861,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
+  // Automatic server-side send (SMTP / Brevo / Resend) with pinned PDF attached
   const handleSendProposal = async () => {
     if (!selectedProspect || sendingEmail) return;
     setErrorMsg(null);
@@ -1480,23 +878,15 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
     setSendingEmail(true);
     try {
-      const isFollowUp = Boolean(selectedProspect.enviadoEm);
-      const nextStepOrder = isFollowUp
-        ? Math.min(5, (selectedProspect.followUpCount || 0) + 2)
-        : 1;
       const result = await sendB2BEmailViaServer({
         to: targetEmail,
         cc: draftCc.trim() || undefined,
         subject: draftSubject.trim(),
         body: ensuredBody,
         attachPinnedPdf: Boolean(attachPdfEnabled && pinnedAttachment),
-        prospectId: selectedProspect.id,
-        prospectName: selectedProspect.responsavel || 'Equipo Directivo',
-        prospectEmpresa: selectedProspect.empresa,
-        stepOrder: nextStepOrder,
-        stepTitle: STAGE_LABELS[draftStage],
       });
 
+      const isFollowUp = Boolean(selectedProspect.enviadoEm);
       const saved = await saveB2BProspect({
         ...selectedProspect,
         email: targetEmail,
@@ -1511,7 +901,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         messageId: result.messageId,
         anexoNome: result.attachedFilename || undefined,
         followUpCount: isFollowUp ? (selectedProspect.followUpCount || 0) + 1 : selectedProspect.followUpCount || 0,
-        lastTrackingToken: result.trackingToken || selectedProspect.lastTrackingToken,
       });
 
       const updated = prospects.map((item) => (item.id === saved.id ? saved : item));
@@ -1592,13 +981,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   };
 
   const handleExportCsv = () => {
-    const selectedInView =
-      selectedIds.length > 0
-        ? historyFiltered.filter((item) => selectedIds.includes(item.id))
-        : [];
-    const targetList = selectedInView.length > 0 ? selectedInView : historyFiltered;
-    if (targetList.length === 0) return;
-    const csv = buildB2BHistoryCsv(targetList);
+    if (historyFiltered.length === 0) return;
+    const csv = buildB2BHistoryCsv(historyFiltered);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1608,58 +992,12 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    setFeedback(`Exportados ${targetList.length} registro(s) em CSV.`);
+    setFeedback(`Exportados ${historyFiltered.length} registro(s) em CSV.`);
   };
-
-  const handleExportExecutivePdf = () => {
-    const selectedInView =
-      selectedIds.length > 0
-        ? historyFiltered.filter((item) => selectedIds.includes(item.id))
-        : [];
-    const targetList = selectedInView.length > 0 ? selectedInView : historyFiltered;
-    if (targetList.length === 0) return;
-    setExportingPdf(true);
-    setErrorMsg(null);
-    try {
-      const res = downloadB2BProspectionExecutivePdf({
-        prospects: targetList,
-        engagementMap,
-        criteria: historyCriteria,
-        generatedBy: userProfile.nome || userProfile.email || 'Admin D&M Integra Chile',
-        selectionOnly: selectedInView.length > 0,
-      });
-      setFeedback(
-        `PDF Executivo gerado com sucesso (${res.filename} · ${res.count} empresa(s) em ${res.totalPages} página(s)).`,
-      );
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível gerar o PDF executivo da listagem B2B.',
-      );
-    } finally {
-      setExportingPdf(false);
-    }
-  };
-
-  const selectedProspectObjects = useMemo(() => {
-    const idSet = new Set(selectedIds);
-    return prospects.filter((p) => idSet.has(p.id));
-  }, [prospects, selectedIds]);
-
-  const batchPrepareTargets = useMemo(() => {
-    if (selectedProspectObjects.length > 0) return selectedProspectObjects;
-    return prospects.filter((p) => p.status === 'Pendente');
-  }, [selectedProspectObjects, prospects]);
-
-  const batchSendTargets = useMemo(() => {
-    if (selectedProspectObjects.length > 0) return selectedProspectObjects;
-    return prospects.filter((p) => p.status === 'Rascunho Pronto' || p.status === 'Pendente');
-  }, [selectedProspectObjects, prospects]);
 
   if (role !== 'admin') {
     return (
-      <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+      <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-8 text-center text-sm text-slate-600 dark:text-slate-300">
         Acesso restrito a Administradores.
       </div>
     );
@@ -1670,74 +1008,50 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       {/* Executive Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Prospecção B2B
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Prospecção B2B
+            </h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium border border-[#C9A86A]/40 bg-[#C9A86A]/10 text-[#8C6D14] dark:text-[#E5C77B]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Chile · Curadoria + Aprovação Humana
+            </span>
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Chile · Curadoria verificada · Automação de campanhas, cadência de follow-up e exportação de e-mails
+            Descubra empresas reais no Chile gratuitamente, revise propostas em espanhol 1 a 1 e dispare via servidor (SMTP/Brevo/Resend) ou em 1 clique pelo Gmail.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+        {/* Sub-view Switcher */}
+        <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] self-start lg:self-auto">
           <button
             type="button"
-            disabled={counts.total === 0}
-            onClick={() => openEmailExport(selectedIds.length > 0 ? 'selecionados' : 'todos')}
-            data-testid="b2b-open-email-export-btn"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap transition-colors disabled:opacity-40"
+            data-testid="b2b-tab-fila"
+            onClick={() => setActiveView('fila')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeView === 'fila'
+                ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
+            }`}
           >
-            <Download className="w-3.5 h-3.5 shrink-0 text-[#8C6D14] dark:text-[#E5C77B]" />
-            Exportar E-mails
-            <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              ({selectedIds.length > 0 ? selectedIds.length : counts.total})
-            </span>
+            <Send className="w-3.5 h-3.5 shrink-0" />
+            Fila de Disparo
+            <span className="font-mono tabular-nums opacity-85">({funnelStats.naFila})</span>
           </button>
-
-          {/* Sub-view Switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]">
-            <button
-              type="button"
-              data-testid="b2b-tab-fila"
-              onClick={() => setActiveView('fila')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                activeView === 'fila'
-                  ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
-              }`}
-            >
-              <Send className="w-3.5 h-3.5 shrink-0" />
-              Fila &amp; Estúdio
-              <span className="font-mono tabular-nums opacity-85">({funnelStats.naFila})</span>
-            </button>
-            <button
-              type="button"
-              data-testid="b2b-tab-cadencia"
-              onClick={() => setActiveView('cadencia')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                activeView === 'cadencia'
-                  ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              Cadência &amp; Abertura
-              <span className="font-mono tabular-nums opacity-85">({funnelStats.followUpDueCount})</span>
-            </button>
-            <button
-              type="button"
-              data-testid="b2b-tab-historico"
-              onClick={() => setActiveView('historico')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                activeView === 'historico'
-                  ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              Base &amp; Histórico
-              <span className="font-mono tabular-nums opacity-85">({counts.total})</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="b2b-tab-historico"
+            onClick={() => setActiveView('historico')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeView === 'historico'
+                ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5 shrink-0" />
+            Histórico de Envios
+            <span className="font-mono tabular-nums opacity-85">({counts.total})</span>
+          </button>
         </div>
       </div>
 
@@ -1749,48 +1063,33 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             <span className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">
               {funnelStats.naFila}
             </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {funnelStats.corporateCount} domínios próprios
+            <span className="text-[11px] text-amber-700 dark:text-amber-300 tabular-nums">
+              {counts.Pendente} pendentes
             </span>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setActiveView('cadencia')}
-          className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#C9A86A]/70 px-4 py-3 transition-colors"
-        >
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Follow-ups Vencidos ({followUpAfterDays}d+)
-          </p>
-          <div className="flex items-baseline justify-between mt-1">
-            <span
-              className={`text-xl font-bold tabular-nums ${
-                funnelStats.followUpDueCount > 0
-                  ? 'text-amber-700 dark:text-amber-300'
-                  : 'text-slate-900 dark:text-white'
-              }`}
-            >
-              {funnelStats.followUpDueCount}
-            </span>
-            <span className="text-[11px] font-medium text-[#0B1F33] dark:text-[#E5C77B]">
-              Abrir cadência →
-            </span>
-          </div>
-        </button>
-
         <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Enviadas &amp; Retorno</p>
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Propostas Enviadas</p>
           <div className="flex items-baseline justify-between mt-1">
             <span className="text-xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
               {funnelStats.enviadosTotal}
             </span>
-            <span className="text-[11px] text-violet-700 dark:text-violet-300 tabular-nums">
-              {counts.Respondeu} resp. ({funnelStats.responseRate}%)
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              de {counts.total} leads
             </span>
           </div>
         </div>
-
+        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Empresas que Responderam</p>
+          <div className="flex items-baseline justify-between mt-1">
+            <span className="text-xl font-bold text-violet-700 dark:text-violet-300 tabular-nums">
+              {counts.Respondeu}
+            </span>
+            <span className="text-[11px] text-violet-700 dark:text-violet-300 tabular-nums">
+              {funnelStats.responseRate}% resposta
+            </span>
+          </div>
+        </div>
         <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3">
           <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Parceiros Oficiais</p>
           <div className="flex items-baseline justify-between mt-1">
@@ -1809,47 +1108,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Live Automation Progress Bar */}
-      {batchProgress && (
-        <div className="rounded-xl border border-[#C9A86A]/60 bg-amber-50/70 dark:bg-[#131F35] px-4 py-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Loader2 className="w-4 h-4 animate-spin text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                {batchProgress.label}
-              </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {batchProgress.current}/{batchProgress.total}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                stopBatchRef.current = true;
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-[#0D1422] text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 whitespace-nowrap"
-            >
-              <Square className="w-3 h-3 fill-current" />
-              Parar automação
-            </button>
-          </div>
-          <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#1E2E47] overflow-hidden">
-            <div
-              className="h-full bg-[#0B1F33] dark:bg-[#C9A86A] transition-all duration-200"
-              style={{
-                width: `${batchProgress.total > 0 ? Math.min(100, Math.round((batchProgress.current / batchProgress.total) * 100)) : 0}%`,
-              }}
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-            <span>{batchProgress.detail}</span>
-            <span className="font-mono tabular-nums">
-              {batchProgress.succeeded} concluído(s){batchProgress.failed > 0 ? ` · ${batchProgress.failed} falha(s)` : ''}
-            </span>
-          </div>
-        </div>
-      )}
 
       {/* Feedback & Errors */}
       {feedback && (
@@ -1898,34 +1156,35 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       )}
 
       {/* Institutional PDF + Mail Transport Bar */}
-      <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
-        <div className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
+        <div className="px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <Paperclip className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
+            <div className="w-9 h-9 rounded-xl border border-[#C9A86A]/40 bg-[#C9A86A]/10 flex items-center justify-center text-[#8C6D14] dark:text-[#E5C77B] shrink-0">
+              <Paperclip className="w-4 h-4" />
+            </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap text-xs">
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  Anexo Institucional &amp; Canal de Disparo
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                  Anexo Institucional & Canal de Disparo
                 </span>
-                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                 {pinnedAttachment ? (
                   <span
                     data-testid="b2b-pinned-pdf-badge"
-                    className="inline-flex items-center gap-1.5 font-medium text-[#7A5D10] dark:text-[#E5C77B] truncate max-w-xs sm:max-w-md"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-medium border border-[#C9A86A]/50 bg-[#C9A86A]/15 text-[#7A5D10] dark:text-[#E5C77B] truncate max-w-xs sm:max-w-md"
                   >
                     <FileText className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{pinnedAttachment.filename}</span>
-                    <span className="font-mono text-[11px] opacity-75 shrink-0 tabular-nums">
+                    <span className="font-mono text-[11px] opacity-75 shrink-0">
                       ({formatFileSize(pinnedAttachment.sizeBytes)})
                     </span>
                   </span>
                 ) : (
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Nenhum PDF fixado — envie sua apresentação B2B (.pdf)
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    Nenhum PDF fixado — envie DM Integra Chile - Alianza B2B (ES).pdf
                   </span>
                 )}
               </div>
-              <div className="mt-0.5">
+              <div className="flex items-center gap-2 flex-wrap mt-0.5">
                 <span
                   data-testid="b2b-mail-status-label"
                   className={`text-[11px] font-medium ${
@@ -1955,7 +1214,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               disabled={uploadingPdf}
               onClick={() => pdfInputRef.current?.click()}
               data-testid="b2b-upload-pdf-btn"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#172640] whitespace-nowrap disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#172640] disabled:opacity-50"
             >
               {uploadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
               {pinnedAttachment ? 'Trocar PDF' : 'Fixar PDF'}
@@ -1966,7 +1225,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   type="button"
                   onClick={() => void handleDownloadPinnedPdf()}
                   title="Baixar PDF institucional"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#152238] whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#152238]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Baixar PDF
@@ -1987,67 +1246,56 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                 type="button"
                 disabled={testingMail}
                 onClick={() => void handleTestMailTransport()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 whitespace-nowrap disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 disabled:opacity-50"
               >
                 {testingMail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
                 Testar Envio
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={loadingList}
-                  onClick={() => void loadWorkspace()}
-                  title="Reverificar conexão SMTP e anexo no servidor"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#152238] whitespace-nowrap disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
-                  Reverificar
-                </button>
-                <button
-                  type="button"
-                  data-testid="b2b-toggle-mail-guide"
-                  onClick={() => setShowMailSetupGuide((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  Ativar disparo automático
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMailSetupGuide ? 'rotate-180' : ''}`} />
-                </button>
-              </>
+              <button
+                type="button"
+                data-testid="b2b-toggle-mail-guide"
+                onClick={() => setShowMailSetupGuide((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20"
+              >
+                <Info className="w-3.5 h-3.5" />
+                Ativar envio automático
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMailSetupGuide ? 'rotate-180' : ''}`} />
+              </button>
             )}
           </div>
         </div>
 
+        {/* Collapsible Guided Automatic Mail Setup Reference (no secret inputs in UI) */}
         {showMailSetupGuide && !mailStatus?.ready && (
           <div className="px-4 pb-4 pt-3 border-t border-slate-100 dark:border-[#1A2A42] bg-slate-50/70 dark:bg-[#09111F] text-xs space-y-2.5">
             <p className="text-slate-700 dark:text-slate-200 font-medium">
-              Para disparar automaticamente em cadência com o PDF anexado, configure <strong>uma</strong> das opções gratuitas abaixo em <strong>Settings &gt; Secrets</strong>:
+              Você já pode enviar todas as propostas agora clicando em <strong>Abrir no Gmail</strong> (abaixo) + <strong>Registrar Enviado</strong>. Se quiser que o servidor dispare automaticamente com o PDF anexado, adicione <strong>apenas uma</strong> das opções gratuitas abaixo em <strong>Settings &gt; Secrets</strong>:
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
                 <p className="font-semibold text-slate-900 dark:text-white">
                   1. Gmail Direto (Grátis · até 500/dia)
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Gere uma Senha de App (16 dígitos) em Conta Google &gt; Segurança &gt; Senhas de app e salve estes 2 segredos em <strong>Settings &gt; Secrets</strong> (pode colar com ou sem espaços):
+                  Gere uma Senha de App (16 dígitos) em Conta Google &gt; Segurança &gt; Senhas de app e defina:
                 </p>
                 <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
                   GMAIL_USER · GMAIL_APP_PASSWORD
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
                 <p className="font-semibold text-slate-900 dark:text-white">
                   2. Brevo API (Grátis · 300/dia)
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Crie conta gratuita em brevo.com e defina:
+                  Crie conta gratuita em brevo.com, gere sua chave SMTP/API e defina:
                 </p>
                 <p className="font-mono text-[11px] text-[#0B1F33] dark:text-[#E5C77B]">
                   BREVO_API_KEY · BREVO_FROM
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
+              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3 space-y-1">
                 <p className="font-semibold text-slate-900 dark:text-white">
                   3. Resend API (Grátis · 100/dia)
                 </p>
@@ -2063,41 +1311,35 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         )}
       </div>
 
-      {/* Smart Lead Finder + Campaign Playbooks */}
-      <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3.5">
+      {/* Smart Lead Finder */}
+      <form
+        onSubmit={handleSearchLeads}
+        className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Sparkles className="w-4 h-4 text-[#B48A3E] dark:text-[#E5C77B]" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Buscador Inteligente &amp; Campanhas Automáticas no Chile
+              Buscador Inteligente de Empresas no Chile
             </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {engineStatus?.activeSearchLabel ||
                 'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap)'}{' '}
-              · Trava anti-duplicidade ({counts.total} registrados)
-            </p>
+              · Trava anti-duplicidade ({counts.total})
+            </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPlaybooks((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              {showPlaybooks ? 'Ocultar campanhas' : 'Campanhas prontas (1 clique)'}
-            </button>
-            <button
-              type="button"
-              data-testid="b2b-toggle-manual-btn"
-              onClick={() => setShowManualForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {showManualForm ? 'Fechar importação' : 'Adicionar / Importar lista'}
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="b2b-toggle-manual-btn"
+            onClick={() => setShowManualForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-[#E5C77B]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {showManualForm ? 'Fechar cadastro/importação' : 'Adicionar manual / Importar lista'}
+          </button>
         </div>
 
-        <form onSubmit={handleSearchLeads} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-4 space-y-1">
             <label
               htmlFor="b2b-regiao"
@@ -2155,7 +1397,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               onChange={(e) => setQuantidade(Number(e.target.value))}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-[#C9A86A]"
             >
-              {[3, 5, 8, 10, 12].map((qty) => (
+              {[3, 5, 8, 10].map((qty) => (
                 <option key={qty} value={qty}>
                   {qty} empresas
                 </option>
@@ -2166,9 +1408,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           <div className="md:col-span-2">
             <button
               type="submit"
-              disabled={searching || isBatchBusy}
+              disabled={searching}
               data-testid="b2b-search-submit-btn"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#D9BA7D] whitespace-nowrap transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#D9BA7D] transition-colors disabled:opacity-50"
             >
               {searching ? (
                 <>
@@ -2183,60 +1425,28 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               )}
             </button>
           </div>
-        </form>
-
-        {/* Automated Multi-Niche Playbooks Drawer */}
-        {showPlaybooks && (
-          <div className="pt-3 border-t border-slate-100 dark:border-[#1B2B44] grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {B2B_CAMPAIGN_PLAYBOOKS.map((pb) => (
-              <div
-                key={pb.id}
-                className="rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50/70 dark:bg-[#09111F] p-3 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                    {pb.titulo}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {pb.resumo} · {pb.etapas.length} etapas automáticas
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={searching || isBatchBusy}
-                  onClick={() => void handleRunCampaignPlaybook(pb)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0 disabled:opacity-40"
-                >
-                  <Play className="w-3 h-3" />
-                  Executar
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        </div>
 
         {/* Last Search Summary */}
         {lastSearchSummary && (
           <div className="pt-2.5 border-t border-slate-100 dark:border-[#1B2B44] space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
                 <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                   +{lastSearchSummary.added} novo(s) na fila
                 </span>
-                <span aria-hidden="true">·</span>
                 <span>{lastSearchSummary.discardedDuplicates} duplicado(s) descartado(s)</span>
-                <span aria-hidden="true">·</span>
                 <span>{lastSearchSummary.discardedInvalid} sem e-mail público válido</span>
               </div>
               {lastSearchSummary.sources.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowSources((v) => !v)}
-                  className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline whitespace-nowrap"
+                  className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
                 >
                   {showSources
-                    ? 'Ocultar fontes'
-                    : `Ver ${lastSearchSummary.sources.length} fonte(s)`}
+                    ? 'Ocultar fontes consultadas'
+                    : `Ver ${lastSearchSummary.sources.length} fonte(s) consultada(s)`}
                 </button>
               )}
             </div>
@@ -2249,36 +1459,36 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         )}
 
         {showSources && lastSearchSummary && lastSearchSummary.sources.length > 0 && (
-          <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
+          <div className="flex flex-wrap gap-2 pt-1">
             {lastSearchSummary.sources.map((src) => (
               <a
                 key={src.url}
                 href={src.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-[#E5C77B] hover:underline"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#0A1322] text-[11px] text-slate-700 dark:text-slate-300 hover:border-[#C9A86A]"
               >
-                <Globe className="w-3 h-3 text-[#B48A3E] shrink-0" />
+                <Globe className="w-3 h-3 text-[#B48A3E]" />
                 <span className="max-w-[220px] truncate">{src.title}</span>
-                <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+                <ExternalLink className="w-2.5 h-2.5 opacity-60" />
               </a>
             ))}
           </div>
         )}
-      </div>
+      </form>
 
       {/* Manual Single Lead & Bulk CSV/Paste Import Drawer */}
       {showManualForm && (
         <div
           data-testid="b2b-manual-lead-form"
-          className="rounded-xl border border-[#C9A86A]/45 bg-amber-50/40 dark:bg-[#111B2E] p-4 space-y-3"
+          className="rounded-2xl border border-[#C9A86A]/45 bg-amber-50/40 dark:bg-[#111B2E] p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAddDrawerMode('single')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                   addDrawerMode === 'single'
                     ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
@@ -2290,7 +1500,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                 type="button"
                 data-testid="b2b-bulk-mode-tab"
                 onClick={() => setAddDrawerMode('bulk')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
                   addDrawerMode === 'bulk'
                     ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
@@ -2404,120 +1614,24 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         </div>
       )}
 
-      {/* Automation Action Strip (Batch Draft Preparation & Cadenced Dispatch) */}
-      {counts.total > 0 && activeView === 'fila' && (
-        <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-            <span className="font-semibold">Automação da Fila</span>
-            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-              {selectedIds.length > 0
-                ? `${selectedIds.length} empresa(s) selecionada(s)`
-                : `${batchPrepareTargets.length} pendente(s) · ${batchSendTargets.length} pronto(s) na fila`}
-            </span>
-            {selectedIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline"
-              >
-                Limpar seleção
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isBatchBusy || batchPrepareTargets.length === 0}
-              onClick={() => void handleBatchPrepareDrafts(batchPrepareTargets)}
-              data-testid="b2b-auto-prepare-btn"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/60 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap disabled:opacity-40"
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              Preparar Rascunhos em Lote ({batchPrepareTargets.length})
-            </button>
-
-            {mailStatus?.ready && (
-              <div className="inline-flex items-center gap-1.5">
-                <select
-                  aria-label="Intervalo anti-spam entre envios"
-                  value={autoSendDelaySec}
-                  onChange={(e) => setAutoSendDelaySec(Number(e.target.value))}
-                  className="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-[11px] text-slate-700 dark:text-slate-200 tabular-nums"
-                >
-                  <option value={6}>Intervalo 6s</option>
-                  <option value={8}>Intervalo 8s</option>
-                  <option value={12}>Intervalo 12s</option>
-                  <option value={20}>Intervalo 20s</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={isBatchBusy || batchSendTargets.length === 0}
-                  onClick={() => void handleBatchAutoSend(batchSendTargets)}
-                  data-testid="b2b-auto-send-btn"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap disabled:opacity-40"
-                >
-                  <Play className="w-3.5 h-3.5 shrink-0" />
-                  Disparar Lote ({batchSendTargets.length})
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => openEmailExport(selectedIds.length > 0 ? 'selecionados' : 'fila')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              Exportar E-mails {selectedIds.length > 0 ? `(${selectedIds.length})` : 'da Fila'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SUB-VIEW 1: SEQUENTIAL DISPATCH QUEUE + SMART REVIEW STUDIO */}
+      {/* MAIN SUB-VIEW 1: SEQUENTIAL DISPATCH QUEUE + REVIEW STUDIO */}
       {activeView === 'fila' && (
-        <div className="grid grid-cols-1 xl:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
           {/* Left Side Queue */}
-          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
             <div className="p-3.5 border-b border-slate-200 dark:border-[#1E2E47] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                <span className="text-xs font-semibold text-slate-900 dark:text-white">
                   Fila do Lote ({queueFiltered.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => selectNextPending(prospects, selectedId || undefined)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
                 >
                   Próximo pendente
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
-              </div>
-
-              {/* Quick search + intelligent sort */}
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    value={queueSearch}
-                    onChange={(e) => setQueueSearch(e.target.value)}
-                    placeholder="Filtrar fila..."
-                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
-                  />
-                </div>
-                <select
-                  aria-label="Ordenação da fila"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as B2BSortMode)}
-                  className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#08101D] text-[11px] text-slate-700 dark:text-slate-200"
-                >
-                  <option value="inteligente">Prioridade IA</option>
-                  <option value="followup">Follow-up</option>
-                  <option value="recentes">Recentes</option>
-                  <option value="empresa_az">A–Z</option>
-                </select>
               </div>
 
               <div className="flex flex-wrap gap-1">
@@ -2535,7 +1649,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setQueueFilter(item.id)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors tabular-nums whitespace-nowrap ${
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors tabular-nums ${
                       queueFilter === item.id
                         ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-[#132036] dark:text-slate-300 dark:hover:bg-[#1B2C47]'
@@ -2560,178 +1674,155 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     Nenhum contato nesta visualização
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Use o buscador ou rode uma campanha pronta acima para descobrir empresas reais no Chile.
+                    Use o buscador acima para descobrir empresas reais no Chile ou importe uma lista.
                   </p>
                 </div>
               ) : (
                 queueFiltered.map((item) => {
                   const active = item.id === selectedId;
-                  const checked = selectedIds.includes(item.id);
-                  const intel = intelligenceMap.get(item.id);
                   return (
-                    <div
+                    <button
                       key={item.id}
-                      className={`flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
+                      type="button"
+                      onClick={() => {
+                        lastHydratedIdRef.current = null;
+                        setSelectedId(item.id);
+                      }}
+                      className={`w-full text-left px-3.5 py-3 transition-colors border-l-2 ${
                         active
-                          ? 'bg-amber-50/60 dark:bg-[#142238]'
-                          : 'hover:bg-slate-50 dark:hover:bg-[#101B2E]'
+                          ? 'border-l-[#C9A86A] bg-amber-50/50 dark:bg-[#142238]'
+                          : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-[#101B2E]'
                       }`}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelectId(item.id)}
-                        aria-label={`Selecionar ${item.empresa}`}
-                        className="mt-0.5 rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A] shrink-0"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          lastHydratedIdRef.current = null;
-                          setSelectedId(item.id);
-                        }}
-                        className="flex-1 min-w-0 text-left"
-                      >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                            {item.empresa}
-                          </p>
-                          <span
-                            className={`shrink-0 text-[11px] font-semibold ${STATUS_TEXT_TONES[item.status]}`}
-                          >
-                            {item.status}
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                          {item.email}
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {item.empresa}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          {item.regiao} · {intel?.priorityLabel || item.nicho}
-                        </p>
-                      </button>
-                    </div>
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-semibold ${STATUS_BADGE_STYLES[item.status]}`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                        {item.email}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {item.regiao} · {item.nicho}
+                      </p>
+                    </button>
                   );
                 })
               )}
             </div>
           </div>
 
-          {/* Central Review & Send Studio */}
-          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
+          {/* Central Review & Send Studio (1 Contact at a Time) */}
+          <div className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
             {!selectedProspect ? (
               <div className="p-10 text-center space-y-3">
                 <Mail className="w-8 h-8 mx-auto text-[#C9A86A]" />
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Selecione um contato ou execute uma campanha no Chile
+                  Selecione um contato ou busque um novo lote no Chile
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Personalize propostas em espanhol com controle de estágio e tom, dispare 1 a 1 ou em cadência automática pelo servidor, ou exporte sua listagem limpa de e-mails.
+                  No modo sequencial, você revisa a proposta em espanhol de uma empresa por vez, dispara pelo servidor ou em 1 clique no Gmail e avança automaticamente para o próximo contato.
                 </p>
               </div>
             ) : (
               <>
                 {/* Prospect Context Header */}
-                <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#1E2E47] space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-baseline gap-2.5 flex-wrap">
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                          {selectedProspect.empresa}
-                        </h3>
-                        <span className={`text-xs font-semibold ${STATUS_TEXT_TONES[selectedProspect.status]}`}>
-                          {selectedProspect.status}
+                <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#1E2E47] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                        {selectedProspect.empresa}
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${STATUS_BADGE_STYLES[selectedProspect.status]}`}
+                      >
+                        {selectedProspect.status}
+                      </span>
+                      {selectedProspect.transportUsado && (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#132036] text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                          via {TRANSPORT_LABELS[selectedProspect.transportUsado]}
                         </span>
-                        {selectedProspect.transportUsado && (
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            · via {TRANSPORT_LABELS[selectedProspect.transportUsado]}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        {selectedProspect.responsavel || 'Equipo Directivo'} · {selectedProspect.regiao} ·{' '}
-                        {selectedProspect.nicho}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {selectedIntel && (
-                          <span>
-                            {selectedIntel.isCorporateDomain ? `Domínio próprio (${selectedIntel.emailDomain})` : 'Webmail'}
-                            {' · '}
-                            {selectedIntel.recommendedNextAction}
-                          </span>
-                        )}
-                        {sanitizeExternalUrl(selectedProspect.siteOuRede) && (
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {selectedProspect.responsavel || 'Equipo Directivo'} · {selectedProspect.regiao} ·{' '}
+                      {selectedProspect.nicho}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                      {sanitizeExternalUrl(selectedProspect.siteOuRede) && (
+                        <a
+                          href={sanitizeExternalUrl(selectedProspect.siteOuRede)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#0B1F33] dark:text-[#E5C77B] hover:underline font-medium"
+                        >
+                          <Globe className="w-3 h-3" />
+                          Site / Rede verificada
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      )}
+                      {sanitizeExternalUrl(selectedProspect.fonteVerificada) &&
+                        selectedProspect.fonteVerificada !== selectedProspect.siteOuRede && (
                           <a
-                            href={sanitizeExternalUrl(selectedProspect.siteOuRede)!}
+                            href={sanitizeExternalUrl(selectedProspect.fonteVerificada)!}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[#0B1F33] dark:text-[#E5C77B] hover:underline font-medium"
+                            className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:underline"
                           >
-                            <Globe className="w-3 h-3" />
-                            Site verificado
+                            Fonte do e-mail
                             <ExternalLink className="w-2.5 h-2.5" />
                           </a>
                         )}
-                      </div>
                     </div>
+                  </div>
 
+                  {/* Template & Preview Actions */}
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={generatingDraft}
+                      onClick={() => void handleRegenerateDraftAi()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 disabled:opacity-50"
+                    >
+                      {generatingDraft ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      {generatingDraft ? 'Gerando...' : 'Personalizar'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyStandardTemplate}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      1º Contato
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyFollowUpTemplate}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]"
+                    >
+                      Follow-up
+                    </button>
                     <button
                       type="button"
                       onClick={() => setPreviewMode((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                         previewMode
                           ? 'border-[#0B1F33] bg-[#0B1F33] text-white dark:border-[#C9A86A] dark:bg-[#C9A86A] dark:text-[#070E1C]'
                           : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]'
                       }`}
                     >
-                      {previewMode ? <PenLine className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      {previewMode ? 'Voltar ao Editor' : 'Prévia do E-mail'}
+                      {previewMode ? <PenLine className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      {previewMode ? 'Editar' : 'Prévia'}
                     </button>
-                  </div>
-
-                  {/* Smart Cadence Stage + Tone + AI Personalization Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1A2A42]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(['initial', 'followup_1', 'followup_2'] as const).map((stg) => (
-                        <button
-                          key={stg}
-                          type="button"
-                          onClick={() => handleApplyStageTemplate(stg)}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                            draftStage === stg
-                              ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                              : 'border border-slate-200 dark:border-[#243652] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338]'
-                          }`}
-                        >
-                          {STAGE_LABELS[stg]}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        aria-label="Tom da abordagem"
-                        value={draftTone}
-                        onChange={(e) => setDraftTone(e.target.value as B2BDraftTone)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-700 dark:text-slate-200"
-                      >
-                        <option value="executivo">Tom: Executivo</option>
-                        <option value="consultivo">Tom: Consultivo</option>
-                        <option value="direto">Tom: Direto</option>
-                      </select>
-                      <button
-                        type="button"
-                        disabled={generatingDraft}
-                        onClick={() => void handleRegenerateDraftAi(draftStage, draftTone)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/60 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap disabled:opacity-50"
-                      >
-                        {generatingDraft ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Sparkles className="w-3.5 h-3.5" />
-                        )}
-                        {generatingDraft ? 'Personalizando...' : 'Personalizar com IA'}
-                      </button>
-                    </div>
                   </div>
                 </div>
 
@@ -2759,7 +1850,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                         value={draftTo}
                         onChange={(e) => setDraftTo(e.target.value)}
                         data-testid="b2b-draft-to"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -2837,12 +1928,12 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                         {generatingDraft && (
                           <span className="inline-flex items-center gap-1 text-[11px] text-[#B48A3E] dark:text-[#E5C77B]">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            Adaptando saudação, tom e região...
+                            Adaptando saudação e região...
                           </span>
                         )}
                       </div>
                       <textarea
-                        rows={12}
+                        rows={13}
                         value={draftBody}
                         onChange={(e) => setDraftBody(e.target.value)}
                         data-testid="b2b-draft-body"
@@ -2866,28 +1957,18 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                       />
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0A1220] px-3.5 py-2 text-xs self-end">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0A1220] px-3.5 py-2 text-xs self-end">
                       {pinnedAttachment ? (
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={attachPdfEnabled}
-                              onChange={(e) => {
-                                setAttachPdfEnabled(e.target.checked);
-                                setAttachPdfPreference(e.target.checked);
-                              }}
-                              className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                            />
-                            <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B] shrink-0" />
-                            <span className="font-medium truncate">{pinnedAttachment.filename}</span>
-                          </label>
-                          {!mailStatus?.ready && (
-                            <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                              (anexo automático requer GMAIL_USER + GMAIL_APP_PASSWORD em Settings &gt; Secrets)
-                            </span>
-                          )}
-                        </div>
+                        <label className="inline-flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-200 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={attachPdfEnabled}
+                            onChange={(e) => setAttachPdfEnabled(e.target.checked)}
+                            className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
+                          />
+                          <FileText className="w-3.5 h-3.5 text-[#B48A3E] dark:text-[#E5C77B] shrink-0" />
+                          <span className="font-medium truncate">{pinnedAttachment.filename}</span>
+                        </label>
                       ) : (
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
                           Fixe o PDF no topo para anexar automaticamente.
@@ -2903,14 +1984,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   </div>
                 </div>
 
-                {/* Dual-Mode Review & Dispatch Footer */}
+                {/* Dual-Mode Review & Dispatch Footer (Works With or Without Server SMTP!) */}
                 <div className="px-4 sm:px-5 py-3.5 border-t border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#0A111F] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleSkipProspect()}
                       data-testid="b2b-skip-btn"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036] whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
                       Pular
@@ -2918,7 +1999,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleSaveDraftOnly()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036] whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]"
                     >
                       Salvar
                     </button>
@@ -2926,7 +2007,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleMarkResponded(selectedProspect)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
                           selectedProspect.status === 'Respondeu'
                             ? 'border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-300'
                             : 'border-slate-300 dark:border-[#2C3F5E] text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]'
@@ -2939,7 +2020,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     <button
                       type="button"
                       onClick={() => selectNextPending(prospects, selectedProspect.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036] whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-[#132036]"
                     >
                       Próximo
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -2950,7 +2031,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <a
                       href={mailtoComposeUrl}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036] whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036]"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       App E-mail
@@ -2963,7 +2044,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="b2b-open-gmail-link"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036] whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132036]"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           Abrir no Gmail
@@ -2973,7 +2054,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           disabled={sendingEmail || generatingDraft}
                           onClick={() => void handleSendProposal()}
                           data-testid="b2b-send-proposal-btn"
-                          className="inline-flex items-center gap-2 px-5 py-2 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] whitespace-nowrap transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] shadow-sm transition-colors disabled:opacity-50"
                         >
                           {sendingEmail ? (
                             <>
@@ -2995,7 +2076,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           data-testid="b2b-open-gmail-link"
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] whitespace-nowrap transition-colors"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#DDBF82] shadow-sm transition-colors"
                         >
                           <Send className="w-3.5 h-3.5" />
                           Abrir no Gmail (Preenchido)
@@ -3006,14 +2087,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           disabled={sendingEmail}
                           onClick={() => void handleMarkAssistedSent('gmail_web')}
                           data-testid="b2b-mark-sent-next-btn"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-[#05120D] dark:hover:bg-emerald-400 whitespace-nowrap transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-[#05120D] dark:hover:bg-emerald-400 transition-colors disabled:opacity-50"
                         >
                           {sendingEmail ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <CheckCircle2 className="w-3.5 h-3.5" />
                           )}
-                          Registrar Enviado &amp; Próximo
+                          Registrar Enviado & Próximo
                         </button>
                       </>
                     )}
@@ -3025,358 +2106,65 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         </div>
       )}
 
-      {/* SUB-VIEW 2: AUTOMATED FOLLOW-UP CADENCES, TEMPLATES & OPEN-RATE TRACKING */}
-      {activeView === 'cadencia' && (
-        <div className="space-y-5">
-          <B2BCadenceAutomationPanel
-            prospects={prospects}
-            userProfile={userProfile}
-            mailStatus={mailStatus}
-            pinnedAttachment={pinnedAttachment}
-            onProspectUpdated={(updated) => {
-              setProspects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-            }}
-            onShowFeedback={(fb) => {
-              if (fb.tone === 'error') {
-                setFeedback(null);
-                setErrorMsg(fb.message);
-              } else {
-                setErrorMsg(null);
-                setFeedback(fb.message);
-              }
-            }}
-          />
-
-          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Radar Rápido de Follow-ups Avulsos
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Identifica empresas sem retorno após o prazo configurado e prepara o 1º seguimento ou o encerramento gentil em espanhol.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                <span>Acionar após:</span>
-                <select
-                  value={followUpAfterDays}
-                  onChange={(e) => setFollowUpAfterDays(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs font-semibold tabular-nums"
-                >
-                  <option value={2}>2 dias</option>
-                  <option value={3}>3 dias</option>
-                  <option value={4}>4 dias</option>
-                  <option value={5}>5 dias</option>
-                  <option value={7}>7 dias</option>
-                </select>
-              </label>
-
-              {followUpDueList.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={isBatchBusy}
-                    onClick={() => void handleBatchPrepareDrafts(followUpDueList, 'followup_1')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/60 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap disabled:opacity-40"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Preparar Follow-ups ({followUpDueList.length})
-                  </button>
-                  {mailStatus?.ready && (
-                    <button
-                      type="button"
-                      disabled={isBatchBusy}
-                      onClick={() => void handleBatchAutoSend(followUpDueList, 'followup_1')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold whitespace-nowrap disabled:opacity-40"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      Disparar Follow-ups
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openEmailExport('followup_vencido')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Exportar E-mails
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
-                Prontos para Follow-up ({followUpDueList.length})
-              </h3>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {awaitingReplyList.length} ainda dentro da janela de espera
-              </span>
-            </div>
-
-            {followUpDueList.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-600 dark:text-emerald-400" />
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                  Nenhum follow-up vencido no momento.
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Assim que empresas enviadas completarem {followUpAfterDays} dia(s) sem resposta, elas aparecerão aqui prontas para seguimento em 1 clique.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-[#18263D]">
-                {followUpDueList.map((item) => {
-                  const intel = intelligenceMap.get(item.id)!;
-                  const nextStage = intel.suggestedStage;
-                  return (
-                    <div
-                      key={item.id}
-                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#101C30]"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-baseline gap-2 flex-wrap">
-                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                            {item.empresa}
-                          </p>
-                          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
-                            {intel.daysSinceSent}d sem resposta · {item.followUpCount || 0}/2 toques
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate">
-                          {item.email}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {item.regiao} · {item.nicho} · Sugestão: {STAGE_LABELS[nextStage]}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenFollowUpInStudio(item, nextStage)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold whitespace-nowrap"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Abrir {STAGE_LABELS[nextStage]}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleMarkResponded(item)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#172640] whitespace-nowrap"
-                        >
-                          Marcar Respondeu
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* SUB-VIEW 3: FULL BASE, HISTORY, BULK SELECTION & EXPORT */}
+      {/* MAIN SUB-VIEW 2: DISPATCH HISTORY & CONVERT TO OFFICIAL PARTNER */}
       {activeView === 'historico' && (
         <div
           data-testid="b2b-history-panel"
-          className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
+          className="rounded-2xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
         >
-          {/* Search & Filter Toolbar (Engagement, Open Rate, Sector, Status, Region, Niche) */}
-          <div className="p-4 border-b border-slate-200 dark:border-[#1E2E47] space-y-3">
-            {/* Row 1: Primary search + Engagement + Open Rate + Sector */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div className="md:col-span-4 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  value={historyQuery}
-                  onChange={(e) => setHistoryQuery(e.target.value)}
-                  placeholder="Pesquisar empresa, e-mail, setor, nota..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div className="md:col-span-3">
-                <select
-                  data-testid="b2b-filter-engagement"
-                  aria-label="Filtrar por status de engajamento"
-                  value={historyEngagement}
-                  onChange={(e) =>
-                    setHistoryEngagement(e.target.value as 'Todos' | B2BEngagementStatus)
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todos">Engajamento: Todos</option>
-                  {(Object.keys(B2B_ENGAGEMENT_LABELS) as B2BEngagementStatus[]).map((key) => (
-                    <option key={key} value={key}>
-                      {B2B_ENGAGEMENT_LABELS[key]} ({engagementCounts[key] || 0})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <select
-                  data-testid="b2b-filter-open-rate"
-                  aria-label="Filtrar por taxa de abertura"
-                  value={historyOpenRateBand}
-                  onChange={(e) =>
-                    setHistoryOpenRateBand(e.target.value as 'Todas' | B2BOpenRateBand)
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todas">Abertura: Todas</option>
-                  {(Object.keys(B2B_OPEN_RATE_BAND_LABELS) as B2BOpenRateBand[]).map((band) => (
-                    <option key={band} value={band}>
-                      {B2B_OPEN_RATE_BAND_LABELS[band]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-3">
-                <select
-                  data-testid="b2b-filter-sector"
-                  aria-label="Filtrar por setor de atuação"
-                  value={historySector}
-                  onChange={(e) => setHistorySector(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todos">Setor de Atuação: Todos</option>
-                  {availableSectors.map((item) => (
-                    <option key={item.sector} value={item.sector}>
-                      {item.sector} ({item.count})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Search & Filter Toolbar */}
+          <div className="p-4 border-b border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+            <div className="md:col-span-4 relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={historyQuery}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+                placeholder="Pesquisar empresa, e-mail, nota ou nicho..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
+              />
             </div>
 
-            {/* Row 2: Secondary operational filters */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div className="md:col-span-3">
-                <select
-                  value={historyStatus}
-                  onChange={(e) => setHistoryStatus(e.target.value as 'Todos' | B2BProspectStatus)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todos">Status: Todos ({counts.total})</option>
-                  <option value="Enviado">Enviado ({counts.Enviado})</option>
-                  <option value="Respondeu">Respondeu ({counts.Respondeu})</option>
-                  <option value="Rascunho Pronto">Rascunho Pronto ({counts['Rascunho Pronto']})</option>
-                  <option value="Pendente">Pendente ({counts.Pendente})</option>
-                  <option value="Pulado">Pulado ({counts.Pulado})</option>
-                </select>
-              </div>
-
-              <div className="md:col-span-3">
-                <select
-                  value={historyRegion}
-                  onChange={(e) => setHistoryRegion(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todas">Região: Todas</option>
-                  {availableRegions.map((reg) => (
-                    <option key={reg} value={reg}>
-                      {reg}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-3">
-                <select
-                  value={historyNiche}
-                  onChange={(e) => setHistoryNiche(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  <option value="Todos">Nicho detalhado: Todos</option>
-                  {availableNiches.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-3 flex items-center justify-between gap-2 text-xs">
-                <label className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={historyCorporateOnly}
-                    onChange={(e) => setHistoryCorporateOnly(e.target.checked)}
-                    className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                  />
-                  <span>Só corporativos</span>
-                </label>
-                {hasActiveHistoryFilters && (
-                  <button
-                    type="button"
-                    onClick={handleResetHistoryFilters}
-                    className="text-[11px] font-semibold text-[#0B1F33] dark:text-[#C9A86A] hover:underline whitespace-nowrap"
-                  >
-                    Limpar filtros
-                  </button>
-                )}
-              </div>
+            <div className="md:col-span-3">
+              <select
+                value={historyStatus}
+                onChange={(e) => setHistoryStatus(e.target.value as 'Todos' | B2BProspectStatus)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="Todos">Status: Todos ({counts.total})</option>
+                <option value="Enviado">Enviado ({counts.Enviado})</option>
+                <option value="Respondeu">Respondeu ({counts.Respondeu})</option>
+                <option value="Rascunho Pronto">Rascunho Pronto ({counts['Rascunho Pronto']})</option>
+                <option value="Pendente">Pendente ({counts.Pendente})</option>
+                <option value="Pulado">Pulado ({counts.Pulado})</option>
+              </select>
             </div>
 
-            {/* Row 3: Selection summary + Batch Export Actions (PDF Executive, Email List, CSV) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                <span>
-                  <strong className="text-slate-900 dark:text-white">{historyFiltered.length}</strong>{' '}
-                  empresa(s) exibida(s)
-                </span>
-                {selectedIds.length > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#0B1F33] dark:text-[#E5C77B]">
-                      {selectedIds.length} selecionada(s) para lote
-                    </span>
-                  </>
-                )}
-              </div>
+            <div className="md:col-span-3">
+              <select
+                value={historyRegion}
+                onChange={(e) => setHistoryRegion(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="Todas">Região: Todas</option>
+                {availableRegions.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={historyFiltered.length === 0 || exportingPdf}
-                  onClick={handleExportExecutivePdf}
-                  data-testid="b2b-export-pdf-btn"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap disabled:opacity-40"
-                >
-                  {exportingPdf ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <FileText className="w-3.5 h-3.5" />
-                  )}
-                  Exportar PDF Executivo
-                </button>
-                <button
-                  type="button"
-                  disabled={historyFiltered.length === 0}
-                  onClick={() => openEmailExport(selectedIds.length > 0 ? 'selecionados' : 'todos')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap disabled:opacity-40"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  Lista de E-mails
-                </button>
-                <button
-                  type="button"
-                  disabled={historyFiltered.length === 0}
-                  onClick={handleExportCsv}
-                  data-testid="b2b-export-csv-btn"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] disabled:opacity-40 whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  CSV
-                </button>
-              </div>
+            <div className="md:col-span-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={historyFiltered.length === 0}
+                onClick={handleExportCsv}
+                data-testid="b2b-export-csv-btn"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142338] disabled:opacity-40 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar CSV
+              </button>
             </div>
           </div>
 
@@ -3384,29 +2172,11 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#09111F] text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <th className="py-3 px-3 w-10">
-                    <input
-                      type="checkbox"
-                      aria-label="Selecionar todos filtrados"
-                      checked={
-                        historyFiltered.length > 0 &&
-                        historyFiltered.every((item) => selectedIds.includes(item.id))
-                      }
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedIds(historyFiltered.map((item) => item.id));
-                        } else {
-                          setSelectedIds([]);
-                        }
-                      }}
-                      className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                    />
-                  </th>
-                  <th className="py-3 px-4">Empresa / Setor</th>
+                  <th className="py-3 px-4">Empresa</th>
                   <th className="py-3 px-4">E-mail</th>
                   <th className="py-3 px-4">Região</th>
-                  <th className="py-3 px-4">Engajamento / Abertura</th>
-                  <th className="py-3 px-4">Envio / Status</th>
+                  <th className="py-3 px-4">Envio / Canal</th>
+                  <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Fonte</th>
                   <th className="py-3 px-4 text-right">Ações</th>
                 </tr>
@@ -3414,44 +2184,24 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-[#18263D] text-xs">
                 {historyFiltered.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
                       Nenhuma empresa registrada para os filtros atuais.
                     </td>
                   </tr>
                 ) : (
                   historyFiltered.map((item) => {
                     const sourceUrl = sanitizeExternalUrl(item.fonteVerificada || item.siteOuRede);
-                    const checked = selectedIds.includes(item.id);
-                    const eng = engagementMap.get(item.id);
-                    const engTone =
-                      eng?.engagementStatus === 'convertido' ||
-                      eng?.engagementStatus === 'alto_engajamento'
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : eng?.engagementStatus === 'respondeu'
-                          ? 'text-violet-700 dark:text-violet-300'
-                          : eng?.engagementStatus === 'abriu_email'
-                            ? 'text-[#8C6D14] dark:text-[#E5C77B]'
-                            : 'text-slate-500 dark:text-slate-400';
                     return (
                       <tr
                         key={item.id}
                         className="hover:bg-slate-50/70 dark:hover:bg-[#101C30] transition-colors"
                       >
-                        <td className="py-3 px-3">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSelectId(item.id)}
-                            aria-label={`Selecionar ${item.empresa}`}
-                            className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
-                          />
-                        </td>
                         <td className="py-3 px-4 max-w-[230px]">
                           <p className="font-semibold text-slate-900 dark:text-white truncate">
                             {item.empresa}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {eng?.sector || item.nicho} · {item.responsavel || 'Equipo Directivo'}
+                            {item.responsavel || 'Equipo Directivo'} · {item.nicho}
                           </p>
                           {item.notasInternas && (
                             <p className="text-[11px] text-[#8C6D14] dark:text-[#E5C77B] truncate mt-0.5">
@@ -3460,32 +2210,25 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-200 max-w-[210px] truncate">
-                          <div>{item.email}</div>
-                          <div className="font-sans text-[10px] text-slate-400">
-                            {isCorporateEmailDomain(item.email) ? 'Domínio corporativo' : 'Webmail'}
-                          </div>
+                          {item.email}
                         </td>
-                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300 max-w-[150px] truncate">
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300 max-w-[160px] truncate">
                           {item.regiao}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className={`text-xs font-semibold ${engTone}`}>
-                            {eng?.engagementLabel || 'Ainda Não Enviado'}
-                          </div>
-                          <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                            {eng && eng.sentCount > 0
-                              ? `${eng.openRatePct.toFixed(0)}% abertura · ${eng.totalOpens} leitura(s)`
-                              : 'Sem disparos'}
-                          </div>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                          <div>{formatSentTimestamp(item.enviadoEm)}</div>
+                          {item.transportUsado && (
+                            <div className="text-[10px] text-slate-400">
+                              {TRANSPORT_LABELS[item.transportUsado]}
+                            </div>
+                          )}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className={`text-xs font-semibold ${STATUS_TEXT_TONES[item.status]}`}>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded border text-[11px] font-semibold ${STATUS_BADGE_STYLES[item.status]}`}
+                          >
                             {item.status}
-                          </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                            {formatSentTimestamp(item.enviadoEm)}
-                            {item.transportUsado ? ` · ${TRANSPORT_LABELS[item.transportUsado]}` : ''}
-                          </div>
+                          </span>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           {sourceUrl ? (
@@ -3521,7 +2264,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                               </button>
                             )}
                             {item.partnerIdConvertido ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 px-1.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                                 <UserCheck className="w-3.5 h-3.5" />
                                 Parceiro Oficial
                               </span>
@@ -3571,17 +2314,6 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           </div>
         </div>
       )}
-
-      {/* Smart Email List Export Modal */}
-      <B2BEmailExportModal
-        open={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-        prospects={prospects}
-        selectedIds={selectedIds}
-        followUpAfterDays={followUpAfterDays}
-        initialScope={exportModalScope}
-        onExported={(msg) => setFeedback(msg)}
-      />
     </div>
   );
 };

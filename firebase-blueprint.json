@@ -889,41 +889,10 @@
         "partnerIdConvertido": { "type": "string", "maxLength": 128 },
         "notasInternas": { "type": "string", "maxLength": 1500 },
         "followUpCount": { "type": "number" },
-        "campaignId": { "type": "string", "maxLength": 128 },
-        "campaignName": { "type": "string", "maxLength": 180 },
-        "cadenceStep": { "type": "number" },
-        "lastTrackingToken": { "type": "string", "maxLength": 128 },
-        "openedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
-        "openCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "empresa", "regiao", "nicho", "email", "status", "createdAt", "updatedAt"]
-    },
-    "B2BFollowUpCampaign": {
-      "title": "B2BFollowUpCampaign",
-      "description": "Campanha automatizada de cadência de follow-ups B2B com templates personalizados e rastreamento de taxa de abertura (exclusivo Admin).",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "nome": { "type": "string", "minLength": 2, "maxLength": 180 },
-        "descricao": { "type": "string", "maxLength": 400 },
-        "status": { "type": "string", "enum": ["ativa", "pausada", "concluida"] },
-        "regiaoAlvo": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "nichoAlvo": { "type": "string", "minLength": 2, "maxLength": 140 },
-        "anexarPdfInstitucional": { "type": "boolean" },
-        "intervaloEntreEnviosSeg": { "type": "number" },
-        "pararAoResponder": { "type": "boolean" },
-        "etapas": { "type": "array", "description": "Sequência de 1 a 5 etapas de cadência com atraso em dias e templates personalizados" },
-        "totalEnviados": { "type": "number" },
-        "totalAberturasUnicas": { "type": "number" },
-        "totalAberturas": { "type": "number" },
-        "ultimoDisparoEm": { "type": "string", "format": "date-time", "maxLength": 64 },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
-        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
-      },
-      "required": ["id", "nome", "status", "regiaoAlvo", "nichoAlvo", "anexarPdfInstitucional", "intervaloEntreEnviosSeg", "pararAoResponder", "etapas", "totalEnviados", "totalAberturasUnicas", "totalAberturas", "createdBy", "createdAt", "updatedAt"]
     },
     "B2BProspectionAttachmentConfig": {
       "title": "B2BProspectionAttachmentConfig",
@@ -934,26 +903,10 @@
         "filename": { "type": "string", "minLength": 4, "maxLength": 200 },
         "storedPath": { "type": "string", "minLength": 4, "maxLength": 200 },
         "sizeBytes": { "type": "number" },
-        "uploadedAt": { "type": "string", "format": "date-time", "maxLength": 64 },
-        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "versionId": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "chunkCount": { "type": "number" },
-        "contentSha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" }
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "uploadedBy": { "type": "string", "maxLength": 200 }
       },
       "required": ["id", "filename", "storedPath", "sizeBytes", "uploadedAt", "uploadedBy"]
-    },
-    "B2BProspectionAttachmentChunk": {
-      "title": "B2BProspectionAttachmentChunk",
-      "description": "Bloco particionado em base64 do PDF institucional fixado para restauração automática após reinício do servidor (exclusivo Admin).",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "versionId": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "chunkIndex": { "type": "number" },
-        "dataBase64": { "type": "string", "minLength": 4, "maxLength": 650000 },
-        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
-      },
-      "required": ["id", "versionId", "chunkIndex", "dataBase64", "createdAt"]
     },
     "UserPresence": {
       "title": "UserPresence",
@@ -1054,8 +1007,6 @@
     "/clientBackups/{backupId}": { "schema": { "$ref": "#/entities/ClientBackupSnapshot" }, "description": "Manifestos de backup periódico de dados críticos dos clientes com hash SHA-256 (exclusivo Admin)" },
     "/clientBackups/{backupId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/ClientBackupChunk" }, "description": "Blocos particionados e verificados por SHA-256 de cada snapshot de backup (exclusivo Admin)" },
     "/b2bProspects/{prospectId}": { "schema": { "$ref": "#/entities/B2BProspect" }, "description": "Leads B2B verificados no Chile e histórico de disparos de parceria (exclusivo Admin)" },
-    "/b2bFollowUpCampaigns/{campaignId}": { "schema": { "$ref": "#/entities/B2BFollowUpCampaign" }, "description": "Campanhas automatizadas de cadência de acompanhamento B2B com templates personalizados e métricas de abertura (exclusivo Admin)" },
-    "/b2bProspectionConfig/{configId}": { "schema": { "$ref": "#/entities/B2BProspectionAttachmentConfig" }, "description": "Metadados do anexo PDF institucional fixo da prospecção B2B (exclusivo Admin)" },
-    "/b2bProspectionConfig/{configId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/B2BProspectionAttachmentChunk" }, "description": "Blocos particionados do PDF institucional fixo da prospecção B2B para persistência em nuvem (exclusivo Admin)" }
+    "/b2bProspectionConfig/{configId}": { "schema": { "$ref": "#/entities/B2BProspectionAttachmentConfig" }, "description": "Metadados do anexo PDF institucional fixo da prospecção B2B (exclusivo Admin)" }
   }
 }
