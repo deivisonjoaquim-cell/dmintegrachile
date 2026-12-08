@@ -42,6 +42,21 @@ test('getSmtpConfigFromEnv auto-detects Gmail SMTP host/port and strips spaces f
   assert.equal(missingUserStatus.ready, false);
   assert.ok(missingUserStatus.missingVars.includes('GMAIL_USER'));
   assert.match(missingUserStatus.hint, /GMAIL_USER/);
+
+  const precedenceCfg = getSmtpConfigFromEnv({
+    SMTP_HOST: 'smtp.gmail.com',
+    SMTP_PORT: '587',
+    SMTP_SECURE: 'false',
+    SMTP_USER: 'antigo@gmail.com',
+    SMTP_PASS: 'senha-velha',
+    GMAIL_USER: 'deivisonjoaquim@gmail.com',
+    GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+  });
+  assert.equal(precedenceCfg.configured, true);
+  assert.equal(precedenceCfg.user, 'deivisonjoaquim@gmail.com');
+  assert.equal(precedenceCfg.pass, 'abcdefghijklmnop');
+  assert.equal(precedenceCfg.port, 465);
+  assert.equal(precedenceCfg.secure, true);
 });
 
 test('getB2BMailTransportStatus detects SMTP, Brevo, Resend, and unconfigured fallback cleanly', () => {

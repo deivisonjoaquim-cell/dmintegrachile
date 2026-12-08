@@ -128,16 +128,56 @@ function extractGmailAddress(raw?: string): string {
 }
 
 export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = process.env): SmtpRuntimeConfig {
-  const hasGmailAppPass = Boolean((env.GMAIL_APP_PASSWORD || '').trim());
-  const explicitUser = (env.SMTP_USER || env.GMAIL_USER || '').trim();
-  const inferredGmailUser =
-    !explicitUser && hasGmailAppPass
-      ? extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS)
-      : '';
-  const user = explicitUser || inferredGmailUser;
+  const gmailAppPassRaw = (env.GMAIL_APP_PASSWORD || '').trim();
+  const hasGmailAppPass = Boolean(gmailAppPassRaw);
+  const gmailUserExplicit = (env.GMAIL_USER || '').trim();
+  const smtpUserExplicit = (env.SMTP_USER || '').trim();
+
+  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || '30');
+  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
+  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || '7');
+  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
+  const replyTo = (env.SMTP_REPLY_TO || '').trim() || undefined;
+
+  // When GMAIL_APP_PASSWORD is explicitly configured, prefer dedicated Gmail App Password credentials
+  // over legacy/stale SMTP_* secrets so Gmail SMTP (smtp.gmail.com:465) works reliably out of the box.
+  if (hasGmailAppPass) {
+    const inferredGmailUser =
+      gmailUserExplicit ||
+      extractGmailAddress(smtpUserExplicit) ||
+      extractGmailAddress(env.SMTP_FROM) ||
+      extractGmailAddress(env.ADMIN_EMAILS);
+    const user = inferredGmailUser;
+    const host = 'smtp.gmail.com';
+    const port = 465;
+    const secure = true;
+    // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
+    const pass = gmailAppPassRaw.replace(/\s+/g, '');
+    const from = user
+      ? `D&M Integra Chile <${user}>`
+      : 'D&M Integra Chile <noreply@dmintegrachile.com>';
+    const missingVars: string[] = [];
+    if (!user) missingVars.push('GMAIL_USER');
+    if (!pass) missingVars.push('GMAIL_APP_PASSWORD');
+    return {
+      host,
+      port,
+      secure,
+      user,
+      pass,
+      from,
+      replyTo,
+      alertDays,
+      cooldownDays,
+      configured: missingVars.length === 0,
+      missingVars,
+    };
+  }
+
+  const user = smtpUserExplicit || gmailUserExplicit;
   const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
   const rawHost = (env.SMTP_HOST || '').trim();
-  const host = rawHost || (isGmailUser || hasGmailAppPass ? 'smtp.gmail.com' : '');
+  const host = rawHost || (isGmailUser ? 'smtp.gmail.com' : '');
   const isGmailHost = host.toLowerCase().includes('gmail.com');
 
   const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
@@ -146,23 +186,17 @@ export function getSmtpConfigFromEnv(env: Record<string, string | undefined> = p
   const secureEnv = (env.SMTP_SECURE || '').trim().toLowerCase();
   const secure = secureEnv === 'true' || secureEnv === '1' || port === 465;
 
-  const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || '').trim();
-  // Google displays 16-char App Passwords in 4 groups separated by spaces; strip spaces for Gmail SMTP
-  const pass = isGmailHost || hasGmailAppPass ? rawPass.replace(/\s+/g, '') : rawPass;
+  const rawPass = (env.SMTP_PASS || '').trim();
+  const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
 
   const from = (
     env.SMTP_FROM ||
     (user ? `D&M Integra Chile <${user}>` : 'D&M Integra Chile <noreply@dmintegrachile.com>')
   ).trim();
-  const replyTo = (env.SMTP_REPLY_TO || '').trim() || undefined;
-  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || '30');
-  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
-  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || '7');
-  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
 
   const missingVars: string[] = [];
   if (!host) missingVars.push('SMTP_HOST');
-  if (!user) missingVars.push(hasGmailAppPass ? 'GMAIL_USER' : 'SMTP_USER');
+  if (!user) missingVars.push('SMTP_USER');
   if (!pass) missingVars.push('SMTP_PASS');
   const configured = missingVars.length === 0;
   return {
