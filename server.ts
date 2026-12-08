@@ -2091,7 +2091,9 @@ app.post('/api/db/get', optionalAuth, (req: AuthedRequest, res: Response) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser
+        ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true }
+        : null,
       getAdminEmails(),
     );
     const existing = store.getDoc(docPath);
@@ -2123,7 +2125,9 @@ app.post('/api/db/query', optionalAuth, (req: AuthedRequest, res: Response) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser
+        ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true }
+        : null,
       getAdminEmails(),
     );
     const decision = canQueryCollection(actor, collectionPath);
@@ -2174,7 +2178,9 @@ app.post('/api/db/write', optionalAuth, (req: AuthedRequest, res: Response) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser
+        ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true }
+        : null,
       getAdminEmails(),
     );
     const decision = canWriteDocument(store, actor, op, docPath, data);
@@ -2220,7 +2226,9 @@ app.post('/api/db/batch', optionalAuth, (req: AuthedRequest, res: Response) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser
+        ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true }
+        : null,
       getAdminEmails(),
     );
 

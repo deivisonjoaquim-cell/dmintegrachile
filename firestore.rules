@@ -302,6 +302,37 @@ service cloud.firestore {
         && isOptString(data, 'updatedAt', 64);
     }
 
+    function isValidUserSelfBasicProfileUpdate(data, prev) {
+      let changed = data.diff(prev).affectedKeys();
+      return changed.hasOnly([
+          'nome', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade',
+          'naturalidade', 'profissao', 'escolaridade', 'enderecoCompleto',
+          'passaporteNumero', 'passaporteValidade', 'preferenciaContato',
+          'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca',
+          'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'
+        ])
+        && (!changed.hasAny(['nome']) || isReqString(data, 'nome', 1, 200))
+        && (!changed.hasAny(['whatsapp']) || isOptString(data, 'whatsapp', 40))
+        && (!changed.hasAny(['cpf']) || isOptString(data, 'cpf', 20))
+        && (!changed.hasAny(['dataNascimento']) || isOptString(data, 'dataNascimento', 30))
+        && (!changed.hasAny(['estadoCivil']) || isOptString(data, 'estadoCivil', 60))
+        && (!changed.hasAny(['nacionalidade']) || isOptString(data, 'nacionalidade', 80))
+        && (!changed.hasAny(['naturalidade']) || isOptString(data, 'naturalidade', 120))
+        && (!changed.hasAny(['profissao']) || isOptString(data, 'profissao', 160))
+        && (!changed.hasAny(['escolaridade']) || isOptString(data, 'escolaridade', 120))
+        && (!changed.hasAny(['enderecoCompleto']) || isOptString(data, 'enderecoCompleto', 300))
+        && (!changed.hasAny(['passaporteNumero']) || isOptString(data, 'passaporteNumero', 60))
+        && (!changed.hasAny(['passaporteValidade']) || isOptString(data, 'passaporteValidade', 30))
+        && (!changed.hasAny(['preferenciaContato']) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
+        && (!changed.hasAny(['contatoEmergencia']) || isOptString(data, 'contatoEmergencia', 200))
+        && (!changed.hasAny(['objetivoChile']) || isOptString(data, 'objetivoChile', 200))
+        && (!changed.hasAny(['dataPrevistaMudanca']) || isOptString(data, 'dataPrevistaMudanca', 40))
+        && (!changed.hasAny(['fotoUrl']) || isOptString(data, 'fotoUrl', 2000))
+        && (!changed.hasAny(['authProvider']) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
+        && (!changed.hasAny(['lastLoginAt']) || isOptString(data, 'lastLoginAt', 64))
+        && (!changed.hasAny(['updatedAt']) || isOptString(data, 'updatedAt', 64));
+    }
+
     function isValidEmpresaConfig(data) {
       return data.keys().hasAll(['nome_empresa', 'foro_comarca', 'corPrimaria', 'corDestaque', 'corFundo', 'fontePrincipal'])
         && isReqString(data, 'nome_empresa', 1, 200)
@@ -1334,7 +1365,10 @@ service cloud.firestore {
           isValidatedAdmin() ||
           (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt']))
         )) ||
-        (isClientAuth() && isValidUser(incoming()) && request.auth.uid == uid && 'role' in existing() && incoming().role == existing().role && 'status' in existing() && incoming().status == existing().status && 'email' in existing() && incoming().email == existing().email && incoming().uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'profissao', 'escolaridade', 'enderecoCompleto', 'passaporteNumero', 'passaporteValidade', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'])) ||
+        (isClientAuth()
+          && request.auth.uid == uid
+          && (!('status' in existing()) || existing().status == null || existing().status == '' || (existing().status is string && existing().status.lower() != 'inativo'))
+          && isValidUserSelfBasicProfileUpdate(incoming(), existing())) ||
         (isClientAuth()
           && request.auth.uid == uid
           && isNonInactiveClientUserData(existing())
@@ -1932,7 +1966,7 @@ service cloud.firestore {
       allow list: if (existing().aprovado == true && existing().autorizado == true) || isStaff();
       allow create: if isValidId(testimonialId) && (
         isBootstrappedAdmin() ||
-        (isValidClientTestimonial(incoming()) && incoming().id == testimonialId && incoming().autorizado == true)
+        (isValidClientTestimonial(incoming()) && incoming().id == testimonialId && incoming().autorizado == true && (isStaff() || incoming().aprovado == false))
       );
       allow update: if isValidId(testimonialId) && (
         isBootstrappedAdmin() ||

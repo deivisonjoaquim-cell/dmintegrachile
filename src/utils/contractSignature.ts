@@ -541,7 +541,7 @@ export function buildSignatureCertificateSummary(
     hasDirectorSignature,
     isFullySigned: hasSignature && (!requiresDirectorSignature || hasDirectorSignature),
     directorName: (doc.diretorAssinadoPorNome || fallbackDirector?.nome || '').trim(),
-    directorRole: (doc.diretorAssinadoPorCargo || fallbackDirector?.cargo || 'Diretor Técnico').trim(),
+    directorRole: (doc.diretorAssinadoPorCargo || fallbackDirector?.cargo || DEFAULT_CONTRATADO_PF_CARGO).trim(),
     directorEmail: (doc.diretorAssinadoPorEmail || fallbackDirector?.email || '').trim(),
     directorDocument: (doc.diretorAssinadoPorDocumento || fallbackDirector?.documento || '').trim(),
     directorSignedAtIso,

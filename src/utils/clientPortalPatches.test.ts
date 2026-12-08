@@ -19,6 +19,7 @@ import {
   buildGeneratedDocReadConfirmPatch,
   buildUserBasicProfilePatch,
   computeBasicProfileCompleteness,
+  mergeUserBasicProfileIntoClient,
   needsUserClientLinkSync,
 } from './clientPortalPatches';
 import { translateAppError } from '../services/errorService';
@@ -205,3 +206,43 @@ test('translateAppError never asks clients or users to click Sincronizar permiss
   assert.equal(friendly.actionHint?.includes('deivisonjoaquim@gmail.com'), false);
   assert.equal(friendly.actionHint?.includes('sincronizadas automaticamente'), true);
 });
+
+test('mergeUserBasicProfileIntoClient copies only blank fields from user profile without overwriting CRM data', () => {
+  const patch = mergeUserBasicProfileIntoClient(
+    {
+      nome: 'Joaquim Yahoo',
+      whatsapp: '+55 11 98888-1111',
+      cpf: '111.222.333-44',
+      profissao: 'Advogado',
+      passaporteNumero: 'BR998877',
+      passaporteValidade: '2031-05-01',
+      preferenciaContato: 'WhatsApp',
+    },
+    {
+      nomeCompleto: 'Joaquim CRM Existente',
+      whatsapp: '',
+      cpf: '999.888.777-66',
+      profissao: '   ',
+      passaporte: { numero: '', emissao: '2021-05-01', validade: '' },
+    },
+  );
+
+  assert.ok(patch);
+  assert.equal('nomeCompleto' in patch, false);
+  assert.equal('cpf' in patch, false);
+  assert.equal(patch.whatsapp, '+55 11 98888-1111');
+  assert.equal(patch.profissao, 'Advogado');
+  assert.equal(patch.preferenciaContato, 'WhatsApp');
+  assert.deepEqual(patch.passaporte, {
+    emissao: '2021-05-01',
+    numero: 'BR998877',
+    validade: '2031-05-01',
+  });
+
+  const noop = mergeUserBasicProfileIntoClient(
+    { nome: 'X', whatsapp: '+55 11 0000' },
+    { nomeCompleto: 'Já Preenchido', whatsapp: '+55 21 9999' },
+  );
+  assert.equal(noop, null);
+});
+

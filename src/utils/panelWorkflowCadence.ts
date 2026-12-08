@@ -366,3 +366,229 @@ export function buildStageBreadcrumb(input: {
     caseLabel: input.activeCaseTitle,
   };
 }
+
+export type ClientMarchaStepStatus = 'done' | 'current' | 'pending';
+
+export type ClientMarchaTargetTab =
+  | 'dados'
+  | 'passaporte'
+  | 'casos'
+  | 'documentos'
+  | 'financeiro'
+  | 'portal_lgpd'
+  | 'contrato';
+
+export interface ClientMarchaStep {
+  stepNumber: number;
+  id:
+    | 'dados_basicos'
+    | 'acesso_portal'
+    | 'caso_checklist'
+    | 'contrato_bilateral'
+    | 'documentos_conferencia'
+    | 'protocolo_sermig'
+    | 'financeiro_pos_chegada';
+  title: string;
+  detail: string;
+  status: ClientMarchaStepStatus;
+  ctaLabel: string;
+  targetTab: ClientMarchaTargetTab;
+}
+
+export interface ClientProcessMarchaSummary {
+  steps: ClientMarchaStep[];
+  currentStep: ClientMarchaStep;
+  completedCount: number;
+  totalSteps: number;
+  progressPct: number;
+}
+
+/**
+ * Calcula a marcha processual sequencial (1 → 7) do atendimento de um cliente no Painel Administrativo,
+ * garantindo clareza sobre o que já foi concluído e qual é a próxima ação recomendada na ordem correta.
+ */
+export function buildClientProcessMarcha(input: {
+  client: Client;
+  cases: Case[];
+  docs: CaseDocument[];
+  generatedDocuments: GeneratedDocument[];
+  financialRecords: FinancialRecord[];
+}): ClientProcessMarchaSummary {
+  const { client, cases, docs, generatedDocuments, financialRecords } = input;
+  const activeCases = cases.filter((c) => !c.arquivado);
+  const primaryCase = activeCases[0] || cases[0] || null;
+
+  const rawPass = client.passaporte as unknown;
+  const hasPassaporte = Boolean(
+    typeof rawPass === 'string'
+      ? rawPass.trim()
+      : client.passaporte?.numero?.trim(),
+  );
+  const basicDataComplete = Boolean(
+    client.nomeCompleto?.trim() &&
+      client.email?.trim() &&
+      client.whatsapp?.trim() &&
+      (client.cpf?.trim() || hasPassaporte),
+  );
+
+  const portalReady = Boolean(client.portalLiberado);
+  const caseAndChecklistReady = Boolean(primaryCase && docs.length > 0);
+
+  const nonCancelledContracts = generatedDocuments.filter((g) => {
+    if (g.canceladoEm) return false;
+    const t = (g.tipo || '').toLowerCase();
+    return (
+      t.includes('contrato') ||
+      t.includes('procura') ||
+      t.includes('declarac') ||
+      t.includes('termo') ||
+      t.includes('aditivo')
+    );
+  });
+  const signedContracts = nonCancelledContracts.filter(
+    (g) => g.status === 'Assinado' && (!g.requerAssinaturaDiretor || Boolean(g.diretorAssinadoEm)),
+  );
+  const contractBilateralReady =
+    nonCancelledContracts.length > 0 && signedContracts.length === nonCancelledContracts.length;
+
+  const mandatoryDocs = docs.filter((d) => d.obrigatorio);
+  const approvedMandatory = mandatoryDocs.filter((d) => d.status === 'Aprovado').length;
+  const docsReady = mandatoryDocs.length > 0 && approvedMandatory === mandatoryDocs.length;
+
+  const protocolReady = Boolean(
+    primaryCase &&
+      (primaryCase.etapaPipeline >= 5 ||
+        primaryCase.statusSermig === 'Em trâmite' ||
+        primaryCase.statusSermig === 'Aprovado' ||
+        primaryCase.statusSermig === 'Requerimento de documentos' ||
+        primaryCase.statusSermig === 'Em recurso' ||
+        Boolean(primaryCase.numeroPedidoSermig?.trim()) ||
+        Boolean(primaryCase.dataProtocolo?.trim())),
+  );
+
+  const paidFinancials = financialRecords.filter((f) => f.status === 'Pago');
+  const allFinancialsPaid =
+    financialRecords.length > 0 && paidFinancials.length === financialRecords.length;
+  const postArrivalReady = Boolean(
+    primaryCase &&
+      (primaryCase.etapaPipeline >= 7 ||
+        primaryCase.statusSermig === 'Aprovado' ||
+        Boolean(primaryCase.dataAprovacao?.trim())),
+  );
+  const closingReady = postArrivalReady && (financialRecords.length === 0 || allFinancialsPaid);
+
+  const rawSteps: Array<Omit<ClientMarchaStep, 'status'> & { done: boolean }> = [
+    {
+      stepNumber: 1,
+      id: 'dados_basicos',
+      title: 'Cadastro & Passaporte',
+      detail: basicDataComplete
+        ? hasPassaporte
+          ? 'Dados básicos e passaporte preenchidos'
+          : 'Dados básicos preenchidos (passaporte opcional pendente)'
+        : 'Preencha CPF, WhatsApp e passaporte na ficha',
+      ctaLabel: 'Completar ficha',
+      targetTab: basicDataComplete && !hasPassaporte ? 'passaporte' : 'dados',
+      done: basicDataComplete,
+    },
+    {
+      stepNumber: 2,
+      id: 'acesso_portal',
+      title: 'Liberação do Portal',
+      detail: portalReady
+        ? client.userId
+          ? 'Portal liberado e conta do cliente vinculada'
+          : 'Portal liberado (aguardando 1º login do cliente)'
+        : 'Libere o Portal do Cliente e envie o convite',
+      ctaLabel: 'Gerenciar Portal',
+      targetTab: 'portal_lgpd',
+      done: portalReady,
+    },
+    {
+      stepNumber: 3,
+      id: 'caso_checklist',
+      title: 'Caso & Checklist SERMIG',
+      detail: caseAndChecklistReady
+        ? `${activeCases.length || cases.length} caso(s) com ${docs.length} documento(s) no checklist`
+        : primaryCase
+          ? 'Caso aberto — adicione o checklist documental'
+          : 'Abra o processo migratório para iniciar a esteira',
+      ctaLabel: primaryCase ? 'Ver documentos' : 'Abrir caso',
+      targetTab: primaryCase ? 'documentos' : 'casos',
+      done: caseAndChecklistReady,
+    },
+    {
+      stepNumber: 4,
+      id: 'contrato_bilateral',
+      title: 'Contrato Bilateral (PF)',
+      detail: contractBilateralReady
+        ? `${signedContracts.length} documento(s) formalizado(s) bilateralmente`
+        : nonCancelledContracts.length > 0
+          ? `${signedContracts.length}/${nonCancelledContracts.length} documento(s) com assinatura completa`
+          : 'Emita e assine o contrato de assessoria (Pessoa Física)',
+      ctaLabel: nonCancelledContracts.length > 0 ? 'Ver contratos' : 'Emitir contrato',
+      targetTab: 'contrato',
+      done: contractBilateralReady,
+    },
+    {
+      stepNumber: 5,
+      id: 'documentos_conferencia',
+      title: 'Conferência Documental',
+      detail:
+        mandatoryDocs.length > 0
+          ? `${approvedMandatory}/${mandatoryDocs.length} obrigatório(s) aprovado(s)`
+          : 'Aguardando checklist para conferência',
+      ctaLabel: 'Conferir documentos',
+      targetTab: 'documentos',
+      done: docsReady,
+    },
+    {
+      stepNumber: 6,
+      id: 'protocolo_sermig',
+      title: 'Protocolo SERMIG',
+      detail: protocolReady
+        ? `Status: ${primaryCase?.statusSermig || 'Em trâmite'}${primaryCase?.numeroPedidoSermig ? ` · Nº ${primaryCase.numeroPedidoSermig}` : ''}`
+        : 'Aguardando prontidão documental para protocolar',
+      ctaLabel: 'Abrir caso',
+      targetTab: 'casos',
+      done: protocolReady,
+    },
+    {
+      stepNumber: 7,
+      id: 'financeiro_pos_chegada',
+      title: 'Financeiro & Chegada (RUT)',
+      detail: closingReady
+        ? 'Honorários quitados e processo na fase final/RUT'
+        : financialRecords.length > 0
+          ? `${paidFinancials.length}/${financialRecords.length} parcela(s) quitada(s) · Etapa ${primaryCase?.etapaPipeline || 1}/8`
+          : `Etapa ${primaryCase?.etapaPipeline || 1}/8 · registre honorários ou acompanhe aprovação`,
+      ctaLabel: allFinancialsPaid ? 'Acompanhar caso' : 'Ver financeiro',
+      targetTab: allFinancialsPaid ? 'casos' : 'financeiro',
+      done: closingReady,
+    },
+  ];
+
+  let foundCurrent = false;
+  const steps: ClientMarchaStep[] = rawSteps.map(({ done, ...rest }) => {
+    if (done) {
+      return { ...rest, status: 'done' };
+    }
+    if (!foundCurrent) {
+      foundCurrent = true;
+      return { ...rest, status: 'current' };
+    }
+    return { ...rest, status: 'pending' };
+  });
+
+  const completedCount = steps.filter((s) => s.status === 'done').length;
+  const currentStep = steps.find((s) => s.status === 'current') || steps[steps.length - 1];
+  const progressPct = Math.round((completedCount / steps.length) * 100);
+
+  return {
+    steps,
+    currentStep,
+    completedCount,
+    totalSteps: steps.length,
+    progressPct,
+  };
+}

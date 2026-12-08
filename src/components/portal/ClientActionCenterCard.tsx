@@ -12,6 +12,7 @@ import {
   Handshake,
   ShieldAlert,
   Sparkles,
+  UserCheck,
 } from 'lucide-react';
 import type {
   ClientActionCenterResult,
@@ -205,13 +206,15 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
               const Icon =
                 action.priority === 'critica'
                   ? ShieldAlert
-                  : action.category === 'assinatura'
-                    ? FileSignature
-                    : action.category === 'simulador'
-                      ? Compass
-                      : action.category === 'documento'
-                        ? FileCheck2
-                        : AlertTriangle;
+                  : action.category === 'cadastro'
+                    ? UserCheck
+                    : action.category === 'assinatura'
+                      ? FileSignature
+                      : action.category === 'simulador'
+                        ? Compass
+                        : action.category === 'documento'
+                          ? FileCheck2
+                          : AlertTriangle;
 
               const badgeStyle =
                 action.priority === 'critica'

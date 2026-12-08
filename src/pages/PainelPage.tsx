@@ -567,16 +567,20 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       modalidade?: 'completa' | 'orientativa',
     ) => {
       if (!userProfile || (userProfile.role !== 'admin' && userProfile.role !== 'consultor')) return;
+      const registeredUser = liveRegisteredUsers.find((u) => u.uid === targetUid);
+      const { mergeUserBasicProfileIntoClient } = await import('../utils/clientPortalPatches');
+      const mergedProfileFields = mergeUserBasicProfileIntoClient(registeredUser, targetClient);
       await setClientPortalAccessAudited({
         client: targetClient,
         portalLiberado: true,
         modalidadeConsultoria: modalidade || targetClient.modalidadeConsultoria || 'completa',
         role: userProfile.role,
         targetUserUid: targetUid,
+        ...(mergedProfileFields ? { extraClientFields: mergedProfileFields as Partial<Client> } : {}),
       });
       await handleRefreshAll();
     },
-    [userProfile, handleRefreshAll],
+    [userProfile, liveRegisteredUsers, handleRefreshAll],
   );
 
   const handleToggleClientPortalFromPresence = useCallback(

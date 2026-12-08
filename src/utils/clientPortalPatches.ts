@@ -448,3 +448,102 @@ export function needsUserClientLinkSync(params: {
     needsClientUserIdUpdate,
   };
 }
+
+/**
+ * Mescla apenas campos em branco de uma ficha CRM (`clients/{id}`) a partir dos dados básicos
+ * já preenchidos pelo cliente em `users/{uid}`, preservando integralmente dados já preenchidos no CRM.
+ */
+export function mergeUserBasicProfileIntoClient(
+  user:
+    | {
+        nome?: string;
+        whatsapp?: string;
+        cpf?: string;
+        dataNascimento?: string;
+        estadoCivil?: string;
+        nacionalidade?: string;
+        naturalidade?: string;
+        profissao?: string;
+        escolaridade?: string;
+        enderecoCompleto?: string;
+        passaporteNumero?: string;
+        passaporteValidade?: string;
+        preferenciaContato?: string;
+        contatoEmergencia?: string;
+        objetivoChile?: string;
+        dataPrevistaMudanca?: string;
+      }
+    | null
+    | undefined,
+  client: {
+    nomeCompleto?: string;
+    whatsapp?: string;
+    cpf?: string;
+    dataNascimento?: string;
+    estadoCivil?: string;
+    nacionalidade?: string;
+    naturalidade?: string;
+    profissao?: string;
+    escolaridade?: string;
+    enderecoCompleto?: string;
+    passaporte?: string | { numero?: string; emissao?: string; validade?: string };
+    preferenciaContato?: string;
+    contatoEmergencia?: string;
+    objetivoChile?: string;
+    dataPrevistaMudanca?: string;
+  },
+): Record<string, unknown> | null {
+  if (!user) return null;
+  const patch: Record<string, unknown> = {};
+
+  const copyIfBlank = (clientVal: string | undefined, userVal: string | undefined, key: string) => {
+    const c = (clientVal || '').trim();
+    const u = (userVal || '').trim();
+    if (!c && u) {
+      patch[key] = u;
+    }
+  };
+
+  copyIfBlank(client.nomeCompleto, user.nome, 'nomeCompleto');
+  copyIfBlank(client.whatsapp, user.whatsapp, 'whatsapp');
+  copyIfBlank(client.cpf, user.cpf, 'cpf');
+  copyIfBlank(client.dataNascimento, user.dataNascimento, 'dataNascimento');
+  copyIfBlank(client.estadoCivil, user.estadoCivil, 'estadoCivil');
+  copyIfBlank(client.nacionalidade, user.nacionalidade, 'nacionalidade');
+  copyIfBlank(client.naturalidade, user.naturalidade, 'naturalidade');
+  copyIfBlank(client.profissao, user.profissao, 'profissao');
+  copyIfBlank(client.escolaridade, user.escolaridade, 'escolaridade');
+  copyIfBlank(client.enderecoCompleto, user.enderecoCompleto, 'enderecoCompleto');
+  copyIfBlank(client.contatoEmergencia, user.contatoEmergencia, 'contatoEmergencia');
+  copyIfBlank(client.objetivoChile, user.objetivoChile, 'objetivoChile');
+  copyIfBlank(client.dataPrevistaMudanca, user.dataPrevistaMudanca, 'dataPrevistaMudanca');
+
+  if (!client.preferenciaContato?.trim() && user.preferenciaContato) {
+    const sanitized = sanitizePreferenciaContato(user.preferenciaContato);
+    if (sanitized) patch.preferenciaContato = sanitized;
+  }
+
+  const rawPass = client.passaporte;
+  const existingNum =
+    typeof rawPass === 'string'
+      ? rawPass.trim()
+      : rawPass && typeof rawPass === 'object'
+        ? (rawPass.numero || '').trim()
+        : '';
+  const existingVal =
+    rawPass && typeof rawPass === 'object' ? (rawPass.validade || '').trim() : '';
+  const existingEmissao =
+    rawPass && typeof rawPass === 'object' ? (rawPass.emissao || '').trim() : '';
+
+  const nextNum = existingNum || (user.passaporteNumero || '').trim();
+  const nextVal = existingVal || (user.passaporteValidade || '').trim();
+  if ((nextNum && nextNum !== existingNum) || (nextVal && nextVal !== existingVal)) {
+    patch.passaporte = {
+      ...(existingEmissao ? { emissao: existingEmissao } : {}),
+      numero: nextNum,
+      validade: nextVal,
+    };
+  }
+
+  return Object.keys(patch).length > 0 ? patch : null;
+}

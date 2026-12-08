@@ -13,6 +13,7 @@ import type {
   Task,
 } from '../types/domain';
 import {
+  buildClientProcessMarcha,
   buildStageBreadcrumb,
   computeStageCadenceSnapshot,
   getAdjacentWorkflowStages,
@@ -321,4 +322,38 @@ describe('panelWorkflowCadence — Live 6-Stage Cadence, Handoffs & Breadcrumbs'
     assert.equal(bcDocs.sectionLabel, 'Etapa 4 · Documentação & Dossiê');
     assert.equal(bcDocs.subLabel, 'Checklist por Visto');
   });
+
+  it('computes 7-step client operational marcha sequentially from onboarding to completion', () => {
+    const lockedMarcha = buildClientProcessMarcha({
+      client: sampleClients[1], // Rafael: basic data complete, portal NOT liberado
+      cases: [{ ...sampleCases[1], etapaPipeline: 2, statusSermig: 'Não protocolado' }],
+      docs: [],
+      generatedDocuments: [sampleGeneratedDocs[0]], // Contrato Enviado (not signed)
+      financialRecords: [sampleFinancials[0]], // Atrasado
+    });
+    assert.equal(lockedMarcha.totalSteps, 7);
+    assert.equal(lockedMarcha.steps[0].status, 'done'); // Cadastro & Passaporte
+    assert.equal(lockedMarcha.currentStep.id, 'acesso_portal');
+    assert.equal(lockedMarcha.completedCount, 1);
+
+    const completeMarcha = buildClientProcessMarcha({
+      client: sampleClients[0], // Ana: portalLiberado true
+      cases: [{ ...sampleCases[0], etapaPipeline: 7, statusSermig: 'Aprovado' }],
+      docs: [{ ...sampleDocs[0], status: 'Aprovado' }],
+      generatedDocuments: [
+        {
+          ...sampleGeneratedDocs[0],
+          clientId: 'c1',
+          caseId: 'case1',
+          status: 'Assinado',
+          requerAssinaturaDiretor: true,
+          diretorAssinadoEm: '2026-11-29T10:00:00Z',
+        },
+      ],
+      financialRecords: [{ ...sampleFinancials[0], clientId: 'c1', caseId: 'case1', status: 'Pago' }],
+    });
+    assert.equal(completeMarcha.completedCount, 7);
+    assert.equal(completeMarcha.progressPct, 100);
+  });
 });
+

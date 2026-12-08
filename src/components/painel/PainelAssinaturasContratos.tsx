@@ -548,7 +548,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111C30] text-xs font-semibold text-[#070E1C] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#17253B] whitespace-nowrap"
           >
             <PenTool className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-            {directorIdentity.isConfigured ? 'Editar Assinatura do Diretor' : 'Configurar Assinatura'}
+            {directorIdentity.isConfigured ? 'Editar Assinatura do Contratado' : 'Configurar Assinatura'}
           </button>
 
           {metrics.pendentesDiretor > 0 && (
@@ -561,7 +561,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
               <ShieldCheck className="w-3.5 h-3.5 text-[#E5C76B] dark:text-white" />
               {batchSigning
                 ? 'Assinando em lote...'
-                : `Assinar ${metrics.pendentesDiretor} pendente(s) como Diretor Técnico`}
+                : `Assinar ${metrics.pendentesDiretor} pendente(s) como Contratado (PF)`}
             </button>
           )}
         </div>
@@ -580,7 +580,7 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         </div>
 
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4">
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Aguardando Diretor Técnico</p>
+          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Aguardando Contratado (PF)</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA] mt-1">
             {metrics.pendentesDiretor}
           </p>
@@ -696,14 +696,14 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
             <FileSignature className="w-7 h-7 mx-auto text-slate-400" />
             <p className="text-sm font-semibold text-[#070E1C] dark:text-white">
               {statusFilter === 'aguardando_diretor'
-                ? 'Nenhum documento aguardando assinatura do Diretor Técnico'
+                ? 'Nenhum documento aguardando assinatura do Contratado (PF)'
                 : statusFilter === 'pendentes'
                   ? 'Nenhum contrato pendente de assinatura do cliente'
                   : 'Nenhum documento encontrado para este filtro'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {statusFilter === 'aguardando_diretor'
-                ? 'Todos os documentos ativos já contam com a assinatura eletrônica da Direção Técnica.'
+                ? 'Todos os documentos ativos já contam com a assinatura eletrônica do Contratado (PF).'
                 : statusFilter === 'pendentes' && metrics.assinados > 0
                   ? 'Todos os contratos ativos já foram assinados. Selecione a aba "Assinados" para auditar os certificados.'
                   : 'Ajuste o filtro acima ou gere um novo documento para acompanhar a assinatura bilateral.'}

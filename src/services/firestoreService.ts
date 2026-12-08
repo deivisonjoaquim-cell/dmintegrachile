@@ -1784,10 +1784,64 @@ export async function updateUserBasicProfileSelf(
     return;
   }
 
+  const userRef = doc(db, 'users', uid);
+
+  const performWrite = async (): Promise<void> => {
+    const existingSnap = await getDoc(userRef);
+    if (existingSnap.exists()) {
+      await updateDoc(userRef, cleanPatch);
+      patchCachedWorkspacesUpsert('users', uid, cleanPatch, true);
+      return;
+    }
+
+    const currentUser = auth.currentUser;
+    const normalizedEmail = (currentUser?.email || '').trim().toLowerCase();
+    if (!currentUser || currentUser.uid !== uid || !normalizedEmail) {
+      throw new Error('Sessão expirada. Entre novamente para salvar seus dados básicos.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const providerIds = (currentUser.providerData || []).map((p) => p?.providerId);
+    const authProvider = providerIds.includes('google.com')
+      ? 'google'
+      : providerIds.includes('password')
+        ? 'password'
+        : 'other';
+
+    const bootstrapDoc = sanitizeFirestoreData({
+      uid,
+      nome:
+        (typeof cleanPatch.nome === 'string' && cleanPatch.nome.trim()) ||
+        currentUser.displayName?.trim() ||
+        normalizedEmail.split('@')[0] ||
+        'Cliente',
+      email: normalizedEmail,
+      role: 'cliente',
+      status: 'pendente',
+      authProvider,
+      lastLoginAt: nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      ...cleanPatch,
+    });
+
+    await setDoc(userRef, bootstrapDoc);
+    patchCachedWorkspacesUpsert('users', uid, bootstrapDoc, true);
+  };
+
   try {
-    await updateDoc(doc(db, 'users', uid), cleanPatch);
-    patchCachedWorkspacesUpsert('users', uid, cleanPatch, true);
+    await performWrite();
   } catch (err) {
+    const currentUser = auth.currentUser;
+    if (isFirestorePermissionError(err) && currentUser && currentUser.uid === uid) {
+      try {
+        await currentUser.getIdToken(true);
+        await performWrite();
+        return;
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.UPDATE, pathStr);
+      }
+    }
     handleFirestoreError(err, OperationType.UPDATE, pathStr);
   }
 }

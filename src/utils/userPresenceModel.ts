@@ -107,14 +107,23 @@ export function detectPresenceDeviceType(userAgent?: string, screenWidth?: numbe
 }
 
 const PORTAL_TAB_LABELS: Record<string, string> = {
+  resumo: 'Resumo & Docs',
   processo: 'Portal · Meu Processo',
   documentos: 'Portal · Documentos',
   custos: 'Portal · Custos no Chile',
+  parceiros: 'Parceiros',
   biblioteca: 'Portal · Base Legal',
   simulador: 'Portal · Simulador SERMIG',
   financeiro: 'Portal · Financeiro & Contratos',
   suporte: 'Portal · Suporte & Chat',
   dados: 'Portal · Meus Dados',
+};
+
+const PRE_CONTRACT_TAB_SHORT: Record<string, string> = {
+  resumo: 'Resumo & Docs',
+  dados: 'Meus Dados',
+  custos: 'Custos no Chile',
+  parceiros: 'Parceiros',
 };
 
 export function formatCurrentSectionLabel(input: {
@@ -128,17 +137,22 @@ export function formatCurrentSectionLabel(input: {
 
   if (currentPath === '/portal' || currentPath === '/acompanhar') {
     const inClientPortal = input.role === 'cliente' || currentPath === '/portal';
+    const preTabLabel = input.portalTab ? PRE_CONTRACT_TAB_SHORT[input.portalTab] : null;
     if (input.portalStage === 'gratuito') {
       return {
         currentPath,
-        currentSection: 'Portal do Cliente · Área Gratuita',
+        currentSection: preTabLabel
+          ? `Portal do Cliente · Área Gratuita (${preTabLabel})`
+          : 'Portal do Cliente · Área Gratuita',
         inClientPortal,
       };
     }
     if (input.portalStage === 'pendente_liberacao') {
       return {
         currentPath,
-        currentSection: 'Portal do Cliente · Aguardando liberação',
+        currentSection: preTabLabel
+          ? `Portal do Cliente · Aguardando liberação (${preTabLabel})`
+          : 'Portal do Cliente · Aguardando liberação',
         inClientPortal,
       };
     }

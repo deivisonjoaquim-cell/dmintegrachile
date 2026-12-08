@@ -21,7 +21,7 @@ export type PortalActionTab =
 export interface ClientNextAction {
   id: string;
   priority: 'critica' | 'alta' | 'normal';
-  category: 'documento' | 'assinatura' | 'prazo' | 'financeiro' | 'lgpd' | 'simulador' | 'agenda';
+  category: 'cadastro' | 'documento' | 'assinatura' | 'prazo' | 'financeiro' | 'lgpd' | 'simulador' | 'agenda';
   title: string;
   detail: string;
   ctaLabel: string;
@@ -74,6 +74,8 @@ export interface BuildClientActionCenterInput {
   thermo: ThermometerResult;
   needsLgpdAccept: boolean;
   canAccessSimulator: boolean;
+  basicProfileCompletenessPct?: number;
+  basicProfileMissingLabels?: string[];
   now?: Date;
 }
 
@@ -93,6 +95,8 @@ export function buildClientActionCenter(input: BuildClientActionCenterInput): Cl
     thermo,
     needsLgpdAccept,
     canAccessSimulator,
+    basicProfileCompletenessPct,
+    basicProfileMissingLabels = [],
     now = new Date(),
   } = input;
 
@@ -253,6 +257,25 @@ export function buildClientActionCenter(input: BuildClientActionCenterInput): Cl
       title: 'Confirmar aceite atualizado do Termo LGPD',
       detail: 'Necessário para manter o tratamento seguro dos seus documentos conforme a Lei nº 13.709/2018.',
       ctaLabel: 'Confirmar LGPD',
+      targetTab: 'dados',
+    });
+  }
+
+  // 8b. Basic profile incomplete (< 100%) — guided onboarding sequence
+  if (
+    typeof basicProfileCompletenessPct === 'number' &&
+    basicProfileCompletenessPct < 100
+  ) {
+    const previewMissing = basicProfileMissingLabels.slice(0, 3).join(', ');
+    actions.push({
+      id: 'act_basic_profile',
+      priority: basicProfileCompletenessPct < 55 ? 'alta' : 'normal',
+      category: 'cadastro',
+      title: `Completar dados básicos do cadastro (${basicProfileCompletenessPct}%)`,
+      detail: previewMissing
+        ? `Faltam: ${previewMissing}. Esses dados agilizam contrato, procuração e dossiê SERMIG.`
+        : 'Mantenha CPF, WhatsApp, endereço, profissão e passaporte preenchidos para agilizar o processo.',
+      ctaLabel: 'Completar meus dados',
       targetTab: 'dados',
     });
   }

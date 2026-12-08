@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  ArrowRight,
   Briefcase,
+  CheckCircle2,
   Copy,
   Download,
   Eye,
@@ -37,6 +39,7 @@ import {
   classifyClientEmailProvider,
   describeClientPortalLinkState,
 } from '../../utils/clientEmailAuth';
+import { buildClientProcessMarcha } from '../../utils/panelWorkflowCadence';
 import type {
   Appointment,
   AuditLog,
@@ -204,6 +207,23 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
         ? auditLogs.filter((a) => a.entidadeId === client.id || a.depois?.includes(client.id) || a.antes?.includes(client.id))
         : [],
     [auditLogs, client],
+  );
+  const clientGenDocs = useMemo(
+    () => (client ? generatedDocuments.filter((g) => g.clientId === client.id) : []),
+    [generatedDocuments, client],
+  );
+  const clientMarcha = useMemo(
+    () =>
+      form
+        ? buildClientProcessMarcha({
+            client: form,
+            cases: clientCases,
+            docs: clientDocs,
+            generatedDocuments: clientGenDocs,
+            financialRecords: clientFins,
+          })
+        : null,
+    [form, clientCases, clientDocs, clientGenDocs, clientFins],
   );
 
   // Possíveis duplicados por CPF, e-mail ou WhatsApp
@@ -479,6 +499,78 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {clientMarcha && (
+            <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30]/80 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14] dark:text-[#E5C76B]">
+                    Marcha Processual ({clientMarcha.completedCount}/{clientMarcha.totalSteps} etapas · {clientMarcha.progressPct}%)
+                  </p>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+                    Próximo passo recomendado: {clientMarcha.currentStep.stepNumber}. {clientMarcha.currentStep.title} —{' '}
+                    <span className="font-normal text-slate-600 dark:text-slate-300">{clientMarcha.currentStep.detail}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = clientMarcha.currentStep.targetTab;
+                    if (target === 'contrato' && onOpenContractModal) {
+                      onOpenContractModal(client.id, clientCases[0]?.id);
+                      return;
+                    }
+                    if (target === 'financeiro' && isAssistente) {
+                      setTab('casos');
+                      return;
+                    }
+                    setTab(target === 'contrato' ? 'documentos' : target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#0F3D91] text-white text-xs font-semibold hover:opacity-95 whitespace-nowrap shrink-0"
+                >
+                  {clientMarcha.currentStep.ctaLabel}
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+                {clientMarcha.steps.map((st) => {
+                  const isDone = st.status === 'done';
+                  const isCurrent = st.status === 'current';
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      title={`${st.stepNumber}. ${st.title} — ${st.detail}`}
+                      onClick={() => {
+                        if (st.targetTab === 'contrato' && onOpenContractModal) {
+                          onOpenContractModal(client.id, clientCases[0]?.id);
+                          return;
+                        }
+                        if (st.targetTab === 'financeiro' && isAssistente) {
+                          setTab('casos');
+                          return;
+                        }
+                        setTab(st.targetTab === 'contrato' ? 'documentos' : st.targetTab);
+                      }}
+                      className={`text-left px-2 py-1.5 rounded-lg border text-[11px] transition-colors ${
+                        isDone
+                          ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/25 text-emerald-900 dark:text-emerald-200'
+                          : isCurrent
+                            ? 'border-[#0F3D91] dark:border-[#C9A86A] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-white font-semibold'
+                            : 'border-slate-200 dark:border-[#1E2E47] bg-white/60 dark:bg-[#0D1422]/60 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono text-[10px] font-bold">{st.stepNumber}</span>
+                        {isDone && <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+                      </div>
+                      <p className="truncate mt-0.5 leading-tight">{st.title}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {feedback && <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-300 font-medium">{feedback}</div>}
           {errorMsg && <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-[#C82333] dark:text-red-400 font-medium">{errorMsg}</div>}
 

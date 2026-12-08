@@ -149,3 +149,65 @@ test('flags overdue financial installment and returns allClear when nothing pend
   assert.equal(clean.actions.length, 0);
   assert.equal(clean.kpis.pendingActionsCount, 0);
 });
+
+test('surfaces basic profile completion action in ClientActionCenter when profile is incomplete', () => {
+  const lowProfile = buildClientActionCenter({
+    activeCase: BASE_CASE,
+    docs: [],
+    deadlines: [],
+    appointments: [],
+    genDocs: [],
+    budgets: [],
+    financials: [],
+    thermo: { notaGeral: 100, faltantesObrigatorios: 0, bloqueado: false } as any,
+    needsLgpdAccept: false,
+    canAccessSimulator: false,
+    basicProfileCompletenessPct: 33,
+    basicProfileMissingLabels: ['CPF', 'WhatsApp', 'Passaporte'],
+    now: NOW,
+  });
+
+  const lowAction = lowProfile.actions.find((a) => a.category === 'cadastro');
+  assert.ok(lowAction);
+  assert.equal(lowAction.priority, 'alta');
+  assert.equal(lowAction.targetTab, 'dados');
+
+  const midProfile = buildClientActionCenter({
+    activeCase: BASE_CASE,
+    docs: [],
+    deadlines: [],
+    appointments: [],
+    genDocs: [],
+    budgets: [],
+    financials: [],
+    thermo: { notaGeral: 100, faltantesObrigatorios: 0, bloqueado: false } as any,
+    needsLgpdAccept: false,
+    canAccessSimulator: false,
+    basicProfileCompletenessPct: 78,
+    basicProfileMissingLabels: ['Passaporte'],
+    now: NOW,
+  });
+
+  const midAction = midProfile.actions.find((a) => a.category === 'cadastro');
+  assert.ok(midAction);
+  assert.equal(midAction.priority, 'normal');
+
+  const fullProfile = buildClientActionCenter({
+    activeCase: BASE_CASE,
+    docs: [],
+    deadlines: [],
+    appointments: [],
+    genDocs: [],
+    budgets: [],
+    financials: [],
+    thermo: { notaGeral: 100, faltantesObrigatorios: 0, bloqueado: false } as any,
+    needsLgpdAccept: false,
+    canAccessSimulator: false,
+    basicProfileCompletenessPct: 100,
+    basicProfileMissingLabels: [],
+    now: NOW,
+  });
+
+  assert.equal(fullProfile.actions.some((a) => a.category === 'cadastro'), false);
+});
+

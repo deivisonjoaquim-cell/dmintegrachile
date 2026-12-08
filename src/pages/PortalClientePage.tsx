@@ -226,13 +226,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   } = useApp();
   const { isDark, toggleTheme } = useTheme();
   const [tab, setTab] = useState<PortalTab>(readInitialPortalTab);
+  const [preContractTab, setPreContractTab] = useState<'resumo' | 'dados' | 'custos' | 'parceiros'>('resumo');
 
   useEffect(() => {
-    reportActiveClientPortalTab(tab);
+    reportActiveClientPortalTab(portalStage === 'contratado' ? tab : preContractTab);
     return () => {
       reportActiveClientPortalTab(null);
     };
-  }, [tab]);
+  }, [portalStage, tab, preContractTab]);
 
   const [timelinePhaseFocus, setTimelinePhaseFocus] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -310,7 +311,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     prefillMessage?: string;
   }>({ nonce: 0 });
   const [mobileUtilityOpen, setMobileUtilityOpen] = useState(false);
-  const [preContractTab, setPreContractTab] = useState<'resumo' | 'dados' | 'custos' | 'parceiros'>('resumo');
   const mobileUtilityRef = useRef<HTMLDivElement | null>(null);
   const pdfMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -1432,7 +1432,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             />
           )}
 
-          {/* Convite rápido para completar dados básicos no cadastro */}
+          {/* Marcha Inicial Sequencial do Portal (1 → 4) */}
           {(() => {
             const rawPass = portalClient?.passaporte as string | { numero?: string } | undefined;
             const passNum =
@@ -1452,36 +1452,106 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               enderecoCompleto: portalClient?.enderecoCompleto || userProfile.enderecoCompleto,
               passaporteNumero: passNum,
             });
+            const step1Done = comp.percentage >= 75;
+            const step2Done = Boolean(basicSummary);
+            const step3Done = identityDocs.length > 0;
+            const steps = [
+              {
+                num: 1,
+                label: 'Dados Básicos',
+                sub: `${comp.percentage}% preenchido`,
+                done: step1Done,
+                onClick: () => setPreContractTab('dados'),
+              },
+              {
+                num: 2,
+                label: 'Diagnóstico & Custos',
+                sub: step2Done ? 'Diagnóstico pronto' : 'Simular custos/visto',
+                done: step2Done,
+                onClick: () => setPreContractTab('custos'),
+              },
+              {
+                num: 3,
+                label: 'Docs de Identidade',
+                sub: step3Done ? `${identityDocs.length} enviado(s)` : 'RG/CPF/Passaporte',
+                done: step3Done,
+                onClick: () => {
+                  const el = document.getElementById('precontract-identity-docs');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                },
+              },
+              {
+                num: 4,
+                label: 'Liberação Completa',
+                sub: isPending ? 'Em ativação' : 'Ao contratar',
+                done: false,
+                onClick: () => void handleManualPortalRefresh(),
+              },
+            ];
             return (
-              <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1 min-w-0">
-                  <p className="text-xs font-bold text-[#0B1628] dark:text-white inline-flex items-center gap-1.5">
-                    <User className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                    Dados Básicos do seu Cadastro ({comp.percentage}% preenchido)
-                  </p>
-                  <p className="text-xs text-[#475569] dark:text-slate-400">
-                    {comp.percentage === 100
-                      ? 'Seus dados básicos estão completos e prontos para agilizar seu contrato e dossiê.'
-                      : 'Informe seu CPF, WhatsApp, endereço, profissão e passaporte para adiantar seu atendimento e contrato.'}
-                  </p>
+              <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-xs font-bold text-[#0B1628] dark:text-white inline-flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
+                      Sequência recomendada de início · Cadastro básico ({comp.percentage}%)
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-slate-400">
+                      {comp.percentage === 100
+                        ? 'Seus dados básicos estão completos e prontos para agilizar seu contrato e dossiê.'
+                        : 'Siga os passos abaixo na ordem: preencha seus dados básicos, revise custos e adiante seus documentos.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreContractTab('dados')}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    {comp.percentage === 100 ? 'Revisar meus dados' : '1. Completar meus dados'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPreContractTab('dados')}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
-                >
-                  {comp.percentage === 100 ? 'Revisar meus dados' : 'Completar meus dados'}
-                </button>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {steps.map((s) => (
+                    <button
+                      key={s.num}
+                      type="button"
+                      onClick={s.onClick}
+                      className={`text-left rounded-lg border p-3 transition-colors ${
+                        s.done
+                          ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20'
+                          : 'border-[#E5E7EB] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0B1220] hover:border-[#0F3D91]/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            s.done
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-[#0B1628] dark:bg-[#1E2E47] text-white'
+                          }`}
+                        >
+                          {s.num}/4
+                        </span>
+                        {s.done && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                      </div>
+                      <p className="text-xs font-bold text-[#0B1628] dark:text-white mt-2 truncate">{s.label}</p>
+                      <p className="text-[11px] text-[#475569] dark:text-slate-400 truncate mt-0.5">{s.sub}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
             );
           })()}
 
           {/* Documentos de identidade escaneados via câmera sempre acessíveis ao titular */}
-          <ProfileIdentityDocumentsCard
-            userProfile={userProfile}
-            title="Seus Documentos Escaneados via Câmera"
-            subtitle="Os documentos salvos no seu perfil ficam imediatamente disponíveis no seu dossiê assim que o portal completo for liberado."
-          />
+          <div id="precontract-identity-docs">
+            <ProfileIdentityDocumentsCard
+              userProfile={userProfile}
+              title="Seus Documentos Escaneados via Câmera"
+              subtitle="Os documentos salvos no seu perfil ficam imediatamente disponíveis no seu dossiê assim que o portal completo for liberado."
+            />
+          </div>
             </>
           )}
 
@@ -1577,6 +1647,25 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const unreadNotifCount = notifications.filter((n) => !n.lida).length;
   const vapidConfig = getEffectiveVapidConfig(empresa);
 
+  const rawPaidPass = resolvedClient?.passaporte as string | { numero?: string } | undefined;
+  const paidPassNum =
+    typeof rawPaidPass === 'string'
+      ? rawPaidPass
+      : rawPaidPass && typeof rawPaidPass === 'object'
+        ? rawPaidPass.numero || ''
+        : userProfile.passaporteNumero || '';
+  const paidProfileCompleteness = computeBasicProfileCompleteness({
+    nomeCompleto: resolvedClient?.nomeCompleto || userProfile.nome,
+    whatsapp: resolvedClient?.whatsapp || userProfile.whatsapp,
+    cpf: resolvedClient?.cpf || userProfile.cpf,
+    dataNascimento: resolvedClient?.dataNascimento || userProfile.dataNascimento,
+    estadoCivil: resolvedClient?.estadoCivil || userProfile.estadoCivil,
+    nacionalidade: resolvedClient?.nacionalidade || userProfile.nacionalidade,
+    profissao: resolvedClient?.profissao || userProfile.profissao,
+    enderecoCompleto: resolvedClient?.enderecoCompleto || userProfile.enderecoCompleto,
+    passaporteNumero: paidPassNum,
+  });
+
   const clientActionCenter = buildClientActionCenter({
     activeCase,
     docs: activeDocs,
@@ -1588,6 +1677,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     thermo,
     needsLgpdAccept,
     canAccessSimulator,
+    basicProfileCompletenessPct: paidProfileCompleteness.percentage,
+    basicProfileMissingLabels: paidProfileCompleteness.missingLabels,
   });
 
   const signatureQueue = summarizeClientSignatureQueue(genDocs);

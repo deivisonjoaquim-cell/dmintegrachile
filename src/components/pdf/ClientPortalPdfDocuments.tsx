@@ -542,7 +542,7 @@ function renderTechnicalDirectorPdfSignOff(empresa: EmpresaConfig, primary: stri
     >
       <View style={{ flex: 1.3 }}>
         <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#8C6D14', marginBottom: 3 }}>
-          VALIDAÇÃO E ASSINATURA DA DIREÇÃO TÉCNICA
+          VALIDAÇÃO E ASSINATURA DO CONTRATADO (PF)
         </Text>
         {sigImg ? (
           <Image src={sigImg} style={{ height: 28, width: 135, objectFit: 'contain', marginBottom: 3 }} />
@@ -556,8 +556,8 @@ function renderTechnicalDirectorPdfSignOff(empresa: EmpresaConfig, primary: stri
             {safeStr(director.nome, empresa.nome_empresa)}
           </Text>
           <Text style={{ fontSize: 7.3, color: '#475569', marginTop: 1 }}>
-            {safeStr(director.cargo, 'Diretor Técnico')} · {safeStr(empresa.nome_empresa)}
-            {director.documento ? ` · Doc. ${director.documento}` : ''}
+            {safeStr(director.cargo, 'Bacharel em Direito · Representante da D&M Integra Chile')}
+            {director.documento ? ` · ${director.documento}` : ''}
           </Text>
         </View>
       </View>
@@ -1939,7 +1939,10 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
 
   const directorIdentity = resolveDirectorIdentity(empresa);
   const effectiveDirectorName = safeStr(diretorAssinadoPorNome || directorIdentity.nome, empresa.nome_empresa);
-  const effectiveDirectorRole = safeStr(diretorAssinadoPorCargo || directorIdentity.cargo, 'Diretor Técnico');
+  const effectiveDirectorRole = safeStr(
+    diretorAssinadoPorCargo || directorIdentity.cargo,
+    'Bacharel em Direito · Representante da D&M Integra Chile',
+  );
   const effectiveDirectorDoc = (diretorAssinadoPorDocumento || directorIdentity.documento || '').trim();
   const effectiveDirectorEmail = (diretorAssinadoPorEmail || directorIdentity.email || '').trim();
   const rawDirectorSig = diretorAssinaturaDataUrl || '';
@@ -2287,7 +2290,7 @@ export const GeneratedOfficialDocPdfDocument: React.FC<GeneratedOfficialDocPdfIn
                 )}
                 {diretorAssinaturaHashSha256 && (
                   <Text style={[s.cardMeta, { color: '#047857', fontSize: 7.3, marginBottom: 0 }]}>
-                    Hash SHA-256 (Diretor Técnico): {diretorAssinaturaHashSha256.toUpperCase()}
+                    Hash SHA-256 (Contratado PF): {diretorAssinaturaHashSha256.toUpperCase()}
                   </Text>
                 )}
               </View>

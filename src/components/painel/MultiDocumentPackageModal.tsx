@@ -880,7 +880,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 w-full">
                       <span className="text-amber-800 dark:text-amber-300 font-medium">
-                        Assinatura do Diretor Técnico ainda não configurada. Configure agora para enviar o pacote já assinado por você.
+                        Assinatura do Contratado (PF) ainda não configurada. Configure agora para enviar o pacote já assinado por você.
                       </span>
                       <button
                         type="button"
@@ -888,7 +888,7 @@ export const MultiDocumentPackageModal: React.FC<MultiDocumentPackageModalProps>
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
                       >
                         <PenTool className="w-3 h-3 text-[#E5C76B]" />
-                        Configurar Assinatura do Diretor
+                        Configurar Assinatura do Contratado
                       </button>
                     </div>
                   )}

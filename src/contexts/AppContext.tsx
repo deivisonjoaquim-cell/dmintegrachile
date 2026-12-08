@@ -786,7 +786,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const data = snap.data() as Partial<UserProfile>;
         const current = userProfileRef.current;
         if (!current || current.uid !== activeAuthUid) return;
-        if (!hasAuthPermissionDelta(current, data)) return;
+
+        const permissionChanged = hasAuthPermissionDelta(current, data);
+        if (!permissionChanged) {
+          const basicKeys: Array<keyof UserProfile> = [
+            'nome',
+            'whatsapp',
+            'cpf',
+            'dataNascimento',
+            'estadoCivil',
+            'nacionalidade',
+            'naturalidade',
+            'profissao',
+            'escolaridade',
+            'enderecoCompleto',
+            'passaporteNumero',
+            'passaporteValidade',
+            'preferenciaContato',
+            'contatoEmergencia',
+            'objetivoChile',
+            'dataPrevistaMudanca',
+            'fotoUrl',
+            'updatedAt',
+          ];
+          const basicChanged = basicKeys.some((k) => data[k] !== undefined && data[k] !== current[k]);
+          if (basicChanged) {
+            setUserProfile({
+              ...current,
+              ...data,
+              uid: activeAuthUid,
+              role: current.role,
+              status: current.status,
+              clientId: current.clientId,
+            });
+          }
+          return;
+        }
 
         const nextRole: UserRole =
           data.role === 'admin' ||

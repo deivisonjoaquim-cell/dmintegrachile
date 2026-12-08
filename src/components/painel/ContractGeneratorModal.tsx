@@ -403,7 +403,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
         await saveDocumentAudited('generatedDocuments', currentDoc.id, updated as unknown as Record<string, unknown>, false, role, 'editar_doc_gerado', currentDoc);
         setStatus(targetStatus);
         setEditMotivo('');
-        setFeedback(`Documento atualizado para v${updated.versao} (${updated.status})${updated.diretorAssinadoEm ? ' · Assinado pelo Diretor Técnico' : ''}.`);
+        setFeedback(`Documento atualizado para v${updated.versao} (${updated.status})${updated.diretorAssinadoEm ? ' · Assinado pelo Contratado (PF)' : ''}.`);
       } else {
         const id = makeId('gdoc');
         const code = generateVerificationCode(tipo === 'recibo' ? 'REC' : 'DOC');
@@ -442,7 +442,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
         setSelectedDocId(id);
         setStatus(targetStatus);
         setFeedback(
-          `Documento "${record.titulo}" criado (${code})${record.diretorAssinadoEm ? ' com assinatura oficial do Diretor Técnico' : ''}.`,
+          `Documento "${record.titulo}" criado (${code})${record.diretorAssinadoEm ? ' com assinatura oficial do Contratado (PF)' : ''}.`,
         );
       }
       await onRefresh();
@@ -488,7 +488,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
       setFeedback(`Assinatura do ${idCheck.cargo} (${idCheck.nome}) registrada com selo SHA-256!`);
       await onRefresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível registrar a assinatura do Diretor Técnico.');
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível registrar a assinatura do Contratado (PF).');
     } finally {
       setSaving(false);
     }
@@ -935,7 +935,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 w-full">
                       <span className="text-amber-800 dark:text-amber-300 font-medium">
-                        Assinatura do Diretor Técnico ainda não configurada. Configure para assinar contratos e documentos automaticamente.
+                        Assinatura do Contratado (PF) ainda não configurada. Configure para assinar contratos e documentos automaticamente.
                       </span>
                       <button
                         type="button"
@@ -946,7 +946,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
                       >
                         <PenTool className="w-3 h-3 text-[#E5C76B]" />
-                        Configurar Assinatura do Diretor
+                        Configurar Assinatura do Contratado
                       </button>
                     </div>
                   )}
@@ -1145,12 +1145,12 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                 />
               )}
 
-              {/* Bloco 1: Assinatura Oficial do Diretor Técnico (Contratada) */}
+              {/* Bloco 1: Assinatura Oficial do Contratado (PF) */}
               <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30]/80 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#8C6D14] dark:text-[#E5C76B]">
-                      1. Assinatura da Contratada · {directorIdentity.cargo}
+                      1. Assinatura do Contratado (PF) · {directorIdentity.cargo}
                     </p>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
                       {currentDoc.diretorAssinadoEm
@@ -1160,7 +1160,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                     <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                       {currentDoc.diretorAssinadoEm
                         ? `Registrado em ${formatDateTimeBR(currentDoc.diretorAssinadoEm)} com selo SHA-256 dedicado.`
-                        : 'Aplique sua assinatura oficial de Diretor Técnico neste documento com registro de data/hora e hash SHA-256.'}
+                        : 'Aplique sua assinatura oficial de Contratado (PF) neste documento com registro de data/hora e hash SHA-256.'}
                     </p>
                   </div>
 
@@ -1177,8 +1177,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
                         <PenTool className="w-3.5 h-3.5 text-[#E5C76B]" />
                       )}
                       {currentDoc.diretorAssinadoEm
-                        ? 'Reaplicar Assinatura do Diretor'
-                        : 'Assinar como Diretor Técnico'}
+                        ? 'Reaplicar Assinatura do Contratado'
+                        : 'Assinar como Contratado (PF)'}
                     </button>
                     <button
                       type="button"

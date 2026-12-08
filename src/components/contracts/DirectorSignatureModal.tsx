@@ -4,6 +4,8 @@ import type { EmpresaConfig } from '../../types/domain';
 import { BrandRibbon } from '../BrandLogo';
 import { SignaturePadCanvas } from './SignaturePadCanvas';
 import {
+  DEFAULT_CONTRATADO_PF_CARGO,
+  DEFAULT_CONTRATADO_PF_NOME,
   renderTypedSignatureToDataUrl,
   resolveDirectorIdentity,
   TYPED_SIGNATURE_STYLES,
@@ -72,12 +74,12 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
   const handleSave = async () => {
     setErrorMsg(null);
     const cleanNome = nome.trim();
-    const cleanCargo = cargo.trim() || 'Diretor Técnico';
+    const cleanCargo = cargo.trim() || DEFAULT_CONTRATADO_PF_CARGO;
     const cleanDoc = documento.trim();
     const cleanEmail = email.trim().toLowerCase();
 
     if (cleanNome.length < 3) {
-      setErrorMsg('Informe o nome completo do Diretor Técnico (mínimo 3 caracteres).');
+      setErrorMsg('Informe o nome completo do Contratado / Representante (mínimo 3 caracteres).');
       return;
     }
 
@@ -170,13 +172,13 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
         <div className="px-5 py-4 bg-[#0B1F33] text-white flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold tracking-wide text-[#E5C76B]">
-              Assinatura Institucional Bilateral · Direção Técnica
+              Assinatura Oficial Bilateral · Contratado (Pessoa Física)
             </p>
             <h3
               id="director-signature-modal-title"
               className="font-display text-base sm:text-lg font-bold text-white mt-0.5"
             >
-              Assinatura Oficial do Diretor Técnico
+              Assinatura Oficial do Contratado / Representante (PF)
             </h3>
             <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
               {contextDocTitle
@@ -188,7 +190,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
             type="button"
             disabled={saving}
             onClick={onClose}
-            aria-label="Fechar janela de assinatura do Diretor Técnico"
+            aria-label="Fechar janela de assinatura do Contratado"
             className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white disabled:opacity-40"
           >
             <X className="w-4 h-4" />
@@ -206,14 +208,14 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
             </div>
           )}
 
-          {/* Identificação do Diretor Técnico */}
+          {/* Identificação do Contratado (Pessoa Física) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-[#F7F8FA] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B]">
             <div>
               <label
                 htmlFor="dir-sig-nome"
                 className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
               >
-                Nome Completo do Diretor Técnico *
+                Nome Completo do Contratado / Representante (PF) *
               </label>
               <input
                 id="dir-sig-nome"
@@ -221,7 +223,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                 value={nome}
                 disabled={saving}
                 onChange={(e) => setNome(e.target.value)}
-                placeholder="Ex.: Deivison Joaquim"
+                placeholder={DEFAULT_CONTRATADO_PF_NOME}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white"
               />
             </div>
@@ -230,7 +232,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                 htmlFor="dir-sig-cargo"
                 className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
               >
-                Cargo / Função Oficial *
+                Qualificação / Cargo Oficial *
               </label>
               <input
                 id="dir-sig-cargo"
@@ -238,7 +240,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                 value={cargo}
                 disabled={saving}
                 onChange={(e) => setCargo(e.target.value)}
-                placeholder="Diretor Técnico"
+                placeholder={DEFAULT_CONTRATADO_PF_CARGO}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111B2E] text-xs text-[#070E1C] dark:text-white"
               />
             </div>
@@ -407,12 +409,12 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
                     {nome.trim() || 'Informe seu nome completo acima'}
                   </p>
                   <div className="mx-auto max-w-[280px] border-t border-slate-400 pt-1.5">
-                    <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">{nome.trim() || 'Diretor Técnico'}</p>
+                    <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">{nome.trim() || DEFAULT_CONTRATADO_PF_NOME}</p>
                     <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
-                      {cargo.trim() || 'Diretor Técnico'} · {empresa.nome_empresa}
+                      {cargo.trim() || DEFAULT_CONTRATADO_PF_CARGO}
                     </p>
                     {documento.trim() && (
-                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">Doc.: {documento.trim()}</p>
+                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">{documento.trim()}</p>
                     )}
                   </div>
                 </div>
@@ -423,7 +425,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
           <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              Cada documento assinado pelo Diretor Técnico recebe registro dedicado de data/hora, identificação do cargo e selo criptográfico <strong>SHA-256</strong> independente (Lei nº 14.063/2020 e MP nº 2.200-2/2001).
+              Cada documento assinado pelo Contratado (PF) recebe registro dedicado de data/hora, qualificação e selo criptográfico <strong>SHA-256</strong> independente (Lei nº 14.063/2020 e MP nº 2.200-2/2001).
             </span>
           </div>
         </div>
@@ -460,7 +462,7 @@ export const DirectorSignatureModal: React.FC<DirectorSignatureModalProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B1F33] dark:bg-[#0F3D91] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-50"
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-[#E5C76B] dark:text-white" />
-              {saving ? 'Salvando assinatura...' : 'Salvar Assinatura do Diretor Técnico'}
+              {saving ? 'Salvando assinatura...' : 'Salvar Assinatura do Contratado (PF)'}
             </button>
           </div>
         </div>

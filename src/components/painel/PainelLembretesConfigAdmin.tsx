@@ -1112,7 +1112,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                         }
                         className="text-[11px] font-semibold text-[var(--color-primary)] dark:text-[#E5C76B] hover:underline"
                       >
-                        Usar e-mail do Diretor Técnico
+                        Usar e-mail do Contratado / Representante (PF)
                       </button>
                     )}
                   </div>

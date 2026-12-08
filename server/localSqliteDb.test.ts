@@ -185,8 +185,76 @@ describe('localDbAuthz — server-side RBAC & row ownership enforcement', () => 
       assert.equal(admin.status, 'ativo');
       assert.equal(canReadDocument(store, admin, 'config/bancario', store.getDoc('config/bancario')!.data).allowed, true);
       assert.equal(canWriteDocument(store, admin, 'set', 'config/empresa', { nome_empresa: 'Atualizado' }).allowed, true);
+
+      // 5. Unverified email cannot elevate to admin/staff, but unverified client can still edit own basic profile & userPresence
+      const unverifiedOwner = resolveDbActor(
+        store,
+        { uid: 'uid_owner', email: 'deivisonjoaquim@gmail.com', emailVerified: false },
+        adminEmails,
+      );
+      assert.equal(unverifiedOwner.role, 'cliente');
+      assert.equal(canReadDocument(store, unverifiedOwner, 'config/bancario', store.getDoc('config/bancario')!.data).allowed, false);
+
+      const unverifiedClient = resolveDbActor(
+        store,
+        { uid: 'uid_a', email: 'a@example.com', emailVerified: false },
+        adminEmails,
+      );
+      assert.equal(
+        canWriteDocument(store, unverifiedClient, 'update', 'users/uid_a', { nome: 'Maria Atualizada', cpf: '123.456.789-00' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, unverifiedClient, 'set', 'userPresence/uid_a', { uid: 'uid_a', status: 'online' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, unverifiedClient, 'set', 'userPresence/uid_b', { uid: 'uid_b', status: 'online' }).allowed,
+        false,
+      );
+      assert.equal(
+        canReadDocument(store, admin, 'userPresence/uid_a', { uid: 'uid_a' }).allowed,
+        true,
+      );
+
+      // 6. Client self-update on clients/{id}, budgets, financialRecords, and cases NPS matches firestore.rules
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'clients/cli_a', { nomeCompleto: 'Maria A.', cpf: '111.222.333-44' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'clients/cli_a', { portalLiberado: true }).allowed,
+        false,
+      );
+      store.setDoc('budgets/bud_a', { id: 'bud_a', clientId: 'cli_a', status: 'Enviado ao Cliente' });
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'budgets/bud_a', { status: 'Aprovado', aprovadoEm: '2026-12-01T10:00:00Z' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'budgets/bud_a', { totalGeral: 0 }).allowed,
+        false,
+      );
+      store.setDoc('financialRecords/fin_a', { id: 'fin_a', clientId: 'cli_a', status: 'Pendente' });
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'financialRecords/fin_a', { comprovanteUrl: '/uploads/comprovante.pdf' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'financialRecords/fin_a', { status: 'Pago' }).allowed,
+        false,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'cases/case_a', { npsNota: 5, npsComentario: 'Excelente' }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'cases/case_a', { etapaPipeline: 8 }).allowed,
+        false,
+      );
     } finally {
       store.close();
     }
   });
 });
+

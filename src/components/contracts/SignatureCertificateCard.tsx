@@ -1,7 +1,12 @@
 import React from 'react';
 import { Award, CheckCircle2, Clock, ExternalLink, FileCheck2, ShieldCheck } from 'lucide-react';
 import type { EmpresaConfig, GeneratedDocument } from '../../types/domain';
-import { buildSignatureCertificateSummary, resolveDirectorIdentity } from '../../utils/contractSignature';
+import {
+  DEFAULT_CONTRATADO_PF_CARGO,
+  DEFAULT_CONTRATADO_PF_NOME,
+  buildSignatureCertificateSummary,
+  resolveDirectorIdentity,
+} from '../../utils/contractSignature';
 import { formatDateTimeBR, getSafeHref } from '../../utils/formatters';
 
 interface SignatureCertificateCardProps {
@@ -44,11 +49,11 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
             </p>
             <p className="text-[10px] text-emerald-800/85 dark:text-emerald-300/85">
               {isBilateralComplete
-                ? 'Assinado pelo Diretor Técnico e pelo Contratante · Integridade SHA-256 verificada'
+                ? 'Assinado pelo Contratado (PF) e pelo Contratante · Integridade SHA-256 verificada'
                 : cert.hasDirectorSignature && !cert.hasSignature
-                  ? 'Assinado pelo Diretor Técnico · Aguardando assinatura eletrônica do Contratante'
+                  ? 'Assinado pelo Contratado (PF) · Aguardando assinatura eletrônica do Contratante'
                   : cert.hasSignature && cert.requiresDirectorSignature && !cert.hasDirectorSignature
-                    ? 'Assinado pelo Contratante · Pendente de contra-assinatura do Diretor Técnico'
+                    ? 'Assinado pelo Contratante · Pendente de contra-assinatura do Contratado (PF)'
                     : 'Registro eletrônico auditado com código de verificação'}
             </p>
           </div>
@@ -62,12 +67,12 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
 
       {/* Grade Bilateral de Assinaturas */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* Parte 1: Diretor Técnico */}
+        {/* Parte 1: Contratado (PF) */}
         <div className="bg-white dark:bg-slate-900/70 border border-emerald-200/80 dark:border-emerald-900/50 rounded-lg p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.06em] text-[#8C6D14] dark:text-[#E5C76B]">
               <Award className="w-3 h-3 shrink-0" />
-              {cert.directorRole || 'Diretor Técnico'}
+              {cert.directorRole || DEFAULT_CONTRATADO_PF_CARGO}
             </span>
             {cert.hasDirectorSignature ? (
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -94,11 +99,11 @@ export const SignatureCertificateCard: React.FC<SignatureCertificateCardProps> =
 
           <div className="space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
             <p className="font-semibold text-slate-900 dark:text-white">
-              {cert.directorName || 'Diretor Técnico'}
+              {cert.directorName || DEFAULT_CONTRATADO_PF_NOME}
             </p>
             {cert.directorDocument && (
               <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                Doc.: {cert.directorDocument}
+                {cert.directorDocument}
               </p>
             )}
             {cert.directorSignedAtIso && (

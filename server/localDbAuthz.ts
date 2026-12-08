@@ -80,7 +80,7 @@ export function isActiveAdminOrConsultor(actor: DbActorContext): boolean {
 
 export function resolveDbActor(
   store: LocalSqliteStore,
-  tokenUser: { uid: string; email: string } | null,
+  tokenUser: { uid: string; email: string; emailVerified?: boolean } | null,
   adminEmails: Set<string>,
 ): DbActorContext {
   if (!tokenUser) {
@@ -96,7 +96,8 @@ export function resolveDbActor(
   }
 
   const email = (tokenUser.email || '').trim().toLowerCase();
-  const isPrimaryAdmin = Boolean(email && adminEmails.has(email));
+  const emailVerifiedForStaff = tokenUser.emailVerified !== false;
+  const isPrimaryAdmin = Boolean(emailVerifiedForStaff && email && adminEmails.has(email));
   const userDoc = store.getDoc(`users/${tokenUser.uid}`);
   const rawRole = typeof userDoc?.data?.role === 'string' ? userDoc.data.role.trim().toLowerCase() : '';
   const rawStatus = typeof userDoc?.data?.status === 'string' ? userDoc.data.status.trim().toLowerCase() : '';
@@ -117,10 +118,13 @@ export function resolveDbActor(
     };
   }
 
-  const validRole: DbActorRole =
+  const parsedRole: DbActorRole =
     rawRole === 'admin' || rawRole === 'consultor' || rawRole === 'assistente' || rawRole === 'cliente'
       ? rawRole
       : 'cliente';
+  // Unverified email accounts can never elevate to staff privileges
+  const validRole: DbActorRole =
+    parsedRole !== 'cliente' && !emailVerifiedForStaff ? 'cliente' : parsedRole;
   const validStatus: 'ativo' | 'pendente' | 'inativo' =
     rawStatus === 'ativo' || rawStatus === 'pendente' || rawStatus === 'inativo'
       ? rawStatus
@@ -207,6 +211,13 @@ export function canReadDocument(
     if (isActiveStaff(actor)) return { allowed: true };
     if (actor.authenticated && docId === actor.uid) return { allowed: true };
     return { allowed: false, reason: 'Permissão insuficiente para ler este perfil.' };
+  }
+
+  // userPresence/{uid}
+  if (collectionPath === 'userPresence') {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: 'Presença ao vivo restrita à equipe ou ao próprio usuário.' };
   }
 
   // users/{uid}/identityDocuments or users/{uid}/costSimulations
@@ -397,6 +408,12 @@ export function canQueryCollection(
       : { allowed: false, reason: 'Acesso negado.' };
   }
 
+  if (collectionPath === 'userPresence') {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Monitoramento de presença restrito a administradores e consultores.' };
+  }
+
   if (!actor.authenticated) {
     return { allowed: false, reason: 'Autenticação necessária para listar esta coleção.' };
   }
@@ -480,6 +497,19 @@ export function canWriteDocument(
     return { allowed: true };
   }
 
+  // userPresence/{uid}
+  if (collectionPath === 'userPresence') {
+    if (op === 'delete') {
+      return isActiveAdmin(actor)
+        ? { allowed: true }
+        : { allowed: false, reason: 'Somente administradores podem remover registros de presença.' };
+    }
+    if (actor.authenticated && docId === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Você só pode atualizar sua própria presença.' };
+  }
+
   // users/{uid}/identityDocuments & users/{uid}/costSimulations
   if (segs.length === 3 && segs[0] === 'users') {
     const ownerUid = segs[1];
@@ -531,29 +561,116 @@ export function canWriteDocument(
       : { allowed: false, reason: 'Moderação de depoimentos restrita à equipe.' };
   }
 
-  // Financial collections (admin & consultor only)
-  if (
-    collectionPath === 'caseFinancials' ||
-    collectionPath === 'budgets' ||
-    collectionPath === 'financialRecords'
-  ) {
+  // Financial collections (admin & consultor full; client limited self-service updates)
+  if (collectionPath === 'caseFinancials') {
     return isActiveAdminOrConsultor(actor)
       ? { allowed: true }
       : { allowed: false, reason: 'Operação financeira restrita a administradores e consultores.' };
+  }
+
+  if (collectionPath === 'budgets') {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (
+      op === 'update' &&
+      existing &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      payload &&
+      Object.keys(payload).every((k) => k === 'status' || k === 'aprovadoEm' || k === 'updatedAt') &&
+      (payload.status === 'Aprovado' || payload.status === 'Recusado')
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Operação de orçamento restrita à equipe ou aprovação do titular.' };
+  }
+
+  if (collectionPath === 'financialRecords') {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (
+      op === 'update' &&
+      existing &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      payload &&
+      Object.keys(payload).every((k) => k === 'comprovanteUrl' || k === 'updatedAt')
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Operação financeira restrita a administradores e consultores.' };
   }
 
   // clients
   if (collectionPath === 'clients') {
     if (op === 'delete') return { allowed: false, reason: 'Somente administradores podem excluir clientes.' };
     if (isActiveStaff(actor)) return { allowed: true };
-    // Allow client to link their own userId when email matches
     if (existing && op === 'update' && actor.authenticated) {
       const cEmail = typeof existing.data.email === 'string' ? existing.data.email.trim().toLowerCase() : '';
-      if (actor.email && cEmail === actor.email && payload && Object.keys(payload).every((k) => k === 'userId' || k === 'updatedAt')) {
+      const ownsRecord =
+        actorOwnsClientId(store, actor, docId) || (Boolean(actor.email) && cEmail === actor.email);
+      const allowedClientSelfKeys = new Set([
+        'userId',
+        'nomeCompleto',
+        'whatsapp',
+        'cpf',
+        'dataNascimento',
+        'estadoCivil',
+        'nacionalidade',
+        'naturalidade',
+        'enderecoCompleto',
+        'profissao',
+        'escolaridade',
+        'passaporte',
+        'preferenciaContato',
+        'contatoEmergencia',
+        'objetivoChile',
+        'dataPrevistaMudanca',
+        'lgpdAceito',
+        'lgpdAceitoEm',
+        'lgpdVersao',
+        'updatedAt',
+      ]);
+      if (ownsRecord && payload && Object.keys(payload).every((k) => allowedClientSelfKeys.has(k))) {
+        if ('userId' in payload && payload.userId !== actor.uid) {
+          return { allowed: false, reason: 'Não é permitido vincular ficha a outro usuário.' };
+        }
         return { allowed: true };
       }
     }
     return { allowed: false, reason: 'Alteração de clientes restrita à equipe.' };
+  }
+
+  // cases (staff full; client can submit NPS feedback on own case)
+  if (collectionPath === 'cases') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (
+      op === 'update' &&
+      existing &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      payload &&
+      Object.keys(payload).every((k) => k === 'npsNota' || k === 'npsComentario' || k === 'updatedAt')
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Alteração de casos restrita à equipe.' };
+  }
+
+  // dependents (staff full; client can add/update own dependents)
+  if (collectionPath === 'dependents') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === 'set' && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    if (op === 'update' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Gestão de dependentes restrita ao titular ou equipe.' };
+  }
+
+  // appointments (staff full; client can create own appointment)
+  if (collectionPath === 'appointments') {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === 'set' && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Gestão de agendamentos restrita à equipe.' };
   }
 
   // partners & partnersPublic

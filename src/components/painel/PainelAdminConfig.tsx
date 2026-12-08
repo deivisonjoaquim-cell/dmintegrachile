@@ -1461,10 +1461,10 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                     <div>
                       <p className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                         <PenTool className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                        Assinatura Oficial do Diretor Técnico (Contratos, Recibos &amp; Laudos PDF)
+                        Assinatura Oficial do Contratado / Representante (PF) — Contratos, Recibos &amp; Laudos PDF
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Configure sua assinatura institucional para constar automaticamente nos contratos bilaterais, procurações, termos e dossiês PDF.
+                        Configure sua assinatura pessoal para constar automaticamente nos contratos bilaterais, procurações, termos e dossiês PDF.
                       </p>
                     </div>
                     <button
@@ -1473,7 +1473,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] text-white text-xs font-semibold hover:opacity-95 whitespace-nowrap shrink-0"
                     >
                       <PenTool className="w-3.5 h-3.5 text-[#E5C76B]" />
-                      {dir.isConfigured ? 'Editar Assinatura do Diretor' : 'Configurar Assinatura do Diretor'}
+                      {dir.isConfigured ? 'Editar Assinatura do Contratado' : 'Configurar Assinatura do Contratado'}
                     </button>
                   </div>
 
@@ -3976,7 +3976,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         persistImmediately
         onSaved={async (nextEmpresa) => {
           setCfg(nextEmpresa);
-          setFeedback('Assinatura oficial do Diretor Técnico salva no Firestore e pronta para todos os contratos e PDFs.');
+          setFeedback('Assinatura oficial do Contratado (PF) salva e pronta para todos os contratos e PDFs.');
           await Promise.all([onRefresh(), onRefreshPublic()]);
         }}
       />

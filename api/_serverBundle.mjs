@@ -7171,7 +7171,8 @@ function resolveDbActor(store, tokenUser, adminEmails) {
     };
   }
   const email = (tokenUser.email || "").trim().toLowerCase();
-  const isPrimaryAdmin = Boolean(email && adminEmails.has(email));
+  const emailVerifiedForStaff = tokenUser.emailVerified !== false;
+  const isPrimaryAdmin = Boolean(emailVerifiedForStaff && email && adminEmails.has(email));
   const userDoc = store.getDoc(`users/${tokenUser.uid}`);
   const rawRole = typeof userDoc?.data?.role === "string" ? userDoc.data.role.trim().toLowerCase() : "";
   const rawStatus = typeof userDoc?.data?.status === "string" ? userDoc.data.status.trim().toLowerCase() : "";
@@ -7187,7 +7188,8 @@ function resolveDbActor(store, tokenUser, adminEmails) {
       isPrimaryAdmin: true
     };
   }
-  const validRole = rawRole === "admin" || rawRole === "consultor" || rawRole === "assistente" || rawRole === "cliente" ? rawRole : "cliente";
+  const parsedRole = rawRole === "admin" || rawRole === "consultor" || rawRole === "assistente" || rawRole === "cliente" ? rawRole : "cliente";
+  const validRole = parsedRole !== "cliente" && !emailVerifiedForStaff ? "cliente" : parsedRole;
   const validStatus = rawStatus === "ativo" || rawStatus === "pendente" || rawStatus === "inativo" ? rawStatus : "ativo";
   return {
     authenticated: true,
@@ -7242,6 +7244,11 @@ function canReadDocument(store, actor, docPath, docData) {
     if (isActiveStaff(actor)) return { allowed: true };
     if (actor.authenticated && docId === actor.uid) return { allowed: true };
     return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este perfil." };
+  }
+  if (collectionPath === "userPresence") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Presen\xE7a ao vivo restrita \xE0 equipe ou ao pr\xF3prio usu\xE1rio." };
   }
   if (segs.length === 3 && segs[0] === "users") {
     const ownerUid = segs[1];
@@ -7363,6 +7370,9 @@ function canQueryCollection(actor, rawCollectionPath) {
     if (isActiveStaff(actor)) return { allowed: true };
     return actor.authenticated && actor.uid === segs[1] ? { allowed: true } : { allowed: false, reason: "Acesso negado." };
   }
+  if (collectionPath === "userPresence") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Monitoramento de presen\xE7a restrito a administradores e consultores." };
+  }
   if (!actor.authenticated) {
     return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria para listar esta cole\xE7\xE3o." };
   }
@@ -7421,6 +7431,15 @@ function canWriteDocument(store, actor, op, docPath, payload) {
     }
     return { allowed: true };
   }
+  if (collectionPath === "userPresence") {
+    if (op === "delete") {
+      return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Somente administradores podem remover registros de presen\xE7a." };
+    }
+    if (actor.authenticated && docId === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar sua pr\xF3pria presen\xE7a." };
+  }
   if (segs.length === 3 && segs[0] === "users") {
     const ownerUid = segs[1];
     if (isActiveStaff(actor)) return { allowed: true };
@@ -7455,19 +7474,83 @@ function canWriteDocument(store, actor, op, docPath, payload) {
     if (!existing && op === "set" && payload?.aprovado !== true) return { allowed: true };
     return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Modera\xE7\xE3o de depoimentos restrita \xE0 equipe." };
   }
-  if (collectionPath === "caseFinancials" || collectionPath === "budgets" || collectionPath === "financialRecords") {
+  if (collectionPath === "caseFinancials") {
     return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
+  }
+  if (collectionPath === "budgets") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "status" || k === "aprovadoEm" || k === "updatedAt") && (payload.status === "Aprovado" || payload.status === "Recusado")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Opera\xE7\xE3o de or\xE7amento restrita \xE0 equipe ou aprova\xE7\xE3o do titular." };
+  }
+  if (collectionPath === "financialRecords") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "comprovanteUrl" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
   }
   if (collectionPath === "clients") {
     if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir clientes." };
     if (isActiveStaff(actor)) return { allowed: true };
     if (existing && op === "update" && actor.authenticated) {
       const cEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
-      if (actor.email && cEmail === actor.email && payload && Object.keys(payload).every((k) => k === "userId" || k === "updatedAt")) {
+      const ownsRecord = actorOwnsClientId(store, actor, docId) || Boolean(actor.email) && cEmail === actor.email;
+      const allowedClientSelfKeys = /* @__PURE__ */ new Set([
+        "userId",
+        "nomeCompleto",
+        "whatsapp",
+        "cpf",
+        "dataNascimento",
+        "estadoCivil",
+        "nacionalidade",
+        "naturalidade",
+        "enderecoCompleto",
+        "profissao",
+        "escolaridade",
+        "passaporte",
+        "preferenciaContato",
+        "contatoEmergencia",
+        "objetivoChile",
+        "dataPrevistaMudanca",
+        "lgpdAceito",
+        "lgpdAceitoEm",
+        "lgpdVersao",
+        "updatedAt"
+      ]);
+      if (ownsRecord && payload && Object.keys(payload).every((k) => allowedClientSelfKeys.has(k))) {
+        if ("userId" in payload && payload.userId !== actor.uid) {
+          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular ficha a outro usu\xE1rio." };
+        }
         return { allowed: true };
       }
     }
     return { allowed: false, reason: "Altera\xE7\xE3o de clientes restrita \xE0 equipe." };
+  }
+  if (collectionPath === "cases") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "npsNota" || k === "npsComentario" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Altera\xE7\xE3o de casos restrita \xE0 equipe." };
+  }
+  if (collectionPath === "dependents") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Gest\xE3o de dependentes restrita ao titular ou equipe." };
+  }
+  if (collectionPath === "appointments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Gest\xE3o de agendamentos restrita \xE0 equipe." };
   }
   if (collectionPath === "partners" || collectionPath === "partnersPublic") {
     if (op === "delete" && !isActiveAdmin(actor)) {
@@ -9362,20 +9445,17 @@ function fetchUserRoleFromLocalDb(uid) {
 async function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || "";
   if (!authHeader.startsWith("Bearer ")) {
-    res.status(401).json({ error: "Autentica\xE7\xE3o obrigat\xF3ria. Fa\xE7a login com Google para utilizar este recurso." });
+    res.status(401).json({ error: "Autentica\xE7\xE3o obrigat\xF3ria. Fa\xE7a login para utilizar este recurso." });
     return;
   }
   const token = authHeader.slice(7).trim();
   try {
     const decoded = await verifyFirebaseIdToken(token);
-    if (!decoded.email_verified) {
-      res.status(403).json({ error: "E-mail n\xE3o verificado pela conta Google." });
-      return;
-    }
     const adminEmails = getAdminEmails();
     const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
-    const role = adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente";
-    const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
+    const canElevateStaff = decoded.email_verified === true;
+    const role = canElevateStaff ? adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente" : "cliente";
+    const status = canElevateStaff && adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
     req.authUser = { ...decoded, role, status, rawToken: token };
     next();
   } catch (err) {
@@ -9391,6 +9471,11 @@ function requireRole(allowed) {
     const status = req.authUser?.status || "";
     if (status === "inativo") {
       res.status(403).json({ error: "Usu\xE1rio inativo. Contate o administrador." });
+      return;
+    }
+    const isStaffOnlyEndpoint = !allowed.includes("cliente");
+    if (isStaffOnlyEndpoint && req.authUser?.email_verified !== true) {
+      res.status(403).json({ error: "Acesso administrativo exige conta com e-mail verificado." });
       return;
     }
     if (!allowed.includes(role)) {
@@ -9409,13 +9494,12 @@ async function optionalAuth(req, _res, next) {
   const token = authHeader.slice(7).trim();
   try {
     const decoded = await verifyFirebaseIdToken(token);
-    if (decoded.email_verified) {
-      const adminEmails = getAdminEmails();
-      const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
-      const role = adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente";
-      const status = adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
-      req.authUser = { ...decoded, role, status, rawToken: token };
-    }
+    const adminEmails = getAdminEmails();
+    const userDoc = fetchUserRoleFromLocalDb(decoded.uid);
+    const canElevateStaff = decoded.email_verified === true;
+    const role = canElevateStaff ? adminEmails.has(decoded.email) ? "admin" : userDoc?.role || "cliente" : "cliente";
+    const status = canElevateStaff && adminEmails.has(decoded.email) ? "ativo" : userDoc?.status || "ativo";
+    req.authUser = { ...decoded, role, status, rawToken: token };
   } catch {
   }
   next();
@@ -10048,6 +10132,12 @@ app.post(
       return;
     }
     const mode = body.mode === "preview" || body.mode === "auto" || body.mode === "manual" ? body.mode : "preview";
+    if (mode !== "preview" && req.authUser?.email_verified !== true) {
+      res.status(403).json({
+        error: "O envio externo de alertas por e-mail requer confirma\xE7\xE3o pr\xE9via do endere\xE7o de e-mail."
+      });
+      return;
+    }
     const verifiedEmail = (req.authUser?.email || "").trim().toLowerCase();
     const safeAlertDays = Math.min(180, Math.max(1, Math.round(Number(body.alertDays) || 30)));
     const safeItems = body.items.slice(0, 30);
@@ -10096,7 +10186,9 @@ app.post(
 );
 app.post("/api/auth/check-admin", requireAuth, (req, res) => {
   const adminEmails = getAdminEmails();
-  const isAdminEmail = Boolean(req.authUser && adminEmails.has(req.authUser.email));
+  const isAdminEmail = Boolean(
+    req.authUser && req.authUser.email_verified === true && adminEmails.has(req.authUser.email)
+  );
   res.json({
     isAdminEmail,
     email: req.authUser?.email || ""
@@ -10778,7 +10870,7 @@ app.post("/api/db/get", optionalAuth, (req, res) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
       getAdminEmails()
     );
     const existing = store.getDoc(docPath);
@@ -10808,7 +10900,7 @@ app.post("/api/db/query", optionalAuth, (req, res) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
       getAdminEmails()
     );
     const decision = canQueryCollection(actor, collectionPath);
@@ -10851,7 +10943,7 @@ app.post("/api/db/write", optionalAuth, (req, res) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
       getAdminEmails()
     );
     const decision = canWriteDocument(store, actor, op, docPath, data);
@@ -10894,7 +10986,7 @@ app.post("/api/db/batch", optionalAuth, (req, res) => {
     const store = getLocalSqliteStore();
     const actor = resolveDbActor(
       store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email } : null,
+      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
       getAdminEmails()
     );
     for (const op of ops) {
