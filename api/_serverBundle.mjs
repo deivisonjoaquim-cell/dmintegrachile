@@ -4010,30 +4010,56 @@ function extractGmailAddress(raw) {
   return match ? match[1].trim().toLowerCase() : "";
 }
 function getSmtpConfigFromEnv(env = process.env) {
-  const hasGmailAppPass = Boolean((env.GMAIL_APP_PASSWORD || "").trim());
-  const explicitUser = (env.SMTP_USER || env.GMAIL_USER || "").trim();
-  const inferredGmailUser = !explicitUser && hasGmailAppPass ? extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS) : "";
-  const user = explicitUser || inferredGmailUser;
+  const gmailAppPassRaw = (env.GMAIL_APP_PASSWORD || "").trim();
+  const hasGmailAppPass = Boolean(gmailAppPassRaw);
+  const gmailUserExplicit = (env.GMAIL_USER || "").trim();
+  const smtpUserExplicit = (env.SMTP_USER || "").trim();
+  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
+  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
+  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || "7");
+  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
+  const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
+  if (hasGmailAppPass) {
+    const inferredGmailUser = gmailUserExplicit || extractGmailAddress(smtpUserExplicit) || extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS);
+    const user2 = inferredGmailUser;
+    const host2 = "smtp.gmail.com";
+    const port2 = 465;
+    const secure2 = true;
+    const pass2 = gmailAppPassRaw.replace(/\s+/g, "");
+    const from2 = user2 ? `D&M Integra Chile <${user2}>` : "D&M Integra Chile <noreply@dmintegrachile.com>";
+    const missingVars2 = [];
+    if (!user2) missingVars2.push("GMAIL_USER");
+    if (!pass2) missingVars2.push("GMAIL_APP_PASSWORD");
+    return {
+      host: host2,
+      port: port2,
+      secure: secure2,
+      user: user2,
+      pass: pass2,
+      from: from2,
+      replyTo,
+      alertDays,
+      cooldownDays,
+      configured: missingVars2.length === 0,
+      missingVars: missingVars2
+    };
+  }
+  const user = smtpUserExplicit || gmailUserExplicit;
   const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
   const rawHost = (env.SMTP_HOST || "").trim();
-  const host = rawHost || (isGmailUser || hasGmailAppPass ? "smtp.gmail.com" : "");
+  const host = rawHost || (isGmailUser ? "smtp.gmail.com" : "");
   const isGmailHost = host.toLowerCase().includes("gmail.com");
   const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
   const portRaw = Number(env.SMTP_PORT || String(defaultPort));
   const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : defaultPort;
   const secureEnv = (env.SMTP_SECURE || "").trim().toLowerCase();
   const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
-  const rawPass = (env.SMTP_PASS || env.GMAIL_APP_PASSWORD || "").trim();
-  const pass = isGmailHost || hasGmailAppPass ? rawPass.replace(/\s+/g, "") : rawPass;
+  const rawPass = (env.SMTP_PASS || "").trim();
+  const pass = isGmailHost ? rawPass.replace(/\s+/g, "") : rawPass;
   const from = (env.SMTP_FROM || (user ? `D&M Integra Chile <${user}>` : "D&M Integra Chile <noreply@dmintegrachile.com>")).trim();
-  const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
-  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
-  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
-  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || "7");
-  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
   const missingVars = [];
   if (!host) missingVars.push("SMTP_HOST");
-  if (!user) missingVars.push(hasGmailAppPass ? "GMAIL_USER" : "SMTP_USER");
+  if (!user) missingVars.push("SMTP_USER");
   if (!pass) missingVars.push("SMTP_PASS");
   const configured = missingVars.length === 0;
   return {
@@ -4295,7 +4321,7 @@ async function verifySmtpConnection(params) {
       secure: smtp.secure,
       alertDays: smtp.alertDays,
       cooldownDays: smtp.cooldownDays,
-      message: "Defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor (conforme .env.example) para habilitar o envio real pelo Nodemailer."
+      message: "Defina GMAIL_USER e GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas vari\xE1veis/segredos do servidor onde o app est\xE1 hospedado e republique para habilitar o envio real."
     };
   }
   const transporter = params?.transporterOverride ?? createNodemailerTransporter(smtp);
@@ -4340,7 +4366,7 @@ async function sendTestExpirationEmail(params) {
     return {
       ok: false,
       smtpConfigured: false,
-      message: "SMTP do Nodemailer n\xE3o configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor)."
+      message: "SMTP n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique)."
     };
   }
   const sampleDate = new Date(Date.now() + effectiveAlertDays * 864e5);

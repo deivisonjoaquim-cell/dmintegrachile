@@ -655,6 +655,8 @@ export const B2BCadenceAutomationPanel: React.FC<B2BCadenceAutomationPanelProps>
     stopBatchRef.current = false;
     let succeeded = 0;
     let failed = 0;
+    let lastErrorReason = '';
+    let abortedByConfigError = false;
     const delayMs = Math.max(5, activeCampaign.intervaloEntreEnviosSeg || 10) * 1000;
 
     setRunProgress({
@@ -681,8 +683,14 @@ export const B2BCadenceAutomationPanel: React.FC<B2BCadenceAutomationPanelProps>
       try {
         await executeSingleQueueEntry(activeCampaign, entry);
         succeeded += 1;
-      } catch {
+      } catch (err) {
         failed += 1;
+        const reason = err instanceof Error ? err.message : 'Falha ao enviar e-mail da cadência.';
+        lastErrorReason = `${entry.prospect.empresa}: ${reason}`;
+        if (/SMTP|Secrets|Autenticação|GMAIL_APP_PASSWORD|Sessão inválida|permissão/i.test(reason)) {
+          abortedByConfigError = true;
+          break;
+        }
       }
 
       if (i < queue.length - 1 && !stopBatchRef.current) {
@@ -714,10 +722,15 @@ export const B2BCadenceAutomationPanel: React.FC<B2BCadenceAutomationPanelProps>
     setRunProgress(null);
 
     onShowFeedback({
-      tone: failed > 0 && succeeded === 0 ? 'error' : 'success',
-      message: stopBatchRef.current
-        ? `Automação pausada: ${succeeded} envio(s) concluído(s), ${failed} falha(s).`
-        : `Cadência executada: ${succeeded} e-mail(s) personalizado(s) enviado(s) com rastreamento de abertura${failed > 0 ? ` (${failed} falha(s))` : ''}.`,
+      tone: abortedByConfigError || (failed > 0 && succeeded === 0) ? 'error' : 'success',
+      message:
+        abortedByConfigError || (failed > 0 && succeeded === 0)
+          ? `Cadência interrompida (${succeeded} enviado(s), ${failed} falha(s)). Motivo: ${lastErrorReason}`
+          : stopBatchRef.current
+            ? `Automação pausada: ${succeeded} envio(s) concluído(s), ${failed} falha(s).`
+            : `Cadência executada: ${succeeded} e-mail(s) personalizado(s) enviado(s) com rastreamento de abertura${
+                failed > 0 ? ` (${failed} falha(s) · ${lastErrorReason})` : ''
+              }.`,
     });
   };
 

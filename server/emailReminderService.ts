@@ -554,7 +554,7 @@ export async function verifySmtpConnection(params?: {
       alertDays: smtp.alertDays,
       cooldownDays: smtp.cooldownDays,
       message:
-        'Defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor (conforme .env.example) para habilitar o envio real pelo Nodemailer.',
+        'Defina GMAIL_USER e GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas variáveis/segredos do servidor onde o app está hospedado e republique para habilitar o envio real.',
     };
   }
 
@@ -618,7 +618,7 @@ export async function sendTestExpirationEmail(params: {
       ok: false,
       smtpConfigured: false,
       message:
-        'SMTP do Nodemailer não configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor).',
+        'SMTP não configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas variáveis de ambiente e republique).',
     };
   }
 

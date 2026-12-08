@@ -795,13 +795,13 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
             {!loadingHealth && !smtpConfigured && (
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                 <p className="font-semibold">
-                  Variáveis pendentes no arquivo <code className="font-mono">.env</code>:{' '}
+                  Credenciais de e-mail pendentes neste servidor:{' '}
                   <code className="font-mono">
-                    {missingVars.length > 0 ? missingVars.join(', ') : 'SMTP_HOST, SMTP_USER, SMTP_PASS'}
+                    {missingVars.length > 0 ? missingVars.join(', ') : 'GMAIL_USER + GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER, SMTP_PASS)'}
                   </code>
                 </p>
                 <p className="text-amber-800/90 dark:text-amber-300/90">
-                  Você já pode salvar e agendar as regras abaixo; assim que as credenciais estiverem definidas no ambiente do servidor, os disparos ocorrerão automaticamente no horário configurado.
+                  Se você já salvou <code className="font-mono">GMAIL_USER</code> e <code className="font-mono">GMAIL_APP_PASSWORD</code> nos Secrets do AI Studio, lembre-se de republicar o app publicado (ou adicionar as mesmas variáveis em Settings &gt; Environment Variables na Vercel, se estiver acessando pelo domínio publicado).
                 </p>
               </div>
             )}

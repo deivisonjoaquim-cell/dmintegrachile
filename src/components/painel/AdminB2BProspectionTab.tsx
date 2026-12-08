@@ -951,6 +951,8 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
     let succeeded = 0;
     let failed = 0;
+    let lastErrorReason = '';
+    let abortedByConfigError = false;
 
     setBatchProgress({
       kind: 'auto_send',
@@ -1026,8 +1028,16 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           });
           setProspects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
           succeeded += 1;
-        } catch {
+        } catch (err) {
           failed += 1;
+          const reason = err instanceof Error ? err.message : 'Falha desconhecida ao enviar e-mail.';
+          lastErrorReason = `${item.empresa}: ${reason}`;
+          if (
+            /SMTP|Secrets|Autenticação|GMAIL_APP_PASSWORD|Sessão inválida|permissão/i.test(reason)
+          ) {
+            abortedByConfigError = true;
+            break;
+          }
         }
 
         if (i < validTargets.length - 1 && !stopBatchRef.current) {
@@ -1046,13 +1056,19 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       }
 
       setSelectedIds([]);
-      setFeedback(
-        stopBatchRef.current
-          ? `Disparo cadenciado pausado: ${succeeded} enviado(s), ${failed} falha(s).`
-          : `Disparo automático concluído: ${succeeded} e-mail(s) enviado(s) com sucesso${
-              failed > 0 ? ` e ${failed} falha(s)` : ''
-            }.`,
-      );
+      if (abortedByConfigError || (failed > 0 && succeeded === 0)) {
+        setErrorMsg(
+          `Disparo em lote interrompido (${succeeded} enviado(s), ${failed} falha(s)). Motivo: ${lastErrorReason}`,
+        );
+      } else {
+        setFeedback(
+          stopBatchRef.current
+            ? `Disparo cadenciado pausado: ${succeeded} enviado(s), ${failed} falha(s).`
+            : `Disparo automático concluído: ${succeeded} e-mail(s) enviado(s) com sucesso${
+                failed > 0 ? ` e ${failed} falha(s) (${lastErrorReason})` : ''
+              }.`,
+        );
+      }
     } finally {
       setBatchProgress(null);
       stopBatchRef.current = false;
@@ -1971,16 +1987,28 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                 Testar Envio
               </button>
             ) : (
-              <button
-                type="button"
-                data-testid="b2b-toggle-mail-guide"
-                onClick={() => setShowMailSetupGuide((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
-              >
-                <Info className="w-3.5 h-3.5" />
-                Ativar disparo automático
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMailSetupGuide ? 'rotate-180' : ''}`} />
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={loadingList}
+                  onClick={() => void loadWorkspace()}
+                  title="Reverificar conexão SMTP e anexo no servidor"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24344F] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#152238] whitespace-nowrap disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+                  Reverificar
+                </button>
+                <button
+                  type="button"
+                  data-testid="b2b-toggle-mail-guide"
+                  onClick={() => setShowMailSetupGuide((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  Ativar disparo automático
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMailSetupGuide ? 'rotate-180' : ''}`} />
+                </button>
+              </>
             )}
           </div>
         </div>

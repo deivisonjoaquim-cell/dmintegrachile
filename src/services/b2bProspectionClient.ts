@@ -162,6 +162,31 @@ export async function saveB2BProspect(prospect: B2BProspect): Promise<B2BProspec
     nicho: prospect.nicho.trim().slice(0, 140),
     siteOuRede: (prospect.siteOuRede || '').trim().slice(0, 500),
     fonteVerificada: (prospect.fonteVerificada || '').trim().slice(0, 500),
+    ...(prospect.assuntoRascunho !== undefined
+      ? { assuntoRascunho: prospect.assuntoRascunho.trim().slice(0, 260) }
+      : {}),
+    ...(prospect.corpoRascunho !== undefined
+      ? { corpoRascunho: prospect.corpoRascunho.trim().slice(0, 12000) }
+      : {}),
+    ...(prospect.cc !== undefined ? { cc: prospect.cc.trim().slice(0, 400) } : {}),
+    ...(prospect.anexoNome !== undefined
+      ? { anexoNome: prospect.anexoNome.trim().slice(0, 200) }
+      : {}),
+    ...(prospect.enviadoPor !== undefined
+      ? { enviadoPor: prospect.enviadoPor.trim().slice(0, 200) }
+      : {}),
+    ...(prospect.messageId !== undefined
+      ? { messageId: prospect.messageId.trim().slice(0, 240) }
+      : {}),
+    ...(prospect.campaignId !== undefined
+      ? { campaignId: prospect.campaignId.trim().slice(0, 128) }
+      : {}),
+    ...(prospect.campaignName !== undefined
+      ? { campaignName: prospect.campaignName.trim().slice(0, 180) }
+      : {}),
+    ...(prospect.lastTrackingToken !== undefined
+      ? { lastTrackingToken: prospect.lastTrackingToken.trim().slice(0, 128) }
+      : {}),
     ...(prospect.notasInternas !== undefined
       ? { notasInternas: prospect.notasInternas.trim().slice(0, 1500) }
       : {}),
