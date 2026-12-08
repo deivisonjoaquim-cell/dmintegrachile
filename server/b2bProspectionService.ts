@@ -204,7 +204,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export function plainTextToExecutiveHtml(body: string): string {
+export function plainTextToExecutiveHtml(body: string, trackingPixelUrl?: string | null): string {
   const escaped = escapeHtml(body);
   const linked = escaped.replace(
     /(https?:\/\/[^\s<]+?)([.,;:!?)]*(?=\s|$|<))/g,
@@ -215,6 +215,14 @@ export function plainTextToExecutiveHtml(body: string): string {
     .map((p) => `<p style="margin:0 0 14px 0;line-height:1.65;">${p.replace(/\n/g, '<br/>')}</p>`)
     .join('');
 
+  const safePixelUrl =
+    typeof trackingPixelUrl === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(trackingPixelUrl.trim())
+      ? escapeHtml(trackingPixelUrl.trim())
+      : '';
+  const trackingImgHtml = safePixelUrl
+    ? `<img src="${safePixelUrl}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0;" />`
+    : '';
+
   return `<!doctype html>
 <html lang="es">
   <body style="margin:0;padding:24px;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;font-size:14px;">
@@ -224,6 +232,7 @@ export function plainTextToExecutiveHtml(body: string): string {
         ${paragraphs}
       </div>
     </div>
+    ${trackingImgHtml}
   </body>
 </html>`;
 }
@@ -252,6 +261,7 @@ export async function sendB2BProposalEmail(params: {
   body: string;
   uploadDir: string;
   attachPinnedPdf?: boolean;
+  trackingPixelUrl?: string | null;
   env?: Record<string, string | undefined>;
   fetchFn?: typeof fetch;
 }): Promise<{
@@ -279,7 +289,7 @@ export async function sendB2BProposalEmail(params: {
   }
 
   const ccList = parseCcList(params.cc);
-  const html = plainTextToExecutiveHtml(body);
+  const html = plainTextToExecutiveHtml(body, params.trackingPixelUrl);
 
   let attachmentBuffer: Buffer | null = null;
   let attachedFilename: string | null = null;

@@ -8,8 +8,12 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import type {
+  B2BDeliveryTransport,
+  B2BFollowUpCampaign,
   B2BProspect,
   B2BProspectionAttachmentConfig,
+  B2BTrackedDeliveryRecord,
+  B2BTrackingSummaryResponse,
 } from '../types/domain';
 import {
   buildProspectDocumentId,
@@ -72,6 +76,8 @@ export interface B2BSendEmailResult {
   messageId: string;
   sentAt: string;
   attachedFilename: string | null;
+  trackingToken?: string;
+  trackingPixelActive?: boolean;
 }
 
 export interface B2BTestEmailResult {
@@ -83,8 +89,10 @@ export interface B2BTestEmailResult {
 }
 
 const B2B_PROSPECTS_COLLECTION = 'b2bProspects';
+const B2B_CAMPAIGNS_COLLECTION = 'b2bFollowUpCampaigns';
 const B2B_CONFIG_COLLECTION = 'b2bProspectionConfig';
 const MAX_PROSPECTS_QUERY = 300;
+const MAX_CAMPAIGNS_QUERY = 50;
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -285,12 +293,149 @@ export async function removePinnedB2BPdf(): Promise<void> {
   }
 }
 
+export async function fetchB2BFollowUpCampaigns(): Promise<B2BFollowUpCampaign[]> {
+  if (isDevE2eActive()) {
+    const raw = (getDevE2eDataset()[B2B_CAMPAIGNS_COLLECTION] || []) as B2BFollowUpCampaign[];
+    return [...raw].sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+  }
+
+  const boundedSnap = await safeGetDocs(
+    query(collection(db, B2B_CAMPAIGNS_COLLECTION), limit(MAX_CAMPAIGNS_QUERY)),
+  );
+  return boundedSnap.docs
+    .map((d) => ({ ...(d.data() as B2BFollowUpCampaign), id: d.id }))
+    .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+}
+
+export async function saveB2BFollowUpCampaign(
+  campaign: B2BFollowUpCampaign,
+): Promise<B2BFollowUpCampaign> {
+  const now = new Date().toISOString();
+  const safeId = String(campaign.id || `camp_${Date.now()}`)
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 128);
+  const sanitizedSteps = (campaign.etapas || []).slice(0, 5).map((step, idx) => ({
+    ordem: idx + 1,
+    titulo: String(step.titulo || `Etapa ${idx + 1}`).trim().slice(0, 120) || `Etapa ${idx + 1}`,
+    diasAposAnterior: Math.max(0, Math.min(60, Math.round(Number(step.diasAposAnterior) || 0))),
+    assuntoTemplate: String(step.assuntoTemplate || 'Alianza B2B · {{empresa}}').trim().slice(0, 260),
+    corpoTemplate: String(step.corpoTemplate || '').trim().slice(0, 12000),
+  }));
+
+  if (sanitizedSteps.length === 0) {
+    throw new Error('A campanha precisa ter ao menos 1 etapa de cadência.');
+  }
+
+  const normalized: B2BFollowUpCampaign = {
+    id: safeId,
+    nome: String(campaign.nome || 'Campanha B2B').trim().slice(0, 180),
+    ...(campaign.descricao?.trim()
+      ? { descricao: campaign.descricao.trim().slice(0, 400) }
+      : {}),
+    status:
+      campaign.status === 'pausada' || campaign.status === 'concluida'
+        ? campaign.status
+        : 'ativa',
+    regiaoAlvo: String(campaign.regiaoAlvo || 'Todas').trim().slice(0, 160) || 'Todas',
+    nichoAlvo: String(campaign.nichoAlvo || 'Todos').trim().slice(0, 140) || 'Todos',
+    anexarPdfInstitucional: Boolean(campaign.anexarPdfInstitucional),
+    intervaloEntreEnviosSeg: Math.max(
+      5,
+      Math.min(120, Math.round(Number(campaign.intervaloEntreEnviosSeg) || 10)),
+    ),
+    pararAoResponder: campaign.pararAoResponder !== false,
+    etapas: sanitizedSteps,
+    totalEnviados: Math.max(0, Math.min(100000, Math.round(Number(campaign.totalEnviados) || 0))),
+    totalAberturasUnicas: Math.max(
+      0,
+      Math.min(100000, Math.round(Number(campaign.totalAberturasUnicas) || 0)),
+    ),
+    totalAberturas: Math.max(0, Math.min(500000, Math.round(Number(campaign.totalAberturas) || 0))),
+    ...(campaign.ultimoDisparoEm ? { ultimoDisparoEm: campaign.ultimoDisparoEm.slice(0, 64) } : {}),
+    createdBy: String(campaign.createdBy || 'admin').trim().slice(0, 200) || 'admin',
+    createdAt: campaign.createdAt || now,
+    updatedAt: now,
+  };
+
+  const payload = stripUndefined(normalized as unknown as Record<string, unknown>);
+
+  if (isDevE2eActive()) {
+    devE2eSaveDocument(B2B_CAMPAIGNS_COLLECTION, safeId, payload, false);
+    return normalized;
+  }
+
+  await setDoc(doc(db, B2B_CAMPAIGNS_COLLECTION, safeId), payload, { merge: false });
+  return normalized;
+}
+
+export async function deleteB2BFollowUpCampaign(campaignId: string): Promise<void> {
+  if (isDevE2eActive()) {
+    devE2eDeleteDocument(B2B_CAMPAIGNS_COLLECTION, campaignId);
+    return;
+  }
+  await deleteDoc(doc(db, B2B_CAMPAIGNS_COLLECTION, campaignId));
+}
+
+export async function fetchB2BTrackingSummary(): Promise<B2BTrackingSummaryResponse> {
+  if (isDevE2eActive()) {
+    return {
+      ok: true,
+      totals: { sentCount: 0, uniqueOpens: 0, totalOpens: 0, openRatePct: 0 },
+      campaigns: {},
+      recentDeliveries: [],
+    };
+  }
+  const headers = await getAuthHeaders(false);
+  const res = await fetch('/api/b2b/tracking/summary', { headers });
+  return parseJsonOrThrow<B2BTrackingSummaryResponse>(res);
+}
+
+export async function registerB2BAssistedDelivery(params: {
+  campaignId?: string;
+  campaignName?: string;
+  prospectId?: string;
+  prospectName?: string;
+  prospectEmpresa?: string;
+  to: string;
+  subject: string;
+  stepOrder?: number;
+  stepTitle?: string;
+  transport: B2BDeliveryTransport;
+}): Promise<{ ok: true; record: B2BTrackedDeliveryRecord }> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/tracking/register', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(params),
+  });
+  return parseJsonOrThrow<{ ok: true; record: B2BTrackedDeliveryRecord }>(res);
+}
+
+export async function triggerB2BTestOpenEvent(
+  token: string,
+): Promise<{ ok: true; record: B2BTrackedDeliveryRecord }> {
+  const headers = await getAuthHeaders(true);
+  const res = await fetch('/api/b2b/tracking/test-open', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ token }),
+  });
+  return parseJsonOrThrow<{ ok: true; record: B2BTrackedDeliveryRecord }>(res);
+}
+
 export async function sendB2BEmailViaServer(params: {
   to: string;
   cc?: string;
   subject: string;
   body: string;
   attachPinnedPdf: boolean;
+  campaignId?: string;
+  campaignName?: string;
+  prospectId?: string;
+  prospectName?: string;
+  prospectEmpresa?: string;
+  stepOrder?: number;
+  stepTitle?: string;
 }): Promise<B2BSendEmailResult> {
   const headers = await getAuthHeaders(true);
   const res = await fetch('/api/b2b/send', {

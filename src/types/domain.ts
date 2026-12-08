@@ -1418,8 +1418,96 @@ export interface B2BProspect {
   partnerIdConvertido?: string;
   notasInternas?: string;
   followUpCount?: number;
+  campaignId?: string;
+  campaignName?: string;
+  cadenceStep?: number;
+  lastTrackingToken?: string;
+  openedAt?: string;
+  openCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export type B2BFollowUpCampaignStatus = 'ativa' | 'pausada' | 'concluida';
+
+export interface B2BFollowUpStep {
+  ordem: number;
+  titulo: string;
+  diasAposAnterior: number;
+  assuntoTemplate: string;
+  corpoTemplate: string;
+}
+
+export interface B2BFollowUpCampaign {
+  id: string;
+  nome: string;
+  descricao?: string;
+  status: B2BFollowUpCampaignStatus;
+  regiaoAlvo: string;
+  nichoAlvo: string;
+  anexarPdfInstitucional: boolean;
+  intervaloEntreEnviosSeg: number;
+  pararAoResponder: boolean;
+  etapas: B2BFollowUpStep[];
+  totalEnviados: number;
+  totalAberturasUnicas: number;
+  totalAberturas: number;
+  ultimoDisparoEm?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface B2BTrackedDeliveryRecord {
+  token: string;
+  campaignId: string;
+  campaignName: string;
+  prospectId: string;
+  prospectName: string;
+  prospectEmpresa: string;
+  to: string;
+  subject: string;
+  stepOrder: number;
+  stepTitle: string;
+  transport: B2BDeliveryTransport;
+  sentAt: string;
+  openCount: number;
+  firstOpenedAt?: string;
+  lastOpenedAt?: string;
+  lastClientFamily?: string;
+}
+
+export interface B2BCampaignStepStats {
+  stepOrder: number;
+  stepTitle: string;
+  sentCount: number;
+  uniqueOpens: number;
+  totalOpens: number;
+  openRatePct: number;
+}
+
+export interface B2BCampaignTrackingStats {
+  campaignId: string;
+  campaignName: string;
+  sentCount: number;
+  uniqueOpens: number;
+  totalOpens: number;
+  openRatePct: number;
+  lastSentAt?: string;
+  lastOpenedAt?: string;
+  byStep: B2BCampaignStepStats[];
+}
+
+export interface B2BTrackingSummaryResponse {
+  ok: boolean;
+  totals: {
+    sentCount: number;
+    uniqueOpens: number;
+    totalOpens: number;
+    openRatePct: number;
+  };
+  campaigns: Record<string, B2BCampaignTrackingStats>;
+  recentDeliveries: B2BTrackedDeliveryRecord[];
 }
 
 export interface B2BProspectionAttachmentConfig {

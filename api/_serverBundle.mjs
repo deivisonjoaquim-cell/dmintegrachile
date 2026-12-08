@@ -1,11 +1,11 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import crypto4 from "node:crypto";
-import fs8 from "node:fs";
+import crypto5 from "node:crypto";
+import fs9 from "node:fs";
 import http from "node:http";
 import os2 from "node:os";
-import path8 from "node:path";
+import path9 from "node:path";
 import zlib from "node:zlib";
 import multer from "multer";
 
@@ -7878,6 +7878,24 @@ var MANDATORY_B2B_SIGNATURE = [
   "WhatsApp: +55 (21) 99872-3702",
   "dmintegrachile.vercel.app"
 ].join("\n");
+var CHILE_REGION_PRESETS = [
+  "Regi\xF3n de La Araucan\xEDa (Villarrica, Puc\xF3n, Temuco)",
+  "Regi\xF3n de Los Lagos (Puerto Varas, Puerto Montt, Chilo\xE9)",
+  "Regi\xF3n Metropolitana (Santiago, Las Condes, Providencia)",
+  "Regi\xF3n de Valpara\xEDso (Vi\xF1a del Mar, Conc\xF3n, Valpara\xEDso)",
+  "Regi\xF3n del Biob\xEDo (Concepci\xF3n, San Pedro de la Paz)",
+  "Regi\xF3n de Coquimbo (La Serena, Coquimbo)",
+  "Regi\xF3n de Los R\xEDos (Valdivia)"
+];
+var CHILE_NICHE_PRESETS = [
+  "Corredoras de Propiedades",
+  "Gesti\xF3n Inmobiliaria",
+  "Contabilidad y Creaci\xF3n de Empresas (SpA)",
+  "Relocation y Asesor\xEDa a Extranjeros",
+  "Seguros de Salud y Viaje",
+  "Reclutamiento y Selecci\xF3n (RR.HH.)",
+  "Estudios Jur\xEDdicos"
+];
 var BLOCKED_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
   "example.com",
   "example.cl",
@@ -8008,6 +8026,98 @@ function ensureMandatoryB2BSignature(rawBody) {
   return `${stripped}
 
 ${MANDATORY_B2B_SIGNATURE}`;
+}
+function buildSpanishFollowUpB2BEmail(input) {
+  const empresa = input.empresa.trim();
+  const responsavel = (input.responsavel || "").trim();
+  const regiao = input.regiao.trim() || "Chile";
+  const hasNamedPerson = responsavel.length >= 2 && !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(
+    responsavel
+  );
+  const greeting = hasNamedPerson ? `Estimado/a ${responsavel},` : `Estimado equipo de ${empresa},`;
+  const subject = `Seguimiento \xB7 Alianza B2B sin costo en ${regiao} (D&M Integra Chile & ${empresa})`;
+  const body = [
+    greeting,
+    "",
+    `Espero que se encuentren muy bien. Retomo brevemente mi correo anterior para saber si tuvieron oportunidad de revisar nuestra propuesta de alianza de Referidos Seleccionados y Rec\xEDprocos para atender a clientes brasile\xF1os que se est\xE1n trasladando a ${regiao}.`,
+    "",
+    "Solo para resumir en dos l\xEDneas:",
+    "\u2022 Sin costo de incorporaci\xF3n ni exclusividad, manteniendo 100% de su autonom\xEDa comercial y tarifaria.",
+    "\u2022 Nosotros nos encargamos exclusivamente de la parte migratoria (SERMIG y RUT) y derivamos clientes ya precalificados hacia su equipo.",
+    "",
+    "Pueden revisar nuestra vitrina de aliados en https://dmintegrachile.vercel.app/parceiros o confirmar inter\xE9s directamente en https://dmintegrachile.vercel.app/seja-parceiro.",
+    "",
+    "\xBFLes acomodar\xEDa una llamada breve de 10 minutos esta semana o prefieren que les env\xEDe alg\xFAn detalle adicional por aqu\xED?",
+    "",
+    MANDATORY_B2B_SIGNATURE
+  ].join("\n");
+  return { subject, body };
+}
+var B2B_CAMPAIGN_PLAYBOOKS = [
+  {
+    id: "sul_imobiliario",
+    titulo: "Sul do Chile \xB7 Imobili\xE1rias & Relocation",
+    resumo: "Corredoras em Villarrica/Puc\xF3n e Puerto Varas + gest\xE3o imobili\xE1ria",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 }
+    ]
+  },
+  {
+    id: "santiago_corporativo",
+    titulo: "Santiago \xB7 Contabilidade SpA & Jur\xEDdico",
+    resumo: "Escrit\xF3rios cont\xE1beis e jur\xEDdicos para investidores e empresas",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 5 }
+    ]
+  },
+  {
+    id: "litoral_relocation",
+    titulo: "Vi\xF1a del Mar & Valpara\xEDso \xB7 Moradia & Sa\xFAde",
+    resumo: "Imobili\xE1rias e corretoras de seguros de sa\xFAde no litoral central",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 4 }
+    ]
+  },
+  {
+    id: "talento_rh",
+    titulo: "Talento & Carreira \xB7 Recrutamento no Chile",
+    resumo: "Consultorias de RR.HH. em Santiago e Concepci\xF3n para profissionais brasileiros",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 4 }
+    ]
+  }
+];
+function buildSpanishFollowUp2B2BEmail(input) {
+  const empresa = input.empresa.trim();
+  const responsavel = (input.responsavel || "").trim();
+  const regiao = input.regiao.trim() || "Chile";
+  const hasNamedPerson = responsavel.length >= 2 && !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(
+    responsavel
+  );
+  const greeting = hasNamedPerson ? `Estimado/a ${responsavel},` : `Estimado equipo de ${empresa},`;
+  const subject = `Cierre de consulta \xB7 Red de Aliados en ${regiao} (${empresa})`;
+  const body = [
+    greeting,
+    "",
+    `Les escribo por \xFAltima vez para no recargar su bandeja. Estamos cerrando el cupo de socios homologados en ${regiao} para derivar a clientes brasile\xF1os que buscan servicios de ${input.nicho.trim() || "su especialidad"} ya con su proceso migratorio encaminado.`,
+    "",
+    "Si hoy no es prioridad, no hay ning\xFAn inconveniente. En caso de que les interese evaluar la alianza sin costo ni exclusividad m\xE1s adelante, pueden dejar sus datos en 1 minuto aqu\xED:",
+    "https://dmintegrachile.vercel.app/seja-parceiro",
+    "",
+    "Muchas gracias por su tiempo y mucho \xE9xito en sus proyectos.",
+    "",
+    MANDATORY_B2B_SIGNATURE
+  ].join("\n");
+  return { subject, body };
+}
+function buildB2BDraftByStage(input) {
+  if (input.stage === "followup_1") return buildSpanishFollowUpB2BEmail(input);
+  if (input.stage === "followup_2") return buildSpanishFollowUp2B2BEmail(input);
+  return buildStandardSpanishB2BEmail(input);
 }
 
 // server/freeChileB2BSearch.ts
@@ -8880,17 +8990,25 @@ async function generateSpanishB2BDraft(params) {
   const responsavel = (params.responsavel || "").trim().slice(0, 140);
   const regiao = params.regiao.trim().slice(0, 140) || "Chile";
   const nicho = params.nicho.trim().slice(0, 120) || "Servicios Profesionales";
+  const stage = params.stage === "followup_1" || params.stage === "followup_2" ? params.stage : "initial";
+  const tone = params.tone === "consultivo" || params.tone === "direto" ? params.tone : "executivo";
   if (empresa.length < 2) {
     throw new Error("Nome da empresa obrigat\xF3rio para gerar o rascunho em espanhol.");
   }
-  const baseTemplate = buildStandardSpanishB2BEmail({
+  const baseTemplate = buildB2BDraftByStage({
     empresa,
     responsavel,
     regiao,
-    nicho
+    nicho,
+    stage
   });
+  const stageInstruction = stage === "followup_1" ? "ETAPA DA CAD\xCANCIA: 1\xBA FOLLOW-UP GENTIL (4\u20137 dias ap\xF3s o primeiro envio). Retome brevemente a proposta anterior em 2\u20133 par\xE1grafos curtos, reforce aus\xEAncia de custo/exclusividade e convide para uma conversa r\xE1pida de 10 minutos." : stage === "followup_2" ? "ETAPA DA CAD\xCANCIA: 2\xBA FOLLOW-UP / ENCERRAMENTO ELEGANTE DE CICLO. Seja muito breve e respeitoso, avisando que este \xE9 o \xFAltimo contato para n\xE3o lotar a caixa de entrada e deixando o link de cadastro (https://dmintegrachile.vercel.app/seja-parceiro) aberto caso tenham interesse futuro." : "ETAPA DA CAD\xCANCIA: 1\xBA CONTATO DE PROSPEC\xC7\xC3O B2B. Apresente a proposta de alian\xE7a de Referidos Seleccionados y Rec\xEDprocos de forma clara e estruturada.";
+  const toneInstruction = tone === "consultivo" ? "TOM: Consultivo e pr\xF3ximo, valorizando sinergia bilateral e experi\xEAncia das fam\xEDlias brasileiras chegando ao Chile." : tone === "direto" ? "TOM: Direto, ultra-objetivo e conciso (m\xE1ximo ~140 palavras antes da assinatura), ideal para executivos ocupados." : "TOM: Executivo institucional, s\xF3brio, cordial e persuasivo em espanhol chileno/neutro corporativo.";
   const prompt = `
-Redija um e-mail B2B formal, cordial, conciso e persuasivo em ESPANHOL CHILENO / NEUTRO corporativo para apresentar a D&M Integra Chile \u2013 Relocation & Assessoria a uma potencial empresa parceira no Chile.
+Redija um e-mail B2B em ESPANHOL CHILENO / NEUTRO corporativo para apresentar a D&M Integra Chile \u2013 Relocation & Assessoria a uma potencial empresa parceira no Chile.
+
+${stageInstruction}
+${toneInstruction}
 
 Dados do destinat\xE1rio:
 - Empresa: ${empresa}
@@ -8901,15 +9019,13 @@ ${params.siteOuRede ? `- Site/Rede: ${params.siteOuRede}` : ""}
 
 PONTOS OBRIGAT\xD3RIOS QUE DEVEM CONSTAR NO CORPO:
 1. Sauda\xE7\xE3o personalizada para ${responsavel || `el equipo de ${empresa}`} mencionando brevemente a atua\xE7\xE3o em ${regiao} (${nicho}).
-2. Apresenta\xE7\xE3o da "D&M Integra Chile \u2013 Relocation & Assessoria".
-3. Modelo de "Referidos Seleccionados y Rec\xEDprocos":
+2. Apresenta\xE7\xE3o da "D&M Integra Chile \u2013 Relocation & Assessoria" e do modelo de "Referidos Seleccionados y Rec\xEDprocos":
    - Foco exclusivo de D&M Integra Chile em assessoria migrat\xF3ria (SERMIG e RUT), sem competir com o servi\xE7o do parceiro.
    - Clientes brasileiros precalificados pelo nosso ecossistema digital.
    - Incorpora\xE7\xE3o sem custo e 100% de autonomia comercial e tarif\xE1ria.
-   - Conformidade rigorosa com LGPD (Brasil) e Ley 19.628 (Chile).
-   - Perfil verificado na vitrine: https://dmintegrachile.vercel.app/parceiros
-   - Chamada \xE0 a\xE7\xE3o (CTA) com men\xE7\xE3o ao PDF institucional anexado e link de cadastro: https://dmintegrachile.vercel.app/seja-parceiro
-4. Finalizar EXATAMENTE com a assinatura fixa abaixo (sem alterar nenhuma linha):
+   - Conformidade com LGPD (Brasil) e Ley 19.628 (Chile).
+   - Links institucionais: https://dmintegrachile.vercel.app/parceiros e https://dmintegrachile.vercel.app/seja-parceiro
+3. Finalizar EXATAMENTE com a assinatura fixa abaixo (sem alterar nenhuma linha):
 ${MANDATORY_B2B_SIGNATURE}
 
 Retorne EXCLUSIVAMENTE um objeto JSON v\xE1lido (sem markdown) no formato:
@@ -9097,13 +9213,15 @@ function parseSenderNameAndEmail(rawFrom) {
 function escapeHtml2(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-function plainTextToExecutiveHtml(body) {
+function plainTextToExecutiveHtml(body, trackingPixelUrl) {
   const escaped = escapeHtml2(body);
   const linked = escaped.replace(
     /(https?:\/\/[^\s<]+?)([.,;:!?)]*(?=\s|$|<))/g,
     '<a href="$1" style="color:#0F3D91;text-decoration:underline;">$1</a>$2'
   );
   const paragraphs = linked.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px 0;line-height:1.65;">${p.replace(/\n/g, "<br/>")}</p>`).join("");
+  const safePixelUrl = typeof trackingPixelUrl === "string" && /^https?:\/\/[^\s"'<>]+$/.test(trackingPixelUrl.trim()) ? escapeHtml2(trackingPixelUrl.trim()) : "";
+  const trackingImgHtml = safePixelUrl ? `<img src="${safePixelUrl}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0;" />` : "";
   return `<!doctype html>
 <html lang="es">
   <body style="margin:0;padding:24px;background:#f8fafc;font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;font-size:14px;">
@@ -9113,6 +9231,7 @@ function plainTextToExecutiveHtml(body) {
         ${paragraphs}
       </div>
     </div>
+    ${trackingImgHtml}
   </body>
 </html>`;
 }
@@ -9140,7 +9259,7 @@ async function sendB2BProposalEmail(params) {
     throw new Error("Preencha assunto e corpo da proposta antes de enviar.");
   }
   const ccList = parseCcList(params.cc);
-  const html = plainTextToExecutiveHtml(body);
+  const html = plainTextToExecutiveHtml(body, params.trackingPixelUrl);
   let attachmentBuffer = null;
   let attachedFilename = null;
   if (params.attachPinnedPdf !== false) {
@@ -9324,15 +9443,407 @@ async function sendB2BTestEmail(params) {
   };
 }
 
+// server/b2bTrackingStore.ts
+import crypto4 from "node:crypto";
+import fs8 from "node:fs";
+import path8 from "node:path";
+
+// src/utils/b2bCadenceEngine.ts
+var B2B_CADENCE_PRESETS = [
+  {
+    id: "preset_alianza_completa",
+    nome: "Alian\xE7a Parceiros Chile \xB7 3 Etapas (D+0, D+3, D+7)",
+    descricao: "Sequ\xEAncia completa: apresenta\xE7\xE3o executiva da ponte Brasil\u2013Chile, refor\xE7o de valor ap\xF3s 3 dias e encerramento gentil ap\xF3s 7 dias.",
+    regiaoAlvo: "Todas",
+    nichoAlvo: "Todos",
+    anexarPdfInstitucional: true,
+    intervaloEntreEnviosSeg: 10,
+    pararAoResponder: true,
+    etapas: [
+      {
+        ordem: 1,
+        titulo: "1\xBA Contato \xB7 Apresenta\xE7\xE3o Institucional",
+        diasAposAnterior: 0,
+        assuntoTemplate: "Propuesta de Alianza Estrat\xE9gica en {{regiao}} \xB7 {{empresa}} & D&M Integra Chile",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Es un gusto saludarles. Me pongo en contacto en representaci\xF3n de D&M Integra Chile, consultora especializada en regularizaci\xF3n migratoria (SERMIG), visas y relocalizaci\xF3n de familias e inversionistas brasile\xF1os que se establecen en {{regiao}}.",
+          "",
+          "Nuestro trabajo se enfoca exclusivamente en el \xE1rea migratoria y documental. Por ello, estructuramos una red de aliados homologados en {{nicho}} para derivar clientes brasile\xF1os calificados que llegan a Chile buscando servicios confiables y transparentes.",
+          "",
+          "La alianza funciona bajo un modelo de puente comercial directo, sin costos de adhesi\xF3n ni exclusividad, en estricto cumplimiento de la LGPD de Brasil y la Ley 19.628 de Chile:",
+          "- Red de aliados: https://dmintegrachile.vercel.app/parceiros",
+          "- Registro breve de socios: https://dmintegrachile.vercel.app/seja-parceiro",
+          "",
+          "\xBFTendr\xEDan disponibilidad para una breve conversaci\xF3n de 15 minutos esta semana para evaluar c\xF3mo conectar nuestros flujos en {{regiao}}?",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      },
+      {
+        ordem: 2,
+        titulo: "Follow-up #1 \xB7 Refor\xE7o de Valor",
+        diasAposAnterior: 3,
+        assuntoTemplate: "Seguimiento \xB7 Alianza para clientes brasile\xF1os en {{regiao}} ({{empresa}})",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Retomo brevemente mi mensaje anterior por si qued\xF3 enterrado entre sus correos de la semana. En D&M Integra Chile acompa\xF1amos semanalmente a familias y profesionales brasile\xF1os que llegan a {{regiao}} con presupuesto definido y proceso migratorio ordenado.",
+          "",
+          "En {{empresa}} vemos un perfil muy alineado para atender a estos clientes en {{nicho}}, con contrataci\xF3n directa y sin ning\xFAn costo fijo para ustedes.",
+          "",
+          "Si desean revisar c\xF3mo funciona nuestra red o conversar 10 minutos por videollamada, basta responder a este correo o completar el registro r\xE1pido aqu\xED:",
+          "https://dmintegrachile.vercel.app/seja-parceiro",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      },
+      {
+        ordem: 3,
+        titulo: "Follow-up #2 \xB7 Encerramento Gentil",
+        diasAposAnterior: 4,
+        assuntoTemplate: "Cierre de consulta \xB7 Red de Aliados en {{regiao}} ({{empresa}})",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Les escribo un \xFAltimo mensaje breve para no saturar su bandeja. Estamos consolidando el grupo de aliados homologados en {{regiao}} para el \xE1rea de {{nicho}} de este trimestre.",
+          "",
+          "Si hoy no es el momento adecuado, no hay ning\xFAn inconveniente. Dejo a disposici\xF3n nuestro portal de socios por si en el futuro desean sumarse a la red de derivaci\xF3n sin costo ni exclusividad:",
+          "https://dmintegrachile.vercel.app/seja-parceiro",
+          "",
+          "Muchas gracias por su tiempo y mucho \xE9xito con sus proyectos en {{empresa}}.",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      }
+    ]
+  },
+  {
+    id: "preset_reativacao_enviados",
+    nome: "Reativa\xE7\xE3o de Prospects Sem Retorno \xB7 2 Toques",
+    descricao: "Ideal para empresas que j\xE1 receberam o 1\xBA e-mail: dispara follow-up consultivo ap\xF3s 4 dias e fechamento educado ap\xF3s mais 5 dias.",
+    regiaoAlvo: "Todas",
+    nichoAlvo: "Todos",
+    anexarPdfInstitucional: false,
+    intervaloEntreEnviosSeg: 12,
+    pararAoResponder: true,
+    etapas: [
+      {
+        ordem: 1,
+        titulo: "Follow-up Consultivo (D+4)",
+        diasAposAnterior: 4,
+        assuntoTemplate: "Hola {{primeiro_nome}} \xB7 Alianza Brasil\u2013Chile con {{empresa}}",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Espero que est\xE9n teniendo una excelente semana en {{regiao}}. Solo paso a confirmar si pudieron ver nuestra propuesta de alianza comercial para derivar clientes brasile\xF1os interesados en {{nicho}}.",
+          "",
+          "No tiene costo de suscripci\xF3n ni exclusividad: nuestro rol es \xFAnicamente construir el puente con clientes que ya vienen preparando su residencia en Chile junto a D&M Integra Chile.",
+          "",
+          "\xBFLes gustar\xEDa que les env\xEDe m\xE1s detalles o agendemos 10 minutos por Google Meet?",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      },
+      {
+        ordem: 2,
+        titulo: "\xDAltimo Contato Executivo (D+9)",
+        diasAposAnterior: 5,
+        assuntoTemplate: "\xDAltimo seguimiento \xB7 Red de Aliados {{regiao}}",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Cierro por ahora este hilo para respetar su tiempo. Si m\xE1s adelante {{empresa}} desea recibir derivaciones calificadas de familias brasile\xF1as en {{regiao}}, nuestro canal queda abierto en:",
+          "https://dmintegrachile.vercel.app/seja-parceiro",
+          "",
+          "Un saludo cordial y mucho \xE9xito.",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      }
+    ]
+  },
+  {
+    id: "preset_imobiliarias_sul",
+    nome: "Imobili\xE1rias & Relocation \xB7 Sul do Chile",
+    descricao: "Cad\xEAncia focada em corretoras de im\xF3veis que atendem fam\xEDlias brasileiras buscando moradia e investimento no Sul do Chile.",
+    regiaoAlvo: "Todas",
+    nichoAlvo: "Corredoras de Propiedades",
+    anexarPdfInstitucional: true,
+    intervaloEntreEnviosSeg: 10,
+    pararAoResponder: true,
+    etapas: [
+      {
+        ordem: 1,
+        titulo: "1\xBA Contato \xB7 Fam\xEDlias Brasileiras em Busca de Im\xF3vel",
+        diasAposAnterior: 0,
+        assuntoTemplate: "Clientes brasile\xF1os buscando arriendo y compra en {{regiao}} \xB7 {{empresa}}",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "En D&M Integra Chile asesoramos integralmente a familias e inversionistas brasile\xF1os en su visa y llegada a {{regiao}}. Uno de los primeros requerimientos de nuestros clientes es contar con una corredora local seria y transparente.",
+          "",
+          "Nos gustar\xEDa presentarles nuestra Red de Aliados Homologados para conectar a {{empresa}} con clientes brasile\xF1os que ya avanzan con su documentaci\xF3n migratoria y respaldo financiero:",
+          "https://dmintegrachile.vercel.app/parceiros",
+          "",
+          "\xBFPodemos coordinar una breve llamada esta semana?",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      },
+      {
+        ordem: 2,
+        titulo: "Follow-up \xB7 Portf\xF3lio & Pr\xF3ximo Passo",
+        diasAposAnterior: 4,
+        assuntoTemplate: "Re: Clientes brasile\xF1os en {{regiao}} \xB7 {{empresa}}",
+        corpoTemplate: [
+          "{{saudacao}},",
+          "",
+          "Retomo nuestro correo anterior sobre la derivaci\xF3n de familias brasile\xF1as que buscan arriendo anual o inversi\xF3n inmobiliaria en {{regiao}}.",
+          "",
+          "El ingreso a la red de aliados no tiene costo fijo y toda contrataci\xF3n ocurre directamente entre el cliente y {{empresa}}. Si desean sumarse, pueden dejar sus datos aqu\xED:",
+          "https://dmintegrachile.vercel.app/seja-parceiro",
+          "",
+          MANDATORY_B2B_SIGNATURE
+        ].join("\n")
+      }
+    ]
+  }
+];
+function computeOpenRatePercentage(uniqueOpens, sentCount) {
+  if (!Number.isFinite(sentCount) || sentCount <= 0) return 0;
+  const clampedUnique = Math.max(0, Math.min(sentCount, Number(uniqueOpens) || 0));
+  return Math.round(clampedUnique / sentCount * 1e3) / 10;
+}
+
+// server/b2bTrackingStore.ts
+var TRACKING_SUBDIR = "b2b-tracking";
+var TRACKING_FILENAME = "tracking-events.json";
+var MAX_STORED_RECORDS = 5e3;
+var TOKEN_PATTERN = /^[A-Za-z0-9_-]{12,64}$/;
+var TRANSPARENT_1X1_GIF_BUFFER = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64"
+);
+function isValidTrackingToken(token) {
+  return typeof token === "string" && TOKEN_PATTERN.test(token);
+}
+function generateTrackingToken() {
+  return crypto4.randomBytes(18).toString("base64url");
+}
+function classifyMailClientFamily(userAgent) {
+  const ua = String(userAgent || "").toLowerCase();
+  if (!ua) return "Cliente de E-mail";
+  if (ua.includes("googleimageproxy")) return "Gmail";
+  if (ua.includes("applewebkit") && (ua.includes("iphone") || ua.includes("ipad") || ua.includes("mac os"))) {
+    return "Apple Mail";
+  }
+  if (ua.includes("outlook") || ua.includes("microsoft") || ua.includes("ms-office")) {
+    return "Outlook";
+  }
+  if (ua.includes("yahoo") || ua.includes("yimg")) return "Yahoo Mail";
+  if (ua.includes("thunderbird")) return "Thunderbird";
+  if (ua.includes("dm-admin-test")) return "Teste do Painel";
+  return "Web / Desktop";
+}
+function getTrackingPaths(uploadDir) {
+  const dir = path8.resolve(uploadDir, TRACKING_SUBDIR);
+  try {
+    fs8.mkdirSync(dir, { recursive: true });
+  } catch {
+  }
+  const filePath = assertPathInsideBaseDir(path8.join(dir, TRACKING_FILENAME), dir);
+  const tmpPath = assertPathInsideBaseDir(path8.join(dir, `${TRACKING_FILENAME}.tmp`), dir);
+  return { dir, filePath, tmpPath };
+}
+function readTrackingStore(uploadDir) {
+  const { filePath } = getTrackingPaths(uploadDir);
+  if (!fs8.existsSync(filePath)) {
+    return { version: 1, records: [] };
+  }
+  try {
+    const raw = JSON.parse(fs8.readFileSync(filePath, "utf8"));
+    const records = Array.isArray(raw.records) ? raw.records.filter(
+      (item) => Boolean(item) && typeof item.token === "string" && isValidTrackingToken(item.token)
+    ) : [];
+    return { version: 1, records };
+  } catch {
+    return { version: 1, records: [] };
+  }
+}
+function writeTrackingStore(uploadDir, store) {
+  const { filePath, tmpPath } = getTrackingPaths(uploadDir);
+  const bounded = {
+    version: 1,
+    records: store.records.slice(-MAX_STORED_RECORDS)
+  };
+  try {
+    fs8.writeFileSync(tmpPath, JSON.stringify(bounded, null, 2), "utf8");
+    fs8.renameSync(tmpPath, filePath);
+  } catch {
+  }
+}
+function buildSafePublicTrackingPixelUrl(params) {
+  if (!isValidTrackingToken(params.token)) return null;
+  const env = params.env ?? process.env;
+  const configuredBase = (env.APP_PUBLIC_URL || env.PUBLIC_APP_URL || env.APP_URL || "").trim().replace(/\/+$/, "");
+  let baseUrl = "";
+  if (configuredBase) {
+    try {
+      const parsed = new URL(configuredBase);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        baseUrl = `${parsed.protocol}//${parsed.host}`;
+      }
+    } catch {
+      baseUrl = "";
+    }
+  }
+  if (!baseUrl && params.requestHost) {
+    const cleanHost = String(params.requestHost).trim().toLowerCase();
+    if (/^[a-z0-9.-]+(?::\d{1,5})?$/.test(cleanHost)) {
+      const cleanProto = params.requestProtocol === "http" && (cleanHost.startsWith("localhost") || cleanHost.startsWith("127.0.0.1")) ? "http" : "https";
+      baseUrl = `${cleanProto}://${cleanHost}`;
+    }
+  }
+  if (!baseUrl) return null;
+  return `${baseUrl}/api/b2b/track/open/${encodeURIComponent(params.token)}.gif`;
+}
+function registerB2BTrackedDelivery(uploadDir, input) {
+  const token = isValidTrackingToken(input.token) ? input.token : generateTrackingToken();
+  const record = {
+    token,
+    campaignId: String(input.campaignId || "avulso").trim().slice(0, 128) || "avulso",
+    campaignName: String(input.campaignName || "Disparo Direto (Est\xFAdio)").trim().slice(0, 180) || "Disparo Direto (Est\xFAdio)",
+    prospectId: String(input.prospectId || "").trim().slice(0, 128),
+    prospectName: String(input.prospectName || "Equipo Directivo").trim().slice(0, 160),
+    prospectEmpresa: String(input.prospectEmpresa || "").trim().slice(0, 200),
+    to: String(input.to || "").trim().toLowerCase().slice(0, 200),
+    subject: String(input.subject || "").trim().slice(0, 240),
+    stepOrder: Math.max(1, Math.min(5, Math.round(Number(input.stepOrder) || 1))),
+    stepTitle: String(input.stepTitle || "1\xBA Contato").trim().slice(0, 120),
+    transport: input.transport,
+    sentAt: input.sentAt || (/* @__PURE__ */ new Date()).toISOString(),
+    openCount: 0
+  };
+  const store = readTrackingStore(uploadDir);
+  const existingIdx = store.records.findIndex((r) => r.token === token);
+  if (existingIdx >= 0) {
+    store.records[existingIdx] = record;
+  } else {
+    store.records.push(record);
+  }
+  writeTrackingStore(uploadDir, store);
+  return record;
+}
+function recordB2BOpenEvent(uploadDir, token, userAgent, openedAtIso = (/* @__PURE__ */ new Date()).toISOString()) {
+  if (!isValidTrackingToken(token)) {
+    return { found: false };
+  }
+  const store = readTrackingStore(uploadDir);
+  const idx = store.records.findIndex((r) => r.token === token);
+  if (idx < 0) {
+    return { found: false };
+  }
+  const current = store.records[idx];
+  const updated = {
+    ...current,
+    openCount: Math.min(1e4, (current.openCount || 0) + 1),
+    firstOpenedAt: current.firstOpenedAt || openedAtIso,
+    lastOpenedAt: openedAtIso,
+    lastClientFamily: classifyMailClientFamily(userAgent)
+  };
+  store.records[idx] = updated;
+  writeTrackingStore(uploadDir, store);
+  return { found: true, record: updated };
+}
+function getB2BTrackingSummary(uploadDir) {
+  const store = readTrackingStore(uploadDir);
+  const campaignsMap = {};
+  let totalSent = 0;
+  let totalUniqueOpens = 0;
+  let totalOpens = 0;
+  for (const rec of store.records) {
+    totalSent += 1;
+    const isOpened = (rec.openCount || 0) > 0;
+    if (isOpened) totalUniqueOpens += 1;
+    totalOpens += rec.openCount || 0;
+    if (!campaignsMap[rec.campaignId]) {
+      campaignsMap[rec.campaignId] = {
+        campaignId: rec.campaignId,
+        campaignName: rec.campaignName,
+        sentCount: 0,
+        uniqueOpens: 0,
+        totalOpens: 0,
+        steps: /* @__PURE__ */ new Map()
+      };
+    }
+    const bucket = campaignsMap[rec.campaignId];
+    bucket.campaignName = rec.campaignName || bucket.campaignName;
+    bucket.sentCount += 1;
+    if (isOpened) bucket.uniqueOpens += 1;
+    bucket.totalOpens += rec.openCount || 0;
+    if (!bucket.lastSentAt || rec.sentAt > bucket.lastSentAt) {
+      bucket.lastSentAt = rec.sentAt;
+    }
+    if (rec.lastOpenedAt && (!bucket.lastOpenedAt || rec.lastOpenedAt > bucket.lastOpenedAt)) {
+      bucket.lastOpenedAt = rec.lastOpenedAt;
+    }
+    const stepKey = rec.stepOrder || 1;
+    const stepBucket = bucket.steps.get(stepKey) || {
+      stepOrder: stepKey,
+      stepTitle: rec.stepTitle || `Etapa ${stepKey}`,
+      sentCount: 0,
+      uniqueOpens: 0,
+      totalOpens: 0,
+      openRatePct: 0
+    };
+    stepBucket.sentCount += 1;
+    if (isOpened) stepBucket.uniqueOpens += 1;
+    stepBucket.totalOpens += rec.openCount || 0;
+    stepBucket.openRatePct = computeOpenRatePercentage(
+      stepBucket.uniqueOpens,
+      stepBucket.sentCount
+    );
+    bucket.steps.set(stepKey, stepBucket);
+  }
+  const campaigns = {};
+  for (const [id, b] of Object.entries(campaignsMap)) {
+    campaigns[id] = {
+      campaignId: b.campaignId,
+      campaignName: b.campaignName,
+      sentCount: b.sentCount,
+      uniqueOpens: b.uniqueOpens,
+      totalOpens: b.totalOpens,
+      openRatePct: computeOpenRatePercentage(b.uniqueOpens, b.sentCount),
+      lastSentAt: b.lastSentAt,
+      lastOpenedAt: b.lastOpenedAt,
+      byStep: Array.from(b.steps.values()).sort((a, bStep) => a.stepOrder - bStep.stepOrder)
+    };
+  }
+  const recentDeliveries = [...store.records].sort((a, b) => (b.sentAt || "").localeCompare(a.sentAt || "")).slice(0, 120);
+  return {
+    ok: true,
+    totals: {
+      sentCount: totalSent,
+      uniqueOpens: totalUniqueOpens,
+      totalOpens,
+      openRatePct: computeOpenRatePercentage(totalUniqueOpens, totalSent)
+    },
+    campaigns,
+    recentDeliveries
+  };
+}
+
 // server.ts
 var firebaseConfig2 = loadFirebaseServerConfig();
 var IS_VERCEL = Boolean(process.env.VERCEL);
 var PORT = Number(process.env.PORT || 3e3);
 var PROJECT_ID = firebaseConfig2.projectId;
 var DATABASE_ID = firebaseConfig2.firestoreDatabaseId || "(default)";
-var UPLOAD_DIR = IS_VERCEL ? path8.join(os2.tmpdir(), "dm-integra-uploads") : path8.resolve(process.cwd(), "uploads");
+var UPLOAD_DIR = IS_VERCEL ? path9.join(os2.tmpdir(), "dm-integra-uploads") : path9.resolve(process.cwd(), "uploads");
 try {
-  fs8.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs9.mkdirSync(UPLOAD_DIR, { recursive: true });
 } catch {
 }
 function getAdminEmails() {
@@ -9418,7 +9929,7 @@ async function verifyFirebaseIdToken(idToken) {
   if (!cert) {
     throw new Error("Chave de assinatura do token n\xE3o encontrada. Fa\xE7a login novamente.");
   }
-  const verifier = crypto4.createVerify("RSA-SHA256");
+  const verifier = crypto5.createVerify("RSA-SHA256");
   verifier.update(`${headerB64}.${payloadB64}`);
   verifier.end();
   const signature = Buffer.from(sigB64, "base64url");
@@ -9624,8 +10135,8 @@ var aiRouteDeps = {
 var storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
-    const ext = path8.extname(file.originalname).toLowerCase();
-    const safeBase = path8.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+    const ext = path9.extname(file.originalname).toLowerCase();
+    const safeBase = path9.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
     cb(null, `${Date.now()}_${safeBase}${ext}`);
   }
 });
@@ -10224,8 +10735,8 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
     if (req.file.mimetype === "image/svg+xml" || req.file.originalname.toLowerCase().endsWith(".svg")) {
       try {
         const safeSvgPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-        const rawSvg = fs8.readFileSync(safeSvgPath, "utf8");
-        fs8.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
+        const rawSvg = fs9.readFileSync(safeSvgPath, "utf8");
+        fs9.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
       } catch {
       }
       res.json({
@@ -10243,7 +10754,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
           inputPath: req.file.path,
           uploadDir: UPLOAD_DIR
         });
-        const originalBase = path8.basename(req.file.originalname, path8.extname(req.file.originalname));
+        const originalBase = path9.basename(req.file.originalname, path9.extname(req.file.originalname));
         res.json({
           url: processed.url,
           mobileUrl: processed.mobileUrl,
@@ -10260,7 +10771,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
       } catch (conversionErr) {
         try {
           const orphanPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-          if (fs8.existsSync(orphanPath)) fs8.unlinkSync(orphanPath);
+          if (fs9.existsSync(orphanPath)) fs9.unlinkSync(orphanPath);
         } catch {
         }
         const msg = conversionErr instanceof Error ? conversionErr.message : "Falha ao pr\xE9-processar a imagem enviada para WebP.";
@@ -10279,11 +10790,11 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
 });
 app.get("/api/media", requireAuth, requireRole(["admin", "consultor", "assistente"]), (_req, res) => {
   try {
-    const entries = fs8.readdirSync(UPLOAD_DIR, { withFileTypes: true });
+    const entries = fs9.readdirSync(UPLOAD_DIR, { withFileTypes: true });
     const items = entries.filter(
       (e) => e.isFile() && /\.(png|jpe?g|webp|svg|ico)$/i.test(e.name) && !e.name.toLowerCase().endsWith("-640w.webp")
     ).map((e) => {
-      const st = fs8.statSync(assertPathInsideBaseDir(path8.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
+      const st = fs9.statSync(assertPathInsideBaseDir(path9.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
       return {
         filename: e.name,
         url: `/uploads/${e.name}`,
@@ -10298,20 +10809,20 @@ app.get("/api/media", requireAuth, requireRole(["admin", "consultor", "assistent
   }
 });
 function deleteUploadedFileWithCompanion(rawFilename) {
-  const safeName = path8.basename(rawFilename || "");
+  const safeName = path9.basename(rawFilename || "");
   if (!safeName || safeName.includes("..") || safeName !== rawFilename) {
     throw new Error("Nome de arquivo inv\xE1lido.");
   }
-  const fullPath = assertPathInsideBaseDir(path8.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
-  if (!fs8.existsSync(fullPath)) {
+  const fullPath = assertPathInsideBaseDir(path9.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
+  if (!fs9.existsSync(fullPath)) {
     return false;
   }
-  fs8.unlinkSync(fullPath);
+  fs9.unlinkSync(fullPath);
   const companion = getCompanionMobileWebpFilename(safeName);
   if (companion) {
-    const companionPath = assertPathInsideBaseDir(path8.join(UPLOAD_DIR, companion), UPLOAD_DIR);
-    if (fs8.existsSync(companionPath)) {
-      fs8.unlinkSync(companionPath);
+    const companionPath = assertPathInsideBaseDir(path9.join(UPLOAD_DIR, companion), UPLOAD_DIR);
+    if (fs9.existsSync(companionPath)) {
+      fs9.unlinkSync(companionPath);
     }
   }
   return true;
@@ -10397,12 +10908,16 @@ app.post(
   asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
+      const stage = body.stage === "followup_1" || body.stage === "followup_2" ? body.stage : "initial";
+      const tone = body.tone === "consultivo" || body.tone === "direto" ? body.tone : "executivo";
       const result = await generateSpanishB2BDraft({
         empresa: typeof body.empresa === "string" ? body.empresa : "",
         responsavel: typeof body.responsavel === "string" ? body.responsavel : "",
         regiao: typeof body.regiao === "string" ? body.regiao : "Chile",
         nicho: typeof body.nicho === "string" ? body.nicho : "Servicios Profesionales",
-        siteOuRede: typeof body.siteOuRede === "string" ? body.siteOuRede : void 0
+        siteOuRede: typeof body.siteOuRede === "string" ? body.siteOuRede : void 0,
+        stage,
+        tone
       });
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -10477,6 +10992,89 @@ app.post(
     }
   })
 );
+var b2bTrackRateLimit = createBoundedRateLimiter({
+  windowMs: 60 * 1e3,
+  maxReqs: 240,
+  keyFn: (req) => req.ip || "anon",
+  errorMessage: "Muitas requisi\xE7\xF5es de rastreamento."
+});
+app.get("/api/b2b/track/open/:tokenFile", b2bTrackRateLimit, (req, res) => {
+  const rawParam = String(req.params.tokenFile || "").trim();
+  const token = rawParam.endsWith(".gif") ? rawParam.slice(0, -4) : rawParam;
+  if (isValidTrackingToken(token)) {
+    try {
+      recordB2BOpenEvent(UPLOAD_DIR, token, String(req.headers["user-agent"] || ""));
+    } catch {
+    }
+  }
+  res.status(200);
+  res.setHeader("Content-Type", "image/gif");
+  res.setHeader("Content-Length", String(TRANSPARENT_1X1_GIF_BUFFER.length));
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  res.end(TRANSPARENT_1X1_GIF_BUFFER);
+});
+app.get(
+  "/api/b2b/tracking/summary",
+  requireAuth,
+  requireRole(["admin"]),
+  (_req, res) => {
+    const summary = getB2BTrackingSummary(UPLOAD_DIR);
+    res.json(summary);
+  }
+);
+app.post(
+  "/api/b2b/tracking/register",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSendRateLimit,
+  (req, res) => {
+    const body = req.body || {};
+    const to = typeof body.to === "string" ? body.to.trim().toLowerCase() : "";
+    const subject = typeof body.subject === "string" ? body.subject.trim() : "";
+    if (!to || !subject) {
+      res.status(400).json({ error: "Destinat\xE1rio e assunto s\xE3o obrigat\xF3rios para registrar rastreamento." });
+      return;
+    }
+    const allowedTransports = /* @__PURE__ */ new Set(["smtp", "brevo", "resend", "gmail_web", "mailto"]);
+    const transport = typeof body.transport === "string" && allowedTransports.has(body.transport) ? body.transport : "gmail_web";
+    const record = registerB2BTrackedDelivery(UPLOAD_DIR, {
+      campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
+      campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
+      prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
+      prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
+      prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
+      to,
+      subject,
+      stepOrder: Number(body.stepOrder) || 1,
+      stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
+      transport
+    });
+    res.json({ ok: true, record });
+  }
+);
+app.post(
+  "/api/b2b/tracking/test-open",
+  requireAuth,
+  requireRole(["admin"]),
+  b2bSearchRateLimit,
+  (req, res) => {
+    const body = req.body || {};
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+    if (!isValidTrackingToken(token)) {
+      res.status(400).json({ error: "Token de rastreamento inv\xE1lido." });
+      return;
+    }
+    const result = recordB2BOpenEvent(UPLOAD_DIR, token, "dm-admin-test");
+    if (!result.found) {
+      res.status(404).json({ error: "Registro de envio n\xE3o encontrado para este token." });
+      return;
+    }
+    res.json({ ok: true, record: result.record });
+  }
+);
 app.post(
   "/api/b2b/send",
   requireAuth,
@@ -10485,15 +11083,42 @@ app.post(
   asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
+      const trackingToken = generateTrackingToken();
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+      const requestHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+      const trackingPixelUrl = buildSafePublicTrackingPixelUrl({
+        token: trackingToken,
+        requestProtocol: forwardedProto,
+        requestHost
+      });
       const result = await sendB2BProposalEmail({
         to: typeof body.to === "string" ? body.to : "",
         cc: typeof body.cc === "string" ? body.cc : void 0,
         subject: typeof body.subject === "string" ? body.subject : "",
         body: typeof body.body === "string" ? body.body : "",
         uploadDir: UPLOAD_DIR,
-        attachPinnedPdf: body.attachPinnedPdf !== false
+        attachPinnedPdf: body.attachPinnedPdf !== false,
+        trackingPixelUrl
       });
-      res.json(result);
+      registerB2BTrackedDelivery(UPLOAD_DIR, {
+        token: trackingToken,
+        campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
+        campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
+        prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
+        prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
+        prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
+        to: typeof body.to === "string" ? body.to : "",
+        subject: typeof body.subject === "string" ? body.subject : "",
+        stepOrder: Number(body.stepOrder) || 1,
+        stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
+        transport: result.transport,
+        sentAt: result.sentAt
+      });
+      res.json({
+        ...result,
+        trackingToken,
+        trackingPixelActive: Boolean(trackingPixelUrl)
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
       res.status(400).json({ error: message });
@@ -10513,7 +11138,7 @@ app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, asyncR
   }
   const wantsStream = req.headers["x-ai-progress"] === "1";
   const effectiveUser = req.authUser || {
-    uid: `anon_${crypto4.createHash("sha256").update(String(req.ip || "public")).digest("hex").slice(0, 12)}`,
+    uid: `anon_${crypto5.createHash("sha256").update(String(req.ip || "public")).digest("hex").slice(0, 12)}`,
     email: "public@dm-integra.local",
     role: "cliente"
   };
@@ -10812,7 +11437,7 @@ app.post("/api/db/events-ticket", requireAuth, (req, res) => {
     if (!oldest) break;
     sseAuthTickets.delete(oldest);
   }
-  const ticket = crypto4.randomBytes(24).toString("base64url");
+  const ticket = crypto5.randomBytes(24).toString("base64url");
   sseAuthTickets.set(ticket, { uid, expiresAt: now + SSE_TICKET_TTL_MS });
   res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
 });
@@ -11114,7 +11739,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path8.resolve(process.cwd(), "dist");
+    const distDir = path9.resolve(process.cwd(), "dist");
     app.use(
       express.static(distDir, {
         maxAge: "365d",
@@ -11130,7 +11755,7 @@ async function startServer() {
     );
     app.get("*", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.sendFile(path8.join(distDir, "index.html"));
+      res.sendFile(path9.join(distDir, "index.html"));
     });
   }
   httpServer.listen(PORT, "0.0.0.0", () => {

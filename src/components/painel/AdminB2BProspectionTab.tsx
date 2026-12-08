@@ -88,6 +88,7 @@ import {
   type B2BSortMode,
 } from '../../utils/b2bProspection';
 import { getSafeHref } from '../../utils/formatters';
+import { B2BCadenceAutomationPanel } from './B2BCadenceAutomationPanel';
 import { B2BEmailExportModal } from './B2BEmailExportModal';
 
 interface AdminB2BProspectionTabProps {
@@ -893,15 +894,21 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           }
           body = ensureMandatoryB2BSignature(body);
 
+          const isFollowUp = Boolean(item.enviadoEm);
+          const nextStepOrder = isFollowUp ? Math.min(5, (item.followUpCount || 0) + 2) : 1;
           const result = await sendB2BEmailViaServer({
             to: normalizeProspectEmail(item.email),
             cc: item.cc?.trim() || undefined,
             subject,
             body,
             attachPinnedPdf: Boolean(attachPdfEnabled && pinnedAttachment),
+            prospectId: item.id,
+            prospectName: item.responsavel || 'Equipo Directivo',
+            prospectEmpresa: item.empresa,
+            stepOrder: nextStepOrder,
+            stepTitle: STAGE_LABELS[stage],
           });
 
-          const isFollowUp = Boolean(item.enviadoEm);
           const saved = await saveB2BProspect({
             ...item,
             assuntoRascunho: subject,
@@ -913,6 +920,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             messageId: result.messageId,
             anexoNome: result.attachedFilename || undefined,
             followUpCount: isFollowUp ? (item.followUpCount || 0) + 1 : item.followUpCount || 0,
+            lastTrackingToken: result.trackingToken || item.lastTrackingToken,
           });
           setProspects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
           succeeded += 1;
@@ -1345,15 +1353,23 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
     setSendingEmail(true);
     try {
+      const isFollowUp = Boolean(selectedProspect.enviadoEm);
+      const nextStepOrder = isFollowUp
+        ? Math.min(5, (selectedProspect.followUpCount || 0) + 2)
+        : 1;
       const result = await sendB2BEmailViaServer({
         to: targetEmail,
         cc: draftCc.trim() || undefined,
         subject: draftSubject.trim(),
         body: ensuredBody,
         attachPinnedPdf: Boolean(attachPdfEnabled && pinnedAttachment),
+        prospectId: selectedProspect.id,
+        prospectName: selectedProspect.responsavel || 'Equipo Directivo',
+        prospectEmpresa: selectedProspect.empresa,
+        stepOrder: nextStepOrder,
+        stepTitle: STAGE_LABELS[draftStage],
       });
 
-      const isFollowUp = Boolean(selectedProspect.enviadoEm);
       const saved = await saveB2BProspect({
         ...selectedProspect,
         email: targetEmail,
@@ -1368,6 +1384,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         messageId: result.messageId,
         anexoNome: result.attachedFilename || undefined,
         followUpCount: isFollowUp ? (selectedProspect.followUpCount || 0) + 1 : selectedProspect.followUpCount || 0,
+        lastTrackingToken: result.trackingToken || selectedProspect.lastTrackingToken,
       });
 
       const updated = prospects.map((item) => (item.id === saved.id ? saved : item));
@@ -1540,7 +1557,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               }`}
             >
               <Clock className="w-3.5 h-3.5 shrink-0" />
-              Follow-ups
+              Cadência &amp; Abertura
               <span className="font-mono tabular-nums opacity-85">({funnelStats.followUpDueCount})</span>
             </button>
             <button
@@ -2823,13 +2840,32 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         </div>
       )}
 
-      {/* SUB-VIEW 2: AUTOMATED FOLLOW-UP CADENCE RADAR */}
+      {/* SUB-VIEW 2: AUTOMATED FOLLOW-UP CADENCES, TEMPLATES & OPEN-RATE TRACKING */}
       {activeView === 'cadencia' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          <B2BCadenceAutomationPanel
+            prospects={prospects}
+            userProfile={userProfile}
+            mailStatus={mailStatus}
+            pinnedAttachment={pinnedAttachment}
+            onProspectUpdated={(updated) => {
+              setProspects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+            }}
+            onShowFeedback={(fb) => {
+              if (fb.tone === 'error') {
+                setFeedback(null);
+                setErrorMsg(fb.message);
+              } else {
+                setErrorMsg(null);
+                setFeedback(fb.message);
+              }
+            }}
+          />
+
           <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Radar Automático de Cadência &amp; Follow-up
+                Radar Rápido de Follow-ups Avulsos
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Identifica empresas sem retorno após o prazo configurado e prepara o 1º seguimento ou o encerramento gentil em espanhol.
