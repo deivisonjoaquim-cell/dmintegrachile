@@ -40,6 +40,7 @@ export interface FriendlyErrorTranslation {
 }
 
 type ErrorListener = (entries: AppErrorLogEntry[]) => void;
+export type PermissionDeniedHook = (entry: AppErrorLogEntry) => void;
 
 const MAX_ACTIVE_TOASTS = 4;
 const MAX_LOG_HISTORY = 100;
@@ -49,7 +50,15 @@ const QUOTA_DEDUPE_WINDOW_MS = 60_000;
 let activeNotifications: AppErrorLogEntry[] = [];
 const logHistory: AppErrorLogEntry[] = [];
 const listeners = new Set<ErrorListener>();
+const permissionDeniedHooks = new Set<PermissionDeniedHook>();
 const recentFingerprints = new Map<string, number>();
+
+export function registerPermissionDeniedHook(hook: PermissionDeniedHook): () => void {
+  permissionDeniedHooks.add(hook);
+  return () => {
+    permissionDeniedHooks.delete(hook);
+  };
+}
 
 function makeErrorId(): string {
   return `err_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -397,6 +406,16 @@ export function reportAppError(
 
   if (entry.category === 'firebase-quota') {
     markQuotaExceeded(entry.rawError, nowMs);
+  }
+
+  if (entry.category === 'firebase-permission' && permissionDeniedHooks.size > 0) {
+    for (const hook of permissionDeniedHooks) {
+      try {
+        hook(entry);
+      } catch {
+        // Nunca interrompe o tratamento principal de erros
+      }
+    }
   }
 
   if (!options?.silent) {

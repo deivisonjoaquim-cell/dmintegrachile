@@ -53,6 +53,7 @@ import {
 import type {
   AuditLog,
   BancarioConfig,
+  Client,
   DiagnosticRuleItem,
   DiagnosticRuleVersion,
   DisplayFontChoice,
@@ -82,6 +83,7 @@ import { ConfirmActionModal } from '../ui/DesignSystem';
 import { MediaAssetPicker } from './MediaAssetPicker';
 import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
+import { AccessDeniedAuditPanel } from './AccessDeniedAuditPanel';
 import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { resolveDirectorIdentity } from '../../utils/contractSignature';
 import {
@@ -101,6 +103,8 @@ interface PainelAdminConfigProps {
   legalSources: LegalSource[];
   activeDiagnosticRules: DiagnosticRuleVersion;
   auditLogs: AuditLog[];
+  clients?: Client[];
+  registeredUsers?: UserProfile[];
   onRefresh: () => Promise<void>;
   onRefreshPublic: () => Promise<void>;
   sectionGroup?: 'site' | 'regras' | 'governanca' | 'todos';
@@ -239,6 +243,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   legalSources,
   activeDiagnosticRules,
   auditLogs,
+  clients = [],
+  registeredUsers = [],
   onRefresh,
   onRefreshPublic,
   sectionGroup = 'todos',
@@ -246,6 +252,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   const [tab, setTab] = useState<AdminTab>(
     sectionGroup === 'regras' ? 'regras' : sectionGroup === 'governanca' ? 'equipe' : 'aparencia',
   );
+  const [auditSubView, setAuditSubView] = useState<'acessos_negados' | 'trilha_admin'>('acessos_negados');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savingEmpresa, setSavingEmpresa] = useState(false);
@@ -2640,9 +2647,38 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
         <PainelBackupsAutomation userProfile={userProfile} />
       )}
 
-      {/* AUDITORIA GLOBAL (FIRESTORE auditLogs) */}
+      {/* AUDITORIA GLOBAL (ACESSOS NEGADOS + TRILHA ADMINISTRATIVA) */}
       {tab === 'auditoria' && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-2">
+            <button
+              type="button"
+              onClick={() => setAuditSubView('acessos_negados')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                auditSubView === 'acessos_negados'
+                  ? 'bg-[var(--color-primary)] text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238]'
+              }`}
+            >
+              Acessos Negados &amp; Diagnóstico RLS
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuditSubView('trilha_admin')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                auditSubView === 'trilha_admin'
+                  ? 'bg-[var(--color-primary)] text-white'
+                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238]'
+              }`}
+            >
+              Trilha de Alterações Administrativas ({auditStats.total})
+            </button>
+          </div>
+
+          {auditSubView === 'acessos_negados' ? (
+            <AccessDeniedAuditPanel clients={clients} registeredUsers={registeredUsers} />
+          ) : (
+            <div className="space-y-4">
           <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2651,8 +2687,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
                   Trilha Imutável de Auditoria Administrativa
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Registra criações, edições, exclusões e alterações de permissões/dados sensíveis na tabela PostgreSQL{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-800 dark:text-slate-100 text-[11px]">admin_action_logs</code>.
+                  Registra criações, edições, exclusões e alterações de permissões/dados sensíveis na coleção imutável{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-800 dark:text-slate-100 text-[11px]">auditLogs</code>.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2847,6 +2883,8 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               })
             )}
           </div>
+            </div>
+          )}
         </div>
       )}
 

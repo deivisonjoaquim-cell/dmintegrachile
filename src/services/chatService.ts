@@ -180,11 +180,11 @@ export function subscribeStaffDocumentChat(
   let activeUnsub: Unsubscribe | null = null;
 
   const attach = () => {
-    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    if (disposed || activeUnsub || !auth.currentUser || isQuotaCooldownActive()) return;
     const q = query(
       collection(db, 'communicationLogs'),
       where('canal', '==', 'Chat Portal'),
-      limit(40),
+      limit(25),
     );
     activeUnsub = onSnapshot(
       q,
@@ -229,12 +229,33 @@ export function subscribeStaffDocumentChat(
     );
   };
 
-  attach();
+  const detach = () => {
+    activeUnsub?.();
+    activeUnsub = null;
+  };
+
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+    attach();
+  }
+
+  const onVisibilityChange = () => {
+    if (disposed) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      detach();
+    } else {
+      attach();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
 
   return () => {
     disposed = true;
-    activeUnsub?.();
-    activeUnsub = null;
+    detach();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
   };
 }
 

@@ -10,10 +10,10 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore';
 
-export const QUOTA_COOLDOWN_MS = 20 * 60 * 1000; // 20 minutes cooldown after resource-exhausted
+export const QUOTA_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown after resource-exhausted
 export const PUBLIC_CATALOG_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours local snapshot TTL (busted on admin edits)
-export const STAFF_WORKSPACE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes workspace TTL (patched in-place on writes)
-export const PORTAL_DATA_CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes client portal memory cache TTL
+export const STAFF_WORKSPACE_CACHE_TTL_MS = 45 * 60 * 1000; // 45 minutes workspace TTL (patched in-place on writes)
+export const PORTAL_DATA_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes client portal memory cache TTL
 export const BACKUP_POLICY_CACHE_TTL_MS = 60 * 60 * 1000; // 60 minutes backup policy TTL
 export const SEED_SCHEMA_VERSION = '2026-12-v1';
 

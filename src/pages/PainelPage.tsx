@@ -364,9 +364,15 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     void loadWorkspace();
   }, [loadWorkspace]);
 
+  const needsLiveChat = activeHub === 'hoje' || activeHub === 'processos';
+  const needsLivePresence = activeHub === 'hoje' || (activeHub === 'config' && configTab === 'presenca');
+
   useEffect(() => {
     if (authLoading || !isStaff) {
       setLiveChatLogs([]);
+      return;
+    }
+    if (!needsLiveChat) {
       return;
     }
     const unsub = subscribeStaffDocumentChat(
@@ -374,7 +380,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       () => undefined,
     );
     return () => unsub();
-  }, [authLoading, isStaff]);
+  }, [authLoading, isStaff, needsLiveChat]);
 
   useEffect(() => {
     if (authLoading || !isStaff || (role !== 'admin' && role !== 'consultor')) {
@@ -382,6 +388,9 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       setLivePresenceList([]);
       setPresenceLiveSyncedAt(null);
       setPresenceLiveError(null);
+      return;
+    }
+    if (!needsLivePresence) {
       return;
     }
     const unsub = subscribeLivePresenceAndUsers(role, {
@@ -401,12 +410,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     });
     const tick = window.setInterval(() => {
       setPresenceNowMs(Date.now());
-    }, 30_000);
+    }, 60_000);
     return () => {
       window.clearInterval(tick);
       unsub();
     };
-  }, [authLoading, isStaff, role]);
+  }, [authLoading, isStaff, role, needsLivePresence]);
 
   // Chamada após edições/criações em modais e abas: usa cache atualizado in-place ou recarrega apenas coleções alteradas
   const handleRefreshAll = useCallback(async () => {
@@ -2819,6 +2828,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     legalSources={legalSources}
                     activeDiagnosticRules={activeDiagnosticRules}
                     auditLogs={effectiveWorkspace.auditLogs}
+                    clients={effectiveWorkspace.clients}
+                    registeredUsers={liveRegisteredUsers}
                     onRefresh={handleRefreshAll}
                     onRefreshPublic={refreshPublicData}
                   />

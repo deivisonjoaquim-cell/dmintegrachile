@@ -10,10 +10,10 @@ import type {
 } from '../types/domain';
 import { classifyClientEmailProvider } from './clientEmailAuth';
 
-/** Um usuário é considerado "Online agora" se enviou heartbeat há menos de 3 minutos. */
-export const PRESENCE_ONLINE_WINDOW_MS = 3 * 60 * 1000;
-/** Intervalo de heartbeat enquanto a aba está visível (quota-friendly: 75s). */
-export const PRESENCE_HEARTBEAT_INTERVAL_MS = 75 * 1000;
+/** Um usuário é considerado "Online agora" se enviou heartbeat há menos de 5 minutos. */
+export const PRESENCE_ONLINE_WINDOW_MS = 5 * 60 * 1000;
+/** Intervalo de heartbeat enquanto a aba está visível (otimizado para cota gratuita Spark: 3 min). */
+export const PRESENCE_HEARTBEAT_INTERVAL_MS = 180 * 1000;
 /** Janela de atividade recente ("Recente" — últimos 15 minutos). */
 export const PRESENCE_RECENT_WINDOW_MS = 15 * 60 * 1000;
 /** Janela para KPI de cadastros recentes (7 dias). */

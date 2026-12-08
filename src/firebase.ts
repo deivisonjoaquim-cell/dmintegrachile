@@ -2,7 +2,6 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import { browserLocalPersistence, getAuth, GoogleAuthProvider, setPersistence } from 'firebase/auth';
 import {
   doc,
-  getDocFromServer,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -17,6 +16,7 @@ import {
   isQuotaCooldownActive,
   isQuotaExceededError,
   markQuotaExceeded,
+  safeGetDoc,
 } from './utils/firestoreQuotaGuard';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -164,7 +164,7 @@ export async function testConnection(options?: { force?: boolean }): Promise<boo
   }
   const run = (async () => {
     try {
-      await getDocFromServer(doc(db, 'config', 'empresa'));
+      await safeGetDoc(doc(db, 'config', 'empresa'), { preferCache: !options?.force });
       if (typeof window !== 'undefined') {
         try {
           window.sessionStorage.setItem(SESSION_CONN_VERIFIED_KEY, '1');

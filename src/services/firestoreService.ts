@@ -2880,43 +2880,43 @@ export async function fetchStaffWorkspaceData(
       partnerProposals,
       rawUsers,
     ] = await Promise.all([
-      safeList<Lead>('leads', 200, undefined, previousFallback?.leads),
-      safeList<Client>('clients', 200, undefined, previousFallback?.clients),
-      safeList<Dependent>('dependents', 200, undefined, previousFallback?.dependents),
-      safeList<Case>('cases', 200, undefined, previousFallback?.cases),
-      safeList<CaseDocument>('caseDocuments', 250, undefined, previousFallback?.caseDocuments),
-      safeList<Task>('tasks', 150, undefined, previousFallback?.tasks),
-      safeList<Deadline>('deadlines', 150, undefined, previousFallback?.deadlines),
-      safeList<Appointment>('appointments', 120, undefined, previousFallback?.appointments),
-      safeList<CommunicationLog>('communicationLogs', 60, undefined, previousFallback?.communicationLogs),
-      safeList<ViabilityAssessment>('viabilityAssessments', 120, undefined, previousFallback?.viabilityAssessments),
-      safeList<MessageTemplate>('messageTemplates', 60, undefined, previousFallback?.messageTemplates),
-      safeList<DocumentTemplate>('documentTemplates', 60, undefined, previousFallback?.documentTemplates),
+      safeList<Lead>('leads', 150, undefined, previousFallback?.leads),
+      safeList<Client>('clients', 150, undefined, previousFallback?.clients),
+      safeList<Dependent>('dependents', 120, undefined, previousFallback?.dependents),
+      safeList<Case>('cases', 150, undefined, previousFallback?.cases),
+      safeList<CaseDocument>('caseDocuments', 180, undefined, previousFallback?.caseDocuments),
+      safeList<Task>('tasks', 100, undefined, previousFallback?.tasks),
+      safeList<Deadline>('deadlines', 100, undefined, previousFallback?.deadlines),
+      safeList<Appointment>('appointments', 80, undefined, previousFallback?.appointments),
+      safeList<CommunicationLog>('communicationLogs', 40, undefined, previousFallback?.communicationLogs),
+      safeList<ViabilityAssessment>('viabilityAssessments', 80, undefined, previousFallback?.viabilityAssessments),
+      safeList<MessageTemplate>('messageTemplates', 40, undefined, previousFallback?.messageTemplates),
+      safeList<DocumentTemplate>('documentTemplates', 40, undefined, previousFallback?.documentTemplates),
       canSeeFinance
-        ? safeList<GeneratedDocument>('generatedDocuments', 150, undefined, previousFallback?.generatedDocuments)
+        ? safeList<GeneratedDocument>('generatedDocuments', 120, undefined, previousFallback?.generatedDocuments)
         : safeList<GeneratedDocument>(
             'generatedDocuments',
-            150,
-            query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(150)),
+            120,
+            query(collection(db, 'generatedDocuments'), where('financeiro', '==', false), limit(120)),
             previousFallback?.generatedDocuments,
           ),
       safeList<AuditLog>(
         'auditLogs',
-        30,
-        query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(30)),
+        25,
+        query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(25)),
         [],
       ),
-      canSeeFinance ? fetchAdminActionLogs(40) : Promise.resolve([]),
+      canSeeFinance ? fetchAdminActionLogs(30) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<CaseFinancialSummary>('caseFinancials', 200, undefined, previousFallback?.caseFinancials)
+        ? safeList<CaseFinancialSummary>('caseFinancials', 150, undefined, previousFallback?.caseFinancials)
         : Promise.resolve([]),
-      canSeeFinance ? safeList<Budget>('budgets', 120, undefined, previousFallback?.budgets) : Promise.resolve([]),
+      canSeeFinance ? safeList<Budget>('budgets', 100, undefined, previousFallback?.budgets) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<FinancialRecord>('financialRecords', 200, undefined, previousFallback?.financialRecords)
+        ? safeList<FinancialRecord>('financialRecords', 150, undefined, previousFallback?.financialRecords)
         : Promise.resolve([]),
-      canSeeFinance ? safeList<Partner>('partners', 120, undefined, previousFallback?.partners) : Promise.resolve([]),
+      canSeeFinance ? safeList<Partner>('partners', 80, undefined, previousFallback?.partners) : Promise.resolve([]),
       canSeeFinance
-        ? safeList<PartnerProposal>('partnerProposals', 120, undefined, previousFallback?.partnerProposals)
+        ? safeList<PartnerProposal>('partnerProposals', 80, undefined, previousFallback?.partnerProposals)
         : Promise.resolve([]),
       canSeeFinance
         ? safeList<UserProfile & { id?: string }>('users', 100, undefined, previousFallback?.staffUsers)

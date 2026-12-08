@@ -1431,4 +1431,35 @@ export interface B2BProspectionAttachmentConfig {
   uploadedBy: string;
 }
 
+export type AccessDeniedConflictOrigin =
+  | 'tabela_usuarios'
+  | 'regra_rls'
+  | 'vinculo_cliente'
+  | 'sessao_email'
+  | 'escopo_papel';
+
+export interface AccessDeniedLog {
+  id: string;
+  actorUid: string;
+  actorEmail: string;
+  emailVerified: boolean;
+  authProvider: 'google' | 'password' | 'other';
+  userRole: string;
+  userStatus: string;
+  userClientId?: string;
+  operation: 'get' | 'list' | 'create' | 'update' | 'delete' | 'write';
+  targetPath: string;
+  targetCollection: string;
+  targetDocId?: string;
+  originRoute: string;
+  source: string;
+  errorCode: string;
+  errorSummary: string;
+  conflictOrigin: AccessDeniedConflictOrigin;
+  probableCause: string;
+  recommendedAction: string;
+  createdAt: string;
+}
+
+
 

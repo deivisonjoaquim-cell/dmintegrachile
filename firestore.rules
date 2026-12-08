@@ -1246,6 +1246,45 @@ service cloud.firestore {
         && isReqString(data, 'updatedAt', 10, 64);
     }
 
+    function isValidAccessDeniedLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorEmail', 'emailVerified', 'authProvider',
+          'userRole', 'userStatus', 'operation', 'targetPath', 'targetCollection',
+          'originRoute', 'source', 'errorCode', 'errorSummary',
+          'conflictOrigin', 'probableCause', 'recommendedAction', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'actorEmail', 'emailVerified', 'authProvider',
+          'userRole', 'userStatus', 'userClientId', 'operation', 'targetPath',
+          'targetCollection', 'targetDocId', 'originRoute', 'source',
+          'errorCode', 'errorSummary', 'conflictOrigin', 'probableCause',
+          'recommendedAction', 'createdAt'
+        ])
+        && isReqString(data, 'id', 1, 128)
+        && data.id == logId
+        && isReqString(data, 'actorUid', 1, 128)
+        && data.actorUid == request.auth.uid
+        && isReqString(data, 'actorEmail', 3, 200)
+        && matchesAuthTokenEmail(data.actorEmail)
+        && data.emailVerified is bool
+        && data.authProvider in ['google', 'password', 'other']
+        && isReqString(data, 'userRole', 1, 40)
+        && isReqString(data, 'userStatus', 1, 40)
+        && isOptString(data, 'userClientId', 128)
+        && data.operation in ['get', 'list', 'create', 'update', 'delete', 'write']
+        && isReqString(data, 'targetPath', 1, 220)
+        && isReqString(data, 'targetCollection', 1, 80)
+        && isOptString(data, 'targetDocId', 128)
+        && isReqString(data, 'originRoute', 1, 120)
+        && isReqString(data, 'source', 1, 80)
+        && isReqString(data, 'errorCode', 1, 60)
+        && isReqString(data, 'errorSummary', 1, 300)
+        && data.conflictOrigin in ['tabela_usuarios', 'regra_rls', 'vinculo_cliente', 'sessao_email', 'escopo_papel']
+        && isReqString(data, 'probableCause', 1, 500)
+        && isReqString(data, 'recommendedAction', 1, 400)
+        && isReqString(data, 'createdAt', 10, 64);
+    }
+
     function isValidUserClientSelfLink(data, uid) {
       return isValidUserClientSelfLinkFields(data, uid)
         && (
@@ -2060,6 +2099,14 @@ service cloud.firestore {
         && isValidUserPresence(incoming(), uid)
         && (!('uid' in existing()) || incoming().uid == existing().uid);
       allow delete: if isValidId(uid) && ((isClientAuth() && request.auth.uid == uid) || isValidatedAdmin());
+    }
+
+    // Immutable Denied-Access Diagnostic Audit Log (Owner self-log on denial, Admin/Consultor read)
+    match /accessDeniedLogs/{logId} {
+      allow get: if isValidId(logId) && isAdminOrConsultor();
+      allow list: if isAdminOrConsultor();
+      allow create: if isClientAuth() && isValidId(logId) && isValidAccessDeniedLog(incoming(), logId);
+      allow update, delete: if false;
     }
   }
 }

@@ -252,6 +252,46 @@ describe('localDbAuthz — server-side RBAC & row ownership enforcement', () => 
         canWriteDocument(store, clientA, 'update', 'cases/case_a', { etapaPipeline: 8 }).allowed,
         false,
       );
+
+      // 7. Denied-access audit log collection: immutable owner create (even unverified), admin/consultor read-only
+      assert.equal(
+        canWriteDocument(store, unverifiedClient, 'set', 'accessDeniedLogs/adl_1', {
+          id: 'adl_1',
+          actorUid: 'uid_a',
+          actorEmail: 'a@example.com',
+          conflictOrigin: 'regra_rls',
+        }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, unverifiedClient, 'set', 'accessDeniedLogs/adl_spoof', {
+          id: 'adl_spoof',
+          actorUid: 'uid_b',
+          actorEmail: 'b@example.com',
+          conflictOrigin: 'regra_rls',
+        }).allowed,
+        false,
+      );
+      store.setDoc('accessDeniedLogs/adl_existing', {
+        id: 'adl_existing',
+        actorUid: 'uid_a',
+        actorEmail: 'a@example.com',
+      });
+      assert.equal(
+        canWriteDocument(store, admin, 'update', 'accessDeniedLogs/adl_existing', { conflictOrigin: 'escopo_papel' }).allowed,
+        false,
+      );
+      assert.equal(
+        canWriteDocument(store, admin, 'delete', 'accessDeniedLogs/adl_existing', undefined).allowed,
+        false,
+      );
+      assert.equal(canQueryCollection(unverifiedClient, 'accessDeniedLogs').allowed, false);
+      assert.equal(canQueryCollection(assist, 'accessDeniedLogs').allowed, false);
+      assert.equal(canQueryCollection(admin, 'accessDeniedLogs').allowed, true);
+      assert.equal(
+        canReadDocument(store, admin, 'accessDeniedLogs/adl_existing', store.getDoc('accessDeniedLogs/adl_existing')!.data).allowed,
+        true,
+      );
     } finally {
       store.close();
     }

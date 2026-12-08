@@ -7250,6 +7250,9 @@ function canReadDocument(store, actor, docPath, docData) {
     if (actor.authenticated && docId === actor.uid) return { allowed: true };
     return { allowed: false, reason: "Presen\xE7a ao vivo restrita \xE0 equipe ou ao pr\xF3prio usu\xE1rio." };
   }
+  if (collectionPath === "accessDeniedLogs") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
+  }
   if (segs.length === 3 && segs[0] === "users") {
     const ownerUid = segs[1];
     if (isActiveStaff(actor)) return { allowed: true };
@@ -7373,6 +7376,9 @@ function canQueryCollection(actor, rawCollectionPath) {
   if (collectionPath === "userPresence") {
     return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Monitoramento de presen\xE7a restrito a administradores e consultores." };
   }
+  if (collectionPath === "accessDeniedLogs") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
+  }
   if (!actor.authenticated) {
     return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria para listar esta cole\xE7\xE3o." };
   }
@@ -7383,6 +7389,12 @@ function canWriteDocument(store, actor, op, docPath, payload) {
   const segs = splitPath(collectionPath);
   const root = segs[0];
   const existing = store.getDoc(docPath);
+  if (collectionPath === "accessDeniedLogs") {
+    if (op === "set" && !existing && actor.authenticated && payload?.actorUid === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Logs de acesso negado s\xE3o imut\xE1veis e aceitam apenas cria\xE7\xE3o pelo pr\xF3prio usu\xE1rio." };
+  }
   if (isActiveAdmin(actor)) return { allowed: true };
   if (collectionPath === "config") {
     return { allowed: false, reason: "Somente administradores podem alterar configura\xE7\xF5es." };

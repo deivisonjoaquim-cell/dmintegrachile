@@ -931,6 +931,39 @@
         "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["uid", "nome", "email", "role", "online", "inClientPortal", "currentPath", "currentSection", "deviceType", "lastSeenAt", "lastSeenMs", "sessionStartedAt", "updatedAt"]
+    },
+    "AccessDeniedLog": {
+      "title": "AccessDeniedLog",
+      "description": "Registro imutável de tentativa de acesso negado com classificação de origem do conflito (tabela users, regra RLS, vínculo de cliente, sessão/e-mail ou escopo RBAC)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "emailVerified": { "type": "boolean" },
+        "authProvider": { "type": "string", "enum": ["google", "password", "other"] },
+        "userRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "userStatus": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "userClientId": { "type": "string", "maxLength": 128 },
+        "operation": { "type": "string", "enum": ["get", "list", "create", "update", "delete", "write"] },
+        "targetPath": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetDocId": { "type": "string", "maxLength": 128 },
+        "originRoute": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "errorCode": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "errorSummary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "conflictOrigin": { "type": "string", "enum": ["tabela_usuarios", "regra_rls", "vinculo_cliente", "sessao_email", "escopo_papel"] },
+        "probableCause": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "recommendedAction": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": [
+        "id", "actorUid", "actorEmail", "emailVerified", "authProvider",
+        "userRole", "userStatus", "operation", "targetPath", "targetCollection",
+        "originRoute", "source", "errorCode", "errorSummary",
+        "conflictOrigin", "probableCause", "recommendedAction", "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -943,6 +976,7 @@
     "/mediaAssets/{assetId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Biblioteca institucional de mídias, logos e banners" },
     "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Trilha de auditoria append-only" },
     "/adminAudit/{scope}/logs/{logId}": { "schema": { "$ref": "#/entities/AdminActionLog" }, "description": "Subcoleção logs imutável para rastreabilidade de ações administrativas, permissões e alterações em dados sensíveis no Painel de Consultoria" },
+    "/accessDeniedLogs/{logId}": { "schema": { "$ref": "#/entities/AccessDeniedLog" }, "description": "Log imutável de tentativas de acesso negado para diagnóstico de conflitos entre tabela users e regras RLS" },
     "/partnerProposals/{proposalId}": { "schema": { "$ref": "#/entities/PartnerProposal" }, "description": "Propostas enviadas no formulário Seja um Parceiro" },
     "/partners/{partnerId}": { "schema": { "$ref": "#/entities/Partner" }, "description": "Cadastro interno de parceiros com comissões" },
     "/partnersPublic/{partnerId}": { "schema": { "$ref": "#/entities/PartnerPublic" }, "description": "Projeção pública de parceiros indicados sem comissões" },

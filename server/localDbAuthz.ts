@@ -220,6 +220,13 @@ export function canReadDocument(
     return { allowed: false, reason: 'Presença ao vivo restrita à equipe ou ao próprio usuário.' };
   }
 
+  // accessDeniedLogs/{logId}
+  if (collectionPath === 'accessDeniedLogs') {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Logs de acesso negado são restritos a administradores e consultores.' };
+  }
+
   // users/{uid}/identityDocuments or users/{uid}/costSimulations
   if (segs.length === 3 && segs[0] === 'users') {
     const ownerUid = segs[1];
@@ -414,6 +421,12 @@ export function canQueryCollection(
       : { allowed: false, reason: 'Monitoramento de presença restrito a administradores e consultores.' };
   }
 
+  if (collectionPath === 'accessDeniedLogs') {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Logs de acesso negado são restritos a administradores e consultores.' };
+  }
+
   if (!actor.authenticated) {
     return { allowed: false, reason: 'Autenticação necessária para listar esta coleção.' };
   }
@@ -432,6 +445,14 @@ export function canWriteDocument(
   const segs = splitPath(collectionPath);
   const root = segs[0];
   const existing = store.getDoc(docPath);
+
+  // accessDeniedLogs: strictly immutable even for admins (matches firestore.rules allow update, delete: if false)
+  if (collectionPath === 'accessDeniedLogs') {
+    if (op === 'set' && !existing && actor.authenticated && payload?.actorUid === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Logs de acesso negado são imutáveis e aceitam apenas criação pelo próprio usuário.' };
+  }
 
   if (isActiveAdmin(actor)) return { allowed: true };
 

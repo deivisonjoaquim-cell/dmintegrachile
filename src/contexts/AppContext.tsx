@@ -70,6 +70,11 @@ import {
   subscribeClientPortalTabChanges,
 } from '../services/presenceService';
 import {
+  recordAccessDeniedEvent,
+  registerAccessDeniedContextProvider,
+} from '../services/accessDeniedAuditService';
+import { registerPermissionDeniedHook } from '../services/errorService';
+import {
   countPendingOfflineItems,
   getLocalAiRuntimeNotice,
   hydratePendingDiagnosticsFromIdb,
@@ -969,6 +974,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'gratuito';
   }, [userProfile, portalStage]);
 
+  const portalClientRef = useRef<Client | null>(null);
+  portalClientRef.current = portalClient;
+
+  useEffect(() => {
+    registerAccessDeniedContextProvider(() => ({
+      userRole: userProfileRef.current?.role || 'desconhecido',
+      userStatus: userProfileRef.current?.status || (userProfileRef.current ? 'ativo' : 'ausente'),
+      userClientId: userProfileRef.current?.clientId || '',
+      portalClientId: portalClientRef.current?.id,
+      portalClientUserId: portalClientRef.current?.userId,
+      portalClientUnlocked: portalClientRef.current ? portalClientRef.current.portalLiberado === true : undefined,
+    }));
+
+    const unsubHook = registerPermissionDeniedHook((entry) => {
+      void recordAccessDeniedEvent({
+        operation: entry.operation,
+        targetPath: entry.path,
+        source: entry.source,
+        errorSummary: entry.rawError || entry.message,
+        errorCode: 'permission-denied',
+      });
+    });
+
+    return () => {
+      unsubHook();
+    };
+  }, []);
+
   useEffect(() => {
     if (!activeAuthUid) return;
     if (import.meta.env.DEV && isDevE2eActive()) return;
@@ -993,16 +1026,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     };
 
-    sendHeartbeat({ force: true });
+    sendHeartbeat({ force: false });
 
-    const onRouteChange = () => sendHeartbeat({ force: true });
+    const onRouteChange = () => sendHeartbeat({ force: false });
     const onVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        sendHeartbeat({ force: true });
+        sendHeartbeat({ force: false });
       }
     };
     const unsubPortalTab = subscribeClientPortalTabChanges((nextTab) => {
-      sendHeartbeat({ force: true, portalTab: nextTab });
+      sendHeartbeat({ force: false, portalTab: nextTab });
     });
 
     if (typeof window !== 'undefined') {
@@ -1014,12 +1047,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
 
-    const timer = window.setInterval(() => {
-      sendHeartbeat({ force: false });
-    }, PRESENCE_HEARTBEAT_INTERVAL_MS);
+    // Equipe não precisa de heartbeat periódico (reduz escritas no plano Spark gratuito)
+    const isClientAccount = (userProfileRef.current?.role || 'cliente') === 'cliente';
+    const timer = isClientAccount
+      ? window.setInterval(() => {
+          sendHeartbeat({ force: false });
+        }, PRESENCE_HEARTBEAT_INTERVAL_MS)
+      : null;
 
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
       unsubPortalTab();
       if (typeof window !== 'undefined') {
         window.removeEventListener('dm:route-change', onRouteChange);
