@@ -4,12 +4,12 @@ import type {
   B2BFollowUpStep,
   B2BProspect,
   B2BTrackingSummaryResponse,
-} from '../types/domain';
+} from '../types/domain.ts';
 import {
   ensureMandatoryB2BSignature,
   hasNamedProspectContact,
   MANDATORY_B2B_SIGNATURE,
-} from './b2bProspection';
+} from './b2bProspection.ts';
 
 export interface B2BTemplateVariableDef {
   token: string;

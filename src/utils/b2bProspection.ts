@@ -3,12 +3,12 @@ import type {
   B2BProspectStatus,
   Partner,
   PartnerCategory,
-} from '../types/domain';
+} from '../types/domain.ts';
 import {
   mapCategoryToPartnerTipo,
   normalizePartnerExternalUrl,
-} from './partnerHelpers';
-import { buildPartnerValidationSeals } from './trustedPartnersShowcase';
+} from './partnerHelpers.ts';
+import { buildPartnerValidationSeals } from './trustedPartnersShowcase.ts';
 
 export const MANDATORY_B2B_SIGNATURE = [
   'Atentamente,',

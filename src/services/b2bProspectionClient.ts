@@ -114,16 +114,37 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<strin
   return out;
 }
 
-async function getAuthHeaders(includeJson = true): Promise<Record<string, string>> {
+async function getAuthHeaders(
+  includeJson = true,
+  forceRefresh = false,
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   if (includeJson) headers['Content-Type'] = 'application/json';
   try {
-    const token = await auth.currentUser?.getIdToken();
+    const token = await auth.currentUser?.getIdToken(forceRefresh);
     if (token) headers.Authorization = `Bearer ${token}`;
   } catch {
     // Allow E2E / unauthenticated error handling from server
   }
   return headers;
+}
+
+async function fetchB2BAuthed(
+  url: string,
+  options: Omit<RequestInit, 'headers'> & { includeJson?: boolean } = {},
+): Promise<Response> {
+  const { includeJson = true, ...rest } = options;
+  let res = await fetch(url, {
+    ...rest,
+    headers: await getAuthHeaders(includeJson, false),
+  });
+  if (res.status === 401 && auth.currentUser) {
+    res = await fetch(url, {
+      ...rest,
+      headers: await getAuthHeaders(includeJson, true),
+    });
+  }
+  return res;
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
@@ -228,10 +249,9 @@ async function uploadPdfBytesToServerOnly(
   });
   const form = new FormData();
   form.append('file', file);
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/attachment', {
+  const res = await fetchB2BAuthed('/api/b2b/attachment', {
     method: 'POST',
-    headers,
+    includeJson: false,
     body: form,
   });
   const data = await parseJsonOrThrow<{ ok: boolean; pinnedAttachment: B2BProspectionAttachmentConfig }>(res);
@@ -336,8 +356,7 @@ export async function fetchB2BServerStatus(): Promise<B2BServerStatusResponse> {
     };
   }
 
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/status', { headers });
+  const res = await fetchB2BAuthed('/api/b2b/status', { includeJson: false });
   const status = await parseJsonOrThrow<B2BServerStatusResponse>(res);
 
   if (!status.pinnedAttachment) {
@@ -359,10 +378,9 @@ export async function searchB2BLeadsViaGemini(params: {
   quantidade: number;
   existingEmails: string[];
 }): Promise<B2BSearchLeadsResult> {
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/search', {
+  const res = await fetchB2BAuthed('/api/b2b/search', {
     method: 'POST',
-    headers,
+    includeJson: true,
     body: JSON.stringify(params),
   });
   return parseJsonOrThrow<B2BSearchLeadsResult>(res);
@@ -377,10 +395,9 @@ export async function generateB2BDraftViaGemini(params: {
   stage?: 'initial' | 'followup_1' | 'followup_2';
   tone?: 'executivo' | 'consultivo' | 'direto';
 }): Promise<{ subject: string; body: string; model: string; provider?: string }> {
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/draft', {
+  const res = await fetchB2BAuthed('/api/b2b/draft', {
     method: 'POST',
-    headers,
+    includeJson: true,
     body: JSON.stringify(params),
   });
   return parseJsonOrThrow<{ subject: string; body: string; model: string; provider?: string }>(res);
@@ -465,10 +482,9 @@ export async function removePinnedB2BPdf(): Promise<void> {
     return;
   }
   await clearPinnedPdfFromLocalStore();
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/attachment', {
+  const res = await fetchB2BAuthed('/api/b2b/attachment', {
     method: 'DELETE',
-    headers,
+    includeJson: false,
   });
   await parseJsonOrThrow<{ ok: boolean }>(res);
   try {
@@ -579,8 +595,7 @@ export async function fetchB2BTrackingSummary(): Promise<B2BTrackingSummaryRespo
       recentDeliveries: [],
     };
   }
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/tracking/summary', { headers });
+  const res = await fetchB2BAuthed('/api/b2b/tracking/summary', { includeJson: false });
   return parseJsonOrThrow<B2BTrackingSummaryResponse>(res);
 }
 
@@ -596,10 +611,9 @@ export async function registerB2BAssistedDelivery(params: {
   stepTitle?: string;
   transport: B2BDeliveryTransport;
 }): Promise<{ ok: true; record: B2BTrackedDeliveryRecord }> {
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/tracking/register', {
+  const res = await fetchB2BAuthed('/api/b2b/tracking/register', {
     method: 'POST',
-    headers,
+    includeJson: true,
     body: JSON.stringify(params),
   });
   return parseJsonOrThrow<{ ok: true; record: B2BTrackedDeliveryRecord }>(res);
@@ -608,10 +622,9 @@ export async function registerB2BAssistedDelivery(params: {
 export async function triggerB2BTestOpenEvent(
   token: string,
 ): Promise<{ ok: true; record: B2BTrackedDeliveryRecord }> {
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/tracking/test-open', {
+  const res = await fetchB2BAuthed('/api/b2b/tracking/test-open', {
     method: 'POST',
-    headers,
+    includeJson: true,
     body: JSON.stringify({ token }),
   });
   return parseJsonOrThrow<{ ok: true; record: B2BTrackedDeliveryRecord }>(res);
@@ -631,17 +644,15 @@ export async function sendB2BEmailViaServer(params: {
   stepOrder?: number;
   stepTitle?: string;
 }): Promise<B2BSendEmailResult> {
-  const sendOnce = async () => {
-    const headers = await getAuthHeaders(true);
-    return fetch('/api/b2b/send', {
+  const sendOnce = async () =>
+    fetchB2BAuthed('/api/b2b/send', {
       method: 'POST',
-      headers,
+      includeJson: true,
       body: JSON.stringify({
         ...params,
         requirePinnedPdf: params.attachPinnedPdf,
       }),
     });
-  };
 
   let res = await sendOnce();
   if (res.status === 409 && params.attachPinnedPdf) {
@@ -669,18 +680,16 @@ export async function sendB2BTestEmailViaServer(to?: string): Promise<B2BTestEma
   if (local) {
     await uploadPdfBytesToServerOnly(local.bytes, local.config.filename).catch(() => undefined);
   }
-  const headers = await getAuthHeaders(true);
-  const res = await fetch('/api/b2b/test-mail', {
+  const res = await fetchB2BAuthed('/api/b2b/test-mail', {
     method: 'POST',
-    headers,
+    includeJson: true,
     body: JSON.stringify({ to }),
   });
   return parseJsonOrThrow<B2BTestEmailResult>(res);
 }
 
 export async function downloadPinnedB2BPdf(filename: string): Promise<void> {
-  const headers = await getAuthHeaders(false);
-  const res = await fetch('/api/b2b/attachment/download', { headers });
+  const res = await fetchB2BAuthed('/api/b2b/attachment/download', { includeJson: false });
   let blob: Blob;
   if (res.ok) {
     blob = await res.blob();

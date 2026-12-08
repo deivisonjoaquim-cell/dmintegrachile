@@ -294,9 +294,14 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     setLoadingList(true);
     setErrorMsg(null);
     try {
+      let statusLoadError: string | null = null;
       const [loadedProspects, statusRes, summaryRes] = await Promise.all([
         fetchB2BProspects(),
-        fetchB2BServerStatus().catch(() => null),
+        fetchB2BServerStatus().catch((err) => {
+          statusLoadError =
+            err instanceof Error ? err.message : 'Não foi possível verificar o status de envio no servidor.';
+          return null;
+        }),
         fetchB2BTrackingSummary().catch(() => null),
       ]);
       setProspects(loadedProspects);
@@ -310,6 +315,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           setPinnedAttachment(restored);
         }
       } else {
+        if (statusLoadError) setErrorMsg(statusLoadError);
         const restored = await rehydratePinnedPdfToServer().catch(() => null);
         if (restored) setPinnedAttachment(restored);
       }

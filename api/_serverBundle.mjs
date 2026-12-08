@@ -4579,7 +4579,7 @@ async function dispatchExpirationReminderEmails(input) {
       skippedCooldown,
       skippedNoEmail,
       failedCount: 0,
-      warning: 'Servi\xE7o SMTP do Nodemailer ainda n\xE3o configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor). Use "Pr\xE9-visualizar E-mail" para validar o modelo.',
+      warning: 'Servi\xE7o SMTP ainda n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique). Use "Pr\xE9-visualizar E-mail" para validar o modelo.',
       outcomes,
       createdLogs: []
     };
@@ -9304,7 +9304,7 @@ function formatSmtpDispatchError(err) {
   const raw = err instanceof Error ? err.message : String(err || "");
   const lower = raw.toLowerCase();
   if (lower.includes("535") || lower.includes("invalid login") || lower.includes("username and password not accepted") || lower.includes("eauth")) {
-    return "Autentica\xE7\xE3o SMTP recusada pelo Gmail/servidor. Use uma Senha de App (16 d\xEDgitos) em Conta Google > Seguran\xE7a > Senhas de app no segredo SMTP_PASS (a senha normal do Gmail n\xE3o \xE9 aceita).";
+    return "Autentica\xE7\xE3o SMTP recusada pelo Gmail/servidor. Verifique se GMAIL_USER e GMAIL_APP_PASSWORD (Senha de App de 16 d\xEDgitos em Conta Google > Seguran\xE7a > Senhas de app) est\xE3o corretos nas vari\xE1veis do servidor.";
   }
   if (lower.includes("etimedout") || lower.includes("econnrefused") || lower.includes("enotfound")) {
     return `N\xE3o foi poss\xEDvel conectar ao servidor SMTP (${raw}). Verifique SMTP_HOST e SMTP_PORT (para Gmail use smtp.gmail.com e porta 465).`;
@@ -9477,7 +9477,7 @@ async function sendB2BProposalEmail(params) {
     };
   }
   throw new Error(
-    'Envio autom\xE1tico ainda n\xE3o ativado nos Secrets (SMTP_USER + SMTP_PASS do Gmail, BREVO_API_KEY ou RESEND_API_KEY). Voc\xEA j\xE1 pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".'
+    'Envio autom\xE1tico ainda n\xE3o ativado neste servidor (defina GMAIL_USER + GMAIL_APP_PASSWORD, BREVO_API_KEY ou RESEND_API_KEY nas vari\xE1veis de ambiente e republique). Voc\xEA tamb\xE9m pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".'
   );
 }
 async function sendB2BTestEmail(params) {

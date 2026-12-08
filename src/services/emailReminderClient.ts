@@ -3,7 +3,7 @@ import type { CommunicationLog, EmailReminderRunStatus, EmailReminderSchedulePol
 import { isDevE2eActive } from '../utils/devE2eBridge';
 import type { ExpirationItemKind, ExpirationReminderItem } from '../utils/documentExpiration';
 
-async function getFirebaseIdToken(): Promise<string> {
+async function getFirebaseIdToken(forceRefresh = false): Promise<string> {
   if (import.meta.env.DEV && isDevE2eActive()) {
     return 'dev-e2e-id-token';
   }
@@ -11,7 +11,22 @@ async function getFirebaseIdToken(): Promise<string> {
   if (!user) {
     throw new Error('Sessão não autenticada. Faça login novamente para enviar e-mails.');
   }
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
+}
+
+async function fetchAuthedEmailApi(url: string, init: RequestInit = {}): Promise<Response> {
+  const buildHeaders = async (forceRefresh: boolean): Promise<Headers> => {
+    const token = await getFirebaseIdToken(forceRefresh);
+    const headers = new Headers(init.headers || undefined);
+    headers.set('Authorization', `Bearer ${token}`);
+    return headers;
+  };
+
+  let resp = await fetch(url, { ...init, headers: await buildHeaders(false) });
+  if (resp.status === 401 && auth.currentUser && !(import.meta.env.DEV && isDevE2eActive())) {
+    resp = await fetch(url, { ...init, headers: await buildHeaders(true) });
+  }
+  return resp;
 }
 
 export interface EmailSchedulerStatusResponse {
@@ -53,6 +68,7 @@ export interface EmailServiceHealth {
   alertDays: number;
   cooldownDays: number;
   scheduler?: EmailSchedulerStatusResponse;
+  error?: string;
 }
 
 export interface SmtpVerificationResponse {
@@ -142,14 +158,24 @@ export function findLatestEmailLogForDoc(
 
 export async function fetchEmailAutomationHealth(): Promise<EmailServiceHealth> {
   if (!auth.currentUser && !(import.meta.env.DEV && isDevE2eActive())) {
-    return { ok: false, smtpConfigured: false, alertDays: 30, cooldownDays: 7 };
+    return {
+      ok: false,
+      smtpConfigured: false,
+      alertDays: 30,
+      cooldownDays: 7,
+      error: 'Sessão administrativa não autenticada no momento. Faça login novamente e clique em "Atualizar Status".',
+    };
   }
-  const token = await getFirebaseIdToken();
-  const resp = await fetch('/api/emails/health', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const resp = await fetchAuthedEmailApi('/api/emails/health');
   if (!resp.ok) {
-    return { ok: false, smtpConfigured: false, alertDays: 30, cooldownDays: 7 };
+    const errPayload = (await resp.json().catch(() => ({}))) as { error?: string };
+    return {
+      ok: false,
+      smtpConfigured: false,
+      alertDays: 30,
+      cooldownDays: 7,
+      error: errPayload.error || `Falha HTTP ${resp.status} ao consultar o status SMTP do servidor.`,
+    };
   }
   const data = (await resp.json()) as Partial<EmailServiceHealth>;
   return {
@@ -174,17 +200,13 @@ export async function syncEmailReminderScheduleClient(params: {
   communicationLogs: CommunicationLog[];
   brandName?: string;
 }): Promise<{ ok: boolean; smtpConfigured: boolean; scheduler: EmailSchedulerStatusResponse }> {
-  const token = await getFirebaseIdToken();
   const portalUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/portal`
       : '';
-  const resp = await fetch('/api/emails/schedule', {
+  const resp = await fetchAuthedEmailApi('/api/emails/schedule', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       policy: params.policy,
       items: mapReminderItemsToEmailPayload(params.items),
@@ -210,13 +232,9 @@ export async function syncEmailReminderScheduleClient(params: {
 }
 
 export async function verifySmtpConnectionClient(): Promise<SmtpVerificationResponse> {
-  const token = await getFirebaseIdToken();
-  const resp = await fetch('/api/emails/verify-smtp', {
+  const resp = await fetchAuthedEmailApi('/api/emails/verify-smtp', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
   });
   const data = (await resp.json().catch(() => ({}))) as Partial<SmtpVerificationResponse> & { error?: string };
   if (!resp.ok) {
@@ -232,17 +250,13 @@ export async function sendTestReminderEmailClient(params?: {
   introTemplate?: string;
   alertDays?: number;
 }): Promise<{ ok: boolean; smtpConfigured: boolean; message: string; messageId?: string }> {
-  const token = await getFirebaseIdToken();
   const portalUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/portal`
       : '';
-  const resp = await fetch('/api/emails/test', {
+  const resp = await fetchAuthedEmailApi('/api/emails/test', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       toEmail: params?.toEmail,
       brandName: params?.brandName,
@@ -280,19 +294,15 @@ export async function sendExpirationReminderEmails(params: {
   subjectTemplate?: string;
   introTemplate?: string;
 }): Promise<EmailDispatchResponse> {
-  const token = await getFirebaseIdToken();
   const payloadItems = mapReminderItemsToEmailPayload(params.items);
   const portalUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/portal`
       : '';
 
-  const resp = await fetch('/api/emails/expiration-reminders', {
+  const resp = await fetchAuthedEmailApi('/api/emails/expiration-reminders', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       items: payloadItems,
       communicationLogs: params.communicationLogs,

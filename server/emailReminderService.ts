@@ -869,7 +869,7 @@ export async function dispatchExpirationReminderEmails(
       skippedNoEmail,
       failedCount: 0,
       warning:
-        'Serviço SMTP do Nodemailer ainda não configurado no ambiente (defina SMTP_HOST, SMTP_USER e SMTP_PASS nos segredos do servidor). Use "Pré-visualizar E-mail" para validar o modelo.',
+        'Serviço SMTP ainda não configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas variáveis de ambiente e republique). Use "Pré-visualizar E-mail" para validar o modelo.',
       outcomes,
       createdLogs: [],
     };

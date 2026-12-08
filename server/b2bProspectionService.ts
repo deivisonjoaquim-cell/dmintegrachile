@@ -291,7 +291,7 @@ function formatSmtpDispatchError(err: unknown): string {
     lower.includes('username and password not accepted') ||
     lower.includes('eauth')
   ) {
-    return 'Autenticação SMTP recusada pelo Gmail/servidor. Use uma Senha de App (16 dígitos) em Conta Google > Segurança > Senhas de app no segredo SMTP_PASS (a senha normal do Gmail não é aceita).';
+    return 'Autenticação SMTP recusada pelo Gmail/servidor. Verifique se GMAIL_USER e GMAIL_APP_PASSWORD (Senha de App de 16 dígitos em Conta Google > Segurança > Senhas de app) estão corretos nas variáveis do servidor.';
   }
   if (lower.includes('etimedout') || lower.includes('econnrefused') || lower.includes('enotfound')) {
     return `Não foi possível conectar ao servidor SMTP (${raw}). Verifique SMTP_HOST e SMTP_PORT (para Gmail use smtp.gmail.com e porta 465).`;
@@ -512,7 +512,7 @@ export async function sendB2BProposalEmail(params: {
   }
 
   throw new Error(
-    'Envio automático ainda não ativado nos Secrets (SMTP_USER + SMTP_PASS do Gmail, BREVO_API_KEY ou RESEND_API_KEY). Você já pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".',
+    'Envio automático ainda não ativado neste servidor (defina GMAIL_USER + GMAIL_APP_PASSWORD, BREVO_API_KEY ou RESEND_API_KEY nas variáveis de ambiente e republique). Você também pode enviar agora clicando em "Abrir no Gmail" e depois em "Registrar Enviado".',
   );
 }
 
