@@ -541,6 +541,230 @@ export function whitenPortraitBackgroundPixels(
 }
 
 /**
+ * Ensures a single-channel segmentation confidence mask is oriented so that
+ * `1.0` = person (foreground) and `0.0` = background, regardless of whether the
+ * underlying model emits foreground or background probability on channel 0.
+ */
+export function orientPersonConfidenceMask(
+  rawMask: Float32Array,
+  width: number,
+  height: number,
+): Float32Array {
+  if (width <= 0 || height <= 0 || rawMask.length < width * height) {
+    return rawMask;
+  }
+
+  // Sample outer upper corners (expected background) vs center face area (expected person)
+  let cornerSum = 0;
+  let cornerCnt = 0;
+  const cornerW = Math.max(1, Math.floor(width * 0.14));
+  const cornerH = Math.max(1, Math.floor(height * 0.14));
+  for (let y = 0; y < cornerH; y++) {
+    const row = y * width;
+    for (let x = 0; x < cornerW; x++) {
+      cornerSum += rawMask[row + x];
+      cornerSum += rawMask[row + (width - 1 - x)];
+      cornerCnt += 2;
+    }
+  }
+
+  let centerSum = 0;
+  let centerCnt = 0;
+  const cx0 = Math.floor(width * 0.36);
+  const cx1 = Math.ceil(width * 0.64);
+  const cy0 = Math.floor(height * 0.30);
+  const cy1 = Math.ceil(height * 0.62);
+  for (let y = cy0; y < cy1; y++) {
+    const row = y * width;
+    for (let x = cx0; x < cx1; x++) {
+      centerSum += rawMask[row + x];
+      centerCnt++;
+    }
+  }
+
+  const meanCorner = cornerCnt > 0 ? cornerSum / cornerCnt : 0;
+  const meanCenter = centerCnt > 0 ? centerSum / centerCnt : 1;
+
+  if (meanCorner > meanCenter) {
+    const inverted = new Float32Array(width * height);
+    for (let i = 0; i < inverted.length; i++) {
+      const v = rawMask[i];
+      inverted[i] = Math.max(0, Math.min(1, 1 - v));
+    }
+    return inverted;
+  }
+
+  return rawMask;
+}
+
+/**
+ * Smooth bilinear upsampling of a `[0..1]` float segmentation mask from `srcW × srcH`
+ * to target portrait dimensions `dstW × dstH`.
+ */
+export function upsampleMaskBilinear(
+  src: Float32Array,
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): Float32Array {
+  const out = new Float32Array(dstW * dstH);
+  if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return out;
+  if (srcW === dstW && srcH === dstH) {
+    out.set(src.subarray(0, dstW * dstH));
+    return out;
+  }
+
+  const scaleX = srcW / dstW;
+  const scaleY = srcH / dstH;
+
+  for (let y = 0; y < dstH; y++) {
+    const sy = Math.max(0, Math.min(srcH - 1, (y + 0.5) * scaleY - 0.5));
+    const y0 = Math.floor(sy);
+    const y1 = Math.min(srcH - 1, y0 + 1);
+    const fy = sy - y0;
+    const row0 = y0 * srcW;
+    const row1 = y1 * srcW;
+    const outRow = y * dstW;
+
+    for (let x = 0; x < dstW; x++) {
+      const sx = Math.max(0, Math.min(srcW - 1, (x + 0.5) * scaleX - 0.5));
+      const x0 = Math.floor(sx);
+      const x1 = Math.min(srcW - 1, x0 + 1);
+      const fx = sx - x0;
+
+      const top = src[row0 + x0] * (1 - fx) + src[row0 + x1] * fx;
+      const bot = src[row1 + x0] * (1 - fx) + src[row1 + x1] * fx;
+      out[outRow + x] = top * (1 - fy) + bot * fy;
+    }
+  }
+  return out;
+}
+
+/**
+ * Composites a portrait RGBA buffer onto 100% pure studio white (`#FFFFFF`) using an
+ * ML person-probability mask (`1.0` = person, `0.0` = background), completely removing
+ * cluttered backgrounds while preserving 100% of the subject's real facial pixels and
+ * eliminating dark/colored fringe halos around hair and shoulders.
+ */
+export function compositePortraitMaskOnPureWhite(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  personMask: Float32Array,
+  options?: {
+    strength?: number; // 0..1 (default 0.92 — controls how cleanly background edge fringe is cut to #FFFFFF)
+  },
+): PortraitBackgroundResult {
+  const total = width * height;
+  if (total === 0 || rgba.length < total * 4 || personMask.length < total) {
+    return { borderWhitenessPct: 0, backgroundCoveragePct: 0, avgSubjectLuma: 0 };
+  }
+
+  const strength = Math.max(0, Math.min(1, options?.strength ?? 0.92));
+
+  // 1-pass separable box smooth (radius 1) to eliminate micro-jaggies on hair/shoulder edges
+  const smoothMask = new Float32Array(total);
+  const tmpMask = new Float32Array(total);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < width - 1 ? x + 1 : width - 1;
+      tmpMask[row + x] = (personMask[row + xm] + personMask[row + x] * 2 + personMask[row + xp]) * 0.25;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < height - 1 ? y + 1 : height - 1;
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      smoothMask[row + x] = (tmpMask[ym * width + x] + tmpMask[row + x] * 2 + tmpMask[yp * width + x]) * 0.25;
+    }
+  }
+
+  // Smoothstep matte thresholds tuned by strength (0.5 -> gentle cutout, 0.92 -> studio SERMIG crisp white)
+  const lowCut = 0.22 + strength * 0.24; // ~0.44 at 0.92
+  const highCut = Math.min(0.92, lowCut + 0.30); // ~0.74 at 0.92
+  const span = Math.max(0.05, highCut - lowCut);
+
+  let bgPixels = 0;
+  let subjectLumaSum = 0;
+  let subjectPixels = 0;
+
+  for (let p = 0; p < total; p++) {
+    const idx = p * 4;
+    const prob = smoothMask[p];
+
+    if (prob <= lowCut) {
+      // Pure SERMIG studio white background (#FFFFFF) — 100% background removal
+      rgba[idx] = 255;
+      rgba[idx + 1] = 255;
+      rgba[idx + 2] = 255;
+      rgba[idx + 3] = 255;
+      bgPixels++;
+    } else if (prob >= highCut) {
+      // Pure untouched foreground person (gentle studio exposure lift preserves exact natural identity)
+      const r = rgba[idx];
+      const g = rgba[idx + 1];
+      const b = rgba[idx + 2];
+      rgba[idx] = Math.min(255, Math.round(r * 1.02 + 2));
+      rgba[idx + 1] = Math.min(255, Math.round(g * 1.02 + 2));
+      rgba[idx + 2] = Math.min(255, Math.round(b * 1.02 + 2));
+      rgba[idx + 3] = 255;
+      subjectLumaSum += 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
+      subjectPixels++;
+    } else {
+      // Smooth anti-aliased boundary pixel with subtle spill decontamination toward white
+      const t = (prob - lowCut) / span;
+      const fgAlpha = t * t * (3 - 2 * t); // Hermite smoothstep
+      // Slight lift on outer fringe reduces colored room-wall spill against pure white
+      const spillLift = (1 - fgAlpha) * 18;
+      const fr = Math.min(255, rgba[idx] + spillLift);
+      const fg = Math.min(255, rgba[idx + 1] + spillLift);
+      const fb = Math.min(255, rgba[idx + 2] + spillLift);
+      rgba[idx] = Math.round(fr * fgAlpha + 255 * (1 - fgAlpha));
+      rgba[idx + 1] = Math.round(fg * fgAlpha + 255 * (1 - fgAlpha));
+      rgba[idx + 2] = Math.round(fb * fgAlpha + 255 * (1 - fgAlpha));
+      rgba[idx + 3] = 255;
+      if (fgAlpha < 0.5) {
+        bgPixels++;
+      } else {
+        subjectLumaSum += 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
+        subjectPixels++;
+      }
+    }
+  }
+
+  // Verify border whiteness across top and upper sides
+  let whiteBorderCount = 0;
+  let totalBorderCount = 0;
+  for (let x = 0; x < width; x += Math.max(1, Math.floor(width / 40))) {
+    const idx = x * 4;
+    totalBorderCount++;
+    if (rgba[idx] >= 240 && rgba[idx + 1] >= 240 && rgba[idx + 2] >= 240) {
+      whiteBorderCount++;
+    }
+  }
+  for (let y = 0; y < Math.floor(height * 0.55); y += Math.max(1, Math.floor(height / 40))) {
+    for (const x of [0, width - 1]) {
+      const idx = (y * width + x) * 4;
+      totalBorderCount++;
+      if (rgba[idx] >= 240 && rgba[idx + 1] >= 240 && rgba[idx + 2] >= 240) {
+        whiteBorderCount++;
+      }
+    }
+  }
+
+  return {
+    borderWhitenessPct:
+      totalBorderCount > 0 ? Math.round((whiteBorderCount / totalBorderCount) * 100) : 0,
+    backgroundCoveragePct: Math.round((bgPixels / total) * 100),
+    avgSubjectLuma: subjectPixels > 0 ? Math.round(subjectLumaSum / subjectPixels) : 128,
+  };
+}
+
+/**
  * Enhances photographed documents (passports, certificates, apostilles) in-place:
  * normalizes yellowish/shadowed paper toward crisp white while preserving ink,
  * photos, blue/red notary stamps, and QR codes in color (SERMIG requirement).

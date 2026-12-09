@@ -651,6 +651,79 @@ export function subscribePartnerProposalsStaffLive(
 }
 
 /**
+ * Escuta em tempo real os documentos (`caseDocuments`) de um processo específico (`caseId`)
+ * no Painel da Equipe/Consultor, garantindo que qualquer foto ou documento enviado pelo
+ * cliente apareça imediatamente sem depender do cache local de 45 minutos.
+ */
+export function subscribeCaseDocumentsForCase(
+  caseId: string,
+  onData: (docs: CaseDocument[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!caseId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortDocs = (items: CaseDocument[]): CaseDocument[] =>
+    [...items].sort((a, b) => (a.ordemEmissao || 0) - (b.ordemEmissao || 0));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().caseDocuments || []) as CaseDocument[]).filter(
+        (d) => d.caseId === caseId,
+      );
+      onData(sortDocs(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  const q = query(collection(db, 'caseDocuments'), where('caseId', '==', caseId), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = sortDocs(
+        snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<CaseDocument, 'id'>) }) as CaseDocument,
+        ),
+      );
+      // Keep in-memory staff workspace cache aligned with live client uploads
+      for (const [cachedRole, entry] of staffWorkspaceMemoryCache.entries()) {
+        const others = (entry.data.caseDocuments || []).filter((d) => d.caseId !== caseId);
+        staffWorkspaceMemoryCache.set(cachedRole, {
+          fetchedAtMs: entry.fetchedAtMs,
+          data: {
+            ...entry.data,
+            caseDocuments: [...others, ...items],
+          },
+        });
+      }
+      onData(items);
+    },
+    (err) => {
+      if (isQuotaExceededError(err)) {
+        markQuotaExceeded(err instanceof Error ? err.message : String(err));
+        onError?.(err);
+        return;
+      }
+      if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+        return;
+      }
+      console.warn(
+        `[Painel] Falha na assinatura em tempo real de caseDocuments para caseId=${caseId}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+      onError?.(err);
+    },
+  );
+}
+
+/**
  * Escuta em tempo real a coleção `caseDocuments` filtrada por `clientId` no Firestore,
  * permitindo que o sistema de Alertas Críticos no topo do Portal do Cliente detecte
  * automaticamente documentos vencidos ou prestes a expirar assim que houver alteração.
@@ -3422,9 +3495,10 @@ export interface ServerUploadResult {
 
 export async function uploadFileToServer(
   file: File,
-  options?: { preserveFormat?: boolean },
+  options?: { preserveFormat?: boolean; persistInline?: boolean },
 ): Promise<ServerUploadResult> {
   const preserveFormat = Boolean(options?.preserveFormat);
+  const persistInline = Boolean(options?.persistInline);
   const user = auth.currentUser;
   if (!user && !isDevE2eActive()) throw new Error('Faça login para enviar arquivos.');
   const allowed = [
@@ -3443,6 +3517,30 @@ export async function uploadFileToServer(
   }
   if (file.size > 10 * 1024 * 1024) {
     throw new Error('O arquivo excede o limite máximo de 10 MB.');
+  }
+
+  // 0. Persistência direta em Firestore (Data URL) para documentos/fotos do cliente e consultor <= 620 KB:
+  // evita perda de arquivos em disco efêmero (Vercel /tmp ou reinício de container) e garante acesso imediato ao consultor.
+  if (persistInline && file.size <= 620 * 1024) {
+    const dataUrl = await readFileAsDataUrl(file);
+    if (dataUrl.length <= 860_000) {
+      const inferredMime =
+        file.type ||
+        (ext === 'pdf'
+          ? 'application/pdf'
+          : ext === 'png'
+            ? 'image/png'
+            : ext === 'webp'
+              ? 'image/webp'
+              : 'image/jpeg');
+      return {
+        url: dataUrl,
+        filename: file.name,
+        mimeType: inferredMime,
+        size: file.size,
+        convertedToWebp: false,
+      };
+    }
   }
 
   // 1. Tenta o endpoint /api/upload quando disponível (converte imagens automaticamente para WebP + 640w via sharp, exceto quando preserveFormat=true para fotos SERMIG JPG)
@@ -3529,9 +3627,9 @@ export async function uploadFileToServer(
     };
   }
 
-  if (file.size > 480 * 1024 && !isDevE2eActive()) {
+  if (file.size > 620 * 1024 && !isDevE2eActive()) {
     throw new Error(
-      'No plano gratuito (Vercel/Firebase), PDFs enviados diretamente precisam ter até 480 KB. Comprima o PDF (ex.: iLovePDF) ou envie foto/imagem nítida do documento.',
+      'No plano gratuito (Vercel/Firebase), PDFs enviados diretamente precisam ter até 620 KB. Comprima o PDF (ex.: iLovePDF) ou envie foto/imagem nítida do documento.',
     );
   }
   const dataUrl = await readFileAsDataUrl(file);

@@ -56,6 +56,12 @@ import {
   type SermigDocumentProfile,
 } from '../../utils/sermigDocumentStandardizer';
 import { standardizeFileForSermigDocument } from '../../utils/sermigDocumentProcessor';
+import {
+  inferDownloadFilename,
+  isPreviewableImageDoc,
+  triggerDocumentDownload,
+  useResolvedDocumentPreviewUrl,
+} from '../../utils/documentViewerUrl';
 
 function addDaysIso(isoDate: string, days: number): string {
   const base = new Date(`${isoDate}T00:00:00Z`);
@@ -178,6 +184,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraTargetDoc, setCameraTargetDoc] = useState<CaseDocument | null>(null);
   const [previewDoc, setPreviewDoc] = useState<CaseDocument | null>(null);
+  const resolvedPreviewDocUrl = useResolvedDocumentPreviewUrl(previewDoc?.arquivoUrl);
   const [cartorioGuideOpen, setCartorioGuideOpen] = useState(false);
   const dropInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1148,22 +1155,27 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 </h4>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={previewDoc.arquivoUrl}
-                  download={
-                    previewDoc.arquivoNome ||
-                    formatStandardDocFilename(
-                      previewDoc.pessoa,
-                      previewDoc.nomeDocumento,
-                      previewDoc.dataEmissao,
-                      isImageCaseDoc(previewDoc) ? 'webp' : 'pdf',
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerDocumentDownload(
+                      previewDoc.arquivoUrl!,
+                      inferDownloadFilename(
+                        previewDoc,
+                        formatStandardDocFilename(
+                          previewDoc.pessoa,
+                          previewDoc.nomeDocumento,
+                          previewDoc.dataEmissao,
+                          isPreviewableImageDoc(previewDoc) ? 'jpg' : 'pdf',
+                        ),
+                      ),
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] dark:text-slate-100 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#B89228] text-xs font-bold text-[#0B1523] whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Baixar arquivo
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => setPreviewDoc(null)}
@@ -1175,19 +1187,19 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               </div>
             </div>
             <div className="p-4 sm:p-6 bg-[#071422] flex-1 overflow-auto flex items-center justify-center min-h-[300px]">
-              {isImageCaseDoc(previewDoc) ? (
+              {isPreviewableImageDoc(previewDoc) ? (
                 <img
                   src={previewDoc.arquivoUrl}
                   alt={previewDoc.nomeDocumento}
-                  className="max-h-[66vh] w-auto object-contain rounded-lg border border-white/15 shadow-xl"
+                  className="max-h-[66vh] w-auto object-contain rounded-lg border border-white/15 shadow-xl bg-white"
                 />
-              ) : (
+              ) : resolvedPreviewDocUrl ? (
                 <iframe
-                  src={previewDoc.arquivoUrl}
+                  src={resolvedPreviewDocUrl}
                   title={previewDoc.nomeDocumento}
                   className="w-full h-[66vh] rounded-lg bg-white dark:bg-[#0D1422] border border-white/15"
                 />
-              )}
+              ) : null}
             </div>
             <div className="px-5 py-3 bg-[#FAF9F6] dark:bg-[#111C30] border-t border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 font-mono">
               <span className="truncate">{previewDoc.arquivoNome || previewDoc.nomeDocumento}</span>
