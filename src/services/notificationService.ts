@@ -44,6 +44,7 @@ import {
   shouldRetryPermissionError,
   shouldSuppressPermissionError,
 } from '../utils/firestorePermissionRecovery';
+import { devE2eSaveDocument, isDevE2eActive } from '../utils/devE2eBridge';
 
 export interface BrowserPushSupport {
   supported: boolean;
@@ -758,6 +759,20 @@ export async function notifyClientProcessUpdate(
     createdAt: nowIso,
     updatedAt: nowIso,
   });
+
+  if (isDevE2eActive()) {
+    devE2eSaveDocument('clientNotifications', notifId, notification as unknown as Record<string, unknown>, true);
+    return {
+      notification,
+      pushResult: {
+        ok: true,
+        sentCount: 0,
+        failedCount: 0,
+        totalTokens: 0,
+        deactivatedTokens: 0,
+      },
+    };
+  }
 
   try {
     await setDoc(doc(db, 'clientNotifications', notifId), notification);

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   ExternalLink,
@@ -58,6 +60,11 @@ import {
   buildCaseWhatsAppSummary,
   evaluateCaseProcessState,
 } from '../../utils/caseProcessPlaybook';
+import {
+  MACRO_FUNNEL_STAGES,
+  resolveTargetPipelineStep,
+} from '../../utils/funnelModel';
+import { summarizeQuickDrawerSecondaryState } from '../../utils/staffProcessFlow';
 import {
   CIDADES_UF_OPTIONS,
   DESPACHOS_SERMIG_PRESETS,
@@ -1135,11 +1142,13 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
   const [saving, setSaving] = useState(false);
   const [savingDocId, setSavingDocId] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [showSecondaryFields, setShowSecondaryFields] = useState(false);
 
   useEffect(() => {
     if (!caseItem?.id) return;
     setTab('resumo');
     setSavedNotice(false);
+    setShowSecondaryFields(false);
   }, [caseItem?.id]);
 
   useEffect(() => {
@@ -1339,10 +1348,38 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
       {caseItem && (
         <>
           {drawerPlaybook && (
-            <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30] p-3 space-y-2">
+            <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#111C30] p-3.5 space-y-3">
+              {/* 5 Fases do Processo (clique para ajustar a etapa) */}
+              <div className="grid grid-cols-5 gap-1">
+                {MACRO_FUNNEL_STAGES.map((stage) => {
+                  const isCurrent = drawerPlaybook.currentMacro.id === stage.id;
+                  const isDone = stage.ordem < drawerPlaybook.currentMacro.ordem;
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      onClick={() => {
+                        const target = resolveTargetPipelineStep(stage.id, etapaPipeline);
+                        setEtapaPipeline(target);
+                      }}
+                      title={`${stage.ordem}. ${stage.nome}`}
+                      className={`px-1.5 py-1.5 rounded-md text-[10px] font-semibold text-center truncate transition-colors border ${
+                        isCurrent
+                          ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1F33] dark:border-[#E5C77B]'
+                          : isDone
+                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                            : 'bg-white dark:bg-[#0D1E31] text-slate-500 dark:text-slate-400 border-slate-200 dark:border-[#243B56] hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {stage.ordem}. {stage.nomeCurto}
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-slate-900 dark:text-white">
-                  Marco {drawerPlaybook.currentMacro.ordem}: {drawerPlaybook.currentMacro.nome}
+                  {drawerPlaybook.currentSubStageName}
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                   Prontidão {drawerPlaybook.completedGatesCount}/{drawerPlaybook.gates.length} ({drawerPlaybook.readinessPct}%)
@@ -1398,7 +1435,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                         setSaving(false);
                       }
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold disabled:opacity-50 whitespace-nowrap"
                   >
                     <span>Avançar p/ Et. {drawerPlaybook.nextSubStage.numero}</span>
                     <ArrowRight className="w-3 h-3" />
@@ -1416,7 +1453,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                       });
                       openExternalSafe(buildWhatsAppUrl(client.whatsapp, msg));
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap"
                   >
                     <MessageSquare className="w-3 h-3" />
                     Enviar Status WhatsApp
@@ -1428,7 +1465,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
 
           <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F1EA] dark:bg-[#11263D] w-fit">
             {[
-              { id: 'resumo' as const, label: 'Resumo & Edição' },
+              { id: 'resumo' as const, label: 'Acompanhamento' },
               { id: 'documentos' as const, label: `Documentos (${caseDocs.length})` },
               { id: 'andamentos' as const, label: `Andamentos (${historyList.length})` },
             ].map((t) => (
@@ -1449,18 +1486,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
 
           {tab === 'resumo' && (
             <div className="space-y-4">
-              <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                  Título do Processo
-                </label>
-                <input
-                  type="text"
-                  value={titulo}
-                  onChange={(e) => setTitulo(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-medium text-[#0B1F33] dark:text-slate-100"
-                />
-              </div>
-
+              {/* Campos essenciais de acompanhamento diário */}
               <SelectableChipsField
                 label="Status no SERMIG"
                 value={statusSermig}
@@ -1490,94 +1516,143 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                 </div>
               </div>
 
-              <SelectableChipsField
-                label="Prioridade"
-                value={prioridade}
-                onChange={(v) => setPrioridade(v as Case['prioridade'])}
-                options={PRIORIDADE_OPTIONS}
-              />
+              {/* Campos secundários recolhidos por padrão para foco */}
+              <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={showSecondaryFields}
+                  onClick={() => setShowSecondaryFields((v) => !v)}
+                  className="w-full px-3.5 py-2.5 bg-[#FAF9F6] dark:bg-[#11263D] flex items-center justify-between gap-2 text-left hover:bg-[#F3EFE6] dark:hover:bg-[#16304C] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100">
+                      Detalhes, datas e responsável
+                    </p>
+                    <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate mt-0.5">
+                      {summarizeQuickDrawerSecondaryState({
+                        prioridade,
+                        consultorNome: staffUsers.find((u) => u.uid === consultorId)?.nome,
+                        dates: [
+                          dataProtocolo,
+                          prazoRequerimento,
+                          dataLimiteEntrada,
+                          dataVencimentoResidencia,
+                        ],
+                      })}
+                    </p>
+                  </div>
+                  {showSecondaryFields ? (
+                    <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                  )}
+                </button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <SmartCombobox
-                  label="Tipo de serviço"
-                  value={tipoServico}
-                  onChange={(v) => setTipoServico(v as Case['tipoServico'])}
-                  options={TIPO_SERVICO_OPTIONS.map((t) => ({ value: t, label: t }))}
-                  allowCustom={false}
-                />
-                <SmartCombobox
-                  label="Subcategoria de Visto"
-                  value={visaCategoryId}
-                  onChange={setVisaCategoryId}
-                  options={visaOptions}
-                  allowCustom={false}
-                />
-                <div className="sm:col-span-2">
-                  <SmartCombobox
-                    label="Consultor responsável"
-                    value={consultorId}
-                    onChange={setConsultorId}
-                    options={staffOptions}
-                    allowCustom={false}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    Data do Protocolo SERMIG
-                  </label>
-                  <input
-                    type="date"
-                    value={dataProtocolo}
-                    onChange={(e) => setDataProtocolo(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    Prazo de Requerimento
-                  </label>
-                  <input
-                    type="date"
-                    value={prazoRequerimento}
-                    onChange={(e) => setPrazoRequerimento(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    Data Limite Entrada (90d)
-                  </label>
-                  <input
-                    type="date"
-                    value={dataLimiteEntrada}
-                    onChange={(e) => setDataLimiteEntrada(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                    Vencimento da Residência
-                  </label>
-                  <input
-                    type="date"
-                    value={dataVencimentoResidencia}
-                    onChange={(e) => setDataVencimentoResidencia(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
-                  />
-                </div>
-              </div>
+                {showSecondaryFields && (
+                  <div className="p-3.5 space-y-4 bg-white dark:bg-[#0D1E31] border-t border-[#E5DFD2] dark:border-[#1C324B]">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                        Título do Processo
+                      </label>
+                      <input
+                        type="text"
+                        value={titulo}
+                        onChange={(e) => setTitulo(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-medium text-[#0B1F33] dark:text-slate-100"
+                      />
+                    </div>
 
-              <div className="space-y-1">
-                <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
-                  Observações internas e estratégia do processo
-                </label>
-                <textarea
-                  rows={2}
-                  value={observacoesInternas}
-                  onChange={(e) => setObservacoesInternas(e.target.value)}
-                  placeholder="Detalhes de protocolo, pendências de apostila, observações do consultor..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-slate-400"
-                />
+                    <SelectableChipsField
+                      label="Prioridade"
+                      value={prioridade}
+                      onChange={(v) => setPrioridade(v as Case['prioridade'])}
+                      options={PRIORIDADE_OPTIONS}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <SmartCombobox
+                        label="Tipo de serviço"
+                        value={tipoServico}
+                        onChange={(v) => setTipoServico(v as Case['tipoServico'])}
+                        options={TIPO_SERVICO_OPTIONS.map((t) => ({ value: t, label: t }))}
+                        allowCustom={false}
+                      />
+                      <SmartCombobox
+                        label="Subcategoria de Visto"
+                        value={visaCategoryId}
+                        onChange={setVisaCategoryId}
+                        options={visaOptions}
+                        allowCustom={false}
+                      />
+                      <div className="sm:col-span-2">
+                        <SmartCombobox
+                          label="Consultor responsável"
+                          value={consultorId}
+                          onChange={setConsultorId}
+                          options={staffOptions}
+                          allowCustom={false}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                          Data do Protocolo SERMIG
+                        </label>
+                        <input
+                          type="date"
+                          value={dataProtocolo}
+                          onChange={(e) => setDataProtocolo(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                          Prazo de Requerimento
+                        </label>
+                        <input
+                          type="date"
+                          value={prazoRequerimento}
+                          onChange={(e) => setPrazoRequerimento(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                          Data Limite Entrada (90d)
+                        </label>
+                        <input
+                          type="date"
+                          value={dataLimiteEntrada}
+                          onChange={(e) => setDataLimiteEntrada(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                          Vencimento da Residência
+                        </label>
+                        <input
+                          type="date"
+                          value={dataVencimentoResidencia}
+                          onChange={(e) => setDataVencimentoResidencia(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                        Observações internas e estratégia do processo
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={observacoesInternas}
+                        onChange={(e) => setObservacoesInternas(e.target.value)}
+                        placeholder="Detalhes de protocolo, pendências de apostila, observações do consultor..."
+                        className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 placeholder:text-slate-400"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1617,7 +1692,7 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                   {caseDocs.map((d) => (
                     <li
                       key={d.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs bg-white dark:bg-[#0D1E31]"
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-xs bg-white dark:bg-[#0D1E31]"
                     >
                       <div className="min-w-0">
                         <p className="font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
@@ -1628,24 +1703,38 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                           {d.dataValidadeCalculada ? ` · Validade ${formatDateBR(d.dataValidadeCalculada)}` : ''}
                         </p>
                       </div>
-                      <InlineStatusSelect
-                        value={d.status}
-                        options={STATUS_DOCUMENTO_OPTIONS}
-                        saving={savingDocId === d.id}
-                        tone={
-                          d.status === 'Aprovado'
-                            ? 'success'
-                            : d.status === 'Reprovado'
-                              ? 'danger'
-                              : d.status === 'Enviado' || d.status === 'Em análise'
-                                ? 'info'
-                                : 'neutral'
-                        }
-                        ariaLabel={`Status de ${d.nomeDocumento}`}
-                        onChange={(val) =>
-                          void handleInlineDocStatus(d, val as CaseDocument['status'])
-                        }
-                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {d.status !== 'Aprovado' && (
+                          <button
+                            type="button"
+                            disabled={savingDocId === d.id}
+                            onClick={() => void handleInlineDocStatus(d, 'Aprovado')}
+                            aria-label={`Aprovar ${d.nomeDocumento}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Check className="w-3 h-3" />
+                            Aprovar
+                          </button>
+                        )}
+                        <InlineStatusSelect
+                          value={d.status}
+                          options={STATUS_DOCUMENTO_OPTIONS}
+                          saving={savingDocId === d.id}
+                          tone={
+                            d.status === 'Aprovado'
+                              ? 'success'
+                              : d.status === 'Reprovado'
+                                ? 'danger'
+                                : d.status === 'Enviado' || d.status === 'Em análise'
+                                  ? 'info'
+                                  : 'neutral'
+                          }
+                          ariaLabel={`Status de ${d.nomeDocumento}`}
+                          onChange={(val) =>
+                            void handleInlineDocStatus(d, val as CaseDocument['status'])
+                          }
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>

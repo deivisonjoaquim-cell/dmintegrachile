@@ -8,6 +8,8 @@ import {
   Calendar,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Eye,
@@ -15,11 +17,13 @@ import {
   FolderArchive,
   Lock,
   MessageCircle,
+  MoreHorizontal,
   Plus,
   Printer,
   RotateCcw,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -135,6 +139,12 @@ import {
   buildCaseWhatsAppSummary,
   evaluateCaseProcessState,
 } from '../../utils/caseProcessPlaybook';
+import {
+  countActiveCaseListFilters,
+  getDocsReadinessColorClass,
+  partitionCaseDetailTabs,
+  type CaseDetailTabItem,
+} from '../../utils/staffProcessFlow';
 import { reportAppError } from '../../services/errorService';
 import { buildZipBlob, type ZipEntryInput } from '../../utils/zipBuilder';
 import {
@@ -265,6 +275,15 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const [inlineSavingCaseId, setInlineSavingCaseId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [caseTab, setCaseTab] = useState<CaseTab>('resumo');
+  const [showCaseHeaderDetails, setShowCaseHeaderDetails] = useState(false);
+  const [showCaseMoreActions, setShowCaseMoreActions] = useState(false);
+  const [showMoreCaseTabs, setShowMoreCaseTabs] = useState(false);
+  const [showCaseListFilters, setShowCaseListFilters] = useState(false);
+  useEffect(() => {
+    setShowCaseHeaderDetails(false);
+    setShowCaseMoreActions(false);
+    setShowMoreCaseTabs(false);
+  }, [selectedCaseId]);
   useEffect(() => {
     if (requestedCaseTab && requestedCaseTab.caseId === selectedCaseId) {
       setCaseTab(requestedCaseTab.tab);
@@ -2136,21 +2155,22 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   // Renderização: Ficha do Caso (8 Abas)
   // ===========================================================================
   if (activeCase) {
-    const allTabs: { id: CaseTab; label: string; hidden?: boolean }[] = [
-      { id: 'resumo', label: '1. Resumo & Viabilidade' },
-      { id: 'dependentes', label: `2. Dependentes (${caseDependents.length})` },
-      { id: 'documentos', label: `3. Documentos (${caseDocs.length})` },
-      { id: 'financeiro', label: '4. Orçamento & Financeiro', hidden: isAssistente },
-      { id: 'agenda', label: '5. Agenda & Prazos' },
+    const allTabs: CaseDetailTabItem[] = [
+      { id: 'resumo', label: 'Resumo' },
+      { id: 'documentos', label: `Documentos (${caseDocs.length})` },
+      { id: 'agenda', label: 'Prazos & Agenda' },
       {
         id: 'comunicacao',
-        label: caseUnreadChatCount > 0 ? `6. Comunicação (${caseUnreadChatCount})` : '6. Comunicação & Histórico',
+        label: caseUnreadChatCount > 0 ? `Comunicação (${caseUnreadChatCount})` : 'Comunicação',
       },
-      { id: 'relocation', label: '7. Relocation' },
-      { id: 'historico', label: '8. Histórico' },
+      { id: 'dependentes', label: `Dependentes (${caseDependents.length})` },
+      { id: 'financeiro', label: 'Financeiro', hidden: isAssistente },
+      { id: 'relocation', label: 'Pós-Chegada' },
+      { id: 'historico', label: 'Histórico' },
     ];
 
-    const visibleTabs = allTabs.filter((t) => !t.hidden);
+    const { primaryTabs, secondaryTabs, activeIsSecondary, activeSecondaryTab } =
+      partitionCaseDetailTabs(allTabs, caseTab);
     const filteredCaseDocs = caseDocs
       .filter((d) => (docPersonFilter === 'Todos' ? true : d.pessoa === docPersonFilter))
       .filter((d) => (docStatusFilter === 'Todos' ? true : d.status === docStatusFilter))
@@ -2251,16 +2271,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     const portalIsReleased = Boolean(activeClient ? activeClient.portalLiberado : activeCase.portalLiberado);
 
     return (
-      <div className="space-y-5">
-        {/* Cabeçalho Unificado de Comando do Processo */}
-        <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4 no-print">
-          {/* Linha 1: Voltar + Título/Cliente + Ações Rápidas */}
-          <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3">
+      <div className="space-y-4">
+        {/* Cabeçalho Unificado e Enxuto do Processo */}
+        <section
+          aria-label="Resumo operacional e comando do processo"
+          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4 no-print"
+        >
+          {/* Linha 1: Voltar + Título/Cliente + Ações Principais */}
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => onSelectCase(null)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] shrink-0 mt-0.5"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] shrink-0 mt-0.5 whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Voltar
@@ -2270,8 +2293,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight break-words">
                     {activeCase.titulo}
                   </h1>
-                  <span className="text-xs font-semibold tabular-nums" style={{ color: thermo.corHex }}>
-                    Docs {thermo.notaGeral}% · {thermo.faixa}
+                  <span
+                    className={`text-xs font-semibold tabular-nums ${getDocsReadinessColorClass(thermo.notaGeral)}`}
+                  >
+                    Docs {thermo.notaGeral}%
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -2284,16 +2309,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       {activeClient.nomeCompleto}
                     </button>
                   )}
-                  {activeClient?.email && (
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    Etapa {activeCase.etapaPipeline}/15 ({casePlaybook.currentSubStageName})
+                  </span>
+                  {activeCase.numeroPedidoSermig && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="break-all">{activeClient.email}</span>
-                    </>
-                  )}
-                  {activeClient?.whatsapp && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{activeClient.whatsapp}</span>
+                      <span className="font-mono tabular-nums">{activeCase.numeroPedidoSermig}</span>
                     </>
                   )}
                   {activeCase.encerradoEm && (
@@ -2309,6 +2332,45 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {activeClient?.whatsapp && (
+                <button
+                  type="button"
+                  onClick={handleSendWhatsAppStatus}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 whitespace-nowrap"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp Status
+                </button>
+              )}
+              {casePlaybook.nextSubStage && !activeCase.encerradoEm && (
+                <button
+                  type="button"
+                  onClick={() => void handleStageChange(casePlaybook.nextSubStage!.numero)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 whitespace-nowrap"
+                >
+                  <span>Avançar p/ Et. {casePlaybook.nextSubStage.numero}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={showCaseMoreActions}
+                onClick={() => setShowCaseMoreActions((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
+                  showCaseMoreActions
+                    ? 'border-[#C9A86A] bg-[#C9A86A]/10 text-[#0B1F33] dark:text-[#E5C77B]'
+                    : 'border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]'
+                }`}
+              >
+                <MoreHorizontal className="w-3.5 h-3.5" />
+                Ações
+              </button>
+            </div>
+          </div>
+
+          {/* Barra Secundária de Ações (sob demanda) */}
+          {showCaseMoreActions && (
+            <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center gap-2">
               {canManageClients && activeClient && (
                 <select
                   aria-label="Modalidade de consultoria"
@@ -2316,168 +2378,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   onChange={(e) => void handleChangeClientModality(activeClient, e.target.value as PaidConsultancyModality)}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-slate-800 dark:text-slate-100"
                 >
-                  <option value="orientativa">Orientativa</option>
-                  <option value="completa">Completa</option>
+                  <option value="orientativa">Modalidade: Orientativa</option>
+                  <option value="completa">Modalidade: Completa</option>
                 </select>
               )}
-              {activeClient?.whatsapp && (
-                <button
-                  type="button"
-                  onClick={handleSendWhatsAppStatus}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 whitespace-nowrap"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  WhatsApp Status
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleCopyCaseSummary}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Copiar Resumo
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
-                  setContractModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
-              >
-                <FileSignature className="w-3.5 h-3.5" />
-                Contrato / PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                Base Legal
-              </button>
-              {canManageClients && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDeleteTarget({
-                      kind: 'case',
-                      item: activeCase,
-                      label: activeCase.titulo,
-                    })
-                  }
-                  aria-label="Excluir processo"
-                  title="Excluir processo"
-                  className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#111C30] hover:bg-red-50 dark:hover:bg-red-950/50 shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Linha 2: 5 Marcos do Processo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2E47]">
-            {MACRO_FUNNEL_STAGES.map((stage) => {
-              const isCurrent = casePlaybook.currentMacro.id === stage.id;
-              const isDone = stage.ordem < casePlaybook.currentMacro.ordem;
-              return (
-                <button
-                  key={stage.id}
-                  type="button"
-                  onClick={() => {
-                    const targetStep = resolveTargetPipelineStep(stage.id, activeCase.etapaPipeline);
-                    if (targetStep !== activeCase.etapaPipeline) {
-                      void handleStageChange(targetStep);
-                    }
-                  }}
-                  title={stage.marcoConversao}
-                  className={`px-3 py-2 rounded-lg text-left transition-colors border text-xs min-w-0 ${
-                    isCurrent
-                      ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1F33] dark:border-[#E5C77B] font-semibold'
-                      : isDone
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/55'
-                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#192842]'
-                  }`}
-                >
-                  <span className="block leading-snug font-semibold truncate">
-                    {stage.ordem}. {stage.nome}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Linha 3: Sub-Etapas do Marco Atual + Status SERMIG + Avanço em 1 Clique */}
-          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
-                Sub-etapas de {casePlaybook.currentMacro.nome}:
-              </span>
-              {casePlaybook.macroSubStages.map((sub) => (
-                <button
-                  key={sub.numero}
-                  type="button"
-                  onClick={() => {
-                    if (sub.numero !== activeCase.etapaPipeline) {
-                      void handleStageChange(sub.numero);
-                    }
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap tabular-nums ${
-                    sub.state === 'current'
-                      ? 'border-[#C9A86A] bg-[#C9A86A]/15 text-[#0B1F33] dark:text-[#E5C77B]'
-                      : sub.state === 'done'
-                        ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300 hover:border-[#C9A86A]/60'
-                  }`}
-                >
-                  {sub.numero}. {sub.nome}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <select
-                value={activeCase.etapaPipeline}
-                onChange={(e) => void handleStageChange(Number(e.target.value))}
-                aria-label="Sub-etapa operacional completa"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100 max-w-[200px]"
-              >
-                {PIPELINE_STAGES.map((st) => (
-                  <option key={st.numero} value={st.numero}>
-                    Et. {st.numero}: {st.nome}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={activeCase.statusSermig}
-                onChange={(e) => void handleSermigStatusChange(e.target.value as Case['statusSermig'])}
-                aria-label="Status SERMIG"
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100"
-              >
-                {SERMIG_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    SERMIG: {s}
-                  </option>
-                ))}
-              </select>
-              {casePlaybook.nextSubStage && !activeCase.encerradoEm && (
-                <button
-                  type="button"
-                  onClick={() => void handleStageChange(casePlaybook.nextSubStage!.numero)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 whitespace-nowrap"
-                >
-                  <span>Avançar p/ Et. {casePlaybook.nextSubStage.numero}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Linha 4: Liberações Rápidas do Cliente (Portal & Parecer) */}
-          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={async () => {
@@ -2487,13 +2391,13 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     await handleSaveCaseField({ portalLiberado: !activeCase.portalLiberado }, 'portalLiberado');
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
                   portalIsReleased
                     ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200 hover:border-[#C9A86A]/70'
+                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200'
                 }`}
               >
-                {portalIsReleased ? 'Portal Liberado ao Cliente' : 'Liberar Portal do Cliente'}
+                {portalIsReleased ? 'Portal: Liberado' : 'Liberar Portal'}
               </button>
               <button
                 type="button"
@@ -2516,36 +2420,96 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     }
                   }
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap ${
                   activeCase.relatorioViabilidadeLiberado
                     ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200 hover:border-[#C9A86A]/70'
+                    : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-700 dark:text-slate-200'
                 }`}
               >
-                {activeCase.relatorioViabilidadeLiberado ? 'Parecer Visível ao Cliente' : 'Liberar Parecer ao Cliente'}
+                {activeCase.relatorioViabilidadeLiberado ? 'Parecer: Visível' : 'Liberar Parecer'}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
+                  setContractModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
+              >
+                <FileSignature className="w-3.5 h-3.5" />
+                Contrato / PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyCaseSummary}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Copiar Resumo
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Base Legal
+              </button>
+              {canManageClients && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeleteTarget({
+                      kind: 'case',
+                      item: activeCase,
+                      label: activeCase.titulo,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#111C30] hover:bg-red-50 dark:hover:bg-red-950/50 text-xs font-semibold whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Excluir
+                </button>
+              )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              Prontidão operacional: <strong className="text-slate-900 dark:text-white">{casePlaybook.completedGatesCount}/{casePlaybook.gates.length} marcos ({casePlaybook.readinessPct}%)</strong>
-            </p>
-          </div>
-        </div>
+          )}
 
-        {/* Central de Prontidão & Próximo Passo Guiado */}
-        <section
-          aria-label="Prontidão e próximo passo do processo"
-          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4 no-print"
-        >
-          {/* Próximo Passo Recomendado */}
-          <div
-            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-              casePlaybook.nextAction.severity === 'critical'
-                ? 'border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30'
-                : casePlaybook.nextAction.severity === 'attention'
-                  ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25'
-                  : 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25'
-            }`}
-          >
+          {/* Linha 2: 5 Marcos do Processo */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100 dark:border-[#1E2E47]">
+            {MACRO_FUNNEL_STAGES.map((stage) => {
+              const isCurrent = casePlaybook.currentMacro.id === stage.id;
+              const isDone = stage.ordem < casePlaybook.currentMacro.ordem;
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  onClick={() => {
+                    const targetStep = resolveTargetPipelineStep(stage.id, activeCase.etapaPipeline);
+                    if (targetStep !== activeCase.etapaPipeline) {
+                      void handleStageChange(targetStep);
+                    }
+                  }}
+                  title={stage.marcoConversao}
+                  className={`px-3 py-2 rounded-lg text-left transition-colors border text-xs min-w-0 ${
+                    stage.ordem === 5 ? 'col-span-2 sm:col-span-1 ' : ''
+                  }${
+                    isCurrent
+                      ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1F33] dark:border-[#E5C77B] font-semibold'
+                      : isDone
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/55'
+                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#1E2E47] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#192842]'
+                  }`}
+                >
+                  <span className="block leading-snug font-semibold truncate">
+                    {stage.ordem}. {stage.nome}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Linha 3: Próximo Passo Recomendado + Status SERMIG + Detalhes sob demanda */}
+          <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
               {casePlaybook.nextAction.severity === 'critical' || casePlaybook.nextAction.severity === 'attention' ? (
                 <AlertCircle
@@ -2559,95 +2523,211 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" />
               )}
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Próximo Passo Recomendado
+                <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                  Próximo passo: {casePlaybook.nextAction.title}
                 </p>
-                <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                  {casePlaybook.nextAction.title}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
                   {casePlaybook.nextAction.detail}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleExecuteGuidedAction()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 whitespace-nowrap shrink-0"
-            >
-              <span>{casePlaybook.nextAction.ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                value={activeCase.statusSermig}
+                onChange={(e) => void handleSermigStatusChange(e.target.value as Case['statusSermig'])}
+                aria-label="Status SERMIG"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100"
+              >
+                {SERMIG_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    SERMIG: {s}
+                  </option>
+                ))}
+              </select>
+
+              {casePlaybook.nextAction.kind !== 'advance_stage' && casePlaybook.nextAction.kind !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => void handleExecuteGuidedAction()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
+                >
+                  <span>{casePlaybook.nextAction.ctaLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-expanded={showCaseHeaderDetails}
+                onClick={() => setShowCaseHeaderDetails((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap tabular-nums"
+              >
+                <span>Prontidão {casePlaybook.completedGatesCount}/{casePlaybook.gates.length}</span>
+                {showCaseHeaderDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
 
-          {/* 6 Marcos de Prontidão Clicáveis */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            {casePlaybook.gates.map((gate) => {
-              const hiddenForAssistente = gate.targetTab === 'financeiro' && isAssistente;
-              return (
-                <button
-                  key={gate.id}
-                  type="button"
-                  disabled={hiddenForAssistente}
-                  onClick={() => {
-                    if (gate.id === 'contrato' && gate.status !== 'done') {
-                      setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
-                      setContractModalOpen(true);
-                    } else if (!hiddenForAssistente) {
-                      setCaseTab(gate.targetTab);
-                    }
-                  }}
-                  className={`text-left rounded-lg border p-2.5 transition-colors disabled:opacity-60 ${
-                    gate.status === 'done'
-                      ? 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 hover:border-emerald-300'
-                      : gate.status === 'attention'
-                        ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 hover:border-amber-300'
-                        : 'border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#111C30] hover:border-[#C9A86A]/70'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
-                      {gate.label}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold shrink-0 ${
-                        gate.status === 'done'
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : gate.status === 'attention'
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-slate-500 dark:text-slate-400'
+          {/* Detalhes Avançados Sob Demanda: Sub-etapas 1-15 + 6 Marcos de Prontidão */}
+          {showCaseHeaderDetails && (
+            <div className="pt-3 border-t border-slate-100 dark:border-[#1E2E47] space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                    Sub-etapas de {casePlaybook.currentMacro.nome}:
+                  </span>
+                  {casePlaybook.macroSubStages.map((sub) => (
+                    <button
+                      key={sub.numero}
+                      type="button"
+                      onClick={() => {
+                        if (sub.numero !== activeCase.etapaPipeline) {
+                          void handleStageChange(sub.numero);
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors whitespace-nowrap tabular-nums ${
+                        sub.state === 'current'
+                          ? 'border-[#C9A86A] bg-[#C9A86A]/15 text-[#0B1F33] dark:text-[#E5C77B]'
+                          : sub.state === 'done'
+                            ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300 hover:border-[#C9A86A]/60'
                       }`}
                     >
-                      {gate.status === 'done' ? 'OK' : gate.status === 'attention' ? 'Ação' : 'Pend.'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate" title={gate.detail}>
-                    {gate.detail}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+                      {sub.numero}. {sub.nome}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={activeCase.etapaPipeline}
+                  onChange={(e) => void handleStageChange(Number(e.target.value))}
+                  aria-label="Sub-etapa operacional completa"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-medium text-slate-800 dark:text-slate-100 max-w-[220px]"
+                >
+                  {PIPELINE_STAGES.map((st) => (
+                    <option key={st.numero} value={st.numero}>
+                      Et. {st.numero}: {st.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                {casePlaybook.gates.map((gate) => {
+                  const hiddenForAssistente = gate.targetTab === 'financeiro' && isAssistente;
+                  return (
+                    <button
+                      key={gate.id}
+                      type="button"
+                      disabled={hiddenForAssistente}
+                      onClick={() => {
+                        if (gate.id === 'contrato' && gate.status !== 'done') {
+                          setContractModalInit({ clientId: activeCase.clientId, caseId: activeCase.id });
+                          setContractModalOpen(true);
+                        } else if (!hiddenForAssistente) {
+                          setCaseTab(gate.targetTab);
+                        }
+                      }}
+                      className={`text-left rounded-lg border p-2.5 transition-colors disabled:opacity-60 ${
+                        gate.status === 'done'
+                          ? 'border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/40 dark:bg-emerald-950/20 hover:border-emerald-300'
+                          : gate.status === 'attention'
+                            ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 hover:border-amber-300'
+                            : 'border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#111C30] hover:border-[#C9A86A]/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {gate.label}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold shrink-0 ${
+                            gate.status === 'done'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : gate.status === 'attention'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {gate.status === 'done' ? 'OK' : gate.status === 'attention' ? 'Ação' : 'Pend.'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate" title={gate.detail}>
+                        {gate.detail}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
-        {/* Área de Trabalho das Abas do Processo */}
+        {/* Área de Trabalho das Abas do Processo (4 Diárias + Mais) */}
         <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-4 overflow-hidden">
-          {/* 8 Abas do Processo */}
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 dark:border-[#1E2E47] no-print">
-            {visibleTabs.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setCaseTab(t.id)}
-                className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
-                  caseTab === t.id
-                    ? 'border-[#0B1F33] dark:border-[#E5C77B] text-[#0B1F33] dark:text-[#E5C77B]'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="space-y-2 border-b border-slate-200 dark:border-[#1E2E47] pb-0 no-print">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto">
+              <div className="flex items-center gap-1">
+                {primaryTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setCaseTab(t.id)}
+                    className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                      caseTab === t.id
+                        ? 'border-[#0B1F33] dark:border-[#E5C77B] text-[#0B1F33] dark:text-[#E5C77B]'
+                        : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                {activeSecondaryTab && !showMoreCaseTabs && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreCaseTabs(true)}
+                    className="px-3 py-2.5 text-xs font-semibold border-b-2 border-[#0B1F33] dark:border-[#E5C77B] text-[#0B1F33] dark:text-[#E5C77B] whitespace-nowrap shrink-0"
+                  >
+                    {activeSecondaryTab.label}
+                  </button>
+                )}
+              </div>
+
+              {secondaryTabs.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={showMoreCaseTabs}
+                  onClick={() => setShowMoreCaseTabs((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 mb-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    showMoreCaseTabs || activeIsSecondary
+                      ? 'bg-slate-100 dark:bg-[#162238] text-[#0B1F33] dark:text-[#E5C77B]'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#111C30]'
+                  }`}
+                >
+                  <span>Mais ({secondaryTabs.length})</span>
+                  {showMoreCaseTabs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              )}
+            </div>
+
+            {showMoreCaseTabs && secondaryTabs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pb-2.5 pt-0.5">
+                {secondaryTabs.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setCaseTab(t.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors ${
+                      caseTab === t.id
+                        ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1F33] dark:border-[#E5C77B]'
+                        : 'bg-slate-50 dark:bg-[#111C30] border-slate-200 dark:border-[#263652] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {feedback && (
@@ -3375,7 +3455,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                       Termômetro Ponderado (mínimo para protocolo: {empresa.bloqueioProtocoloMinimo || 100}%)
                     </p>
-                    <span className="text-base font-bold tabular-nums" style={{ color: thermo.corHex }}>
+                    <span
+                      className={`text-base font-bold tabular-nums ${getDocsReadinessColorClass(thermo.notaGeral)}`}
+                    >
                       {thermo.notaGeral}% · {thermo.faixa}
                     </span>
                   </div>
@@ -5159,17 +5241,17 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             {mode === 'clientes'
-              ? 'Clientes (CRM & Dossiê 360°)'
+              ? 'Clientes'
               : mode === 'casos'
-                ? 'Casos Migratórios & Pipeline'
-                : 'Clientes & Casos Migratórios'}
+                ? 'Processos'
+                : 'Clientes & Processos'}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {mode === 'clientes'
-              ? 'Cadastre clientes, importe CSV, gerencie acesso ao Portal, dependentes e consentimento LGPD'
+              ? 'Gerencie cadastros, acesso ao Portal do Cliente e dependentes.'
               : mode === 'casos'
-                ? 'Conduza processos nas 15 etapas do pipeline, conferência documental, pareceres e prazos SERMIG'
-                : 'Cadastre clientes com dossiê 360°, importe CSV, e conduza processos nas 15 etapas do pipeline'}
+                ? 'Acompanhe cada processo por fase, confira documentos e avance etapas em um clique.'
+                : 'Gerencie clientes e acompanhe cada processo do início à conclusão.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -5180,7 +5262,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 onClick={() => setSubView('casos')}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold ${subView === 'casos' ? 'bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
               >
-                Casos ({cases.length})
+                Processos ({cases.length})
               </button>
               <button
                 type="button"
@@ -5213,7 +5295,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 style={mode === 'clientes' ? { backgroundColor: 'var(--color-primary)' } : undefined}
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                {onOpenOnboardingWizard ? 'Novo Cliente (Assistente)' : 'Novo Cliente'}
+                Novo Cliente
               </button>
             </>
           )}
@@ -5225,7 +5307,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               style={{ backgroundColor: 'var(--color-primary)' }}
             >
               <Plus className="w-3.5 h-3.5" />
-              Novo Caso
+              Novo Processo
             </button>
           )}
         </div>
@@ -5242,7 +5324,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
       )}
 
-      {/* Faixa Executiva de KPIs (clique para filtrar) */}
+      {/* Faixa Executiva: KPIs para Clientes OU 5 Marcos Unificados para Processos */}
       {subView === 'clientes' ? (
         (() => {
           const activeList = clients.filter((c) => !c.arquivado);
@@ -5279,7 +5361,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   {portalLiberadoCount} <span className="text-xs font-semibold opacity-80">({portalPct}%)</span>
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Acesso ativo ao Portal do Cliente
+                  Acesso ativo ao Portal
                 </p>
               </button>
               <button
@@ -5290,7 +5372,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Portal Pendente</p>
                 <p className="text-xl font-bold text-[#8C6D14] dark:text-[#E5C77B] mt-0.5 tabular-nums">{pendentesPortal}</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Clique para liberar acessos
+                  Clique para filtrar pendentes
                 </p>
               </button>
               <button
@@ -5325,121 +5407,110 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
           ).length;
           const approvedDocs = docs.filter((d) => d.status === 'Aprovado').length;
           const docsPct = docs.length > 0 ? Math.round((approvedDocs / docs.length) * 100) : 0;
+
           return (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setCaseStageFilter('all');
-                  setCaseSermigFilter('all');
-                  setCasePriorityFilter('all');
-                  setCaseVisaFilter('all');
-                  setCaseCriticalOnly(false);
-                  setSearch('');
-                }}
-                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
+            <div className="space-y-2.5">
+              {/* Resumo limpo em 1 linha (substitui 4 cards redundantes) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCaseStageFilter('all');
+                      setCaseSermigFilter('all');
+                      setCasePriorityFilter('all');
+                      setCaseVisaFilter('all');
+                      setCaseCriticalOnly(false);
+                      setSearch('');
+                    }}
+                    className="hover:underline"
+                  >
+                    <strong className="text-slate-900 dark:text-white">{activeList.length}</strong> processo(s) ativo(s)
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    <strong className="text-slate-900 dark:text-white">{sermigFiledCount}</strong> no SERMIG
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Docs <strong className="text-slate-900 dark:text-white">{docsPct}%</strong>
+                  </span>
+                  {criticalCount > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setCaseCriticalOnly((prev) => !prev)}
+                        className="font-semibold text-[#C82333] dark:text-red-400 hover:underline"
+                      >
+                        {criticalCount} crítico(s) / requerimento
+                      </button>
+                    </>
+                  )}
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Exibindo <strong className="text-slate-900 dark:text-white">{filteredCases.length}</strong>
+                </span>
+              </div>
+
+              {/* Faixa Interativa dos 5 Marcos (Filtro em 1 Clique) */}
+              <div
+                aria-label="Filtrar processos por fase"
+                className="grid grid-cols-2 sm:grid-cols-5 gap-2"
               >
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Processos Ativos</p>
-                <p className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">{activeList.length}</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                  {filteredCases.length} exibido(s) nos filtros
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCaseSermigFilter('Em trâmite')}
-                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
-              >
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Em Curso no SERMIG</p>
-                <p className="text-xl font-bold text-[#0F3D91] dark:text-[#60A5FA] mt-0.5 tabular-nums">{sermigFiledCount}</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  Protocolados, em análise ou aprovados
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCaseCriticalOnly((prev) => !prev)}
-                className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
-              >
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Casos Críticos / Requerimento</p>
-                <p
-                  className={`text-xl font-bold mt-0.5 tabular-nums ${
-                    criticalCount > 0 ? 'text-[#C82333] dark:text-red-400' : 'text-[#1E7E34] dark:text-emerald-400'
-                  }`}
-                >
-                  {criticalCount}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  {caseCriticalOnly ? 'Filtro crítico ativo' : 'Clique para isolar críticos'}
-                </p>
-              </button>
-              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Prontidão Documental</p>
-                <p className="text-xl font-bold text-[#1E7E34] dark:text-emerald-400 mt-0.5 tabular-nums">{docsPct}%</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                  {approvedDocs}/{docs.length} documento(s) aprovado(s)
-                </p>
+                {MACRO_FUNNEL_STAGES.map((macro) => {
+                  const count = activeList.filter((c) => getMacroStageForCase(c).id === macro.id).length;
+                  const filterKey = `macro:${macro.id}`;
+                  const isSelected = caseStageFilter === filterKey;
+                  const pct = activeList.length > 0 ? Math.round((count / activeList.length) * 100) : 0;
+                  return (
+                    <button
+                      key={macro.id}
+                      type="button"
+                      onClick={() => setCaseStageFilter(isSelected ? 'all' : filterKey)}
+                      className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
+                        macro.ordem === 5 ? 'col-span-2 sm:col-span-1 ' : ''
+                      }${
+                        isSelected
+                          ? 'border-[#C9A86A] bg-[#0B1F33] text-white dark:bg-[#14233C]'
+                          : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#C9A86A]/75'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-xs font-semibold truncate ${
+                            isSelected ? 'text-[#E5C77B]' : 'text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {macro.ordem}. {macro.nome}
+                        </span>
+                        <span
+                          className={`font-mono text-sm font-bold tabular-nums shrink-0 ${
+                            isSelected ? 'text-white' : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </div>
+                      <div className="h-1 rounded-full bg-slate-100 dark:bg-[#1E2E47] mt-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${pct}%`, backgroundColor: isSelected ? '#E5C77B' : macro.corHex }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           );
         })()
       )}
 
-      {/* Faixa Interativa dos 5 Marcos do Pipeline (Filtro em 1 Clique para Processos) */}
-      {subView === 'casos' && (
-        <div
-          aria-label="Filtrar processos por marco do pipeline"
-          className="grid grid-cols-2 sm:grid-cols-5 gap-2"
-        >
-          {MACRO_FUNNEL_STAGES.map((macro) => {
-            const activeList = cases.filter((c) => !c.arquivado);
-            const count = activeList.filter((c) => getMacroStageForCase(c).id === macro.id).length;
-            const filterKey = `macro:${macro.id}`;
-            const isSelected = caseStageFilter === filterKey;
-            const pct = activeList.length > 0 ? Math.round((count / activeList.length) * 100) : 0;
-            return (
-              <button
-                key={macro.id}
-                type="button"
-                onClick={() => setCaseStageFilter(isSelected ? 'all' : filterKey)}
-                className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
-                  isSelected
-                    ? 'border-[#C9A86A] bg-[#0B1F33] text-white dark:bg-[#14233C]'
-                    : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] hover:border-[#C9A86A]/75'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-xs font-semibold truncate ${
-                      isSelected ? 'text-[#E5C77B]' : 'text-slate-700 dark:text-slate-200'
-                    }`}
-                  >
-                    {macro.ordem}. {macro.nome}
-                  </span>
-                  <span
-                    className={`font-mono text-sm font-bold tabular-nums shrink-0 ${
-                      isSelected ? 'text-white' : 'text-slate-900 dark:text-white'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </div>
-                <div className="h-1 rounded-full bg-slate-100 dark:bg-[#1E2E47] mt-2 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all"
-                    style={{ width: `${pct}%`, backgroundColor: isSelected ? '#E5C77B' : macro.corHex }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Barra Única de Busca e Filtros Rápidos (1 linha equilibrada) */}
-      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3">
-        <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2 text-xs min-w-0">
-          <div className="relative flex-1 min-w-[175px]">
+      {/* Barra Limpa de Busca e Filtros (avançados sob demanda em Processos) */}
+      <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -5448,7 +5519,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               placeholder={
                 subView === 'clientes'
                   ? 'Buscar cliente por nome, e-mail, CPF ou WhatsApp...'
-                  : 'Buscar caso, cliente, CPF ou protocolo SERMIG...'
+                  : 'Buscar processo, cliente, CPF ou nº SERMIG...'
               }
               className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50/70 dark:bg-[#111C30] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#C9A86A]"
             />
@@ -5516,119 +5587,172 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
               </button>
             </>
           ) : (
-            <>
-              <select
-                value={caseStageFilter}
-                onChange={(e) => setCaseStageFilter(e.target.value)}
-                aria-label="Filtrar por etapa do funil"
-                className="max-w-[144px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
-              >
-                <option value="all">Etapa: Todas</option>
-                <optgroup label="Marcos do Funil (5 Etapas)">
-                  {MACRO_FUNNEL_STAGES.map((m) => (
-                    <option key={m.id} value={`macro:${m.id}`}>
-                      {m.ordem}. {m.nome}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Sub-etapas (1-15)">
-                  {PIPELINE_STAGES.map((st) => (
-                    <option key={st.numero} value={String(st.numero)}>
-                      Et. {st.numero}: {st.nome}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-              <select
-                value={caseSermigFilter}
-                onChange={(e) => setCaseSermigFilter(e.target.value)}
-                aria-label="Filtrar por status SERMIG"
-                className="max-w-[136px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
-              >
-                <option value="all">SERMIG: Todos</option>
-                {SERMIG_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <select
-                value={casePriorityFilter}
-                onChange={(e) => setCasePriorityFilter(e.target.value)}
-                aria-label="Filtrar por prioridade"
-                className="max-w-[132px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
-              >
-                <option value="all">Prioridade: Todas</option>
-                <option value="Urgente">Urgente</option>
-                <option value="Alta">Alta</option>
-                <option value="Média">Média</option>
-                <option value="Baixa">Baixa</option>
-              </select>
-              <select
-                value={caseVisaFilter}
-                onChange={(e) => setCaseVisaFilter(e.target.value)}
-                aria-label="Filtrar por subcategoria de visto"
-                className="max-w-[144px] px-2 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 truncate shrink-0"
-              >
-                <option value="all">Visto: Todos</option>
-                {visaCategories.map((v) => (
-                  <option key={v.id} value={v.id}>{v.codigo} — {v.nomePortugues}</option>
-                ))}
-              </select>
-              <label className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-[#0B1F33] dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={caseCriticalOnly}
-                  onChange={(e) => setCaseCriticalOnly(e.target.checked)}
-                />
-                Críticos
-              </label>
-              <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCasesLayout('lista')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    casesLayout === 'lista'
-                      ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                      : 'text-[#4A5A6D] dark:text-slate-400'
-                  }`}
-                >
-                  Lista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCasesLayout('kanban')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    casesLayout === 'kanban'
-                      ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                      : 'text-[#4A5A6D] dark:text-slate-400'
-                  }`}
-                >
-                  Kanban
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  exportToCSV(
-                    'casos-dm-integra',
-                    ['Título', 'Cliente', 'Serviço', 'Etapa', 'Status SERMIG', 'Prioridade'],
-                    filteredCases.map((c) => [
-                      c.titulo,
-                      clientMap.get(c.clientId)?.nomeCompleto || '',
-                      c.tipoServico,
-                      `Etapa ${c.etapaPipeline}`,
-                      c.statusSermig,
-                      c.prioridade,
-                    ]),
-                  )
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                CSV
-              </button>
-            </>
+            (() => {
+              const hiddenFiltersCount = countActiveCaseListFilters({
+                stageFilter: caseStageFilter,
+                sermigFilter: caseSermigFilter,
+                priorityFilter: casePriorityFilter,
+                visaFilter: caseVisaFilter,
+              });
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCaseCriticalOnly((prev) => !prev)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      caseCriticalOnly
+                        ? 'border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-[#C82333] dark:text-red-300'
+                        : 'border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]'
+                    }`}
+                  >
+                    Apenas críticos
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={showCaseListFilters}
+                    onClick={() => setShowCaseListFilters((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      showCaseListFilters || hiddenFiltersCount > 0
+                        ? 'border-[#C9A86A] bg-[#C9A86A]/10 text-[#0B1F33] dark:text-[#E5C77B]'
+                        : 'border-slate-200 dark:border-[#263652] bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Filtros{hiddenFiltersCount > 0 ? ` (${hiddenFiltersCount})` : ''}</span>
+                  </button>
+
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EFECE4] dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCasesLayout('lista')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        casesLayout === 'lista'
+                          ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                          : 'text-[#4A5A6D] dark:text-slate-400'
+                      }`}
+                    >
+                      Lista
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCasesLayout('kanban')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        casesLayout === 'kanban'
+                          ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                          : 'text-[#4A5A6D] dark:text-slate-400'
+                      }`}
+                    >
+                      Kanban
+                    </button>
+                  </div>
+                </>
+              );
+            })()
           )}
         </div>
+
+        {/* Filtros Avançados de Processos (revelados sob demanda) */}
+        {subView === 'casos' && showCaseListFilters && (
+          <div className="pt-2.5 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={caseStageFilter}
+              onChange={(e) => setCaseStageFilter(e.target.value)}
+              aria-label="Filtrar por etapa do funil"
+              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100"
+            >
+              <option value="all">Etapa: Todas</option>
+              <optgroup label="Fases (5 Marcos)">
+                {MACRO_FUNNEL_STAGES.map((m) => (
+                  <option key={m.id} value={`macro:${m.id}`}>
+                    {m.ordem}. {m.nome}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Sub-etapas (1-15)">
+                {PIPELINE_STAGES.map((st) => (
+                  <option key={st.numero} value={String(st.numero)}>
+                    Et. {st.numero}: {st.nome}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <select
+              value={caseSermigFilter}
+              onChange={(e) => setCaseSermigFilter(e.target.value)}
+              aria-label="Filtrar por status SERMIG"
+              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100"
+            >
+              <option value="all">SERMIG: Todos</option>
+              {SERMIG_STATUSES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={casePriorityFilter}
+              onChange={(e) => setCasePriorityFilter(e.target.value)}
+              aria-label="Filtrar por prioridade"
+              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100"
+            >
+              <option value="all">Prioridade: Todas</option>
+              <option value="Urgente">Urgente</option>
+              <option value="Alta">Alta</option>
+              <option value="Média">Média</option>
+              <option value="Baixa">Baixa</option>
+            </select>
+            <select
+              value={caseVisaFilter}
+              onChange={(e) => setCaseVisaFilter(e.target.value)}
+              aria-label="Filtrar por subcategoria de visto"
+              className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs text-[#0B1F33] dark:text-slate-100 max-w-[220px]"
+            >
+              <option value="all">Visto: Todos</option>
+              {visaCategories.map((v) => (
+                <option key={v.id} value={v.id}>{v.codigo} — {v.nomePortugues}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                exportToCSV(
+                  'casos-dm-integra',
+                  ['Título', 'Cliente', 'Serviço', 'Etapa', 'Status SERMIG', 'Prioridade'],
+                  filteredCases.map((c) => [
+                    c.titulo,
+                    clientMap.get(c.clientId)?.nomeCompleto || '',
+                    c.tipoServico,
+                    `Etapa ${c.etapaPipeline}`,
+                    c.statusSermig,
+                    c.prioridade,
+                  ]),
+                )
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Exportar CSV
+            </button>
+            {(caseStageFilter !== 'all' ||
+              caseSermigFilter !== 'all' ||
+              casePriorityFilter !== 'all' ||
+              caseVisaFilter !== 'all' ||
+              caseCriticalOnly) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCaseStageFilter('all');
+                  setCaseSermigFilter('all');
+                  setCasePriorityFilter('all');
+                  setCaseVisaFilter('all');
+                  setCaseCriticalOnly(false);
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap"
+              >
+                Limpar filtros
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {subView === 'clientes' ? (
@@ -5777,16 +5901,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       ) : casesLayout === 'lista' ? (
         <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto max-w-full">
           {filteredCases.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum caso encontrado.</div>
+            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum processo encontrado.</div>
           ) : (
-            <table className="w-full min-w-[960px] text-left border-collapse text-sm">
+            <table className="w-full min-w-[780px] text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-xs text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0A111D]">
-                  <th className="py-3 px-4 font-semibold">Processo &amp; Próximo Passo</th>
-                  <th className="py-3 px-4 font-semibold">Etapa Pipeline</th>
-                  <th className="py-3 px-4 font-semibold">Status SERMIG &amp; Prazos</th>
-                  <th className="py-3 px-4 font-semibold">Docs</th>
-                  {!isAssistente && <th className="py-3 px-4 font-semibold">Contrato</th>}
+                  <th className="py-3 px-4 font-semibold">Cliente &amp; Próximo Passo</th>
+                  <th className="py-3 px-4 font-semibold">Fase &amp; SERMIG</th>
+                  <th className="py-3 px-4 font-semibold">Dossiê &amp; Prazo</th>
                   <th className="py-3 px-4 font-semibold text-right">Ações</th>
                 </tr>
               </thead>
@@ -5811,11 +5933,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                   const nextDl = deadlines
                     .filter((d) => d.caseId === c.id && !d.concluido)
                     .sort((a, b) => a.dataLimite.localeCompare(b.dataLimite))[0];
-                  const cFin = !isAssistente ? caseFinancials.find((f) => f.caseId === c.id) : null;
 
                   return (
                     <tr key={c.id} className="hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors">
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <button
                           type="button"
                           onClick={() => onSelectCase(c.id)}
@@ -5823,25 +5944,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         >
                           {c.titulo}
                         </button>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                          <span>{cl?.nomeCompleto || '—'} · {c.tipoServico}</span>
-                          <InlineStatusSelect
-                            value={c.prioridade}
-                            options={PRIORIDADE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-                            tone={
-                              c.prioridade === 'Urgente'
-                                ? 'danger'
-                                : c.prioridade === 'Alta'
-                                  ? 'warning'
-                                  : 'neutral'
-                            }
-                            saving={inlineSavingCaseId === c.id}
-                            ariaLabel={`Prioridade de ${c.titulo}`}
-                            onChange={(val) =>
-                              void handleInlineCasePatch(c, { prioridade: val as Case['prioridade'] }, 'prioridade')
-                            }
-                          />
-                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {cl?.nomeCompleto || '—'} · {c.tipoServico}
+                          {c.prioridade === 'Urgente' || c.prioridade === 'Alta' ? ` · ${c.prioridade}` : ''}
+                        </p>
                         <p
                           className={`mt-1 text-[11px] font-semibold ${
                             rowPlaybook.rowBadgeTone === 'critical'
@@ -5856,25 +5962,26 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                           {rowPlaybook.rowBadgeLabel}
                         </p>
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
-                        <InlineStatusSelect
-                          value={String(c.etapaPipeline)}
-                          options={PIPELINE_STAGES.map((st) => ({
-                            value: String(st.numero),
-                            label: `Et. ${st.numero} · ${st.nome}`,
-                          }))}
-                          tone={c.etapaPipeline >= 13 ? 'success' : c.etapaPipeline >= 8 ? 'info' : 'neutral'}
-                          saving={inlineSavingCaseId === c.id}
-                          ariaLabel={`Etapa pipeline de ${c.titulo}`}
-                          onChange={(val) =>
-                            void handleInlineCasePatch(c, { etapaPipeline: Number(val) }, 'etapaPipeline')
-                          }
-                        />
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                          Marco {stageSummary.macro.ordem}: {stageSummary.macro.nome}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-200">
+                      <td className="py-3.5 px-4 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {stageSummary.macro.ordem}. {stageSummary.macro.nome}
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              Et. {c.etapaPipeline}/15
+                            </span>
+                          </div>
+                          <div className="h-1 w-28 rounded-full bg-slate-100 dark:bg-[#1E2E47] overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.round((stageSummary.macro.ordem / 5) * 100)}%`,
+                                backgroundColor: stageSummary.macro.corHex,
+                              }}
+                            />
+                          </div>
+                        </div>
                         <InlineStatusSelect
                           value={c.statusSermig}
                           options={STATUS_SERMIG_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
@@ -5897,24 +6004,21 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             )
                           }
                         />
+                      </td>
+                      <td className="py-3.5 px-4 text-xs space-y-0.5">
+                        <p className={`font-bold tabular-nums ${getDocsReadinessColorClass(t.notaGeral)}`}>
+                          {t.notaGeral}% docs
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {pendingDocs === 0 ? 'Dossiê completo' : `${pendingDocs} pendência(s)`}
+                        </p>
                         {nextDl && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
-                            Próx.: {formatDateBR(nextDl.dataLimite)}
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            Prazo: {formatDateBR(nextDl.dataLimite)}
                           </p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-xs">
-                        <p className="font-bold tabular-nums" style={{ color: t.corHex }}>
-                          {t.notaGeral}%
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{pendingDocs} pendência(s)</p>
-                      </td>
-                      {!isAssistente && (
-                        <td className="py-3 px-4 text-xs tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {cFin ? formatCurrency(cFin.valorContrato, cFin.moeda) : '—'}
-                        </td>
-                      )}
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex flex-wrap justify-end items-center gap-1.5">
                           {rowPlaybook.canQuickAdvance && rowPlaybook.nextSubStage && (
                             <button
@@ -5930,7 +6034,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               title={`Avançar para Etapa ${rowPlaybook.nextSubStage.numero}: ${rowPlaybook.nextSubStage.nome}`}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 whitespace-nowrap disabled:opacity-50"
                             >
-                              <span>Et. {rowPlaybook.nextSubStage.numero}</span>
+                              <span>Avançar</span>
                               <ArrowRight className="w-3 h-3" />
                             </button>
                           )}
@@ -5939,7 +6043,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                             onClick={() => setQuickDrawerCaseId(c.id)}
                             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap"
                           >
-                            Rápido
+                            Acompanhar
                           </button>
                           <button
                             type="button"
@@ -6050,7 +6154,9 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 <span className="font-semibold text-[var(--color-primary)] dark:text-[#E5C76B] leading-snug break-words min-w-0">
                                   {c.statusSermig}
                                 </span>
-                                <span className="font-bold tabular-nums shrink-0" style={{ color: t.corHex }}>
+                                <span
+                                  className={`font-bold tabular-nums shrink-0 ${getDocsReadinessColorClass(t.notaGeral)}`}
+                                >
                                   {t.notaGeral}%
                                 </span>
                               </div>

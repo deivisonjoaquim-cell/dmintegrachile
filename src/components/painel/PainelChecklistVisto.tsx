@@ -42,6 +42,7 @@ import {
   type ChecklistRowEntry,
 } from '../../utils/visaChecklist';
 import { MOTIVOS_REPROVACAO_DOC_OPTIONS } from '../../utils/panelFieldCatalog';
+import { buildDocumentReviewQueue } from '../../utils/staffProcessFlow';
 import { InlineStatusSelect } from './SmartFieldControls';
 
 interface PainelChecklistVistoProps {
@@ -92,6 +93,12 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
     [visaCategories],
   );
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
+  const reviewQueue = useMemo(
+    () => buildDocumentReviewQueue(activeCases, clients, docs),
+    [activeCases, clients, docs],
+  );
+  const [showAllReviewQueue, setShowAllReviewQueue] = useState(false);
+  const [approvingQueueDocId, setApprovingQueueDocId] = useState<string | null>(null);
 
   const [localCaseId, setLocalCaseId] = useState<string>(() => {
     if (selectedCaseId && activeCases.some((c) => c.id === selectedCaseId)) {
@@ -579,6 +586,120 @@ export const PainelChecklistVisto: React.FC<PainelChecklistVistoProps> = ({
             Dispensar
           </button>
         </div>
+      )}
+
+      {/* Fila Rápida: Documentos enviados aguardando conferência em todos os processos */}
+      {reviewQueue.length > 0 && (
+        <section
+          aria-label="Documentos aguardando conferência"
+          className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Fila rápida de conferência ({reviewQueue.length})
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Documentos enviados pelos clientes aguardando validação — aprove em um clique ou abra o checklist do processo.
+              </p>
+            </div>
+            {reviewQueue.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllReviewQueue((v) => !v)}
+                className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline whitespace-nowrap"
+              >
+                {showAllReviewQueue ? 'Mostrar menos' : `Ver todos (${reviewQueue.length})`}
+              </button>
+            )}
+          </div>
+
+          <ul className="divide-y divide-amber-200/70 dark:divide-amber-900/50 rounded-lg border border-amber-200/80 dark:border-amber-800/50 bg-white dark:bg-[#0D1422] overflow-hidden">
+            {(showAllReviewQueue ? reviewQueue : reviewQueue.slice(0, 4)).map((item) => {
+              const targetCase = activeCases.find((c) => c.id === item.caseId);
+              const isBusy = approvingQueueDocId === item.doc.id;
+              return (
+                <li
+                  key={item.doc.id}
+                  className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {item.doc.nomeDocumento}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {item.clientName} · {item.caseTitle} · {item.doc.status}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        setApprovingQueueDocId(item.doc.id);
+                        setErrorMsg(null);
+                        try {
+                          const analisadoPor = userProfile.nome || userProfile.email;
+                          const updated: CaseDocument = {
+                            ...item.doc,
+                            status: 'Aprovado',
+                            motivoReprovacao: undefined,
+                            analisadoPor,
+                            updatedAt: new Date().toISOString(),
+                          };
+                          await saveDocumentAudited(
+                            'caseDocuments',
+                            item.doc.id,
+                            updated as unknown as Record<string, unknown>,
+                            false,
+                            role,
+                            'fila_aprovar_documento',
+                            item.doc,
+                          );
+                          if (targetCase?.clientId) {
+                            void notifyClientProcessUpdate({
+                              clientId: targetCase.clientId,
+                              caseId: targetCase.id,
+                              tipo: 'documento',
+                              titulo: `Documento aprovado: ${item.doc.nomeDocumento}`,
+                              mensagem: `O documento "${item.doc.nomeDocumento}" (${item.doc.pessoa}) foi validado pela consultoria.`,
+                              etapaPipeline: targetCase.etapaPipeline,
+                              statusSermig: targetCase.statusSermig,
+                              linkDestino: '/portal-cliente',
+                              criadoPorUid: userProfile.uid,
+                              criadoPorNome: analisadoPor,
+                            }).catch(() => {});
+                          }
+                          setFeedback(`"${item.doc.nomeDocumento}" (${item.clientName}) aprovado com sucesso.`);
+                          await onRefresh();
+                        } catch (err) {
+                          setErrorMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Não foi possível aprovar o documento.',
+                          );
+                        } finally {
+                          setApprovingQueueDocId(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/55 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCaseSelectChange(item.caseId)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap"
+                    >
+                      Ver no checklist
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {/* Barra de Seleção de Caso, Categoria de Visto e Pessoa */}
