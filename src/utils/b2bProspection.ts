@@ -27,6 +27,12 @@ export const CHILE_REGION_PRESETS: readonly string[] = [
   'Región del Biobío (Concepción, San Pedro de la Paz)',
   'Región de Coquimbo (La Serena, Coquimbo)',
   'Región de Los Ríos (Valdivia)',
+  'Región de Antofagasta (Antofagasta, Calama)',
+  'Región de Tarapacá (Iquique)',
+  'Región de O\'Higgins (Rancagua, Machalí)',
+  'Región del Maule (Talca, Curicó)',
+  'Región de Magallanes (Punta Arenas)',
+  'Todo o Chile (Principais Cidades)',
 ] as const;
 
 export const CHILE_NICHE_PRESETS: readonly string[] = [
@@ -37,6 +43,11 @@ export const CHILE_NICHE_PRESETS: readonly string[] = [
   'Seguros de Salud y Viaje',
   'Reclutamiento y Selección (RR.HH.)',
   'Estudios Jurídicos',
+  'Traducciones Juramentadas y Notarías',
+  'Colegios Internacionales e Idiomas',
+  'Agencias de Turismo y Hospitalidad',
+  'Arquitectura y Construcción',
+  'Salud y Clínicas Privadas',
 ] as const;
 
 const BLOCKED_EMAIL_DOMAINS = new Set([
@@ -254,11 +265,11 @@ export function mapNicheToPartnerCategory(nicho?: string | null): PartnerCategor
   if (/(corredor|inmobil|propiedad|imobil|aluguel|arriendo)/.test(n)) return 'Imobiliária';
   if (/(contab|tribut|spa|empresa|financ|impuesto)/.test(n)) return 'Contabilidade / Abertura Empresa';
   if (/(abogad|jur[ií]dic|legal|estudio)/.test(n)) return 'Escritório de Advocacia';
-  if (/(seguro|salud|sa[uú]de|isapre|fonasa)/.test(n)) return 'Seguradora / Saúde';
+  if (/(seguro|salud|sa[uú]de|isapre|fonasa|cl[ií]nic|m[eé]dic)/.test(n)) return 'Seguradora / Saúde';
   if (/(reclut|rh|rr\.?hh|talento|empleo|trabajo)/.test(n)) return 'Recrutamento / RH';
   if (/(traduc|apostil|notar|cart[oó]rio)/.test(n)) return 'Tradutor Juramentado';
-  if (/(colegio|escuela|universidad|educa)/.test(n)) return 'Escola / Universidade';
-  if (/(relocation|despach|gestor)/.test(n)) return 'Despachante';
+  if (/(colegio|escuela|universidad|educa|idioma)/.test(n)) return 'Escola / Universidade';
+  if (/(relocation|despach|gestor|extranjer)/.test(n)) return 'Despachante';
   return 'Outro';
 }
 
@@ -517,40 +528,100 @@ export const B2B_CAMPAIGN_PLAYBOOKS: readonly B2BCampaignPlaybook[] = [
   {
     id: 'sul_imobiliario',
     titulo: 'Sul do Chile · Imobiliárias & Relocation',
-    resumo: 'Corredoras em Villarrica/Pucón e Puerto Varas + gestão imobiliária',
+    resumo: 'Corredoras em Villarrica/Pucón, Puerto Varas e Valdivia + gestão imobiliária',
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[6], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
     ],
   },
   {
     id: 'santiago_corporativo',
-    titulo: 'Santiago · Contabilidade SpA & Jurídico',
-    resumo: 'Escritórios contábeis e jurídicos para investidores e empresas',
+    titulo: 'Santiago · Contabilidade SpA, Jurídico & Relocation',
+    resumo: 'Escritórios contábeis, jurídicos e assessoria corporativa para investidores',
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[3], quantidade: 8 },
     ],
   },
   {
     id: 'litoral_relocation',
-    titulo: 'Viña del Mar & Valparaíso · Moradia & Saúde',
-    resumo: 'Imobiliárias e corretoras de seguros de saúde no litoral central',
+    titulo: 'Viña del Mar, Valparaíso & La Serena · Moradia & Saúde',
+    resumo: 'Imobiliárias e corretoras de seguros no litoral central e norte chico',
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 4 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[5], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
     ],
   },
   {
     id: 'talento_rh',
-    titulo: 'Talento & Carreira · Recrutamento no Chile',
-    resumo: 'Consultorias de RR.HH. em Santiago e Concepción para profissionais brasileiros',
+    titulo: 'Talento & Carreira · RR.HH. & Educação no Chile',
+    resumo: 'Consultorias de RR.HH. em Santiago, Concepción e Viña del Mar + idiomas',
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 4 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[8], quantidade: 8 },
+    ],
+  },
+  {
+    id: 'norte_mineracao_empresas',
+    titulo: 'Norte Grande · Antofagasta & Iquique B2B',
+    resumo: 'Corredoras, contabilidade e assessoria jurídica nos polos de mineração e comércio',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[7], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[7], nicho: CHILE_NICHE_PRESETS[2], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[8], nicho: CHILE_NICHE_PRESETS[6], quantidade: 8 },
+    ],
+  },
+  {
+    id: 'chile_completo_imobiliario',
+    titulo: 'Varredura Nacional · Imobiliárias em 4 Polos do Chile',
+    resumo: 'Captação em escala nas 4 maiores regiões procuradas por brasileiros no Chile',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
     ],
   },
 ] as const;
+
+export function buildCustomB2BCampaignPlaybook(input: {
+  regions: string[];
+  niches: string[];
+  perStepQuantity: number;
+  title?: string;
+}): B2BCampaignPlaybook {
+  const cleanRegions = Array.from(
+    new Set(input.regions.map((r) => r.trim()).filter((r) => r.length >= 2)),
+  );
+  const cleanNiches = Array.from(
+    new Set(input.niches.map((n) => n.trim()).filter((n) => n.length >= 2)),
+  );
+  const qty = Math.min(25, Math.max(1, Math.round(input.perStepQuantity || 10)));
+
+  const etapas: Array<{ regiao: string; nicho: string; quantidade: number }> = [];
+  for (const r of cleanRegions) {
+    for (const n of cleanNiches) {
+      if (etapas.length >= 12) break;
+      etapas.push({ regiao: r, nicho: n, quantidade: qty });
+    }
+    if (etapas.length >= 12) break;
+  }
+
+  const titulo =
+    (input.title || '').trim() ||
+    `Campanha Personalizada (${cleanRegions.length} região(ões) × ${cleanNiches.length} nicho(s))`;
+
+  return {
+    id: `custom_${Date.now()}`,
+    titulo,
+    resumo: `${etapas.length} etapa(s) automática(s) · até ${etapas.length * qty} empresas verificadas`,
+    etapas,
+  };
+}
 
 export function buildSpanishFollowUp2B2BEmail(input: {
   empresa: string;

@@ -2,11 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   assertSafePublicHttpUrl,
+  discoverContactUrlsFromHtml,
   extractPublicEmailsFromHtml,
   extractTargetCitiesFromRegion,
   isPrivateOrReservedIp,
+  parseAmarillasApiResults,
   parseAmarillasLocalBusinessJsonLd,
+  pickBestBusinessEmail,
+  resolveNicheProfile,
   searchVerifiedChileB2BLeadsFree,
+  stripAccentsForChileApi,
 } from './freeChileB2BSearch.ts';
 import {
   generateSpanishB2BDraft,
@@ -188,5 +193,150 @@ describe('freeChileB2BSearch security & parsing', () => {
         if (v !== undefined) process.env[k] = v;
       }
     }
+  });
+
+  it('strips Spanish accents cleanly for Amarillas API and resolves expanded niches & regions', () => {
+    assert.equal(stripAccentsForChileApi('Viña del Mar'), 'Vina del Mar');
+    assert.equal(stripAccentsForChileApi('Concepción'), 'Concepcion');
+    assert.equal(stripAccentsForChileApi('Pucón'), 'Pucon');
+
+    const rrhh = resolveNicheProfile('Reclutamiento y Selección (RR.HH.)');
+    assert.ok(rrhh.amarillasSearchWords.includes('seleccion de personal'));
+
+    const allChile = extractTargetCitiesFromRegion('Todo o Chile (Principais Cidades)');
+    assert.ok(allChile.includes('Santiago'));
+    assert.ok(allChile.includes('Concepción'));
+  });
+
+  it('parses Amarillas JSON API payloads, prioritizes corporate domains, and blocks typo domains', () => {
+    assert.equal(
+      pickBestBusinessEmail(
+        ['corredor@gmail.com', 'contacto@patagoniahome.cl', 'broken@gamail.com'],
+        'www.patagoniahome.cl',
+      ),
+      'contacto@patagoniahome.cl',
+    );
+    assert.equal(pickBestBusinessEmail(['solo@gmail.com'], '', true), null);
+
+    const parsed = parseAmarillasApiResults({
+      total: 42,
+      results: [
+        {
+          name: 'Andes Jurídico SpA',
+          infoEmpresa: 'Estudio de abogados en Concepción',
+          infoUrl: '/fichas/andes-juridico_999/',
+          emails: ['andes@gmail.com', 'contacto@andesjuridico.cl'],
+          contactMap: { WEB: ['www.andesjuridico.cl'] },
+          mainAddress: {
+            localityToShow: 'Concepción',
+            latitude: '-36.827',
+            longitude: '-73.050',
+          },
+        },
+        {
+          name: 'Solo Web Corredora',
+          infoEmpresa: 'Corredores de propiedades',
+          contactMap: { WEB: ['https://solowebpropiedades.cl'] },
+          mainAddress: {
+            localityToShow: 'Viña del Mar',
+            latitude: '-33.024',
+            longitude: '-71.551',
+          },
+        },
+      ],
+    });
+
+    assert.equal(parsed.total, 42);
+    assert.equal(parsed.listings.length, 2);
+    assert.equal(parsed.listings[0].email, 'contacto@andesjuridico.cl');
+    assert.equal(parsed.listings[0].websiteUrl, 'https://www.andesjuridico.cl');
+    assert.equal(parsed.listings[1].email, '');
+    assert.equal(parsed.listings[1].websiteUrl, 'https://solowebpropiedades.cl');
+  });
+
+  it('extracts obfuscated emails and discovers internal contact pages', () => {
+    const html = `
+      <nav><a href="/quienes-somos">Nosotros</a><a href="/contacto-chile">Contáctenos</a></nav>
+      <p>Escríbenos a gerencia [at] surrelocation.cl o ventas(arroba)surrelocation.cl</p>
+    `;
+    const emails = extractPublicEmailsFromHtml(html);
+    assert.deepEqual(emails, ['gerencia@surrelocation.cl', 'ventas@surrelocation.cl']);
+
+    const contactUrls = discoverContactUrlsFromHtml(html, new URL('https://surrelocation.cl/'));
+    assert.ok(contactUrls.includes('https://surrelocation.cl/contacto-chile'));
+    assert.ok(contactUrls.includes('https://surrelocation.cl/quienes-somos'));
+  });
+
+  it('paginates Amarillas JSON API when page 0 is saturated and enriches website-only listings', async () => {
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/api/advertisements')) {
+        if (url.includes('page=0')) {
+          return new Response(
+            JSON.stringify({
+              total: 65,
+              results: [
+                {
+                  name: 'Ja Existente Propiedades',
+                  infoEmpresa: 'Corredora de propiedades',
+                  emails: ['ja@existente.cl'],
+                  mainAddress: { localityToShow: 'Santiago', latitude: '-33.44', longitude: '-70.66' },
+                },
+                {
+                  name: 'Cordillera Real Estate',
+                  infoEmpresa: 'Corredora de propiedades en Las Condes',
+                  contactMap: { WEB: ['https://cordillerarealestate.cl'] },
+                  mainAddress: { localityToShow: 'Las Condes', latitude: '-33.41', longitude: '-70.58' },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            total: 65,
+            results: [
+              {
+                name: 'Providencia Propiedades Ltda',
+                infoEmpresa: 'Corredores de propiedades en Providencia',
+                emails: ['contacto@providenciapropiedades.cl'],
+                contactMap: { WEB: ['https://providenciapropiedades.cl'] },
+                mainAddress: { localityToShow: 'Providencia', latitude: '-33.43', longitude: '-70.61' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+
+      if (url.startsWith('https://cordillerarealestate.cl')) {
+        return new Response(
+          '<html><body><a href="mailto:hola@cordillerarealestate.cl">Contacto</a></body></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      }
+
+      return new Response('{"elements":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+
+    const result = await searchVerifiedChileB2BLeadsFree({
+      regiao: 'Región Metropolitana (Santiago, Las Condes, Providencia)',
+      nicho: 'Corredoras de Propiedades',
+      quantidade: 5,
+      existingEmails: ['ja@existente.cl'],
+      corporateOnly: true,
+      searchMode: 'deep',
+      fetchFn: fakeFetch,
+      lookupFn: async () => [{ address: '200.54.18.12' }],
+    });
+
+    const emails = result.leads.map((l) => l.email);
+    assert.ok(emails.includes('contacto@providenciapropiedades.cl'));
+    assert.ok(emails.includes('hola@cordillerarealestate.cl'));
+    assert.ok(!emails.includes('ja@existente.cl'));
+    assert.ok(result.searchStats.websitesEnriched >= 1);
+    assert.ok(result.searchStats.pagesScanned >= 2);
+    assert.equal(result.searchStats.corporateCount, result.leads.length);
   });
 });

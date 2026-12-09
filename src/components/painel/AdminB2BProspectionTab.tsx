@@ -53,6 +53,7 @@ import {
   type B2BEngineStatus,
   type B2BGroundingSource,
   type B2BMailStatus,
+  type B2BSearchStats,
 } from '../../services/b2bProspectionClient';
 import {
   getAttachPdfPreference,
@@ -74,6 +75,7 @@ import {
   B2B_CAMPAIGN_PLAYBOOKS,
   buildB2BDraftByStage,
   buildB2BHistoryCsv,
+  buildCustomB2BCampaignPlaybook,
   buildGmailComposeUrl,
   buildMailtoUrl,
   buildPartnerFromB2BProspect,
@@ -215,11 +217,25 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   // Search & Playbook state
-  const [regiao, setRegiao] = useState<string>(CHILE_REGION_PRESETS[0]);
+  const [regiao, setRegiao] = useState<string>(CHILE_REGION_PRESETS[2]);
   const [nicho, setNicho] = useState<string>(CHILE_NICHE_PRESETS[0]);
-  const [quantidade, setQuantidade] = useState<number>(5);
+  const [quantidade, setQuantidade] = useState<number>(10);
+  const [corporateOnly, setCorporateOnly] = useState<boolean>(false);
+  const [searchMode, setSearchMode] = useState<'fast' | 'deep'>('deep');
+  const [pageOffsetByQuery, setPageOffsetByQuery] = useState<Record<string, number>>({});
   const [searching, setSearching] = useState(false);
   const [showPlaybooks, setShowPlaybooks] = useState(false);
+  const [campaignDrawerMode, setCampaignDrawerMode] = useState<'playbooks' | 'custom'>('playbooks');
+  const [customCampaignRegions, setCustomCampaignRegions] = useState<string[]>([
+    CHILE_REGION_PRESETS[2],
+    CHILE_REGION_PRESETS[3],
+  ]);
+  const [customCampaignNiches, setCustomCampaignNiches] = useState<string[]>([
+    CHILE_NICHE_PRESETS[0],
+    CHILE_NICHE_PRESETS[2],
+  ]);
+  const [customCampaignPerStep, setCustomCampaignPerStep] = useState<number>(10);
+  const [campaignAutoDrafts, setCampaignAutoDrafts] = useState<boolean>(false);
   const [lastSearchSummary, setLastSearchSummary] = useState<{
     added: number;
     discardedDuplicates: number;
@@ -227,6 +243,9 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     sources: B2BGroundingSource[];
     providerLabel?: string;
     fallbackNotice?: string;
+    searchStats?: B2BSearchStats;
+    regiao?: string;
+    nicho?: string;
   } | null>(null);
   const [showSources, setShowSources] = useState(false);
 
@@ -671,17 +690,36 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     [followUpAfterDays],
   );
 
+  const buildSearchQueryKey = (r: string, n: string) =>
+    `${r.trim().toLowerCase()}|${n.trim().toLowerCase()}|${corporateOnly ? 'corp' : 'all'}`;
+
+  const currentQueryKey = buildSearchQueryKey(regiao, nicho);
+  const currentPageOffset = pageOffsetByQuery[currentQueryKey] || 0;
+
   // Core reusable single-step lead discovery helper
   const executeLeadSearchStep = async (
-    step: { regiao: string; nicho: string; quantidade: number },
+    step: { regiao: string; nicho: string; quantidade: number; pageOffset?: number },
     knownEmails: Set<string>,
   ) => {
+    const queryKey = buildSearchQueryKey(step.regiao, step.nicho);
+    const effectiveOffset =
+      typeof step.pageOffset === 'number'
+        ? step.pageOffset
+        : pageOffsetByQuery[queryKey] || 0;
+
     const res = await searchB2BLeadsViaGemini({
       regiao: step.regiao,
       nicho: step.nicho,
       quantidade: step.quantidade,
       existingEmails: Array.from(knownEmails),
+      corporateOnly,
+      searchMode,
+      pageOffset: effectiveOffset,
     });
+
+    const nextOffset =
+      res.searchStats?.nextPageOffset ?? effectiveOffset + (searchMode === 'deep' ? 2 : 1);
+    setPageOffsetByQuery((prev) => ({ ...prev, [queryKey]: nextOffset }));
 
     const created: B2BProspect[] = [];
     const now = new Date().toISOString();
@@ -719,16 +757,18 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     return { created, res };
   };
 
-  // Single-lot smart search
-  const handleSearchLeads = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Single-lot smart search (supports automatic pagination for "Buscar mais")
+  const runSingleLotSearch = async (overrideOffset?: number) => {
     if (searching || isBatchBusy) return;
     setErrorMsg(null);
     setFeedback(null);
     setSearching(true);
     try {
       const known = new Set(prospects.map((p) => normalizeProspectEmail(p.email)));
-      const { created, res } = await executeLeadSearchStep({ regiao, nicho, quantidade }, known);
+      const { created, res } = await executeLeadSearchStep(
+        { regiao, nicho, quantidade, pageOffset: overrideOffset },
+        known,
+      );
 
       if (created.length > 0) {
         setProspects((prev) => [...created, ...prev]);
@@ -745,14 +785,23 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         sources: res.groundingSources,
         providerLabel: res.providerLabel,
         fallbackNotice: res.fallbackNotice,
+        searchStats: res.searchStats,
+        regiao,
+        nicho,
       });
 
+      const corpInfo =
+        res.searchStats && res.searchStats.corporateCount > 0
+          ? ` · ${res.searchStats.corporateCount} com domínio próprio`
+          : '';
       setFeedback(
         created.length > 0
-          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila${
+          ? `${created.length} empresa(s) real(is) verificada(s) adicionada(s) à fila${corpInfo}${
               res.providerLabel ? ` (${res.providerLabel})` : ''
             }.`
-          : 'Nenhuma nova empresa inédita com e-mail comercial verificado foi encontrada nesse lote. Tente ajustar a cidade ou nicho.',
+          : corporateOnly
+            ? 'Nenhuma nova empresa com domínio corporativo próprio foi encontrada nesta página. Clique em "Buscar mais" ou desative o filtro de domínio corporativo.'
+            : 'Nenhuma nova empresa inédita foi encontrada nesta página. Clique em "Buscar mais" para avançar para próximas páginas ou teste outra região/nicho.',
       );
     } catch (err) {
       setErrorMsg(
@@ -765,9 +814,17 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     }
   };
 
-  // Automated Multi-Step Campaign Playbook Runner
-  const handleRunCampaignPlaybook = async (playbook: B2BCampaignPlaybook) => {
-    if (searching || isBatchBusy) return;
+  const handleSearchLeads = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runSingleLotSearch();
+  };
+
+  // Automated Multi-Step Campaign Playbook Runner (with auto-retry & optional draft prep)
+  const handleRunCampaignPlaybook = async (
+    playbook: B2BCampaignPlaybook,
+    options: { autoPrepareDrafts?: boolean } = {},
+  ) => {
+    if (searching || isBatchBusy || playbook.etapas.length === 0) return;
     setErrorMsg(null);
     setFeedback(null);
     stopBatchRef.current = false;
@@ -776,6 +833,10 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
     const allCreated: B2BProspect[] = [];
     let totalDup = 0;
     let totalInvalid = 0;
+    let totalScanned = 0;
+    let totalWebsitesEnriched = 0;
+    let totalPagesScanned = 0;
+    const sourcesUsedSet = new Set<string>();
     const allSources: B2BGroundingSource[] = [];
     let lastProviderLabel: string | undefined;
     let failedSteps = 0;
@@ -787,7 +848,7 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
       total: playbook.etapas.length,
       succeeded: 0,
       failed: 0,
-      detail: 'Iniciando varredura multi-região no Chile...',
+      detail: 'Iniciando varredura multi-fonte no Chile...',
     });
 
     try {
@@ -805,22 +866,38 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           total: playbook.etapas.length,
           succeeded: allCreated.length,
           failed: failedSteps,
-          detail: `Pesquisando ${step.nicho} em ${step.regiao}...`,
+          detail: `Etapa ${i + 1}/${playbook.etapas.length}: ${step.nicho} em ${step.regiao}...`,
         });
 
-        try {
-          const { created, res } = await executeLeadSearchStep(step, known);
-          allCreated.push(...created);
-          totalDup += res.discardedDuplicates;
-          totalInvalid += res.discardedInvalid;
-          lastProviderLabel = res.providerLabel;
-          for (const src of res.groundingSources) {
-            if (!allSources.some((s) => s.url === src.url)) allSources.push(src);
+        let stepSucceeded = false;
+        for (let attempt = 0; attempt < 2 && !stepSucceeded; attempt++) {
+          if (stopBatchRef.current) break;
+          try {
+            const { created, res } = await executeLeadSearchStep(step, known);
+            allCreated.push(...created);
+            totalDup += res.discardedDuplicates;
+            totalInvalid += res.discardedInvalid;
+            if (res.searchStats) {
+              totalScanned += res.searchStats.scannedCount;
+              totalWebsitesEnriched += res.searchStats.websitesEnriched;
+              totalPagesScanned += res.searchStats.pagesScanned;
+              for (const s of res.searchStats.sourcesUsed) sourcesUsedSet.add(s);
+            }
+            lastProviderLabel = res.providerLabel;
+            for (const src of res.groundingSources) {
+              if (!allSources.some((s) => s.url === src.url)) allSources.push(src);
+            }
+            if (created.length > 0) {
+              setProspects((prev) => [...created, ...prev]);
+            }
+            stepSucceeded = true;
+          } catch {
+            if (attempt === 0) {
+              await sleepAbortable(800, stopBatchRef);
+            }
           }
-          if (created.length > 0) {
-            setProspects((prev) => [...created, ...prev]);
-          }
-        } catch {
+        }
+        if (!stepSucceeded && !stopBatchRef.current) {
           failedSteps += 1;
         }
       }
@@ -838,18 +915,59 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         discardedInvalid: totalInvalid,
         sources: allSources.slice(0, 20),
         providerLabel: lastProviderLabel,
+        searchStats: {
+          scannedCount: totalScanned,
+          websitesEnriched: totalWebsitesEnriched,
+          pagesScanned: totalPagesScanned,
+          corporateCount: allCreated.filter((p) => isCorporateEmailDomain(p.email)).length,
+          sourcesUsed: Array.from(sourcesUsedSet),
+          nextPageOffset: 0,
+        },
       });
 
+      const wasStopped = stopBatchRef.current;
+      setBatchProgress(null);
+      stopBatchRef.current = false;
+
+      if (options.autoPrepareDrafts && !wasStopped && allCreated.length > 0) {
+        await handleBatchPrepareDrafts(allCreated, 'initial');
+        return;
+      }
+
       setFeedback(
-        stopBatchRef.current
+        wasStopped
           ? `Campanha interrompida: ${allCreated.length} empresa(s) adicionada(s) até a pausa.`
-          : `Campanha "${playbook.titulo}" concluída: ${allCreated.length} nova(s) empresa(s) adicionada(s) à fila com trava anti-duplicidade.`,
+          : `Campanha "${playbook.titulo}" concluída: ${allCreated.length} nova(s) empresa(s) verificada(s) adicionada(s) à fila${
+              failedSteps > 0 ? ` (${failedSteps} etapa(s) sem resposta)` : ''
+            }.`,
       );
     } finally {
       setBatchProgress(null);
       stopBatchRef.current = false;
     }
   };
+
+  const toggleCustomCampaignRegion = (item: string) => {
+    setCustomCampaignRegions((prev) =>
+      prev.includes(item) ? prev.filter((r) => r !== item) : [...prev, item],
+    );
+  };
+
+  const toggleCustomCampaignNiche = (item: string) => {
+    setCustomCampaignNiches((prev) =>
+      prev.includes(item) ? prev.filter((n) => n !== item) : [...prev, item],
+    );
+  };
+
+  const customCampaignPreview = useMemo(
+    () =>
+      buildCustomB2BCampaignPlaybook({
+        regions: customCampaignRegions,
+        niches: customCampaignNiches,
+        perStepQuantity: customCampaignPerStep,
+      }),
+    [customCampaignRegions, customCampaignNiches, customCampaignPerStep],
+  );
 
   // Batch Automated Draft Personalization (AI / Executive Spanish Engine)
   const handleBatchPrepareDrafts = async (
@@ -2072,18 +2190,19 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {engineStatus?.activeSearchLabel ||
-                'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap)'}{' '}
+                'Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap)'}{' '}
               · Trava anti-duplicidade ({counts.total} registrados)
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              data-testid="b2b-toggle-campaigns-btn"
               onClick={() => setShowPlaybooks((v) => !v)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9A86A]/50 bg-[#C9A86A]/10 text-xs font-semibold text-[#7A5D10] dark:text-[#E5C77B] hover:bg-[#C9A86A]/20 whitespace-nowrap"
             >
               <Zap className="w-3.5 h-3.5" />
-              {showPlaybooks ? 'Ocultar campanhas' : 'Campanhas prontas (1 clique)'}
+              {showPlaybooks ? 'Ocultar campanhas' : 'Campanhas automáticas (1 clique)'}
             </button>
             <button
               type="button"
@@ -2097,121 +2216,367 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleSearchLeads} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-4 space-y-1">
-            <label
-              htmlFor="b2b-regiao"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Região / Cidade alvo no Chile
-            </label>
-            <input
-              id="b2b-regiao"
-              list="b2b-chile-regions"
-              value={regiao}
-              onChange={(e) => setRegiao(e.target.value)}
-              placeholder="Ex.: Villarrica / Pucón, Puerto Varas, Santiago..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
-            />
-            <datalist id="b2b-chile-regions">
-              {CHILE_REGION_PRESETS.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
+        <form onSubmit={handleSearchLeads} className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-4 space-y-1">
+              <label
+                htmlFor="b2b-regiao"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Região / Cidade alvo no Chile
+              </label>
+              <input
+                id="b2b-regiao"
+                list="b2b-chile-regions"
+                value={regiao}
+                onChange={(e) => setRegiao(e.target.value)}
+                placeholder="Ex.: Santiago, Viña del Mar, Concepción, Puerto Varas..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+              />
+              <datalist id="b2b-chile-regions">
+                {CHILE_REGION_PRESETS.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="md:col-span-4 space-y-1">
+              <label
+                htmlFor="b2b-nicho"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Nicho / Rubro
+              </label>
+              <input
+                id="b2b-nicho"
+                list="b2b-chile-niches"
+                value={nicho}
+                onChange={(e) => setNicho(e.target.value)}
+                placeholder="Ex.: Corredoras de Propiedades, Contabilidad, RR.HH...."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+              />
+              <datalist id="b2b-chile-niches">
+                {CHILE_NICHE_PRESETS.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="md:col-span-2 space-y-1">
+              <label
+                htmlFor="b2b-quantidade"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Empresas por lote
+              </label>
+              <select
+                id="b2b-quantidade"
+                value={quantidade}
+                onChange={(e) => setQuantidade(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-[#C9A86A]"
+              >
+                {[5, 8, 10, 15, 20, 25].map((qty) => (
+                  <option key={qty} value={qty}>
+                    {qty} empresas
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={searching || isBatchBusy}
+                data-testid="b2b-search-submit-btn"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#D9BA7D] whitespace-nowrap transition-colors disabled:opacity-50"
+              >
+                {searching ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Pesquisando...
+                  </>
+                ) : (
+                  <>
+                    <Search className="w-3.5 h-3.5" />
+                    {currentPageOffset > 0 ? 'Buscar Mais' : 'Buscar Lote'}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="md:col-span-4 space-y-1">
-            <label
-              htmlFor="b2b-nicho"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Nicho / Rubro
-            </label>
-            <input
-              id="b2b-nicho"
-              list="b2b-chile-niches"
-              value={nicho}
-              onChange={(e) => setNicho(e.target.value)}
-              placeholder="Ex.: Corredoras de Propiedades, Contabilidad..."
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
-            />
-            <datalist id="b2b-chile-niches">
-              {CHILE_NICHE_PRESETS.map((item) => (
-                <option key={item} value={item} />
-              ))}
-            </datalist>
-          </div>
+          {/* Search Quality & Depth Refinement Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={searchMode === 'deep'}
+                  onChange={(e) => setSearchMode(e.target.checked ? 'deep' : 'fast')}
+                  data-testid="b2b-search-deep-toggle"
+                  className="rounded border-slate-300 dark:border-[#2C3F5E] text-[#0B1F33] focus:ring-[#C9A86A]"
+                />
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  Busca profunda (múltiplas páginas + sites oficiais .cl)
+                </span>
+              </label>
 
-          <div className="md:col-span-2 space-y-1">
-            <label
-              htmlFor="b2b-quantidade"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Empresas por lote
-            </label>
-            <select
-              id="b2b-quantidade"
-              value={quantidade}
-              onChange={(e) => setQuantidade(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-[#C9A86A]"
-            >
-              {[3, 5, 8, 10, 12].map((qty) => (
-                <option key={qty} value={qty}>
-                  {qty} empresas
-                </option>
-              ))}
-            </select>
-          </div>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={corporateOnly}
+                  onChange={(e) => setCorporateOnly(e.target.checked)}
+                  data-testid="b2b-search-corporate-toggle"
+                  className="rounded border-slate-300 dark:border-[#2C3F5E] text-[#0B1F33] focus:ring-[#C9A86A]"
+                />
+                <span>Somente domínios corporativos próprios (sem Gmail/Hotmail)</span>
+              </label>
+            </div>
 
-          <div className="md:col-span-2">
-            <button
-              type="submit"
-              disabled={searching || isBatchBusy}
-              data-testid="b2b-search-submit-btn"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0B1F33] text-white hover:bg-[#132E4A] dark:bg-[#C9A86A] dark:text-[#070E1C] dark:hover:bg-[#D9BA7D] whitespace-nowrap transition-colors disabled:opacity-50"
-            >
-              {searching ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Pesquisando...
-                </>
-              ) : (
-                <>
-                  <Search className="w-3.5 h-3.5" />
-                  Buscar Lote
-                </>
-              )}
-            </button>
+            {currentPageOffset > 0 && (
+              <div className="flex items-center gap-2 text-[11px]">
+                <span className="font-mono text-slate-500 dark:text-slate-400">
+                  Próxima varredura: pág. {currentPageOffset + 1}+
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPageOffsetByQuery((prev) => {
+                      const next = { ...prev };
+                      delete next[currentQueryKey];
+                      return next;
+                    })
+                  }
+                  className="font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
+                >
+                  Reiniciar paginação
+                </button>
+              </div>
+            )}
           </div>
         </form>
 
-        {/* Automated Multi-Niche Playbooks Drawer */}
+        {/* Automated Multi-Niche Playbooks + Custom Multi-Region Campaign Builder */}
         {showPlaybooks && (
-          <div className="pt-3 border-t border-slate-100 dark:border-[#1B2B44] grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {B2B_CAMPAIGN_PLAYBOOKS.map((pb) => (
-              <div
-                key={pb.id}
-                className="rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50/70 dark:bg-[#09111F] p-3 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                    {pb.titulo}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {pb.resumo} · {pb.etapas.length} etapas automáticas
-                  </p>
-                </div>
+          <div
+            data-testid="b2b-campaigns-drawer"
+            className="pt-3 border-t border-slate-100 dark:border-[#1B2B44] space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={searching || isBatchBusy}
-                  onClick={() => void handleRunCampaignPlaybook(pb)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0 disabled:opacity-40"
+                  data-testid="b2b-campaigns-tab-playbooks"
+                  onClick={() => setCampaignDrawerMode('playbooks')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    campaignDrawerMode === 'playbooks'
+                      ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
+                  }`}
                 >
-                  <Play className="w-3 h-3" />
-                  Executar
+                  Roteiros Prontos ({B2B_CAMPAIGN_PLAYBOOKS.length})
+                </button>
+                <button
+                  type="button"
+                  data-testid="b2b-campaigns-tab-custom"
+                  onClick={() => setCampaignDrawerMode('custom')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                    campaignDrawerMode === 'custom'
+                      ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#142338]'
+                  }`}
+                >
+                  Montar Campanha Personalizada (Multi-Região × Nicho)
                 </button>
               </div>
-            ))}
+
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={campaignAutoDrafts}
+                  onChange={(e) => setCampaignAutoDrafts(e.target.checked)}
+                  className="rounded border-slate-300 dark:border-[#2C3F5E] text-[#0B1F33] focus:ring-[#C9A86A]"
+                />
+                <span>Personalizar rascunhos em espanhol automaticamente ao concluir</span>
+              </label>
+            </div>
+
+            {campaignDrawerMode === 'playbooks' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {B2B_CAMPAIGN_PLAYBOOKS.map((pb) => {
+                  const maxLeads = pb.etapas.reduce((acc, s) => acc + s.quantidade, 0);
+                  return (
+                    <div
+                      key={pb.id}
+                      className="rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50/70 dark:bg-[#09111F] p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {pb.titulo}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {pb.resumo} · {pb.etapas.length} etapas · até {maxLeads} empresas
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={searching || isBatchBusy}
+                        onClick={() =>
+                          void handleRunCampaignPlaybook(pb, {
+                            autoPrepareDrafts: campaignAutoDrafts,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap shrink-0 disabled:opacity-40"
+                      >
+                        <Play className="w-3 h-3" />
+                        Executar
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div
+                data-testid="b2b-custom-campaign-builder"
+                className="rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50/70 dark:bg-[#09111F] p-3.5 space-y-3"
+              >
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        1. Selecione as regiões no Chile ({customCampaignRegions.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomCampaignRegions(
+                            customCampaignRegions.length >= 4
+                              ? [CHILE_REGION_PRESETS[2]]
+                              : [...CHILE_REGION_PRESETS.slice(0, 6)],
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
+                      >
+                        {customCampaignRegions.length >= 4 ? 'Limpar seleção' : 'Top 6 regiões'}
+                      </button>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                      {CHILE_REGION_PRESETS.filter((r) => !r.startsWith('Todo o Chile')).map((item) => {
+                        const checked = customCampaignRegions.includes(item);
+                        return (
+                          <label
+                            key={item}
+                            className={`flex items-start gap-1.5 px-2 py-1.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                              checked
+                                ? 'border-[#C9A86A] bg-[#C9A86A]/10 text-slate-900 dark:text-white font-medium'
+                                : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCustomCampaignRegion(item)}
+                              className="mt-0.5 rounded border-slate-300 text-[#0B1F33]"
+                            />
+                            <span className="leading-tight">{item}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        2. Selecione os nichos alvo ({customCampaignNiches.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomCampaignNiches(
+                            customCampaignNiches.length >= 4
+                              ? [CHILE_NICHE_PRESETS[0]]
+                              : [...CHILE_NICHE_PRESETS.slice(0, 4)],
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline"
+                      >
+                        {customCampaignNiches.length >= 4 ? 'Limpar seleção' : 'Top 4 nichos'}
+                      </button>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                      {CHILE_NICHE_PRESETS.map((item) => {
+                        const checked = customCampaignNiches.includes(item);
+                        return (
+                          <label
+                            key={item}
+                            className={`flex items-start gap-1.5 px-2 py-1.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                              checked
+                                ? 'border-[#C9A86A] bg-[#C9A86A]/10 text-slate-900 dark:text-white font-medium'
+                                : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleCustomCampaignNiche(item)}
+                              className="mt-0.5 rounded border-slate-300 text-[#0B1F33]"
+                            />
+                            <span className="leading-tight">{item}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-[#1E2E47]">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                      <span>Empresas por etapa:</span>
+                      <select
+                        value={customCampaignPerStep}
+                        onChange={(e) => setCustomCampaignPerStep(Number(e.target.value))}
+                        className="px-2 py-1 rounded-md border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs tabular-nums"
+                      >
+                        {[5, 8, 10, 15, 20].map((n) => (
+                          <option key={n} value={n}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      Plano gerado: <strong>{customCampaignPreview.etapas.length}</strong> etapa(s)
+                      (máx. 12) · até{' '}
+                      <strong>
+                        {customCampaignPreview.etapas.length * customCampaignPerStep}
+                      </strong>{' '}
+                      empresas
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="b2b-run-custom-campaign-btn"
+                    disabled={
+                      searching ||
+                      isBatchBusy ||
+                      customCampaignPreview.etapas.length === 0
+                    }
+                    onClick={() =>
+                      void handleRunCampaignPlaybook(customCampaignPreview, {
+                        autoPrepareDrafts: campaignAutoDrafts,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 whitespace-nowrap disabled:opacity-40"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Executar Campanha Personalizada
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -2221,24 +2586,55 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 tabular-nums">
                 <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  +{lastSearchSummary.added} novo(s) na fila
+                  +{lastSearchSummary.added} nova(s) na fila
                 </span>
+                {lastSearchSummary.searchStats && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {lastSearchSummary.searchStats.corporateCount} domínio(s) próprio(s)
+                    </span>
+                    {lastSearchSummary.searchStats.websitesEnriched > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {lastSearchSummary.searchStats.websitesEnriched} site(s) oficial(is) verificado(s)
+                        </span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {lastSearchSummary.searchStats.scannedCount} empresa(s) analisada(s)
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true">·</span>
-                <span>{lastSearchSummary.discardedDuplicates} duplicado(s) descartado(s)</span>
-                <span aria-hidden="true">·</span>
-                <span>{lastSearchSummary.discardedInvalid} sem e-mail público válido</span>
+                <span>{lastSearchSummary.discardedDuplicates} duplicada(s)</span>
               </div>
-              {lastSearchSummary.sources.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowSources((v) => !v)}
-                  className="text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline whitespace-nowrap"
-                >
-                  {showSources
-                    ? 'Ocultar fontes'
-                    : `Ver ${lastSearchSummary.sources.length} fonte(s)`}
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {lastSearchSummary.regiao && lastSearchSummary.nicho && !isBatchBusy && (
+                  <button
+                    type="button"
+                    disabled={searching}
+                    onClick={() => void runSingleLotSearch()}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F33] dark:text-[#E5C77B] hover:underline whitespace-nowrap disabled:opacity-40"
+                  >
+                    Buscar mais deste nicho
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+                {lastSearchSummary.sources.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSources((v) => !v)}
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap"
+                  >
+                    {showSources
+                      ? 'Ocultar fontes'
+                      : `Ver ${lastSearchSummary.sources.length} fonte(s)`}
+                  </button>
+                )}
+              </div>
             </div>
             {lastSearchSummary.fallbackNotice && (
               <p className="text-[11px] text-slate-500 dark:text-slate-400">

@@ -71,15 +71,25 @@ export interface B2BGroundingSource {
   url: string;
 }
 
+export interface B2BSearchStats {
+  scannedCount: number;
+  websitesEnriched: number;
+  pagesScanned: number;
+  corporateCount: number;
+  sourcesUsed: string[];
+  nextPageOffset: number;
+}
+
 export interface B2BSearchLeadsResult {
   leads: VerifiedProspectCandidate[];
   discardedDuplicates: number;
   discardedInvalid: number;
   groundingSources: B2BGroundingSource[];
   model: string;
-  provider?: 'gemini' | 'free_chile_web';
+  provider?: 'gemini' | 'hybrid' | 'free_chile_web';
   providerLabel?: string;
   fallbackNotice?: string;
+  searchStats?: B2BSearchStats;
 }
 
 export interface B2BSendEmailResult {
@@ -377,6 +387,9 @@ export async function searchB2BLeadsViaGemini(params: {
   nicho: string;
   quantidade: number;
   existingEmails: string[];
+  corporateOnly?: boolean;
+  searchMode?: 'fast' | 'deep';
+  pageOffset?: number;
 }): Promise<B2BSearchLeadsResult> {
   const res = await fetchB2BAuthed('/api/b2b/search', {
     method: 'POST',

@@ -8,6 +8,7 @@ import {
   buildB2BEmailListDelimited,
   buildB2BEmailListTxt,
   buildB2BHistoryCsv,
+  buildCustomB2BCampaignPlaybook,
   buildGmailComposeUrl,
   buildMailtoUrl,
   buildPartnerFromB2BProspect,
@@ -15,6 +16,8 @@ import {
   buildSpanishFollowUp2B2BEmail,
   buildSpanishFollowUpB2BEmail,
   buildStandardSpanishB2BEmail,
+  CHILE_NICHE_PRESETS,
+  CHILE_REGION_PRESETS,
   computeB2BQueueCounts,
   deduplicateProspectBatch,
   ensureMandatoryB2BSignature,
@@ -462,5 +465,23 @@ test('filterProspectsForEmailExport and multi-format email exporters deduplicate
   assert.match(contactsCsv, /"'=SUM\(A1:A2\)"/);
   assert.match(contactsCsv, /"Corporativo"/);
   assert.match(contactsCsv, /"Webmail"/);
+});
+
+test('expanded Chile presets and buildCustomB2BCampaignPlaybook generate capped multi-region campaigns', () => {
+  assert.ok(CHILE_REGION_PRESETS.length >= 12);
+  assert.ok(CHILE_NICHE_PRESETS.length >= 11);
+  assert.ok(B2B_CAMPAIGN_PLAYBOOKS.length >= 6);
+
+  const custom = buildCustomB2BCampaignPlaybook({
+    regions: ['Santiago', 'Viña del Mar', 'Santiago', 'Concepción', 'Antofagasta'],
+    niches: ['Corredoras de Propiedades', 'Contabilidad', 'Estudios Jurídicos', 'RR.HH.'],
+    perStepQuantity: 30,
+  });
+
+  // Deduplicates regions & caps steps at 12 and per-step quantity at 25
+  assert.equal(custom.etapas.length, 12);
+  assert.equal(custom.etapas[0].quantidade, 25);
+  assert.equal(custom.etapas[0].regiao, 'Santiago');
+  assert.equal(custom.etapas[0].nicho, 'Corredoras de Propiedades');
 });
 

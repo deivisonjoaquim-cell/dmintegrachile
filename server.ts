@@ -1482,19 +1482,28 @@ app.post(
         nicho?: unknown;
         quantidade?: unknown;
         existingEmails?: unknown;
+        corporateOnly?: unknown;
+        searchMode?: unknown;
+        pageOffset?: unknown;
       };
       const regiao = typeof body.regiao === 'string' ? body.regiao.trim() : '';
       const nicho = typeof body.nicho === 'string' ? body.nicho.trim() : '';
-      const quantidade = Number(body.quantidade) || 5;
+      const quantidade = Math.min(25, Math.max(1, Math.round(Number(body.quantidade) || 10)));
       const existingEmails = Array.isArray(body.existingEmails)
         ? body.existingEmails.filter((item): item is string => typeof item === 'string').slice(0, 2000)
         : [];
+      const corporateOnly = body.corporateOnly === true;
+      const searchMode = body.searchMode === 'deep' ? 'deep' : 'fast';
+      const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(body.pageOffset) || 0)));
 
       const result = await searchVerifiedChileB2BLeads({
         regiao,
         nicho,
         quantidade,
         existingEmails,
+        corporateOnly,
+        searchMode,
+        pageOffset,
       });
       res.json({ ok: true, ...result });
     } catch (err) {

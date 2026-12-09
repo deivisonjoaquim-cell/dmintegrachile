@@ -3,6 +3,7 @@ import {
   buildB2BDraftByStage,
   deduplicateProspectBatch,
   ensureMandatoryB2BSignature,
+  isCorporateEmailDomain,
   MANDATORY_B2B_SIGNATURE,
   type B2BDraftStage,
   type B2BDraftTone,
@@ -17,7 +18,12 @@ import {
   resolveGeminiModelFromEnv,
   type AlternativeAiProviderConfig,
 } from './geminiWrapper.ts';
-import { searchVerifiedChileB2BLeadsFree } from './freeChileB2BSearch.ts';
+import {
+  extractEmailFromCompanyWebsite,
+  isAllowedPublicEmail,
+  searchVerifiedChileB2BLeadsFree,
+  type B2BSearchDiagnostics,
+} from './freeChileB2BSearch.ts';
 
 function getB2BGeminiModels(): { primary: string; fallback: string } {
   const primary = resolveGeminiModelFromEnv(process.env.GEMINI_MODEL_PRIMARY, DEFAULT_GEMINI_PRIMARY_MODEL);
@@ -58,8 +64,8 @@ export function getB2BEngineStatus(
 
   const activeSearchEngine: 'gemini' | 'free_chile_web' = geminiReady ? 'gemini' : 'free_chile_web';
   const activeSearchLabel = geminiReady
-    ? 'Gemini + Google Search Grounding (com fallback público gratuito)'
-    : 'Busca Pública Gratuita (Diretórios Chile + OpenStreetMap · sem chave paga)';
+    ? 'Híbrido: Gemini Search + Motor Chile Multi-Fonte (Amarillas.cl API + Sites + OSM)'
+    : 'Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap)';
 
   const activeDraftEngine: B2BEngineRuntimeStatus['activeDraftEngine'] = geminiReady
     ? 'gemini'
@@ -99,9 +105,10 @@ export interface B2BSearchResponse {
   discardedInvalid: number;
   groundingSources: GroundingSourceItem[];
   model: string;
-  provider: 'gemini' | 'free_chile_web';
+  provider: 'gemini' | 'hybrid' | 'free_chile_web';
   providerLabel: string;
   fallbackNotice?: string;
+  searchStats?: B2BSearchDiagnostics;
 }
 
 function extractJsonArrayFromText(rawText: string): RawProspectCandidate[] {
@@ -164,20 +171,46 @@ function extractGroundingSources(response: {
   return sources.slice(0, 20);
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} expirou após ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 async function runGeminiGroundedSearch(params: {
   ai: GoogleGenAI;
   regiao: string;
   nicho: string;
   quantidade: number;
   existingEmails: string[];
+  corporateOnly?: boolean;
+  searchMode?: 'fast' | 'deep';
+  pageOffset?: number;
 }): Promise<B2BSearchResponse> {
   const { primary, fallback } = getB2BGeminiModels();
   const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
-  const targetPool = Math.min(params.quantidade + 4, 15);
+  const targetPool = Math.min(params.quantidade + 6, 25);
+  const corporateInstruction = params.corporateOnly
+    ? 'PRIORIDADE MÁXIMA: dê preferência a empresas com domínio corporativo próprio (ex: @empresa.cl ou @empresa.com) e evite webmails (gmail/hotmail).'
+    : 'Prefira e-mails corporativos próprios (.cl / .com), aceitando webmail público real apenas quando for o contato oficial divulgado.';
+  const pageHint =
+    (params.pageOffset || 0) > 0
+      ? `Esta é a rodada de aprofundamento #${(params.pageOffset || 0) + 1}: priorize empresas diferentes das líderes óbvias já conhecidas (busque escritórios independentes, boutiques locais e firmas regionais).`
+      : '';
   const excludeSnippet =
     params.existingEmails.length > 0
       ? `NÃO inclua nenhum destes e-mails já contatados anteriormente: ${params.existingEmails
-          .slice(0, 60)
+          .slice(0, 80)
           .join(', ')}.`
       : '';
 
@@ -188,11 +221,13 @@ Use a ferramenta de busca na web (Google Search) para localizar até ${targetPoo
 - Nicho / Rubro: ${params.nicho}
 
 REGRAS OBRIGATÓRIAS DE VERACIDADE:
-1. Retorne SOMENTE empresas reais cuja página oficial, diretório comercial chileno ou rede social pública contenha um E-MAIL COMERCIAL REAL publicado na web.
+1. Retorne SOMENTE empresas reais no Chile cuja página oficial ou diretório comercial público apareça na busca.
 2. É STRICTAMENTE PROIBIDO inventar, adivinhar ou deduzir e-mails (nunca crie contacto@..., info@..., ventas@... se o endereço exato não apareceu publicamente na busca).
-3. Se uma empresa não tiver e-mail público confirmado, descarte-a e busque outra empresa real da mesma região/nicho.
-4. Inclua a URL real exata (https://...) onde o e-mail/contato foi verificado em "fonteVerificada" e o site/rede principal em "siteOuRede".
-5. ${excludeSnippet}
+3. Se uma empresa real tem site oficial verificado (https://...) mas o e-mail não apareceu no snippet da busca, inclua-a com "email": "" e o "siteOuRede" oficial exato para que nosso verificador acesse a página de contato real.
+4. ${corporateInstruction}
+5. Inclua a URL real exata (https://...) onde a empresa/contato foi verificada em "fonteVerificada" e o site oficial em "siteOuRede".
+6. ${excludeSnippet}
+${pageHint ? `7. ${pageHint}` : ''}
 
 Responda EXCLUSIVAMENTE com um array JSON válido (sem texto antes ou depois, sem markdown) neste formato exato:
 [
@@ -201,9 +236,9 @@ Responda EXCLUSIVAMENTE com um array JSON válido (sem texto antes ou depois, se
     "responsavel": "Nome do responsável/corretor público ou 'Equipo Directivo'",
     "regiao": "Cidade / Região no Chile",
     "nicho": "${params.nicho}",
-    "email": "email_real_publicado@dominio.cl",
-    "siteOuRede": "https://site-oficial-ou-instagram",
-    "fonteVerificada": "https://url-exata-onde-o-email-apareceu"
+    "email": "email_real_publicado@dominio.cl ou string vazia se precisar verificar no site",
+    "siteOuRede": "https://site-oficial.cl",
+    "fonteVerificada": "https://url-exata-da-busca"
   }
 ]
 `.trim();
@@ -212,34 +247,95 @@ Responda EXCLUSIVAMENTE com um array JSON válido (sem texto antes ou depois, se
   for (const model of modelsToTry) {
     try {
       const isGemini4 = /^gemini-4-/i.test(model);
-      const response = await params.ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-          ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } } : {}),
-        },
-      });
+      const response = await withTimeout(
+        params.ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+            ...(isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM } } : {}),
+          },
+        }),
+        22_000,
+        `Gemini Search (${model})`,
+      );
 
       const text = (response.text || '').trim();
       const groundingSources = extractGroundingSources(response);
       const rawList = extractJsonArrayFromText(text);
 
+      // Enrich Gemini candidates that provided a real website URL without a direct email
+      const needsWebsiteEnrich: Array<{ idx: number; site: string }> = [];
+      const preparedList: RawProspectCandidate[] = rawList.map((item, idx) => {
+        const emailClean = String(item.email || '').trim().toLowerCase();
+        const hasValidEmail =
+          isAllowedPublicEmail(emailClean) &&
+          (!params.corporateOnly || isCorporateEmailDomain(emailClean));
+        if (!hasValidEmail && item.siteOuRede && /^https?:\/\//i.test(item.siteOuRede)) {
+          if (needsWebsiteEnrich.length < (params.searchMode === 'deep' ? 10 : 6)) {
+            needsWebsiteEnrich.push({ idx, site: item.siteOuRede });
+          }
+        }
+        return {
+          ...item,
+          email: hasValidEmail ? emailClean : '',
+        };
+      });
+
+      let websitesEnriched = 0;
+      if (needsWebsiteEnrich.length > 0) {
+        const enriched = await Promise.all(
+          needsWebsiteEnrich.map(async (entry) => {
+            const found = await extractEmailFromCompanyWebsite(entry.site, {
+              corporateOnly: params.corporateOnly,
+            });
+            return found ? { idx: entry.idx, ...found } : null;
+          }),
+        );
+        for (const item of enriched) {
+          if (!item) continue;
+          websitesEnriched += 1;
+          preparedList[item.idx] = {
+            ...preparedList[item.idx],
+            email: item.email,
+            fonteVerificada: item.verifiedUrl,
+          };
+          groundingSources.push({
+            title: `${preparedList[item.idx].empresa || 'Site Oficial'} (Verificado)`,
+            url: item.verifiedUrl,
+          });
+        }
+      }
+
+      const filteredList = params.corporateOnly
+        ? preparedList.filter((item) => item.email && isCorporateEmailDomain(item.email))
+        : preparedList;
+
       const deduped = deduplicateProspectBatch(
-        rawList,
+        filteredList,
         params.existingEmails,
         { regiao: params.regiao, nicho: params.nicho },
         params.quantidade,
       );
 
+      const corporateCount = deduped.accepted.filter((l) => isCorporateEmailDomain(l.email)).length;
+
       return {
         leads: deduped.accepted,
         discardedDuplicates: deduped.discardedDuplicates,
         discardedInvalid: deduped.discardedInvalid,
-        groundingSources,
+        groundingSources: groundingSources.slice(0, 20),
         model,
         provider: 'gemini',
         providerLabel: `Gemini + Google Search (${model})`,
+        searchStats: {
+          scannedCount: rawList.length,
+          websitesEnriched,
+          pagesScanned: 1,
+          corporateCount,
+          sourcesUsed: websitesEnriched > 0 ? ['Gemini Search', 'Sites Oficiais (.cl)'] : ['Gemini Search'],
+          nextPageOffset: (params.pageOffset || 0) + 1,
+        },
       };
     } catch (err) {
       lastErr = err;
@@ -254,10 +350,16 @@ export async function searchVerifiedChileB2BLeads(params: {
   nicho: string;
   quantidade: number;
   existingEmails: string[];
+  corporateOnly?: boolean;
+  searchMode?: 'fast' | 'deep';
+  pageOffset?: number;
 }): Promise<B2BSearchResponse> {
   const regiao = params.regiao.trim().slice(0, 140);
   const nicho = params.nicho.trim().slice(0, 120);
-  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+  const quantidade = Math.min(25, Math.max(1, Math.round(params.quantidade || 10)));
+  const corporateOnly = Boolean(params.corporateOnly);
+  const searchMode: 'fast' | 'deep' = params.searchMode === 'deep' ? 'deep' : 'fast';
+  const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(params.pageOffset) || 0)));
 
   if (regiao.length < 2 || nicho.length < 2) {
     throw new Error('Informe uma região/cidade no Chile e um nicho válidos para a busca.');
@@ -265,43 +367,99 @@ export async function searchVerifiedChileB2BLeads(params: {
 
   const ai = createGeminiClientIfConfigured();
   let geminiFallbackReason = '';
+  let geminiResult: B2BSearchResponse | null = null;
 
   if (ai) {
     try {
-      const geminiResult = await runGeminiGroundedSearch({
+      geminiResult = await runGeminiGroundedSearch({
         ai,
         regiao,
         nicho,
         quantidade,
         existingEmails: params.existingEmails,
+        corporateOnly,
+        searchMode,
+        pageOffset,
       });
-      if (geminiResult.leads.length > 0) {
+      if (geminiResult.leads.length >= quantidade) {
         return geminiResult;
       }
-      geminiFallbackReason =
-        'Gemini não retornou empresas inéditas com e-mail público neste lote; complementado pela Busca Pública Gratuita no Chile.';
+      if (geminiResult.leads.length === 0) {
+        geminiFallbackReason =
+          'Gemini não encontrou novas empresas com e-mail público neste nicho; lote preenchido automaticamente pelo Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap).';
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[B2B Search] Gemini indisponível, ativando Busca Pública Gratuita do Chile:', msg.slice(0, 180));
+      console.warn('[B2B Search] Gemini indisponível, ativando Motor Chile Multi-Fonte:', msg.slice(0, 180));
       geminiFallbackReason =
-        'API Gemini indisponível ou sem cota no momento — lote obtido automaticamente pela Busca Pública Gratuita (Diretórios Chile + OpenStreetMap).';
+        'API Gemini indisponível no momento — lote obtido pelo Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap).';
     }
-  } else {
-    geminiFallbackReason =
-      'Busca realizada no modo gratuito (Diretórios Públicos do Chile + OpenStreetMap), sem necessidade de GEMINI_API_KEY.';
   }
 
-  // Free live fallback: Amarillas.cl + OpenStreetMap + SSRF-safe public website email verification
+  const remainingNeeded = geminiResult
+    ? Math.max(1, quantidade - geminiResult.leads.length)
+    : quantidade;
+  const combinedExclude = geminiResult
+    ? [...params.existingEmails, ...geminiResult.leads.map((l) => l.email)]
+    : params.existingEmails;
+
+  // Multi-source live Chile discovery: Paginated Amarillas.cl JSON API + Official Websites + OpenStreetMap
   const freeResult = await searchVerifiedChileB2BLeadsFree({
     regiao,
     nicho,
-    quantidade,
-    existingEmails: params.existingEmails,
+    quantidade: remainingNeeded,
+    existingEmails: combinedExclude,
+    corporateOnly,
+    searchMode,
+    pageOffset,
   });
+
+  // Hybrid merge: combine Gemini leads + Motor Chile Multi-Fonte top-up
+  if (geminiResult && geminiResult.leads.length > 0) {
+    const mergedLeads = [...geminiResult.leads, ...freeResult.leads].slice(0, quantidade);
+    const seenUrls = new Set<string>();
+    const mergedSources: GroundingSourceItem[] = [];
+    for (const s of [...geminiResult.groundingSources, ...freeResult.groundingSources]) {
+      if (!s.url || seenUrls.has(s.url)) continue;
+      seenUrls.add(s.url);
+      mergedSources.push(s);
+      if (mergedSources.length >= 20) break;
+    }
+
+    const sourcesUsed = Array.from(
+      new Set([
+        ...(geminiResult.searchStats?.sourcesUsed || ['Gemini Search']),
+        ...freeResult.searchStats.sourcesUsed,
+      ]),
+    );
+
+    return {
+      leads: mergedLeads,
+      discardedDuplicates: geminiResult.discardedDuplicates + freeResult.discardedDuplicates,
+      discardedInvalid: geminiResult.discardedInvalid + freeResult.discardedInvalid,
+      groundingSources: mergedSources,
+      model: `${geminiResult.model} + ${freeResult.model}`,
+      provider: 'hybrid',
+      providerLabel: `Híbrido (${sourcesUsed.join(' + ')})`,
+      fallbackNotice:
+        freeResult.leads.length > 0
+          ? `Busca híbrida: ${geminiResult.leads.length} via Gemini + ${freeResult.leads.length} via Motor Chile Multi-Fonte.`
+          : undefined,
+      searchStats: {
+        scannedCount: (geminiResult.searchStats?.scannedCount || 0) + freeResult.searchStats.scannedCount,
+        websitesEnriched:
+          (geminiResult.searchStats?.websitesEnriched || 0) + freeResult.searchStats.websitesEnriched,
+        pagesScanned: (geminiResult.searchStats?.pagesScanned || 0) + freeResult.searchStats.pagesScanned,
+        corporateCount: mergedLeads.filter((l) => isCorporateEmailDomain(l.email)).length,
+        sourcesUsed,
+        nextPageOffset: freeResult.searchStats.nextPageOffset,
+      },
+    };
+  }
 
   return {
     ...freeResult,
-    fallbackNotice: geminiFallbackReason,
+    ...(geminiFallbackReason ? { fallbackNotice: geminiFallbackReason } : {}),
   };
 }
 
