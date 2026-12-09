@@ -71,6 +71,7 @@ import { fetchLiveClpBrlRate } from '../services/exchangeRateService';
 import { subscribeUserIdentityDocuments } from '../services/identityDocumentService';
 import type { LiveCostSimulationSnapshot } from '../utils/clientConsolidatedPdfModel';
 import { buildProcessEvolutionModel } from '../utils/processEvolutionModel';
+import { buildClientPortalSimpleSummary } from '../utils/workspaceSimplification';
 import type { PortalChatTopicId } from '../utils/documentChat';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -2363,6 +2364,20 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     <FileDown className="w-4 h-4 shrink-0" />
                     {pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Exportar Resumo PDF'}
                   </button>
+                  {canAccessSimulator && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMobileUtilityOpen(false);
+                        setTab('simulador');
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#111C30] flex items-center gap-2.5"
+                    >
+                      <Compass className="w-4 h-4 shrink-0 text-[#C9A86A]" />
+                      Simulador SERMIG
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -2467,7 +2482,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               },
               {
                 id: 'suporte',
-                label: 'Ajuda & Guias',
+                label: 'Ajuda',
                 active: isHelpActive,
                 onClick: () => {
                   setHelpSection('suporte');
@@ -2497,35 +2512,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               </button>
             ));
           })()}
-        </nav>
-
-        {/* Sub-abas compactas no topo (Mobile < md) apenas para Financeiro e Perfil */}
-        <nav
-          aria-label="Áreas complementares do portal"
-          className="md:hidden grid grid-flow-col auto-cols-fr px-1.5 border-t border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220]/90 no-print"
-        >
-          {[
-            { id: 'financeiro', label: 'Financeiro' },
-            ...(canAccessSimulator ? [{ id: 'simulador', label: 'Simulador SERMIG' }] : []),
-            { id: 'dados', label: 'Meus Dados' },
-          ].map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id as PortalTab)}
-                aria-current={active ? 'page' : undefined}
-                className={`min-h-[42px] min-w-0 px-1 inline-flex items-center justify-center text-center text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
-                  active
-                    ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white'
-                    : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
-                }`}
-              >
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
         </nav>
       </header>
 
@@ -2633,24 +2619,29 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           </div>
         ) : (
           <>
-            {/* ABA 1: INÍCIO — VISÃO INTELIGENTE E DESPOLUÍDA */}
-            {tab === 'processo' && (
+            {/* ABA 1: INÍCIO — VISÃO SIMPLIFICADA E CALMA */}
+            {tab === 'processo' && (() => {
+              const simpleSummary = buildClientPortalSimpleSummary({
+                pipelineStage: clientActionCenter.kpis.pipelineStage,
+                pipelineTotal: clientActionCenter.kpis.pipelineTotal,
+                statusSermig: activeCase?.statusSermig,
+                readinessPct: thermo.notaGeral,
+                faltantesObrigatorios: thermo.faltantesObrigatorios,
+                pendingActionsCount: clientActionCenter.kpis.pendingActionsCount,
+                isOrientativa,
+              });
+
+              return (
               <div className="space-y-5" data-testid="portal-clean-home">
-                {/* 1. Cabeçalho Executivo Enxuto com 1 Ação Principal Inteligente + Menu Único de Relatórios */}
+                {/* 1. Cabeçalho Único com Etapa, Progresso e 1 Ação Principal */}
                 <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden shadow-[0_6px_20px_rgba(7,14,28,0.05)]">
                   <div className="bg-[#070E1C] text-white px-5 sm:px-6 py-5 space-y-4">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="space-y-1 min-w-0 flex-1">
                         <p className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="font-semibold text-[#C9A86A]">{planSpec.nome}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {activeCase
-                              ? isOrientativa
-                                ? `${activeCase.tipoServico || 'Assessoria Migratória'} · Protocolo conduzido por você`
-                                : `${activeCase.tipoServico || 'Assessoria Migratória'} · SERMIG: ${activeCase.statusSermig || 'Em preparo'}`
-                              : 'Processo em estruturação'}
-                          </span>
+                          <span className="hidden sm:inline" aria-hidden="true">·</span>
+                          <span>{simpleSummary.stepLabel}</span>
                         </p>
                         <h1 className="font-display text-xl sm:text-2xl font-bold text-white leading-tight break-words">
                           {activeCase?.titulo || 'Acompanhamento de Residência no Chile'}
@@ -2689,7 +2680,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C9A86A] hover:bg-[#d6b67a] text-xs font-bold text-[#070E1C] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                             >
                               <FileDown className="w-3.5 h-3.5 shrink-0" />
-                              <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo Consolidado (PDF)'}</span>
+                              <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo PDF'}</span>
                             </button>
                           );
                         })()}
@@ -2703,7 +2694,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                           >
                             <Download className="w-3.5 h-3.5 text-[#C9A86A]" />
-                            <span>{pdfBusy ? 'Gerando PDF...' : 'Relatórios PDF'}</span>
+                            <span>{pdfBusy ? 'Gerando PDF...' : 'PDFs'}</span>
                             <ChevronDown className="w-3.5 h-3.5 opacity-80" />
                           </button>
                           {pdfMenuOpen && (
@@ -2766,27 +2757,19 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       </div>
                     </div>
 
-                    {/* Barra de Prontidão Documental limpa */}
+                    {/* Barra única de Prontidão Documental */}
                     <div className="pt-3 border-t border-white/10">
                       <div className="flex justify-between text-xs text-slate-200 mb-1.5">
-                        <span>
-                          {thermo.faltantesObrigatorios === 0
-                            ? thermo.notaGeral === 0
-                              ? 'Checklist documental em estruturação pela consultoria.'
-                              : isOrientativa
-                                ? 'Documentos obrigatórios aprovados — pronto para seu protocolo no SERMIG.'
-                                : 'Todos os documentos obrigatórios foram aprovados.'
-                            : `Faltam ${thermo.faltantesObrigatorios} documento(s) obrigatório(s) para liberar o protocolo.`}
-                        </span>
+                        <span>{simpleSummary.headlineStatus}</span>
                         <span className="font-mono font-bold tabular-nums text-[#C9A86A] shrink-0 ml-2">
-                          {thermo.notaGeral}%
+                          {simpleSummary.readinessPct}%
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-white/15 dark:bg-[#0D1422]/15 overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
-                            width: `${thermo.notaGeral}%`,
+                            width: `${simpleSummary.readinessPct}%`,
                             background: 'linear-gradient(90deg, #3B82F6 0%, #60A5FA 55%, #C9A86A 100%)',
                           }}
                         />
@@ -2794,8 +2777,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     </div>
                   </div>
 
-                  {/* 2. Central Inteligente de KPIs + O que fazer agora */}
-                  <div className="p-5 sm:p-6 space-y-5">
+                  {/* 2. Foco no que fazer agora (sem cards duplicados) */}
+                  <div className="p-4 sm:p-5 space-y-4">
                     <ClientActionCenterCard
                       center={clientActionCenter}
                       clientName={client?.nomeCompleto}
@@ -2817,86 +2800,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       }}
                       onNavigateToPartners={(macroGroup) => onNavigate(`/parceiros?area=${macroGroup}`)}
                     />
-
-                    {/* Atalhos Rápidos Inteligentes do Cliente */}
-                    <div
-                      className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 no-print"
-                      data-testid="portal-quick-shortcuts"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDocsSection('checklist');
-                          setTab('documentos');
-                        }}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
-                            Enviar Documentos
-                          </span>
-                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-                            Checklist &amp; upload seguro
-                          </span>
-                        </span>
-                        <FileText className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setTab('custos')}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
-                            Custos no Chile
-                          </span>
-                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-                            Câmbio CLP/BRL ao vivo
-                          </span>
-                        </span>
-                        <Compass className="w-4 h-4 text-[#C9A86A] shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={pdfBusy !== null}
-                        onClick={() => void handlePreviewClientConsolidatedPdf()}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors disabled:opacity-50"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
-                            {pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo Completo'}
-                          </span>
-                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-                            Processo + custos em PDF
-                          </span>
-                        </span>
-                        <FileDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickChatIntent({
-                            nonce: Date.now(),
-                            topic: 'processo_visto',
-                            prefillMessage: 'Olá! Gostaria de tirar uma dúvida sobre o andamento do meu processo.',
-                          });
-                        }}
-                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F7F8FA] dark:bg-[#111C30] hover:border-[#0F3D91] dark:hover:border-[#3B82F6] text-left transition-colors"
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-xs font-bold text-[#0B1628] dark:text-white truncate">
-                            Falar com Consultor
-                          </span>
-                          <span className="block text-[11px] text-[#64748B] dark:text-slate-400 truncate">
-                            Canal direto no portal
-                          </span>
-                        </span>
-                        <MessageCircle className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                      </button>
-                    </div>
 
                     {/* Aviso compacto apenas se modalidade Orientativa */}
                     {isOrientativa && (
@@ -2921,7 +2824,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </div>
                 </div>
 
-                {/* 3. Visões Detalhadas em Abas Limpas (sem empilhar 8 blocos gigantes na mesma tela) */}
+                {/* 3. Visões Detalhadas em Abas Limpas */}
                 <section className="space-y-4">
                   <div
                     role="tablist"
@@ -2931,11 +2834,11 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   >
                     {(
                       [
-                        { id: 'jornada', label: 'Jornada & Etapas', count: undefined },
-                        { id: 'chegada90', label: 'Primeiros 90 Dias no Chile', count: undefined },
+                        { id: 'jornada', label: 'Meu Processo', count: undefined },
+                        { id: 'chegada90', label: 'Primeiros 90 Dias', count: undefined },
                         {
                           id: 'familia',
-                          label: 'Resumo Familiar',
+                          label: 'Família',
                           count: dependents.length > 0 ? dependents.length + 1 : undefined,
                         },
                         {
@@ -2945,7 +2848,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         },
                         {
                           id: 'dossie',
-                          label: 'Dossiê & Parecer Técnico',
+                          label: 'Dossiê Técnico',
                           count: releasedAssessments.length > 0 ? releasedAssessments.length : undefined,
                         },
                       ] as const
@@ -3321,7 +3224,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* ABA 2: DOCUMENTOS — ORGANIZADO EM 3 SUB-ABAS LIMPAS */}
             {tab === 'documentos' && (
@@ -4226,16 +4130,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         {empresa.avisoLegal}
       </footer>
 
-      {/* Barra inferior mobile fixa com 4 destinos principais (>=56px touch targets + safe-area) */}
+      {/* Barra inferior mobile fixa com 5 destinos principais (>=56px touch targets + safe-area) */}
       <nav
         aria-label="Navegação rápida do portal"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-4 pb-[env(safe-area-inset-bottom)] no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]"
+        data-testid="portal-mobile-bottom-nav"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-md border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-5 pb-[env(safe-area-inset-bottom)] no-print shadow-[0_-4px_16px_rgba(7,14,28,0.08)]"
       >
         {[
-          { id: 'processo', label: 'Início', active: tab === 'processo', icon: <Briefcase className="w-4 h-4 shrink-0" /> },
-          { id: 'documentos', label: 'Docs', active: tab === 'documentos', icon: <FolderOpen className="w-4 h-4 shrink-0" /> },
-          { id: 'custos', label: 'Custos', active: tab === 'custos', icon: <Wallet className="w-4 h-4 shrink-0" /> },
-          { id: 'suporte', label: 'Ajuda', active: tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador', icon: <HelpCircle className="w-4 h-4 shrink-0" /> },
+          { id: 'processo', label: 'Início', active: tab === 'processo', icon: <Briefcase className="w-4 h-4 shrink-0" />, dot: false },
+          { id: 'documentos', label: 'Docs', active: tab === 'documentos', icon: <FolderOpen className="w-4 h-4 shrink-0" />, dot: thermo.faltantesObrigatorios + signatureQueue.pendingCount > 0 },
+          { id: 'financeiro', label: 'Financeiro', active: tab === 'financeiro', icon: <Wallet className="w-4 h-4 shrink-0" />, dot: budgets.some((b) => b.status === 'Enviado ao Cliente') || financials.some((f) => f.status === 'Atrasado') },
+          { id: 'custos', label: 'Custos', active: tab === 'custos', icon: <Compass className="w-4 h-4 shrink-0" />, dot: false },
+          { id: 'suporte', label: 'Ajuda', active: tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador', icon: <HelpCircle className="w-4 h-4 shrink-0" />, dot: false },
         ].map((item) => {
           return (
             <button
@@ -4246,14 +4152,17 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 setTab(item.id as PortalTab);
               }}
               aria-current={item.active ? 'page' : undefined}
-              className={`relative min-h-[58px] min-w-0 px-1 pt-1.5 pb-1 flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
+              className={`relative min-h-[58px] min-w-0 px-1 pt-1.5 pb-1 flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
                 item.active
                   ? 'text-[#0F3D91] dark:text-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
                   : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
-              {item.active && <span className="absolute top-0 inset-x-3 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
-              {item.icon}
+              {item.active && <span className="absolute top-0 inset-x-2 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
+              <span className="relative">
+                {item.icon}
+                {item.dot && <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#A61C2B] dark:bg-[#C9A86A]" aria-hidden="true" />}
+              </span>
               <span className="max-w-full truncate leading-none">{item.label}</span>
             </button>
           );

@@ -7,6 +7,7 @@ import {
   Camera,
   Check,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -166,10 +167,31 @@ import {
 import { ClientCaseOnboardingWizard } from '../components/painel/ClientCaseOnboardingWizard';
 import { NewCaseWizardModal } from '../components/painel/NewCaseWizardModal';
 import { CaseQuickDrawer, ClientQuickDrawer } from '../components/painel/PanelQuickDrawers';
+import {
+  countSecondaryToolsAlerts,
+  isSecondaryStaffToolActive,
+} from '../utils/workspaceSimplification';
 
 type PanelTheme = 'light' | 'dark';
 const PANEL_THEME_STORAGE_KEY = 'dm_painel_theme';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'dm_painel_sidebar_collapsed';
+const MORE_TOOLS_OPEN_STORAGE_KEY = 'dm_painel_more_tools_open';
+
+function loadMoreToolsOpen(): boolean {
+  try {
+    return window.localStorage.getItem(MORE_TOOLS_OPEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveMoreToolsOpen(open: boolean): void {
+  try {
+    window.localStorage.setItem(MORE_TOOLS_OPEN_STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadSidebarCollapsed(): boolean {
   try {
@@ -254,6 +276,9 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
+  const [moreToolsOpen, setMoreToolsOpen] = useState<boolean>(
+    () => loadMoreToolsOpen() || isSecondaryStaffToolActive(initialRoute.activeHub, initialRoute.configTab),
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
@@ -1261,12 +1286,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-4 overflow-y-auto" aria-label="Navegação principal do painel">
-          {/* Bloco 1: Visão Geral */}
+        <nav className="flex-1 p-3 space-y-3.5 overflow-y-auto" aria-label="Navegação principal do painel">
+          {/* Bloco 1: Principal (Hoje + Funil Kanban) */}
           <div className="space-y-1">
             {!sidebarCollapsed && (
-              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
-                Visão Geral
+              <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
+                Principal
               </p>
             )}
             {visibleHubs
@@ -1305,74 +1330,21 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   </button>
                 );
               })}
-            {(role === 'admin' || role === 'consultor') && (() => {
-              const isActive = activeHub === 'config' && configTab === 'presenca';
-              const onlinePortal = liveActivityDirectory.kpis.onlineInClientPortalCount;
-              const onlineTotal = liveActivityDirectory.kpis.onlineNowCount;
-              const badgeCount = onlinePortal > 0 ? onlinePortal : onlineTotal;
-              return (
-                <button
-                  type="button"
-                  data-testid="sidebar-nav-presenca"
-                  title="Ver todos os usuários cadastrados, quem está online agora e quem está usando o Portal do Cliente"
-                  onClick={handleOpenPresenceMonitor}
-                  className={`w-full flex items-center ${
-                    sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3'
-                  } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                      : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                  }`}
-                  style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={`relative ${isActive ? 'text-[#E5C76B]' : onlinePortal > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
-                      <Radio className="w-4 h-4 shrink-0" />
-                      {onlineTotal > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0D1422]" />
-                      )}
-                    </span>
-                    {!sidebarCollapsed && <span className="truncate whitespace-nowrap">Acessos &amp; Online</span>}
-                  </span>
-                  {!sidebarCollapsed && (
-                    <span
-                      className={`font-mono text-xs font-bold tabular-nums shrink-0 inline-flex items-center gap-1 ${
-                        isActive
-                          ? 'text-[#E5C76B]'
-                          : onlinePortal > 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : onlineTotal > 0
-                              ? 'text-[#0F3D91] dark:text-[#60A5FA]'
-                              : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      {badgeCount > 0 ? `${badgeCount} on` : liveActivityDirectory.kpis.totalRegistered}
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
           </div>
 
           {/* Bloco 2: Fluxo Operacional em Ordem Cronológica de Etapas (1 a N) */}
           <div className="pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
             {!sidebarCollapsed && (
-              <div className="px-3 pb-1 flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
-                  Fluxo por Etapas
+              <div className="px-3 pb-0.5 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
+                  Fluxo de Trabalho
                 </p>
-                <span className="font-mono text-[10px] font-semibold text-[#8C6D14]/80 dark:text-slate-400 tabular-nums">
+                <span className="font-mono text-[10px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums">
                   1 → {stageCadence.stages.length}
                 </span>
               </div>
             )}
-            <div className="relative space-y-1">
-              {!sidebarCollapsed && stageCadence.stages.length > 1 && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-[19px] top-4 bottom-4 w-px bg-[#E5DFD2] dark:bg-[#1C324B]"
-                />
-              )}
+            <div className="relative space-y-0.5">
               {stageCadence.stages.map((item) => {
                 const { stage, displayStep, volumeCount, tone, statusSummary } = item;
                 const isActive = activeStageId === stage.id;
@@ -1382,62 +1354,107 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     ? 'text-[#C82333] dark:text-red-400'
                     : tone === 'warning'
                       ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-[#8C6D14] dark:text-slate-400';
+                      : 'text-slate-500 dark:text-slate-400';
                 return (
-                  <div key={stage.id} className="space-y-1">
-                    <button
-                      type="button"
-                      aria-current={isActive ? 'step' : undefined}
-                      title={`Etapa ${displayStep}: ${stage.label} — ${statusSummary}`}
-                      onClick={() => handleSelectWorkflowStage(stage)}
-                      className={`relative z-10 w-full flex items-center ${
-                        sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
-                      } py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                        isActive
-                          ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
-                          : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
-                      }`}
-                      style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
-                            isActive
-                              ? 'bg-[#E5C76B] text-[#0B1523]'
-                              : 'bg-white dark:bg-[#11263D] border border-[#E5DFD2] dark:border-[#1C324B] text-[#8C6D14] dark:text-[#E5C76B]'
-                          }`}
-                        >
-                          {displayStep}
-                        </span>
-                        {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.label}</span>}
+                  <button
+                    key={stage.id}
+                    type="button"
+                    aria-current={isActive ? 'step' : undefined}
+                    title={`Etapa ${displayStep}: ${stage.label} — ${statusSummary}`}
+                    onClick={() => handleSelectWorkflowStage(stage)}
+                    className={`w-full flex items-center ${
+                      sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-2.5'
+                    } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                      isActive
+                        ? 'text-white font-semibold shadow-[0_4px_12px_rgba(11,31,51,0.16)]'
+                        : 'text-[#4A5A6D] dark:text-slate-300 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white'
+                    }`}
+                    style={isActive ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`font-mono text-[11px] font-bold tabular-nums w-5 h-5 rounded flex items-center justify-center shrink-0 ${
+                          isActive
+                            ? 'bg-[#E5C76B] text-[#0B1523]'
+                            : 'bg-slate-100 dark:bg-[#11263D] text-slate-600 dark:text-[#E5C76B]'
+                        }`}
+                      >
+                        {displayStep}
                       </span>
-                      {!sidebarCollapsed && volumeCount > 0 && (
-                        <span className={`font-mono text-xs font-bold tabular-nums shrink-0 ${countColor}`}>
-                          {volumeCount}
-                        </span>
-                      )}
-                    </button>
-                  </div>
+                      {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{stage.shortLabel}</span>}
+                    </span>
+                    {!sidebarCollapsed && volumeCount > 0 && (
+                      <span className={`font-mono text-xs font-bold tabular-nums shrink-0 ${countColor}`}>
+                        {volumeCount}
+                      </span>
+                    )}
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Bloco 3: Rede, Ferramentas & Administração (acesso direto em 1 clique — sem abas escondidas) */}
-          <div className="pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
-            {!sidebarCollapsed && (
-              <p className="px-3 pb-1 text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]/90">
-                Rede &amp; Ferramentas
-              </p>
-            )}
-            {(
-              [
-                ...(role === 'admin' || role === 'consultor'
+          {/* Bloco 3: Gestão & Mais Ferramentas (compacto e expansível) */}
+          {(() => {
+            const onlinePortal = liveActivityDirectory.kpis.onlineInClientPortalCount;
+            const onlineTotal = liveActivityDirectory.kpis.onlineNowCount;
+            const secondaryActive = isSecondaryStaffToolActive(activeHub, configTab);
+            const showSecondaryItems = sidebarCollapsed || moreToolsOpen || secondaryActive;
+            const secondaryAlertsCount = countSecondaryToolsAlerts({
+              onlinePortalCount: role === 'assistente' ? 0 : onlinePortal,
+              pendingPartnersCount: role === 'admin' ? hubBadges.parceiros : 0,
+              pendingLegalCount: role === 'assistente' ? 0 : hubBadges.legal,
+            });
+
+            type SidebarItem = {
+              id: string;
+              label: string;
+              title: string;
+              icon: React.ReactNode;
+              active: boolean;
+              badge: number;
+              badgeText?: string;
+              onClick: () => void;
+            };
+
+            const primaryAdminItems: SidebarItem[] = [
+              ...(role === 'admin'
+                ? [
+                    {
+                      id: 'prospeccao_b2b',
+                      label: 'Prospecção B2B',
+                      title: 'Busca de empresas reais no Chile e campanhas comerciais',
+                      icon: <Send className="w-4 h-4 shrink-0" />,
+                      active: activeHub === 'config' && configTab === 'prospeccao_b2b',
+                      badge: 0,
+                      onClick: () => {
+                        setActiveHub('config');
+                        setConfigTab('prospeccao_b2b');
+                        setSelectedCaseId(null);
+                        setMobileMenuOpen(false);
+                      },
+                    },
+                    {
+                      id: 'admin',
+                      label: 'Configurações',
+                      title: 'Lembretes SMTP, Site & Marca, Regras e Equipe',
+                      icon: <Settings className="w-4 h-4 shrink-0" />,
+                      active: activeHub === 'config' && configTab.startsWith('admin_'),
+                      badge: 0,
+                      onClick: () => {
+                        setActiveHub('config');
+                        setConfigTab((prev) => (prev.startsWith('admin_') ? prev : 'admin_lembretes'));
+                        setSelectedCaseId(null);
+                        setMobileMenuOpen(false);
+                      },
+                    },
+                  ]
+                : role === 'consultor'
                   ? [
                       {
                         id: 'parceiros',
                         label: 'Parceiros',
-                        title: 'Rede de parceiros credenciados e propostas B2B recebidas',
+                        title: 'Rede de parceiros credenciados e propostas B2B',
                         icon: <Handshake className="w-4 h-4 shrink-0" />,
                         active: activeHub === 'config' && configTab === 'parceiros',
                         badge: hubBadges.parceiros,
@@ -1448,105 +1465,111 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                           setMobileMenuOpen(false);
                         },
                       },
-                      ...(role === 'admin'
-                        ? [
-                            {
-                              id: 'prospeccao_b2b',
-                              label: 'Prospecção B2B',
-                              title: 'Busca de empresas reais no Chile, rascunhos em espanhol e disparo sequencial com PDF',
-                              icon: <Send className="w-4 h-4 shrink-0" />,
-                              active: activeHub === 'config' && configTab === 'prospeccao_b2b',
-                              badge: 0,
-                              onClick: () => {
-                                setActiveHub('config');
-                                setConfigTab('prospeccao_b2b');
-                                setSelectedCaseId(null);
-                                setMobileMenuOpen(false);
-                              },
-                            },
-                          ]
-                        : []),
-                      {
-                        id: 'legal',
-                        label: 'Base Legal',
-                        title: 'Normas SERMIG/BCN, vistos e verificação de vigência',
-                        icon: <Scale className="w-4 h-4 shrink-0" />,
-                        active: activeHub === 'config' && configTab === 'legal',
-                        badge: hubBadges.legal,
-                        onClick: () => {
-                          setActiveHub('config');
-                          setConfigTab('legal');
-                          setSelectedCaseId(null);
-                          setMobileMenuOpen(false);
-                        },
-                      },
                     ]
                   : []),
-                {
-                  id: 'ferramentas',
-                  label: 'Calculadoras',
-                  title: 'Prazos SERMIG, câmbio BRL/CLP/UF ao vivo e custos no Chile',
-                  icon: <Calculator className="w-4 h-4 shrink-0" />,
-                  active: activeHub === 'config' && configTab === 'ferramentas',
-                  badge: 0,
-                  onClick: () => {
-                    setActiveHub('config');
-                    setConfigTab('ferramentas');
-                    setSelectedCaseId(null);
-                    setMobileMenuOpen(false);
-                  },
-                },
-                {
-                  id: 'apostila_apresentacoes',
-                  label: 'Manual de Uso & Apresentações',
-                  title: 'Manual oficial de uso do painel, FAQ, rotinas e apresentações PDF para clientes e parceiros',
-                  icon: <BookOpen className="w-4 h-4 shrink-0" />,
-                  active: activeHub === 'config' && configTab === 'apostila_apresentacoes',
-                  badge: 0,
-                  onClick: () => {
-                    setActiveHub('config');
-                    setConfigTab('apostila_apresentacoes');
-                    setSelectedCaseId(null);
-                    setMobileMenuOpen(false);
-                  },
-                },
-                {
-                  id: 'simulador',
-                  label: 'Simulador SERMIG',
-                  title: 'Simulador fiel do Portal de Entrada SERMIG e liberação por cliente',
-                  icon: HUB_ICONS.simulador,
-                  active: activeHub === 'simulador',
-                  badge: hubBadges.simulador,
-                  onClick: () => handleSelectHub('simulador'),
-                },
-                ...(role === 'admin'
-                  ? [
-                      {
-                        id: 'admin',
-                        label: 'Configurações',
-                        title: 'Lembretes SMTP, Site & Marca, Regras de Diagnóstico e Equipe/Auditoria',
-                        icon: <Settings className="w-4 h-4 shrink-0" />,
-                        active: activeHub === 'config' && configTab.startsWith('admin_'),
-                        badge: 0,
-                        onClick: () => {
-                          setActiveHub('config');
-                          setConfigTab((prev) => (prev.startsWith('admin_') ? prev : 'admin_lembretes'));
-                          setSelectedCaseId(null);
-                          setMobileMenuOpen(false);
-                        },
+            ];
+
+            const secondaryToolItems: SidebarItem[] = [
+              ...(role === 'admin' || role === 'consultor'
+                ? [
+                    {
+                      id: 'presenca',
+                      label: 'Acessos & Online',
+                      title: 'Usuários cadastrados e quem está no Portal do Cliente agora',
+                      icon: (
+                        <span className="relative">
+                          <Radio className="w-4 h-4 shrink-0" />
+                          {onlineTotal > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#0D1422]" />
+                          )}
+                        </span>
+                      ),
+                      active: activeHub === 'config' && configTab === 'presenca',
+                      badge: onlinePortal > 0 ? onlinePortal : onlineTotal,
+                      badgeText:
+                        (onlinePortal > 0 ? onlinePortal : onlineTotal) > 0
+                          ? `${onlinePortal > 0 ? onlinePortal : onlineTotal} on`
+                          : undefined,
+                      onClick: handleOpenPresenceMonitor,
+                    },
+                  ]
+                : []),
+              ...(role === 'admin'
+                ? [
+                    {
+                      id: 'parceiros',
+                      label: 'Parceiros',
+                      title: 'Rede de parceiros credenciados e propostas B2B',
+                      icon: <Handshake className="w-4 h-4 shrink-0" />,
+                      active: activeHub === 'config' && configTab === 'parceiros',
+                      badge: hubBadges.parceiros,
+                      onClick: () => {
+                        setActiveHub('config');
+                        setConfigTab('parceiros');
+                        setSelectedCaseId(null);
+                        setMobileMenuOpen(false);
                       },
-                    ]
-                  : []),
-              ] as Array<{
-                id: string;
-                label: string;
-                title: string;
-                icon: React.ReactNode;
-                active: boolean;
-                badge: number;
-                onClick: () => void;
-              }>
-            ).map((item) => (
+                    },
+                  ]
+                : []),
+              ...(role === 'admin' || role === 'consultor'
+                ? [
+                    {
+                      id: 'legal',
+                      label: 'Base Legal',
+                      title: 'Normas SERMIG/BCN, vistos e vigência',
+                      icon: <Scale className="w-4 h-4 shrink-0" />,
+                      active: activeHub === 'config' && configTab === 'legal',
+                      badge: hubBadges.legal,
+                      onClick: () => {
+                        setActiveHub('config');
+                        setConfigTab('legal');
+                        setSelectedCaseId(null);
+                        setMobileMenuOpen(false);
+                      },
+                    },
+                  ]
+                : []),
+              {
+                id: 'ferramentas',
+                label: 'Calculadoras',
+                title: 'Prazos SERMIG, câmbio BRL/CLP e custos no Chile',
+                icon: <Calculator className="w-4 h-4 shrink-0" />,
+                active: activeHub === 'config' && configTab === 'ferramentas',
+                badge: 0,
+                onClick: () => {
+                  setActiveHub('config');
+                  setConfigTab('ferramentas');
+                  setSelectedCaseId(null);
+                  setMobileMenuOpen(false);
+                },
+              },
+              {
+                id: 'simulador',
+                label: 'Simulador SERMIG',
+                title: 'Simulador do Portal de Entrada SERMIG',
+                icon: HUB_ICONS.simulador,
+                active: activeHub === 'simulador',
+                badge: hubBadges.simulador,
+                onClick: () => handleSelectHub('simulador'),
+              },
+              {
+                id: 'apostila_apresentacoes',
+                label: 'Manual & PDFs',
+                title: 'Manual de uso do painel e apresentações comerciais',
+                icon: <BookOpen className="w-4 h-4 shrink-0" />,
+                active: activeHub === 'config' && configTab === 'apostila_apresentacoes',
+                badge: 0,
+                onClick: () => {
+                  setActiveHub('config');
+                  setConfigTab('apostila_apresentacoes');
+                  setSelectedCaseId(null);
+                  setMobileMenuOpen(false);
+                },
+              },
+            ];
+
+            const renderNavBtn = (item: SidebarItem) => (
               <button
                 key={item.id}
                 type="button"
@@ -1566,25 +1589,74 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   <span className={item.active ? 'text-[#E5C76B]' : ''}>{item.icon}</span>
                   {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{item.label}</span>}
                 </span>
-                {!sidebarCollapsed && item.badge > 0 && (
+                {!sidebarCollapsed && (item.badgeText || item.badge > 0) && (
                   <span
                     className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                      item.active ? 'text-[#E5C76B]' : 'text-[#C82333] dark:text-amber-400'
+                      item.active
+                        ? 'text-[#E5C76B]'
+                        : item.id === 'presenca'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-[#C82333] dark:text-amber-400'
                     }`}
                   >
-                    {item.badge}
+                    {item.badgeText || item.badge}
                   </span>
                 )}
               </button>
-            ))}
-          </div>
+            );
+
+            return (
+              <div className="pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B] space-y-1">
+                {!sidebarCollapsed && (
+                  <p className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A]">
+                    Gestão
+                  </p>
+                )}
+                {primaryAdminItems.map(renderNavBtn)}
+
+                {!sidebarCollapsed && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-more-tools-toggle"
+                    aria-expanded={showSecondaryItems}
+                    onClick={() => {
+                      const next = !moreToolsOpen;
+                      setMoreToolsOpen(next);
+                      saveMoreToolsOpen(next);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] hover:text-[#0B1F33] dark:hover:text-white transition-colors"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                          showSecondaryItems ? 'rotate-180' : ''
+                        }`}
+                      />
+                      <span className="truncate">Mais ferramentas</span>
+                    </span>
+                    {!showSecondaryItems && secondaryAlertsCount > 0 && (
+                      <span className="font-mono text-[11px] font-bold tabular-nums text-emerald-700 dark:text-emerald-400 shrink-0">
+                        {secondaryAlertsCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {showSecondaryItems && (
+                  <div className={sidebarCollapsed ? 'space-y-1' : 'space-y-0.5 pl-1'}>
+                    {secondaryToolItems.map(renderNavBtn)}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {!sidebarCollapsed && recents.length > 0 && (
-            <div className="pt-4 mt-4 border-t border-slate-200 dark:border-[#1E2E47] space-y-1">
+            <div className="pt-3 mt-2 border-t border-slate-200 dark:border-[#1E2E47] space-y-1">
               <p className="px-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-[#C9A86A] flex items-center gap-1.5">
-                <Clock className="w-3 h-3" /> Processos recentes
+                <Clock className="w-3 h-3" /> Recentes
               </p>
-              {recents.map((r) => (
+              {recents.slice(0, 3).map((r) => (
                 <button
                   key={r.id}
                   type="button"
@@ -1782,29 +1854,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               aria-label="Paleta de comandos e busca rápida (pressione barra ou Ctrl+K)"
             >
               <Search className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
-              <span className="hidden sm:inline">Buscar ou executar...</span>
+              <span className="hidden sm:inline">Buscar...</span>
               <kbd className="hidden md:inline px-1.5 py-0.5 text-[10px] font-mono bg-white dark:bg-[#0D1422] border border-[#DDD6C7] dark:border-[#263652] text-[#4A5A6D] dark:text-slate-300 rounded">
                 Ctrl+K
               </kbd>
-            </button>
-
-            <button
-              type="button"
-              data-testid="panel-header-manual-btn"
-              onClick={() => {
-                setActiveHub('config');
-                setConfigTab('apostila_apresentacoes');
-                setSelectedCaseId(null);
-              }}
-              title="Abrir Manual de Uso do Painel e Apresentações PDF"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                activeHub === 'config' && configTab === 'apostila_apresentacoes'
-                  ? 'border-[#C9A86A] bg-[#070E1C] text-[#E5C77B]'
-                  : 'border-[#DDD6C7] dark:border-[#263652] bg-white dark:bg-[#111C30] text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#16243A]'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
-              <span className="hidden md:inline">Manual de Uso</span>
             </button>
 
             <button
@@ -2327,7 +2380,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Barra Sequencial do Fluxo Operacional (Etapas 1 → 6) com Critério de Passagem */}
+          {/* Faixa Compacta de Etapa Atual (sem duplicar os 6 botões já visíveis na barra lateral no desktop) */}
           {activeStageItem && !selectedCaseId && stageCadence.stages.length > 1 && (() => {
             const currentIdx = stageCadence.stages.findIndex((s) => s.stage.id === activeStageItem.stage.id);
             const prevStageItem = currentIdx > 0 ? stageCadence.stages[currentIdx - 1] : null;
@@ -2337,70 +2390,45 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 : null;
             return (
               <section
-                aria-label="Fluxo operacional por etapas"
+                aria-label="Etapa atual do fluxo operacional"
                 data-testid="operational-stage-stepper"
-                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2.5 no-print"
+                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2 no-print"
               >
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  {stageCadence.stages.map((item, idx) => {
+                {/* Em telas < lg (sem sidebar fixa), exibe atalhos compactos das etapas */}
+                <div className="flex lg:hidden items-center gap-1 overflow-x-auto pb-0.5">
+                  {stageCadence.stages.map((item) => {
                     const isCurrent = item.stage.id === activeStageItem.stage.id;
-                    const isPast = idx < currentIdx;
                     return (
-                      <React.Fragment key={item.stage.id}>
-                        <button
-                          type="button"
-                          aria-current={isCurrent ? 'step' : undefined}
-                          onClick={() => handleSelectWorkflowStage(item.stage)}
-                          className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                            isCurrent
-                              ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
-                              : isPast
-                                ? 'bg-slate-100/90 dark:bg-[#142034] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-[#1C2E4A]'
-                                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034] hover:text-slate-900 dark:hover:text-white'
-                          }`}
-                        >
-                          <span
-                            className={`font-mono text-[10px] font-bold tabular-nums w-4 h-4 rounded flex items-center justify-center shrink-0 ${
-                              isCurrent
-                                ? 'bg-[#E5C77B] text-[#070E1C] dark:bg-[#070E1C] dark:text-[#E5C77B]'
-                                : 'bg-slate-200/80 dark:bg-[#1E2E47] text-slate-700 dark:text-slate-300'
-                            }`}
-                          >
-                            {item.displayStep}
-                          </span>
-                          <span>{item.stage.shortLabel}</span>
-                          {item.volumeCount > 0 && (
-                            <span
-                              className={`font-mono text-[11px] tabular-nums ${
-                                isCurrent
-                                  ? 'opacity-90'
-                                  : item.tone === 'critical'
-                                    ? 'text-[#C82333] dark:text-red-400 font-bold'
-                                    : item.tone === 'warning'
-                                      ? 'text-amber-700 dark:text-amber-400 font-bold'
-                                      : 'opacity-75'
-                              }`}
-                            >
-                              {item.volumeCount}
-                            </span>
-                          )}
-                        </button>
-                        {idx < stageCadence.stages.length - 1 && (
-                          <ChevronRight
-                            className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </React.Fragment>
+                      <button
+                        key={item.stage.id}
+                        type="button"
+                        aria-current={isCurrent ? 'step' : undefined}
+                        onClick={() => handleSelectWorkflowStage(item.stage)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          isCurrent
+                            ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
+                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034]'
+                        }`}
+                      >
+                        <span className="font-mono text-[10px] tabular-nums">{item.displayStep}</span>
+                        <span>{item.stage.shortLabel}</span>
+                      </button>
                     );
                   })}
                 </div>
-                <div className="pt-2 border-t border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <p className="text-slate-600 dark:text-slate-300 min-w-0">
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      Etapa 0{activeStageItem.displayStep} · {activeStageItem.stage.phaseLabel}:
-                    </span>{' '}
-                    {activeStageItem.stage.handoffCriteria}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <p className="text-slate-600 dark:text-slate-300 min-w-0 truncate">
+                    <span className="font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
+                      Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
+                    </span>
+                    <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      {activeStageItem.stage.phaseLabel}
+                    </span>
+                    <span className="hidden md:inline text-slate-500 dark:text-slate-400">
+                      {' — '}
+                      {activeStageItem.stage.handoffCriteria}
+                    </span>
                   </p>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {prevStageItem && (

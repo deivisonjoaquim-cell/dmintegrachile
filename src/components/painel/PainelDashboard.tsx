@@ -7,24 +7,19 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   ClipboardCheck,
-  Clock,
-  Columns3,
   Copy,
   Download,
-  FileSignature,
   FileWarning,
-  Handshake,
   MessageCircle,
   PanelRightOpen,
   Radio,
   Rocket,
-  Scale,
   Search,
   Send,
   ShieldCheck,
   UserCheck,
-  UserPlus,
   X,
 } from 'lucide-react';
 import type {
@@ -74,6 +69,7 @@ import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
 import { buildStaffSmartActions } from '../../utils/platformIntelligenceEngine';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
+import { buildConsolidatedDashboardSignals } from '../../utils/workspaceSimplification';
 
 const PainelAnalyticsRecharts = lazy(() =>
   import('./PainelAnalyticsRecharts').then((m) => ({ default: m.PainelAnalyticsRecharts })),
@@ -197,6 +193,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const [inlineReplySending, setInlineReplySending] = useState(false);
   const [inlineReplyFeedback, setInlineReplyFeedback] = useState<string | null>(null);
   const [inlineReplyError, setInlineReplyError] = useState<string | null>(null);
+  const [signalsExpanded, setSignalsExpanded] = useState(false);
+  const [slaExpanded, setSlaExpanded] = useState(false);
   const isAssistente = role === 'assistente';
 
   const nowDate = useMemo(() => new Date(), []);
@@ -578,27 +576,27 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
       </div>
 
       {/* 4 Indicadores Principais (Superfície executiva unificada, 1px hairline, tabular-nums) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
         <button
           type="button"
           onClick={() => onNavigateSection?.('casos')}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 sm:p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Processos ativos</p>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Processos ativos</p>
             <Briefcase className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
           </div>
-          <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
+          <p className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
             {activeCases.length}
           </p>
-          <div className="mt-2.5 h-1.5 rounded-full bg-slate-100 dark:bg-[#162238] overflow-hidden">
+          <div className="mt-2 h-1.5 rounded-full bg-slate-100 dark:bg-[#162238] overflow-hidden">
             <div
               className="h-full rounded-full transition-all"
               style={{ width: `${Math.min(100, Math.max(4, avgThermometer))}%`, backgroundColor: 'var(--color-primary)' }}
             />
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug">
-            {activeClients.length} clientes · Prontidão docs {avgThermometer}%
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 sm:mt-2 tabular-nums leading-snug truncate">
+            {activeClients.length} clientes · Docs {avgThermometer}%
           </p>
         </button>
 
@@ -608,10 +606,10 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             setWorkTab('hoje');
             setUrgencyFilter('todas');
           }}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 sm:p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Urgências &amp; Prazos</p>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Urgências &amp; Prazos</p>
             <AlertTriangle
               className={`w-4 h-4 shrink-0 ${
                 urgencias.length > 0
@@ -621,7 +619,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             />
           </div>
           <p
-            className={`text-2xl font-bold tracking-tight mt-1.5 tabular-nums ${
+            className={`text-xl sm:text-2xl font-bold tracking-tight mt-1.5 tabular-nums ${
               urgencias.length > 0
                 ? 'text-[#C82333] dark:text-red-400'
                 : 'text-[#1E7E34] dark:text-emerald-400'
@@ -629,7 +627,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           >
             {urgencias.length}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums leading-snug">
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug truncate">
             {dailySummary.criticalUrgenciesCount} crítica(s) · SLA {operationalHealth.slaCompliancePct}%
           </p>
         </button>
@@ -637,17 +635,17 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         <button
           type="button"
           onClick={() => setWorkTab('documentos')}
-          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
+          className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 sm:p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
         >
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Docs para conferir</p>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Docs para conferir</p>
             <ClipboardCheck className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
           </div>
-          <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
+          <p className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1.5 tabular-nums">
             {pendingDocsReview.length}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2.5 tabular-nums leading-snug">
-            {dailySummary.newLeadsCount} lead(s) novo(s) · {unreadChatTotal} chat(s)
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug truncate">
+            {dailySummary.newLeadsCount} lead(s) · {unreadChatTotal} chat(s)
           </p>
         </button>
 
@@ -655,16 +653,16 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           <button
             type="button"
             onClick={() => onNavigateSection?.('financeiro')}
-            className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
+            className="min-w-0 text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 sm:p-4 hover:border-[#C9A86A]/75 hover:shadow-[0_4px_14px_rgba(11,31,51,0.06)] transition-all duration-150"
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Recebido (BRL)</p>
+            <div className="flex items-center justify-between gap-1.5">
+              <p className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 truncate">Recebido (BRL)</p>
               <ShieldCheck className="w-4 h-4 text-[#1E7E34] dark:text-emerald-400 shrink-0" />
             </div>
-            <p className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-[#1E7E34] dark:text-emerald-400 mt-1.5 tabular-nums break-words">
+            <p className="text-lg sm:text-2xl font-bold font-mono tracking-tight text-[#1E7E34] dark:text-emerald-400 mt-1.5 tabular-nums truncate">
               {formatCurrency(receitaTotalBrl, 'BRL')}
             </p>
-            <p className="text-xs text-[#C82333] dark:text-red-400 mt-2.5 tabular-nums leading-snug break-words">
+            <p className="text-[11px] sm:text-xs text-[#C82333] dark:text-red-400 mt-2 tabular-nums leading-snug truncate">
               Em atraso: {formatCurrency(inadimplenciaBrl, 'BRL')}
             </p>
           </button>
@@ -688,600 +686,359 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         )}
       </div>
 
-      {/* Monitor ao Vivo: Quem se cadastrou e quem está usando o Portal do Cliente agora */}
-      {!isAssistente && livePresenceSummary && onOpenPresenceMonitor && (
-        <div
-          className={`rounded-xl border px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition-colors ${
-            livePresenceSummary.onlineInClientPortalCount > 0
-              ? 'border-emerald-500/35 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.08]'
-              : 'border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]'
-          }`}
-        >
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div
-              className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
-                livePresenceSummary.onlineInClientPortalCount > 0
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-[#0F3D91]/10 dark:bg-[#60A5FA]/15 text-[#0F3D91] dark:text-[#60A5FA]'
-              }`}
-            >
-              <Radio className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      livePresenceSummary.onlineInClientPortalCount > 0
-                        ? 'bg-emerald-500 animate-pulse'
-                        : livePresenceSummary.onlineNowCount > 0
-                          ? 'bg-[#0F3D91] dark:bg-[#60A5FA]'
-                          : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  />
-                  {livePresenceSummary.onlineInClientPortalCount > 0
-                    ? `${livePresenceSummary.onlineInClientPortalCount} cliente(s) usando o Portal agora`
-                    : livePresenceSummary.onlineNowCount > 0
-                      ? `${livePresenceSummary.onlineNowCount} usuário(s) online agora`
-                      : 'Monitor de Cadastros & Portal do Cliente'}
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  {livePresenceSummary.totalRegistered} cadastrado(s)
-                  {livePresenceSummary.newLast7DaysCount > 0
-                    ? ` · ${livePresenceSummary.newLast7DaysCount} novo(s) (7d)`
-                    : ''}
-                  {livePresenceSummary.unlinkedClientsCount > 0
-                    ? ` · ${livePresenceSummary.unlinkedClientsCount} sem ficha CRM`
-                    : ''}
-                </span>
-              </div>
-              {livePresenceSummary.activePortalUsers.length > 0 && (
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 truncate">
-                  Ativos no Portal:{' '}
-                  {livePresenceSummary.activePortalUsers
-                    .slice(0, 3)
-                    .map((u) => `${u.nome.split(' ')[0]} (${u.currentSection.replace('Portal · ', '')})`)
-                    .join(' · ')}
-                  {livePresenceSummary.activePortalUsers.length > 3
-                    ? ` +${livePresenceSummary.activePortalUsers.length - 3}`
-                    : ''}
+      {/* Faixa Única e Compacta de Avisos & Sinais (substitui 4 banners/atalhos empilhados) */}
+      {(() => {
+        const signals = buildConsolidatedDashboardSignals({
+          isAssistente,
+          onlineInClientPortalCount: livePresenceSummary?.onlineInClientPortalCount || 0,
+          onlineNowCount: livePresenceSummary?.onlineNowCount || 0,
+          pendingSignaturesCount: contractSignatureOverview.metrics.pendentes,
+          legalPendingCount: legalPending.totalAttention,
+          readyToFileCount: operationalRadar.readyToFileCases.length,
+          firstReadyCaseId: operationalRadar.readyToFileCases[0]?.id,
+          stalledCasesCount: operationalRadar.stalledCases.length,
+          firstStalledCaseId: operationalRadar.stalledCases[0]?.id,
+          unreadChatCount: unreadChatTotal,
+          pendingPartnerProposalsCount,
+          newLeadsCount: dailySummary.newLeadsCount,
+        });
+
+        if (signals.length === 0) return null;
+
+        const handleSignalAction = (sig: (typeof signals)[number]) => {
+          if (sig.targetType === 'presence' && onOpenPresenceMonitor) {
+            onOpenPresenceMonitor();
+          } else if (sig.targetType === 'workTab' && sig.targetWorkTab) {
+            setWorkTab(sig.targetWorkTab);
+          } else if (sig.targetType === 'case' && sig.targetCaseId) {
+            if (onQuickInspectCase) onQuickInspectCase(sig.targetCaseId);
+            else onOpenCase(sig.targetCaseId);
+          } else if (sig.targetType === 'section' && sig.targetSection && onNavigateSection) {
+            onNavigateSection(sig.targetSection);
+          }
+        };
+
+        const leadSignal = signals[0];
+        const toneDotClass = (tone: (typeof signals)[number]['tone']) =>
+          tone === 'positive'
+            ? 'bg-emerald-500'
+            : tone === 'warning'
+              ? 'bg-amber-500'
+              : tone === 'critical'
+                ? 'bg-[#C82333]'
+                : 'bg-[#0F3D91] dark:bg-[#60A5FA]';
+
+        return (
+          <section
+            aria-label="Avisos operacionais consolidados"
+            data-testid="dashboard-consolidated-signals"
+            className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
+          >
+            <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <Radio className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
+                <span className={`h-2 w-2 rounded-full shrink-0 ${toneDotClass(leadSignal.tone)}`} aria-hidden="true" />
+                <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  {leadSignal.label}
                 </p>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenPresenceMonitor}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0A192F] dark:bg-[#C9A86A] text-white dark:text-[#081322] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 self-start lg:self-center"
-          >
-            <span>Ver Acessos &amp; Online</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Faixa consolidada de governança: Normas SERMIG + Assinaturas Pendentes (lado a lado quando ambos ativos) */}
-      {!isAssistente &&
-        onNavigateSection &&
-        (legalPending.totalAttention > 0 || contractSignatureOverview.metrics.pendentes > 0) && (
-          <div
-            className={`grid grid-cols-1 ${
-              legalPending.totalAttention > 0 && contractSignatureOverview.metrics.pendentes > 0
-                ? 'lg:grid-cols-2'
-                : ''
-            } gap-3`}
-          >
-            {legalPending.totalAttention > 0 && (
-              <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-200 min-w-0">
-                  <Scale className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-                  <span className="leading-snug">
-                    <strong className="font-semibold tabular-nums">{legalPending.totalAttention} norma(s)</strong> SERMIG/BCN aguardando revisão de vigência.
+                {signals.length > 1 && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+                    +{signals.length - 1} outro(s) aviso(s)
                   </span>
-                </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onNavigateSection('legal')}
-                  className="text-xs font-semibold text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
+                  onClick={() => handleSignalAction(leadSignal)}
+                  className="text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline whitespace-nowrap"
                 >
-                  Base Legal →
+                  {leadSignal.ctaLabel} →
                 </button>
-              </div>
-            )}
-
-            {contractSignatureOverview.metrics.pendentes > 0 && (
-              <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-start sm:items-center gap-2.5 text-xs text-slate-800 dark:text-slate-200 min-w-0">
-                  <FileSignature className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5 sm:mt-0" />
-                  <div className="min-w-0">
-                    <p className="leading-snug">
-                      <strong className="font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {contractSignatureOverview.metrics.pendentes} contrato(s) pendente(s) de assinatura
-                      </strong>
-                      {contractSignatureOverview.metrics.assinados > 0 && (
-                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                          {' '}· {contractSignatureOverview.metrics.assinados} assinado(s) ({contractSignatureOverview.metrics.taxaAssinaturaPct}%)
-                        </span>
-                      )}
-                    </p>
-                    {contractSignatureOverview.latestPending && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 truncate">
-                        Última interação: {contractSignatureOverview.latestPending.clientName} — {contractSignatureOverview.latestPending.lastInteractionLabel} ({formatDateTimeBR(contractSignatureOverview.latestPending.lastInteractionAt)})
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateSection('assinaturas')}
-                  className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0 self-start sm:self-center"
-                >
-                  Assinaturas →
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-      {/* Próximas Ações Inteligentes da Equipe (1 clique + WhatsApp direto) */}
-      {staffSmartActions.length > 0 && (
-        <section
-          aria-label="Próximas ações prioritárias da equipe"
-          className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
-        >
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111D] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Rocket className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
-              <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-slate-900 dark:text-slate-100">
-                Prioridades Inteligentes de Hoje
-              </h2>
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {staffSmartActions.length} ação(ões) sugerida(s)
-            </span>
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
-            {staffSmartActions.map((act) => (
-              <div
-                key={act.id}
-                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-[#142034]/60 transition-colors"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider ${
-                        act.priority === 'alta'
-                          ? 'text-[#C82333] dark:text-rose-400'
-                          : 'text-[#8C6D14] dark:text-[#E5C76B]'
-                      }`}
-                    >
-                      {act.priority === 'alta' ? 'Alta' : 'Atenção'}
-                    </span>
-                    <p className="text-xs sm:text-sm font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
-                      {act.title}
-                    </p>
-                  </div>
-                  <p className="text-xs text-[#4A5A6D] dark:text-slate-400 leading-snug">
-                    {act.detail}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {act.whatsappPhone && act.whatsappText && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const url = buildWhatsAppUrl(act.whatsappPhone!, act.whatsappText!);
-                        openExternalSafe(url);
-                        void onLogWhatsApp(undefined, act.caseId, act.title, act.whatsappText!);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-xs font-semibold hover:bg-emerald-100/70 transition-colors cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      WhatsApp
-                    </button>
-                  )}
+                {signals.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (act.caseId) {
-                        onOpenCase(act.caseId, 'resumo');
-                      } else if (act.targetSection && onNavigateSection) {
-                        onNavigateSection(act.targetSection);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
+                    aria-expanded={signalsExpanded}
+                    onClick={() => setSignalsExpanded((v) => !v)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#16243A] whitespace-nowrap"
                   >
-                    {act.ctaLabel}
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{signalsExpanded ? 'Ocultar' : `Ver todos (${signals.length})`}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${signalsExpanded ? 'rotate-180' : ''}`}
+                    />
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Atalhos Rápidos + Filtro de Escopo Dinâmico */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2.5"
-        data-testid="dashboard-quick-actions"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {onQuickCreate && (
-            <>
-              <button
-                type="button"
-                onClick={() => onQuickCreate('new_client')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-              >
-                <UserPlus className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                Novo Cliente
-              </button>
-              <button
-                type="button"
-                onClick={() => onQuickCreate('new_case')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Briefcase className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                Novo Processo
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => (onOpenChecklist ? onOpenChecklist() : setWorkTab('documentos'))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-          >
-            <ClipboardCheck className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
-            Conferir Documentos
-          </button>
-          {onNavigateSection && (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('funil')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Columns3 className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
-                Funil Kanban
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('agenda')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Calendar className="w-3.5 h-3.5 text-[#4A5A6D] dark:text-slate-400" />
-                Agenda &amp; Prazos
-              </button>
-              {!isAssistente && (
-                <button
-                  type="button"
-                  onClick={() => onNavigateSection('parceiros')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors tabular-nums"
-                >
-                  <Handshake className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
-                  Parceiros{pendingPartnerProposalsCount > 0 ? ` (${pendingPartnerProposalsCount})` : ''}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onNavigateSection('simulador')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:border-[#0F3D91] dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Rocket className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                Simulador SERMIG
-              </button>
-            </>
-          )}
-        </div>
-
-        {canToggleMine && (
-          <div
-            className="inline-flex items-center p-0.5 bg-[#EFECE4] dark:bg-[#11263D] rounded-lg text-[11px] font-semibold shrink-0"
-            role="group"
-            aria-label="Escopo da fila operacional"
-          >
-            <button
-              type="button"
-              onClick={() => setScopeMode('all')}
-              className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
-                effectiveScope === 'all'
-                  ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                  : 'text-[#4A5A6D] dark:text-slate-400'
-              }`}
-            >
-              Toda equipe ({allActiveCases.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setScopeMode('mine')}
-              className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
-                effectiveScope === 'mine'
-                  ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
-                  : 'text-[#4A5A6D] dark:text-slate-400'
-              }`}
-            >
-              Meus casos ({myCaseIds.size})
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Radar Inteligente da Operação — sinais acionáveis em tempo real (exibido somente quando há oportunidades ou gargalos) */}
-      {(() => {
-        const radarSignalCount =
-          (operationalRadar.readyToFileCases.length > 0 ? 1 : 0) +
-          (operationalRadar.stalledCases.length > 0 ? 1 : 0) +
-          (!isAssistente && pendingPartnerProposalsCount > 0 ? 1 : 0) +
-          (unreadChatTotal > 0 ? 1 : 0) +
-          (dailySummary.newLeadsCount > 0 ? 1 : 0);
-        if (radarSignalCount === 0) return null;
-        const radarGridClass =
-          radarSignalCount === 1
-            ? 'grid grid-cols-1 md:max-w-lg gap-3'
-            : radarSignalCount === 2
-              ? 'grid grid-cols-1 md:grid-cols-2 gap-3'
-              : radarSignalCount === 3
-                ? 'grid grid-cols-1 md:grid-cols-3 gap-3'
-                : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3';
-        return (
-        <section
-          aria-label="Radar inteligente da operação"
-          data-testid="dashboard-smart-radar"
-          className={radarGridClass}
-        >
-          {operationalRadar.readyToFileCases.length > 0 && (
-            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                  <Rocket className="w-3.5 h-3.5 shrink-0" />
-                  Prontos para protocolo
-                </p>
-                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
-                  {operationalRadar.readyToFileCases.length} caso(s) com ≥90% dos docs
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const first = operationalRadar.readyToFileCases[0];
-                  if (first && onQuickInspectCase) onQuickInspectCase(first.id);
-                  else if (first) onOpenCase(first.id);
-                }}
-                className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:underline whitespace-nowrap shrink-0"
-              >
-                Abrir →
-              </button>
             </div>
-          )}
 
-          {operationalRadar.stalledCases.length > 0 && (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 shrink-0" />
-                  Sem movimento (+14d)
-                </p>
-                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
-                  {operationalRadar.stalledCases.length} processo(s) parado(s)
-                </p>
+            {signalsExpanded && signals.length > 1 && (
+              <div className="border-t border-slate-100 dark:border-[#1E2E47] divide-y divide-slate-100 dark:divide-[#1E2E47] bg-slate-50/50 dark:bg-[#0A111D]/60">
+                {signals.map((sig) => (
+                  <div
+                    key={sig.id}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`h-2 w-2 rounded-full shrink-0 ${toneDotClass(sig.tone)}`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">{sig.label}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{sig.detail}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSignalAction(sig)}
+                      className="text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline whitespace-nowrap shrink-0"
+                    >
+                      {sig.ctaLabel} →
+                    </button>
+                  </div>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const oldest = operationalRadar.stalledCases[0];
-                  if (oldest && onQuickInspectCase) onQuickInspectCase(oldest.id);
-                  else if (oldest) onOpenCase(oldest.id);
-                }}
-                className="text-xs font-semibold text-amber-900 dark:text-amber-300 hover:underline whitespace-nowrap shrink-0"
-              >
-                Revisar →
-              </button>
-            </div>
-          )}
-
-          {unreadChatTotal > 0 && (
-            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-sky-400 flex items-center gap-1.5">
-                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                  Mensagens no Portal
-                </p>
-                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
-                  {unreadChatTotal} dúvida(s) aguardando retorno
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setWorkTab('chat')}
-                className="text-xs font-semibold text-[#0F3D91] dark:text-sky-400 hover:underline whitespace-nowrap shrink-0"
-              >
-                Responder →
-              </button>
-            </div>
-          )}
-
-          {!isAssistente && pendingPartnerProposalsCount > 0 && onNavigateSection && (
-            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B] flex items-center gap-1.5">
-                  <Handshake className="w-3.5 h-3.5 shrink-0" />
-                  Parceiros B2B ({partnersCount} ativos)
-                </p>
-                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
-                  {pendingPartnerProposalsCount} proposta(s) aguardando análise
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('parceiros')}
-                className="text-xs font-semibold text-[#8C6D14] dark:text-[#E5C76B] hover:underline whitespace-nowrap shrink-0"
-              >
-                Avaliar →
-              </button>
-            </div>
-          )}
-
-          {dailySummary.newLeadsCount > 0 && onNavigateSection && (
-            <div className="rounded-xl border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-[#4A5A6D] dark:text-slate-400 flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                  Novos diagnósticos
-                </p>
-                <p className="text-xs font-bold text-[#0B1F33] dark:text-white mt-0.5 tabular-nums truncate">
-                  {dailySummary.newLeadsCount} lead(s) sem 1º contato
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateSection('leads')}
-                className="text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:underline whitespace-nowrap shrink-0"
-              >
-                Atender →
-              </button>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
         );
       })()}
 
       {/* Fila de Trabalho Unificada em 4 Abas Práticas — imediatamente visível acima da dobra */}
       <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">
-        <div
-          role="tablist"
-          aria-label="Fila de trabalho diária"
-          className="flex items-center gap-1 overflow-x-auto px-4 pt-3 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/40 dark:bg-[#0A111D]/40"
-        >
-          {(
-            [
-              { id: 'hoje', label: 'Atenção Hoje', count: urgencias.length + dailySummary.openTasksCount },
-              { id: 'documentos', label: 'Docs & Vencimentos', count: pendingDocsReview.length },
-              { id: 'chat', label: 'Dúvidas do Portal', count: unreadChatTotal },
-              { id: 'relatorio', label: 'Métricas & Gráficos', count: undefined },
-            ] as const
-          ).map((tab) => {
-            const active = workTab === tab.id;
-            return (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/40 dark:bg-[#0A111D]/40">
+          <div
+            role="tablist"
+            aria-label="Fila de trabalho diária"
+            className="flex items-center gap-1 overflow-x-auto"
+          >
+            {(
+              [
+                { id: 'hoje', label: 'Atenção Hoje', count: urgencias.length + dailySummary.openTasksCount },
+                { id: 'documentos', label: 'Docs & Vencimentos', count: pendingDocsReview.length },
+                { id: 'chat', label: 'Dúvidas do Portal', count: unreadChatTotal },
+                { id: 'relatorio', label: 'Métricas & Gráficos', count: undefined },
+              ] as const
+            ).map((tab) => {
+              const active = workTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setWorkTab(tab.id)}
+                  className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                    active
+                      ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#E5C77B] dark:border-[#E5C77B]'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                  {tab.count !== undefined && tab.count > 0 ? ` (${tab.count})` : ''}
+                </button>
+              );
+            })}
+          </div>
+
+          {canToggleMine && (
+            <div
+              className="inline-flex items-center p-0.5 mb-1.5 bg-[#EFECE4] dark:bg-[#11263D] rounded-lg text-[11px] font-semibold shrink-0"
+              role="group"
+              aria-label="Escopo da fila operacional"
+            >
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setWorkTab(tab.id)}
-                className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                  active
-                    ? 'border-[var(--color-primary)] text-[var(--color-primary)] dark:text-[#E5C77B] dark:border-[#E5C77B]'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                onClick={() => setScopeMode('all')}
+                className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
+                  effectiveScope === 'all'
+                    ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                    : 'text-[#4A5A6D] dark:text-slate-400'
                 }`}
               >
-                {tab.label}
-                {tab.count !== undefined && tab.count > 0 ? ` (${tab.count})` : ''}
+                Equipe ({allActiveCases.length})
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={() => setScopeMode('mine')}
+                className={`px-2.5 py-1 rounded-md whitespace-nowrap tabular-nums transition-colors ${
+                  effectiveScope === 'mine'
+                    ? 'bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-slate-100 shadow-xs'
+                    : 'text-[#4A5A6D] dark:text-slate-400'
+                }`}
+              >
+                Meus ({myCaseIds.size})
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="p-5">
-          {/* ABA 1: ATENÇÃO HOJE (Urgências + Tarefas & Agenda) */}
+          {/* ABA 1: ATENÇÃO HOJE (Prioridades + Urgências + Tarefas & Agenda) */}
           {workTab === 'hoje' && (
             <div className="space-y-4">
-              {/* Lead Scoring Automático & SLA de Primeiro Contato (> 2h) */}
+              {/* Próximas Ações Sugeridas (compacto — até 3 ações diretas) */}
+              {staffSmartActions.length > 0 && (
+                <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#0A111D]/70 overflow-hidden">
+                  <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-[#1E2E47] flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-700 dark:text-slate-200">
+                      <Rocket className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" />
+                      Próximas ações sugeridas
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {Math.min(3, staffSmartActions.length)} principal(is)
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-200/70 dark:divide-[#1E2E47]">
+                    {staffSmartActions.slice(0, 3).map((act) => (
+                      <div
+                        key={act.id}
+                        className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
+                            <span
+                              className={`mr-1.5 text-[10px] font-bold uppercase ${
+                                act.priority === 'alta'
+                                  ? 'text-[#C82333] dark:text-rose-400'
+                                  : 'text-[#8C6D14] dark:text-[#E5C76B]'
+                              }`}
+                            >
+                              [{act.priority === 'alta' ? 'Alta' : 'Atenção'}]
+                            </span>
+                            {act.title}
+                          </p>
+                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">{act.detail}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {act.whatsappPhone && act.whatsappText && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const url = buildWhatsAppUrl(act.whatsappPhone!, act.whatsappText!);
+                                openExternalSafe(url);
+                                void onLogWhatsApp(undefined, act.caseId, act.title, act.whatsappText!);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold hover:bg-emerald-100/70 transition-colors"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              WhatsApp
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (act.caseId) {
+                                onOpenCase(act.caseId, 'resumo');
+                              } else if (act.targetSection && onNavigateSection) {
+                                onNavigateSection(act.targetSection);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#070E1C] text-[11px] font-semibold hover:opacity-90 whitespace-nowrap"
+                          >
+                            {act.ctaLabel}
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Lead Scoring & SLA de Primeiro Contato (recolhido por padrão para manter foco limpo) */}
               {(() => {
                 const slaLeads = computeLeadSlaAlerts(leads, { slaThresholdHours: 2 }).slice(0, 5);
                 if (slaLeads.length === 0) return null;
                 const breachedCount = slaLeads.filter((l) => l.slaBreached).length;
                 return (
-                  <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111D] p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                  <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#0A111D]/60 overflow-hidden">
+                    <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <UserCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                        <div>
-                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                            Lead Scoring &amp; SLA de 1º Contato (Meta &le; 2h)
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {breachedCount > 0
-                              ? `${breachedCount} lead(s) novo(s) aguardando resposta há mais de 2 horas — priorize o primeiro contato agora.`
-                              : 'Leads abertos ordenados por pontuação de conversão (0–100) com abordagem pronta no WhatsApp.'}
-                          </p>
-                        </div>
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {breachedCount > 0
+                            ? `${breachedCount} lead(s) novo(s) aguardando 1º contato há mais de 2h`
+                            : `${slaLeads.length} lead(s) aberto(s) prontos para abordagem`}
+                        </p>
                       </div>
-                      {onNavigateSection && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {onNavigateSection && (
+                          <button
+                            type="button"
+                            onClick={() => onNavigateSection('leads')}
+                            className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                          >
+                            Ir para Leads →
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onNavigateSection('leads')}
-                          className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                          aria-expanded={slaExpanded}
+                          onClick={() => setSlaExpanded((v) => !v)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                         >
-                          Ver todos os leads →
+                          {slaExpanded ? 'Ocultar' : 'Ver fila'}
+                          <ChevronDown className={`w-3 h-3 transition-transform ${slaExpanded ? 'rotate-180' : ''}`} />
                         </button>
-                      )}
+                      </div>
                     </div>
 
-                    <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
-                      {slaLeads.map((item) => (
-                        <div
-                          key={item.leadId}
-                          className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
-                                {item.nome}
-                              </span>
-                              <span
-                                className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded tabular-nums ${
-                                  item.score >= 75
-                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                    : item.score >= 55
-                                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                                }`}
-                              >
-                                Score {item.score}/100 · {item.temperature}
-                              </span>
-                              {item.slaBreached ? (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 tabular-nums">
-                                  SLA +2h ({item.hoursWaiting}h sem 1º contato)
+                    {slaExpanded && (
+                      <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border-t border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]">
+                        {slaLeads.map((item) => (
+                          <div
+                            key={item.leadId}
+                            className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+                                  {item.nome}
                                 </span>
+                                <span className="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                                  Score {item.score}/100 · {item.temperature}
+                                </span>
+                                {item.slaBreached ? (
+                                  <span className="text-[10px] font-bold text-red-700 dark:text-red-300 tabular-nums">
+                                    SLA +2h ({item.hoursWaiting}h)
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
+                                    {item.hoursWaiting}h
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">
+                                {item.recommendedRoute} · Origem: {item.origem}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {item.whatsapp ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openExternalSafe(
+                                      buildWhatsAppUrl(item.whatsapp, item.contextualWhatsAppMessage),
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  WhatsApp
+                                </button>
                               ) : (
-                                <span className="text-[10px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
-                                  {item.hoursWaiting}h desde o cadastro
-                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigateSection?.('leads')}
+                                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]"
+                                >
+                                  Abrir lead
+                                </button>
                               )}
                             </div>
-                            <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">
-                              {item.recommendedRoute} · Origem: {item.origem}
-                            </p>
                           </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {item.whatsapp ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openExternalSafe(
-                                    buildWhatsAppUrl(item.whatsapp, item.contextualWhatsAppMessage),
-                                  )
-                                }
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                Abordar no WhatsApp
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onNavigateSection?.('leads')}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]"
-                              >
-                                Abrir lead
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
