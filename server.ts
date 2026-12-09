@@ -394,7 +394,13 @@ function createBoundedRateLimiter(options: {
     const hits = (buckets.get(key) || []).filter((ts) => now - ts < options.windowMs);
 
     if (hits.length >= limit) {
-      res.status(429).json({ error: options.errorMessage });
+      const oldestHit = hits[0] ?? now;
+      const retryAfterSeconds = Math.max(1, Math.ceil((options.windowMs - (now - oldestHit)) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      res.status(429).json({
+        error: options.errorMessage,
+        retryAfterSeconds,
+      });
       return;
     }
 
@@ -1439,15 +1445,29 @@ app.delete('/api/uploads/:filename', requireAuth, requireRole(['admin', 'consult
 // Módulo Prospecção B2B (exclusivo Admin) — Busca Grounded Gemini, PDF Fixo e Envio
 // -----------------------------------------------------------------------------
 const b2bSearchRateLimit = createBoundedRateLimiter({
-  windowMs: 60 * 60 * 1000,
-  maxReqs: 30,
+  windowMs: 10 * 60 * 1000,
+  maxReqs: 120,
   keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
-  errorMessage: 'Limite temporário de buscas B2B atingido. Aguarde alguns minutos e tente novamente.',
+  errorMessage: 'Muitas buscas B2B em sequência. Aguarde cerca de 1 minuto e tente novamente.',
+});
+
+const b2bDraftRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxReqs: 300,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Muitas personalizações de rascunho em sequência. Aguarde instantes e tente novamente.',
+});
+
+const b2bUtilityRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxReqs: 60,
+  keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
+  errorMessage: 'Muitas ações de teste em sequência. Aguarde instantes e tente novamente.',
 });
 
 const b2bSendRateLimit = createBoundedRateLimiter({
   windowMs: 60 * 60 * 1000,
-  maxReqs: 80,
+  maxReqs: 200,
   keyFn: (req) => req.authUser?.uid || req.ip || 'anon',
   errorMessage: 'Limite horário de envios B2B atingido. Aguarde antes de continuar os disparos.',
 });
@@ -1517,7 +1537,7 @@ app.post(
   '/api/b2b/draft',
   requireAuth,
   requireRole(['admin']),
-  b2bSearchRateLimit,
+  b2bDraftRateLimit,
   asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as {
@@ -1607,7 +1627,7 @@ app.post(
   '/api/b2b/test-mail',
   requireAuth,
   requireRole(['admin']),
-  b2bSearchRateLimit,
+  b2bUtilityRateLimit,
   asyncRoute(async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body || {}) as { to?: unknown };
@@ -1715,7 +1735,7 @@ app.post(
   '/api/b2b/tracking/test-open',
   requireAuth,
   requireRole(['admin']),
-  b2bSearchRateLimit,
+  b2bUtilityRateLimit,
   (req: AuthedRequest, res: Response) => {
     const body = (req.body || {}) as { token?: unknown };
     const token = typeof body.token === 'string' ? body.token.trim() : '';
