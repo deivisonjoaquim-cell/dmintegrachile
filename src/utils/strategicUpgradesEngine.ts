@@ -443,48 +443,70 @@ export function preValidateClientDocumentUpload(params: {
   const mime = (params.mimeType || '').toLowerCase();
   const hasAllowedExt = /\.(pdf|jpe?g|png|webp)$/i.test(lowerName);
   const formatValid = ALLOWED_UPLOAD_MIMES.has(mime) || hasAllowedExt;
+  const isSermigPhoto = /fotografia|foto\s*(digital|3x4|carnet|frontal|recente|padr[aã]o|sermig)|retrato/i.test(
+    params.docName || '',
+  );
+  const isPdf = lowerName.endsWith('.pdf') || mime === 'application/pdf';
+  const isJpeg = /\.jpe?g$/i.test(lowerName) || mime === 'image/jpeg' || mime === 'image/jpg';
+  const maxBytes = isSermigPhoto ? 2 * 1024 * 1024 : SERMIG_MAX_BYTES;
+  const maxLabel = isSermigPhoto ? '2 MB' : '5 MB';
 
-  checks.push({
-    id: 'format',
-    label: 'Formato aceito pelo SERMIG',
-    status: formatValid ? 'ok' : 'blocker',
-    detail: formatValid
-      ? lowerName.endsWith('.pdf') || mime === 'application/pdf'
-        ? 'PDF detectado — formato ideal para protocolo direto no SERMIG.'
-        : 'Imagem aceita (JPG/PNG/WEBP) — recomendação: preferir PDF legível em fundo claro.'
-      : 'Formato não aceito. Converta para PDF, JPG ou PNG antes de enviar.',
-  });
+  if (isSermigPhoto) {
+    checks.push({
+      id: 'format',
+      label: 'Formato exigido pelo SERMIG (Fotografia)',
+      status: isJpeg ? 'ok' : isPdf ? 'blocker' : formatValid ? 'ok' : 'blocker',
+      detail: isJpeg
+        ? 'Foto em JPG colorido padronizada para protocolo direto no SERMIG.'
+        : isPdf
+          ? 'Para fotografia SERMIG, envie uma imagem (JPG/PNG) — o sistema ajusta automaticamente para JPG 600×750 com fundo branco.'
+          : formatValid
+            ? 'Imagem aceita — será convertida automaticamente para JPG 600×750 (4:5) com fundo branco padrão SERMIG.'
+            : 'Formato não aceito. Envie uma fotografia em JPG ou PNG.',
+    });
+  } else {
+    checks.push({
+      id: 'format',
+      label: 'Formato aceito pelo SERMIG',
+      status: formatValid ? 'ok' : 'blocker',
+      detail: formatValid
+        ? isPdf
+          ? 'PDF A4 detectado — formato oficial ideal para protocolo direto no SERMIG.'
+          : 'Imagem detectada — convertida automaticamente para PDF A4 colorido padrão SERMIG antes do envio.'
+        : 'Formato não aceito. Converta para PDF, JPG ou PNG antes de enviar.',
+    });
+  }
 
   if (params.fileSizeBytes <= 0) {
     checks.push({
       id: 'size',
-      label: 'Tamanho do arquivo (limite SERMIG 5 MB)',
+      label: `Tamanho do arquivo (limite SERMIG ${maxLabel})`,
       status: 'blocker',
       detail: 'Arquivo vazio ou corrompido (0 bytes). Selecione outro arquivo.',
     });
-  } else if (params.fileSizeBytes > SERMIG_MAX_BYTES) {
+  } else if (params.fileSizeBytes > maxBytes) {
     const mb = (params.fileSizeBytes / (1024 * 1024)).toFixed(2);
     checks.push({
       id: 'size',
-      label: 'Tamanho do arquivo (limite SERMIG 5 MB)',
+      label: `Tamanho do arquivo (limite SERMIG ${maxLabel})`,
       status: 'blocker',
-      detail: `Arquivo com ${mb} MB ultrapassa o limite oficial de 5 MB do SERMIG. Comprima o PDF ou reduza a resolução antes de enviar.`,
+      detail: `Arquivo com ${mb} MB ultrapassa o limite oficial de ${maxLabel} do SERMIG. Comprima ou reduza a resolução antes de enviar.`,
     });
-  } else if (params.fileSizeBytes > 3.8 * 1024 * 1024) {
+  } else if (!isSermigPhoto && params.fileSizeBytes > 3.8 * 1024 * 1024) {
     const mb = (params.fileSizeBytes / (1024 * 1024)).toFixed(2);
     checks.push({
       id: 'size',
-      label: 'Tamanho do arquivo (limite SERMIG 5 MB)',
+      label: `Tamanho do arquivo (limite SERMIG ${maxLabel})`,
       status: 'warning',
-      detail: `Arquivo com ${mb} MB está próximo do teto de 5 MB. Se possível, mantenha abaixo de 3,5 MB.`,
+      detail: `Arquivo com ${mb} MB está próximo do teto de ${maxLabel}. Se possível, mantenha abaixo de 3,5 MB.`,
     });
   } else {
     const kb = Math.max(1, Math.round(params.fileSizeBytes / 1024));
     checks.push({
       id: 'size',
-      label: 'Tamanho do arquivo (limite SERMIG 5 MB)',
+      label: `Tamanho do arquivo (limite SERMIG ${maxLabel})`,
       status: 'ok',
-      detail: `${kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`} — dentro do limite de 5 MB.`,
+      detail: `${kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb} KB`} — dentro do limite de ${maxLabel}.`,
     });
   }
 

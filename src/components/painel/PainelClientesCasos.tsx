@@ -6,6 +6,7 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  Camera,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -31,6 +32,7 @@ import {
   X,
 } from 'lucide-react';
 import { AiServiceHealthMonitor } from '../AiServiceHealthMonitor';
+import { CameraDocumentScannerModal } from '../CameraDocumentScannerModal';
 import { LegalBaseModal } from '../LegalBaseModal';
 import { ConfirmActionModal, UiButton } from '../ui/DesignSystem';
 import { ClientDossierModal } from './ClientDossierModal';
@@ -145,6 +147,8 @@ import {
   partitionCaseDetailTabs,
   type CaseDetailTabItem,
 } from '../../utils/staffProcessFlow';
+import { detectSermigDocumentProfile } from '../../utils/sermigDocumentStandardizer';
+import { standardizeFileForSermigDocument } from '../../utils/sermigDocumentProcessor';
 import { reportAppError } from '../../services/errorService';
 import { buildZipBlob, type ZipEntryInput } from '../../utils/zipBuilder';
 import {
@@ -434,6 +438,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const [previewDocModal, setPreviewDocModal] = useState<CaseDocument | null>(null);
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<Partial<CaseDocument> | null>(null);
+  const [staffScannerTargetDoc, setStaffScannerTargetDoc] = useState<CaseDocument | null>(null);
 
   useEffect(() => {
     if (!selectedCaseId) {
@@ -1850,19 +1855,44 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     await onRefresh();
   };
 
-  const handleUploadDocStaff = async (docItem: CaseDocument, files: FileList | File[]) => {
+  const handleUploadDocStaff = async (
+    docItem: CaseDocument,
+    files: FileList | File[],
+    options?: { alreadyStandardized?: boolean },
+  ) => {
     const fileArr = Array.from(files);
     if (fileArr.length === 0) return;
     setUploadingDocId(docItem.id);
     setErrorMsg(null);
     try {
-      const uploadedItems: { nome: string; url: string; data: string; tamanhoBytes?: number }[] = [];
+      const sermigProfile = detectSermigDocumentProfile(docItem);
+      const uploadedItems: {
+        nome: string;
+        url: string;
+        data: string;
+        tamanhoBytes?: number;
+        mimeType?: string;
+      }[] = [];
       for (const f of fileArr) {
         if (f.size > 10 * 1024 * 1024) {
           throw new Error(`O arquivo "${f.name}" excede 10 MB.`);
         }
-        const uploaded = await uploadFileToServer(f);
-        uploadedItems.push({ nome: uploaded.filename, url: uploaded.url, data: new Date().toISOString(), tamanhoBytes: f.size });
+        let preparedFile = f;
+        const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+        if (!options?.alreadyStandardized && !isPdf) {
+          const std = await standardizeFileForSermigDocument(f, docItem);
+          preparedFile = std.standardizedFile;
+        }
+        const uploaded = await uploadFileToServer(preparedFile, {
+          preserveFormat: sermigProfile === 'foto_sermig' || preparedFile.type === 'application/pdf',
+        });
+        uploadedItems.push({
+          nome: uploaded.filename || preparedFile.name,
+          url: uploaded.url,
+          data: new Date().toISOString(),
+          tamanhoBytes: uploaded.size || preparedFile.size,
+          mimeType: uploaded.mimeType || preparedFile.type,
+        });
       }
       const primary = uploadedItems[0];
       const prevHist = docItem.historicoVersoes || [];
@@ -1873,13 +1903,16 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       await handleUpdateDoc(docItem, {
         arquivoUrl: primary.url,
         arquivoNome: primary.nome,
+        arquivoMimeType: primary.mimeType,
+        arquivoTamanhoBytes: primary.tamanhoBytes,
         anexos: mergedAnexos,
         status: 'Em análise',
         etapaEsteira: '3 Em Conferência',
         versao: docItem.arquivoUrl ? docItem.versao + 1 : docItem.versao,
         historicoVersoes: nextHist,
       });
-      setFeedback(`${uploadedItems.length} arquivo(s) anexado(s) ao documento "${docItem.nomeDocumento}".`);
+      const formatLabel = sermigProfile === 'foto_sermig' ? 'JPG 600×750 padrão SERMIG' : 'PDF A4 padrão SERMIG';
+      setFeedback(`${uploadedItems.length} arquivo(s) padronizado(s) (${formatLabel}) e anexado(s) em "${docItem.nomeDocumento}".`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro no upload.');
     } finally {
@@ -3849,9 +3882,23 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 </a>
                               </>
                             )}
+                            <button
+                              type="button"
+                              disabled={uploadingDocId !== null}
+                              onClick={() => setStaffScannerTargetDoc(d)}
+                              title={
+                                detectSermigDocumentProfile(d) === 'foto_sermig'
+                                  ? 'Tirar ou padronizar foto no padrão SERMIG (fundo branco 4:5 JPG)'
+                                  : 'Escanear ou padronizar imagem em PDF A4 padrão SERMIG'
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
+                            >
+                              <Camera className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
+                              {detectSermigDocumentProfile(d) === 'foto_sermig' ? 'Foto SERMIG' : 'Câmera'}
+                            </button>
                             <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-[#162238]">
                               <Upload className="w-3.5 h-3.5" />
-                              {uploadingDocId === d.id ? 'Enviando...' : 'Anexar'}
+                              {uploadingDocId === d.id ? 'Padronizando...' : 'Anexar'}
                               <input
                                 type="file"
                                 multiple
@@ -3859,6 +3906,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                 className="hidden"
                                 onChange={(e) => {
                                   if (e.target.files?.length) void handleUploadDocStaff(d, e.target.files);
+                                  e.target.value = '';
                                 }}
                               />
                             </label>
@@ -6594,6 +6642,26 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         onOpenClientInDrawer={(clientId) => {
           setQuickDrawerCaseId(null);
           setQuickDrawerClientId(clientId);
+        }}
+      />
+
+      {/* Scanner / Estúdio de Padronização SERMIG (Foto Fundo Branco JPG & Documentos PDF A4) */}
+      <CameraDocumentScannerModal
+        open={Boolean(staffScannerTargetDoc)}
+        onClose={() => setStaffScannerTargetDoc(null)}
+        userProfile={userProfile}
+        initialMode="camera"
+        caseDocumentTargetName={staffScannerTargetDoc?.nomeDocumento}
+        caseDocumentTargetCategory={staffScannerTargetDoc?.categoriaDoc}
+        caseDocumentTargetPerson={staffScannerTargetDoc?.pessoa}
+        caseDocumentTargetDateIso={staffScannerTargetDoc?.dataEmissao}
+        skipProfileSave
+        onSaved={async (_savedDoc, scannedFile) => {
+          const target = staffScannerTargetDoc;
+          setStaffScannerTargetDoc(null);
+          if (target && scannedFile) {
+            await handleUploadDocStaff(target, [scannedFile], { alreadyStandardized: true });
+          }
         }}
       />
     </div>

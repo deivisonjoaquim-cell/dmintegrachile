@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -10,10 +10,12 @@ import {
   Eye,
   FileCheck2,
   FileText,
+  Loader2,
   Printer,
   Scale,
   Search,
   ShieldCheck,
+  Sparkles,
   Tag,
   Upload,
   X,
@@ -47,6 +49,13 @@ import {
 } from '../../utils/formatters';
 import { preValidateClientDocumentUpload } from '../../utils/strategicUpgradesEngine';
 import { buildCartorioPreparationGuide } from '../../utils/nextLevelUpgradesEngine';
+import {
+  detectSermigDocumentProfile,
+  getSermigProfileSpec,
+  type SermigComplianceReport,
+  type SermigDocumentProfile,
+} from '../../utils/sermigDocumentStandardizer';
+import { standardizeFileForSermigDocument } from '../../utils/sermigDocumentProcessor';
 
 function addDaysIso(isoDate: string, days: number): string {
   const base = new Date(`${isoDate}T00:00:00Z`);
@@ -149,6 +158,17 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const [selectedDocId, setSelectedDocId] = useState<string>('');
   const [issueDate, setIssueDate] = useState<string>('');
   const [stagedFile, setStagedFile] = useState<File | null>(null);
+  const [stagedStandardized, setStagedStandardized] = useState<{
+    file: File;
+    profile: SermigDocumentProfile;
+    wasTransformed: boolean;
+    previewDataUrl?: string;
+    compliance: SermigComplianceReport;
+  } | null>(null);
+  const [standardizingStaged, setStandardizingStaged] = useState(false);
+  const [stagedWhitenBg, setStagedWhitenBg] = useState(true);
+  const [stagedWhitenStrength, setStagedWhitenStrength] = useState(92);
+  const [stagedEnhanceDoc, setStagedEnhanceDoc] = useState(true);
   const [dragActive, setDragActive] = useState(false);
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -241,19 +261,77 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     return preview.metadataTags;
   }, [selectedDoc, userProfile, client]);
 
+  const selectedDocProfile = useMemo(
+    () => (selectedDoc ? detectSermigDocumentProfile(selectedDoc) : 'documento_a4'),
+    [selectedDoc],
+  );
+  const selectedDocSpec = useMemo(
+    () => getSermigProfileSpec(selectedDocProfile),
+    [selectedDocProfile],
+  );
+
+  // Padroniza automaticamente qualquer arquivo selecionado/arrastado para o padrão SERMIG
+  useEffect(() => {
+    if (!stagedFile || !selectedDoc) {
+      setStagedStandardized(null);
+      setStandardizingStaged(false);
+      return;
+    }
+    let cancelled = false;
+    setStandardizingStaged(true);
+    void standardizeFileForSermigDocument(stagedFile, selectedDoc, {
+      whitenBackground: stagedWhitenBg,
+      whitenStrength: stagedWhitenStrength / 100,
+      enhancedScan: stagedEnhanceDoc,
+      issueDateIso: issueDate || selectedDoc.dataEmissao || undefined,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setStagedStandardized({
+            file: res.standardizedFile,
+            profile: res.profile,
+            wasTransformed: res.wasTransformed,
+            previewDataUrl: res.previewDataUrl,
+            compliance: res.compliance,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStagedStandardized(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setStandardizingStaged(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [stagedFile, selectedDoc, stagedWhitenBg, stagedWhitenStrength, stagedEnhanceDoc, issueDate]);
+
+  const effectiveStagedFile = stagedStandardized?.file || stagedFile;
+
   const stagedPreValidation = useMemo(() => {
-    if (!stagedFile || !selectedDoc) return null;
+    if (!effectiveStagedFile || !selectedDoc) return null;
     return preValidateClientDocumentUpload({
-      fileName: stagedFile.name,
-      fileSizeBytes: stagedFile.size,
-      mimeType: stagedFile.type,
+      fileName: effectiveStagedFile.name,
+      fileSizeBytes: effectiveStagedFile.size,
+      mimeType: effectiveStagedFile.type,
       issueDateIso: issueDate || selectedDoc.dataEmissao || undefined,
       validityDays: selectedDoc.validadeDias || undefined,
       docName: selectedDoc.nomeDocumento,
     });
-  }, [stagedFile, selectedDoc, issueDate]);
+  }, [effectiveStagedFile, selectedDoc, issueDate]);
 
-  const executeSecureUpload = async (targetDoc: CaseDocument, file: File, explicitIssueDate?: string) => {
+  const executeSecureUpload = async (
+    targetDoc: CaseDocument,
+    file: File,
+    explicitIssueDate?: string,
+    alreadyStandardized = false,
+  ) => {
     setUploadFeedback(null);
     const check = validateClientUploadFile({
       name: file.name,
@@ -274,6 +352,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
         docItem: targetDoc,
         uploadedByUid: userProfile?.uid || client?.userId || 'cliente',
         uploadedByEmail: userProfile?.email || client?.email || '',
+        alreadyStandardized,
         onProgress: (pct) => setUploadProgress(pct),
       });
 
@@ -532,27 +611,18 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               >
                 <CloudUpload className="w-7 h-7 mx-auto text-slate-500 dark:text-slate-400 mb-2" aria-hidden="true" />
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Arraste o arquivo aqui ou selecione no dispositivo
+                  {selectedDocProfile === 'foto_sermig'
+                    ? 'Tire sua foto no padrão SERMIG ou selecione uma imagem'
+                    : 'Arraste o arquivo aqui, selecione do dispositivo ou escaneie pela câmera'}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Destino: <strong>{selectedDoc.nomeDocumento}</strong> ({selectedDoc.pessoa}) · PDF, JPG, PNG ou WEBP até 10 MB
+                  Destino: <strong>{selectedDoc.nomeDocumento}</strong> ({selectedDoc.pessoa})
+                </p>
+                <p className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] mt-1">
+                  Padrão SERMIG automático: {selectedDocSpec.requiredFormatLabel} (máx. {selectedDocSpec.maxSizeLabel})
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    disabled={uploadingDocId !== null}
-                    onClick={() => dropInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--color-primary)' }}
-                  >
-                    <Upload className="w-4 h-4" aria-hidden="true" />
-                    {uploadingDocId === selectedDoc.id
-                      ? `Enviando... ${uploadProgress}%`
-                      : selectedDoc.arquivoUrl
-                        ? 'Substituir arquivo enviado'
-                        : 'Escolher arquivo para envio'}
-                  </button>
                   {userProfile && (
                     <button
                       type="button"
@@ -561,16 +631,46 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                         setCameraTargetDoc(selectedDoc);
                         setCameraModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
+                      className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                        selectedDocProfile === 'foto_sermig'
+                          ? 'text-white'
+                          : 'border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]'
+                      }`}
+                      style={selectedDocProfile === 'foto_sermig' ? { backgroundColor: 'var(--color-primary)' } : undefined}
                     >
-                      <Camera className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
-                      Escanear com Câmera
+                      <Camera
+                        className={`w-4 h-4 ${selectedDocProfile === 'foto_sermig' ? 'text-[#E5C76B]' : 'text-[#8C6D14] dark:text-[#E5C76B]'}`}
+                        aria-hidden="true"
+                      />
+                      {selectedDocProfile === 'foto_sermig'
+                        ? 'Tirar Foto Padrão SERMIG'
+                        : 'Escanear no Padrão SERMIG'}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    disabled={uploadingDocId !== null}
+                    onClick={() => dropInputRef.current?.click()}
+                    className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                      selectedDocProfile === 'foto_sermig'
+                        ? 'border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]'
+                        : 'text-white'
+                    }`}
+                    style={selectedDocProfile !== 'foto_sermig' ? { backgroundColor: 'var(--color-primary)' } : undefined}
+                  >
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    {uploadingDocId === selectedDoc.id
+                      ? `Enviando... ${uploadProgress}%`
+                      : selectedDoc.arquivoUrl
+                        ? 'Substituir arquivo enviado'
+                        : selectedDocProfile === 'foto_sermig'
+                          ? 'Escolher foto da galeria'
+                          : 'Escolher arquivo para envio'}
+                  </button>
                   <input
                     ref={dropInputRef}
                     type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    accept={selectedDocProfile === 'foto_sermig' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.webp'}
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -583,82 +683,184 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                   />
                 </div>
 
-                {/* Pré-validação Inteligente SERMIG antes do Envio */}
-                {stagedFile && stagedPreValidation && (
+                {/* Pré-validação e Padronização Automática SERMIG antes do Envio */}
+                {stagedFile && (standardizingStaged || stagedPreValidation) && (
                   <div
                     role="region"
                     aria-label="Pré-validação inteligente do documento antes do envio"
                     className={`mt-4 rounded-xl border p-4 text-left space-y-3 ${
-                      stagedPreValidation.severity === 'blocker'
-                        ? 'border-red-300 dark:border-red-800/70 bg-red-50/70 dark:bg-red-950/35'
-                        : stagedPreValidation.severity === 'warning'
-                          ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30'
-                          : 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30'
+                      standardizingStaged
+                        ? 'border-slate-300 dark:border-[#2C3F5E] bg-slate-50/70 dark:bg-[#0B1424]'
+                        : stagedPreValidation?.severity === 'blocker'
+                          ? 'border-red-300 dark:border-red-800/70 bg-red-50/70 dark:bg-red-950/35'
+                          : stagedPreValidation?.severity === 'warning'
+                            ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30'
+                            : 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
-                          Pré-validação SERMIG: {stagedFile.name}
-                        </p>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                          {stagedPreValidation.canUpload
-                            ? stagedPreValidation.severity === 'warning'
-                              ? 'Arquivo apto com observações — revise antes de confirmar o envio.'
-                              : 'Aprovado em todas as checagens automáticas. Pronto para enviar.'
-                            : 'Envio bloqueado para evitar reprovação no SERMIG — corrija o(s) item(ns) em vermelho.'}
-                        </p>
+                    {standardizingStaged ? (
+                      <div className="flex items-center gap-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0F3D91] dark:text-[#60A5FA]" />
+                        <span>
+                          {selectedDocProfile === 'foto_sermig'
+                            ? 'Padronizando fotografia para JPG 600×750 (4:5) com fundo branco SERMIG...'
+                            : 'Padronizando documento e convertendo para PDF A4 colorido SERMIG...'}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setStagedFile(null)}
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                        aria-label="Cancelar arquivo selecionado"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <ul className="space-y-1.5">
-                      {stagedPreValidation.checks.map((item) => (
-                        <li key={item.id} className="flex items-start gap-2 text-xs">
-                          {item.status === 'ok' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                          ) : item.status === 'warning' ? (
-                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                          ) : (
-                            <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
-                          )}
-                          <div>
-                            <span className="font-semibold text-[#0B1F33] dark:text-slate-100">{item.label}: </span>
-                            <span className="text-slate-700 dark:text-slate-300">{item.detail}</span>
+                    ) : stagedPreValidation && effectiveStagedFile ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
+                              Padronização SERMIG: {effectiveStagedFile.name}
+                            </p>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                              {stagedStandardized?.wasTransformed
+                                ? stagedStandardized.profile === 'foto_sermig'
+                                  ? 'Foto ajustada automaticamente para 600×750 px (4:5 JPG) com fundo branco SERMIG.'
+                                  : 'Imagem convertida automaticamente para PDF A4 colorido padrão SERMIG.'
+                                : stagedPreValidation.canUpload
+                                  ? stagedPreValidation.severity === 'warning'
+                                    ? 'Arquivo apto com observações — revise antes de confirmar o envio.'
+                                    : 'Aprovado em todas as checagens automáticas. Pronto para enviar.'
+                                  : 'Envio bloqueado para evitar reprovação no SERMIG — corrija o(s) item(ns) em vermelho.'}
+                            </p>
                           </div>
-                        </li>
-                      ))}
-                    </ul>
+                          <button
+                            type="button"
+                            onClick={() => setStagedFile(null)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                            aria-label="Cancelar arquivo selecionado"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setStagedFile(null)}
-                        className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                      >
-                        Trocar arquivo
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!stagedPreValidation.canUpload || uploadingDocId !== null}
-                        onClick={() => {
-                          if (stagedFile && selectedDoc) {
-                            void executeSecureUpload(selectedDoc, stagedFile, issueDate);
-                          }
-                        }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        Confirmar e enviar ao cofre
-                      </button>
-                    </div>
+                        {/* Prévia visual da padronização + controles rápidos */}
+                        {stagedStandardized?.wasTransformed && stagedStandardized.previewDataUrl && (
+                          <div className="flex flex-col sm:flex-row items-start gap-3 p-3 rounded-lg bg-white/80 dark:bg-[#0D1422]/80 border border-slate-200 dark:border-[#1E2E47]">
+                            <img
+                              src={stagedStandardized.previewDataUrl}
+                              alt="Prévia padronizada no formato SERMIG"
+                              className={
+                                stagedStandardized.profile === 'foto_sermig'
+                                  ? 'w-20 h-[100px] object-cover rounded border border-slate-300 dark:border-[#2C3F5E] bg-white shrink-0'
+                                  : 'w-20 h-24 object-contain rounded border border-slate-300 dark:border-[#2C3F5E] bg-white p-1 shrink-0'
+                              }
+                            />
+                            <div className="flex-1 min-w-0 space-y-2 text-xs">
+                              <p className="font-semibold text-[#0B1F33] dark:text-slate-100">
+                                {stagedStandardized.profile === 'foto_sermig'
+                                  ? 'Prévia Foto SERMIG (600×750 px · JPG)'
+                                  : 'Prévia PDF A4 SERMIG (colorido e legível)'}
+                              </p>
+                              {stagedStandardized.profile === 'foto_sermig' ? (
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <button
+                                    type="button"
+                                    aria-pressed={stagedWhitenBg}
+                                    onClick={() => setStagedWhitenBg((v) => !v)}
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                                      stagedWhitenBg
+                                        ? 'bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] border-[#0B1F33] dark:border-[#C8A236]'
+                                        : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2C3F5E]'
+                                    }`}
+                                  >
+                                    <Sparkles className="w-3 h-3" />
+                                    {stagedWhitenBg ? 'Fundo Branco: Ativo' : 'Ativar Fundo Branco'}
+                                  </button>
+                                  {stagedWhitenBg && (
+                                    <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
+                                      <span>Intensidade:</span>
+                                      <input
+                                        type="range"
+                                        min={50}
+                                        max={100}
+                                        step={5}
+                                        value={stagedWhitenStrength}
+                                        onChange={(e) => setStagedWhitenStrength(Number(e.target.value))}
+                                        className="w-24 accent-[#0F3D91] dark:accent-[#C8A236]"
+                                      />
+                                      <span className="font-mono tabular-nums">{stagedWhitenStrength}%</span>
+                                    </label>
+                                  )}
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-pressed={stagedEnhanceDoc}
+                                  onClick={() => setStagedEnhanceDoc((v) => !v)}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                                    stagedEnhanceDoc
+                                      ? 'bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] border-[#0B1F33] dark:border-[#C8A236]'
+                                      : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2C3F5E]'
+                                  }`}
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  {stagedEnhanceDoc ? 'Limpeza de Papel & Nitidez: Ativa' : 'Aplicar Nitidez Papel'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <ul className="space-y-1.5">
+                          {(stagedStandardized?.wasTransformed
+                            ? [
+                                ...stagedStandardized.compliance.checks,
+                                ...stagedPreValidation.checks.filter((c) => c.id === 'validity'),
+                              ]
+                            : stagedPreValidation.checks
+                          ).map((item) => (
+                            <li key={item.id} className="flex items-start gap-2 text-xs">
+                              {item.status === 'ok' ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              ) : item.status === 'warning' ? (
+                                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                              ) : (
+                                <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                              )}
+                              <div>
+                                <span className="font-semibold text-[#0B1F33] dark:text-slate-100">{item.label}: </span>
+                                <span className="text-slate-700 dark:text-slate-300">{item.detail}</span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setStagedFile(null)}
+                            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                          >
+                            Trocar arquivo
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!stagedPreValidation.canUpload || uploadingDocId !== null}
+                            onClick={() => {
+                              if (effectiveStagedFile && selectedDoc) {
+                                void executeSecureUpload(
+                                  selectedDoc,
+                                  effectiveStagedFile,
+                                  issueDate,
+                                  Boolean(stagedStandardized?.wasTransformed),
+                                );
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            {stagedStandardized?.wasTransformed
+                              ? stagedStandardized.profile === 'foto_sermig'
+                                ? 'Confirmar e enviar Foto SERMIG (JPG)'
+                                : 'Confirmar e enviar PDF A4 SERMIG'
+                              : 'Confirmar e enviar ao cofre'}
+                          </button>
+                        </div>
+                      </>
+                    ) : null}
                   </div>
                 )}
 
@@ -884,11 +1086,15 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                           setCameraTargetDoc(d);
                           setCameraModalOpen(true);
                         }}
-                        title="Escanear documento com a câmera e salvar no perfil"
+                        title={
+                          detectSermigDocumentProfile(d) === 'foto_sermig'
+                            ? 'Tirar fotografia no padrão SERMIG (fundo branco 4:5 JPG)'
+                            : 'Escanear documento com a câmera e converter para PDF A4 padrão SERMIG'
+                        }
                         className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
                       >
                         <Camera className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
-                        Câmera
+                        {detectSermigDocumentProfile(d) === 'foto_sermig' ? 'Foto SERMIG' : 'Câmera'}
                       </button>
                     )}
                     <label className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
@@ -1123,16 +1329,19 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
           userProfile={userProfile}
           initialMode="camera"
           caseDocumentTargetName={cameraTargetDoc?.nomeDocumento}
+          caseDocumentTargetCategory={cameraTargetDoc?.categoriaDoc}
+          caseDocumentTargetPerson={cameraTargetDoc?.pessoa}
+          caseDocumentTargetDateIso={issueDate || cameraTargetDoc?.dataEmissao}
           onSaved={async (savedDoc, scannedFile, alsoAttachToCase) => {
             const targetDoc = cameraTargetDoc;
             setCameraModalOpen(false);
             setCameraTargetDoc(null);
             if (alsoAttachToCase && scannedFile && targetDoc) {
-              await executeSecureUpload(targetDoc, scannedFile, issueDate);
+              await executeSecureUpload(targetDoc, scannedFile, issueDate, true);
             } else {
               setUploadFeedback({
                 type: 'success',
-                text: `Documento "${savedDoc.title}" escaneado e salvo diretamente no seu perfil no Firestore. Ele já aparece no seu Cofre de Identidade acima.`,
+                text: `Documento "${savedDoc.title}" padronizado no formato SERMIG e salvo diretamente no seu perfil no Firestore.`,
               });
             }
           }}

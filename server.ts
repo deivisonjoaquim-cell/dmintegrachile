@@ -1326,7 +1326,11 @@ app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: 
       return;
     }
 
-    if (isRasterImageUpload(req.file.mimetype, req.file.originalname)) {
+    const preserveFormat =
+      String(req.query.preserveFormat || '').toLowerCase() === '1' ||
+      String(req.query.preserveFormat || '').toLowerCase() === 'true';
+
+    if (!preserveFormat && isRasterImageUpload(req.file.mimetype, req.file.originalname)) {
       try {
         const processed = await preprocessUploadedImageToWebp({
           inputPath: req.file.path,

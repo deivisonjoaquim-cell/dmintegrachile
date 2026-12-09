@@ -3420,9 +3420,13 @@ export interface ServerUploadResult {
   convertedToWebp?: boolean;
 }
 
-export async function uploadFileToServer(file: File): Promise<ServerUploadResult> {
+export async function uploadFileToServer(
+  file: File,
+  options?: { preserveFormat?: boolean },
+): Promise<ServerUploadResult> {
+  const preserveFormat = Boolean(options?.preserveFormat);
   const user = auth.currentUser;
-  if (!user) throw new Error('Faça login para enviar arquivos.');
+  if (!user && !isDevE2eActive()) throw new Error('Faça login para enviar arquivos.');
   const allowed = [
     'application/pdf',
     'image/jpeg',
@@ -3441,49 +3445,66 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
     throw new Error('O arquivo excede o limite máximo de 10 MB.');
   }
 
-  // 1. Tenta o endpoint /api/upload quando disponível (converte imagens automaticamente para WebP + 640w via sharp)
-  try {
-    const token = await user.getIdToken();
-    const formData = new FormData();
-    formData.append('file', file);
-    const resp = await fetch('/api/upload', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: formData,
-    });
-    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
-    if (resp.ok && contentType.includes('application/json')) {
-      const data = (await resp.json()) as {
-        url?: string;
-        mobileUrl?: string;
-        filename?: string;
-        mimeType?: string;
-        size?: number;
-        width?: number;
-        height?: number;
-        convertedToWebp?: boolean;
-        error?: string;
-      };
-      if (data.url) {
+  // 1. Tenta o endpoint /api/upload quando disponível (converte imagens automaticamente para WebP + 640w via sharp, exceto quando preserveFormat=true para fotos SERMIG JPG)
+  if (user && !isDevE2eActive()) {
+    try {
+      const token = await user.getIdToken();
+      const formData = new FormData();
+      formData.append('file', file);
+      const endpoint = preserveFormat ? '/api/upload?preserveFormat=1' : '/api/upload';
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+      if (resp.ok && contentType.includes('application/json')) {
+        const data = (await resp.json()) as {
+          url?: string;
+          mobileUrl?: string;
+          filename?: string;
+          mimeType?: string;
+          size?: number;
+          width?: number;
+          height?: number;
+          convertedToWebp?: boolean;
+          error?: string;
+        };
+        if (data.url) {
+          return {
+            url: data.url,
+            mobileUrl: data.mobileUrl,
+            filename: data.filename || file.name,
+            mimeType: data.mimeType,
+            size: data.size,
+            width: data.width,
+            height: data.height,
+            convertedToWebp: data.convertedToWebp,
+          };
+        }
+      }
+    } catch {
+      // Em hospedagem estática (Vercel Free), /api/upload não usa disco local — segue para fallback seguro
+    }
+  }
+
+  // 2. Fallback compatível com Vercel Free (sem disco local): preserva JPG quando preserveFormat=true (Foto SERMIG), ou converte imagens comuns para WebP
+  const isRasterImage =
+    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+    ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+  if (isRasterImage) {
+    if (preserveFormat && (file.type === 'image/jpeg' || ext === 'jpg' || ext === 'jpeg')) {
+      const dataUrl = await readFileAsDataUrl(file);
+      if (dataUrl.length <= 680_000) {
         return {
-          url: data.url,
-          mobileUrl: data.mobileUrl,
-          filename: data.filename || file.name,
-          mimeType: data.mimeType,
-          size: data.size,
-          width: data.width,
-          height: data.height,
-          convertedToWebp: data.convertedToWebp,
+          url: dataUrl,
+          filename: file.name.endsWith('.jpg') || file.name.endsWith('.jpeg') ? file.name : `${file.name}.jpg`,
+          mimeType: 'image/jpeg',
+          size: file.size,
+          convertedToWebp: false,
         };
       }
     }
-  } catch {
-    // Em hospedagem estática (Vercel Free), /api/upload não usa disco local — segue para fallback seguro
-  }
-
-  // 2. Fallback compatível com Vercel Free (sem disco local): conversão automática para WebP + DataURL segura para Firestore
-  const isRasterImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
-  if (isRasterImage) {
     const webpName = file.name.replace(/\.(jpe?g|png)$/i, '.webp');
     const dataUrl = await compressImageToDataUrl(file);
     if (dataUrl.length > 650_000) {
@@ -3508,7 +3529,7 @@ export async function uploadFileToServer(file: File): Promise<ServerUploadResult
     };
   }
 
-  if (file.size > 480 * 1024) {
+  if (file.size > 480 * 1024 && !isDevE2eActive()) {
     throw new Error(
       'No plano gratuito (Vercel/Firebase), PDFs enviados diretamente precisam ter até 480 KB. Comprima o PDF (ex.: iLovePDF) ou envie foto/imagem nítida do documento.',
     );

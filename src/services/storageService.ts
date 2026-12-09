@@ -7,7 +7,9 @@ import {
   buildDocumentReviewMetadata,
   validateClientUploadFile,
 } from '../utils/documentUploadMetadata';
-import { convertRasterImageFileToWebp, uploadFileToServer } from './firestoreService';
+import { detectSermigDocumentProfile } from '../utils/sermigDocumentStandardizer';
+import { standardizeFileForSermigDocument } from '../utils/sermigDocumentProcessor';
+import { uploadFileToServer } from './firestoreService';
 
 export interface SecureClientDocumentUploadResult {
   downloadUrl: string;
@@ -25,14 +27,18 @@ export interface SecureClientDocumentUploadResult {
 
 /**
  * Uploads a client immigration document directly to the built-in Express server
- * storage (zero cloud storage quota or paid service required), converting raster
- * images to WebP while preserving structured internal-review metadata tags.
+ * storage (zero cloud storage quota or paid service required), automatically
+ * ensuring SERMIG compliance:
+ * - Fotografia SERMIG -> preserved as 600x750 px color JPEG (.jpg) with white background
+ * - Other documents uploaded as images -> converted automatically to crisp A4 PDF (.pdf)
+ * - PDFs -> preserved directly as PDF (.pdf)
  */
 export async function uploadClientDocumentSecure(params: {
   file: File;
   docItem: CaseDocument;
   uploadedByUid: string;
   uploadedByEmail: string;
+  alreadyStandardized?: boolean;
   onProgress?: (percent: number) => void;
 }): Promise<SecureClientDocumentUploadResult> {
   const validation = validateClientUploadFile({
@@ -45,13 +51,17 @@ export async function uploadClientDocumentSecure(params: {
     throw new Error(validation.error || 'Arquivo inválido para envio.');
   }
 
-  // Pré-processa imagens enviadas (JPG/PNG) automaticamente para WebP mantendo legibilidade documental
-  const preparedFile =
-    validation.mimeType === 'application/pdf'
-      ? params.file
-      : await convertRasterImageFileToWebp(params.file, 1600, 0.85);
-  const effectiveMimeType =
-    preparedFile.type === 'image/webp' ? 'image/webp' : validation.mimeType;
+  const sermigProfile = detectSermigDocumentProfile(params.docItem);
+  let preparedFile = params.file;
+  let effectiveMimeType = validation.mimeType;
+
+  if (!params.alreadyStandardized && validation.mimeType !== 'application/pdf') {
+    const std = await standardizeFileForSermigDocument(params.file, params.docItem);
+    preparedFile = std.standardizedFile;
+    effectiveMimeType = preparedFile.type || (sermigProfile === 'foto_sermig' ? 'image/jpeg' : 'application/pdf');
+  } else if (sermigProfile === 'foto_sermig' && preparedFile.type === 'image/jpeg') {
+    effectiveMimeType = 'image/jpeg';
+  }
 
   const nextVersion = params.docItem.arquivoUrl
     ? Math.max(1, params.docItem.versao || 1) + 1
@@ -73,7 +83,9 @@ export async function uploadClientDocumentSecure(params: {
   });
 
   params.onProgress?.(20);
-  const uploadRes = await uploadFileToServer(preparedFile);
+  const uploadRes = await uploadFileToServer(preparedFile, {
+    preserveFormat: sermigProfile === 'foto_sermig' || effectiveMimeType === 'application/pdf',
+  });
   const downloadUrl = uploadRes.url;
   params.onProgress?.(100);
 

@@ -31,7 +31,7 @@ import {
   validateIdentityDocumentPayload,
 } from '../utils/identityDocumentScan';
 import { makeId } from './firestoreService';
-import { getDevE2eDataset, isDevE2eActive, subscribeDevE2eChanges } from '../utils/devE2eBridge';
+import { devE2eSaveDocument, getDevE2eDataset, isDevE2eActive, subscribeDevE2eChanges } from '../utils/devE2eBridge';
 
 export interface SaveUserIdentityDocumentInput {
   docType: IdentityDocumentType;
@@ -234,6 +234,11 @@ export async function saveUserIdentityDocument(
     createdAt: nowIso,
     updatedAt: nowIso,
   });
+
+  if (isDevE2eActive()) {
+    devE2eSaveDocument('identityDocuments', docId, payload as unknown as Record<string, unknown>, true);
+    return payload;
+  }
 
   const docPath = `${getIdentityCollectionPath(uid)}/${docId}`;
   try {
