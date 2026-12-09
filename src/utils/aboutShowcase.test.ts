@@ -45,7 +45,7 @@ test('OFFICE_OPERATIONS_SLIDES contains 5 complete daily office scenes', () => {
   }
 });
 
-test('CLIENT_RESULTS_PHOTOS exposes all 3 client RUT handover photos localized across all 5 locales', () => {
+test('CLIENT_RESULTS_PHOTOS exposes all 3 client process-completion photos localized across all 5 locales without claiming ID card handover', () => {
   assert.equal(CLIENT_RESULTS_PHOTOS.length, 3);
   const ids = new Set(CLIENT_RESULTS_PHOTOS.map((item) => item.id));
   assert.equal(ids.size, 3);
@@ -63,6 +63,11 @@ test('CLIENT_RESULTS_PHOTOS exposes all 3 client RUT handover photos localized a
       assert.ok(item.caption.length > 25);
       assert.ok(item.alt.length > 25);
       assert.ok(item.milestoneLabel.length > 8);
+      assert.ok(item.locationLabel.length > 5);
+      const combined = `${item.milestoneLabel} ${item.title} ${item.caption}`.toLowerCase();
+      assert.equal(combined.includes('cédula'), false);
+      assert.equal(combined.includes('rut handover'), false);
+      assert.equal(combined.includes('entrega do rut'), false);
     }
   }
 });

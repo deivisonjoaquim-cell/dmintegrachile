@@ -52,41 +52,41 @@ export const ClientResultsGallery: React.FC<ClientResultsGalleryProps> = ({
   const activePhoto = lightboxIndex !== null ? photos[lightboxIndex] || null : null;
 
   const eyebrow = pickLocale({
-    'pt-BR': 'Clientes Atendidos · Entregas de Visto & RUT no Escritório',
-    'es-CL': 'Clientes Atendidos · Entregas de Visa y RUT en Oficina',
-    'en-US': 'Clients Served · In-Office Visa & RUT Handovers',
-    'fr-FR': 'Clients Accompagnés · Remises de Visa & RUT au Bureau',
-    'it-IT': 'Clienti Seguiti · Consegne di Visto e RUT in Ufficio',
+    'pt-BR': 'Clientes Atendidos · Conclusão de Processos Migratórios',
+    'es-CL': 'Clientes Atendidos · Cierre de Procesos Migratorios',
+    'en-US': 'Clients Served · Completed Immigration Journeys',
+    'fr-FR': 'Clients Accompagnés · Clôture des Dossiers Migratoires',
+    'it-IT': 'Clienti Seguiti · Conclusione delle Pratiche Migratorie',
   });
 
   const heading =
     variant === 'compact'
       ? pickLocale({
-          'pt-BR': 'Clientes da nossa consultoria com o RUT em mãos no Chile',
-          'es-CL': 'Clientes de nuestra consultoría con su RUT en mano en Chile',
-          'en-US': 'Consultancy clients celebrating their Chilean RUT in hand',
-          'fr-FR': 'Nos clients célébrant leur carte RUT en main au Chili',
-          'it-IT': 'Clienti della nostra consulenza con il loro RUT in mano in Cile',
+          'pt-BR': 'Clientes finalizando seus processos com a nossa consultoria',
+          'es-CL': 'Clientes finalizando sus procesos con nuestra consultoría',
+          'en-US': 'Clients concluding their immigration processes with our consultancy',
+          'fr-FR': 'Nos clients finalisant leur démarche avec notre cabinet',
+          'it-IT': 'Clienti che concludono la loro pratica con la nostra consulenza',
         })
       : pickLocale({
-          'pt-BR': 'Resultados reais: clientes recebendo seu visto e Cédula (RUT) conosco',
-          'es-CL': 'Resultados reales: clientes recibiendo su visa y Cédula (RUT) con nosotros',
-          'en-US': 'Real outcomes: clients receiving their residency and Chilean ID (RUT)',
-          'fr-FR': 'Résultats concrets : nos clients recevant leur visa et carte RUT avec nous',
-          'it-IT': 'Risultati reali: clienti che ricevono visto e Cédula (RUT) con noi',
+          'pt-BR': 'Resultados reais: clientes concluindo sua jornada migratória conosco',
+          'es-CL': 'Resultados reales: clientes concluyendo su proceso migratorio con nosotros',
+          'en-US': 'Real outcomes: clients concluding their immigration journey with us',
+          'fr-FR': 'Résultats concrets : nos clients achevant leur parcours migratoire avec nous',
+          'it-IT': 'Risultati reali: clienti che concludono il percorso migratorio con noi',
         });
 
   const subtitle = pickLocale({
     'pt-BR':
-      'Cada foto marca o encerramento de uma jornada conduzida com clareza — da organização das certidões no Brasil à entrega da Cédula de Identidad no nosso escritório.',
+      'Cada registro marca o encerramento de um atendimento conduzido com transparência — da organização documental no Brasil à conclusão do processo junto à nossa consultoria no Chile.',
     'es-CL':
-      'Cada imagen refleja el cierre de un proceso acompañado paso a paso, desde la preparación documental hasta la entrega de la Cédula de Identidad en nuestra oficina.',
+      'Cada imagen refleja el cierre de un acompañamiento transparente — desde la preparación documental inicial hasta la conclusión del proceso junto a nuestra consultoría en Chile.',
     'en-US':
-      'Every photograph captures the milestone at the end of a clear, guided process — from initial document preparation to holding the Chilean Cédula de Identidad.',
+      'Every photograph marks the close of a transparent, guided process — from initial document preparation to wrapping up the immigration case with our consultancy in Chile.',
     'fr-FR':
-      'Chaque photo immortalise l’aboutissement d’un dossier mené avec rigueur — de la préparation documentaire jusqu’à la remise de la carte RUT.',
+      'Chaque photo immortalise l’aboutissement d’un accompagnement transparent — de la préparation documentaire jusqu’à la clôture du dossier avec notre cabinet au Chili.',
     'it-IT':
-      'Ogni foto testimonia la conclusione di un percorso seguito passo dopo passo — dalla preparazione dei documenti fino alla consegna della Cédula.',
+      'Ogni foto testimonia la conclusione di un percorso trasparente — dalla preparazione documentale fino alla chiusura della pratica insieme alla nostra consulenza in Cile.',
   });
 
   const openPhotoLabel = pickLocale({

@@ -47,42 +47,42 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
       'it-IT': 'Santiago · Cile',
     },
     milestoneLabel: {
-      'pt-BR': 'Visto Aprovado · Cédula RUT em Mãos',
-      'es-CL': 'Visa Aprobada · Cédula RUT en Mano',
-      'en-US': 'Approved Visa · Chilean RUT Delivered',
-      'fr-FR': 'Visa Approuvé · Carte RUT Remise',
-      'it-IT': 'Visto Approvato · Cédula RUT Consegnata',
+      'pt-BR': 'Processo Finalizado · Assessoria Concluída',
+      'es-CL': 'Proceso Finalizado · Asesoría Concluida',
+      'en-US': 'Case Finalized · Advisory Completed',
+      'fr-FR': 'Dossier Finalisé · Accompagnement Achevé',
+      'it-IT': 'Pratica Conclusa · Consulenza Completata',
     },
     title: {
-      'pt-BR': 'Entrega da documentação oficial e Cédula chilena (RUT)',
-      'es-CL': 'Entrega de documentación oficial y Cédula chilena (RUT)',
-      'en-US': 'Official residency paperwork and Chilean ID (RUT) handover',
-      'fr-FR': 'Remise du dossier officiel et de la carte d’identité chilienne (RUT)',
-      'it-IT': 'Consegna della documentazione ufficiale e della Cédula cilena (RUT)',
+      'pt-BR': 'Encerramento do atendimento e entrega do dossiê final',
+      'es-CL': 'Cierre de la asesoría y entrega del expediente final',
+      'en-US': 'Closing the advisory case and reviewing the final dossier',
+      'fr-FR': 'Clôture de l’accompagnement et remise du dossier final',
+      'it-IT': 'Chiusura della consulenza e revisione del fascicolo finale',
     },
     caption: {
       'pt-BR':
-        'Acompanhamento presencial do protocolo no SERMIG até a entrega da resolução aprovada e da Cédula de Identidad no escritório.',
+        'Conclusão do processo junto à nossa consultoria: conferência dos comprovantes do SERMIG, encerramento do dossiê e orientações finais para a nova fase no Chile.',
       'es-CL':
-        'Acompañamiento presencial desde el ingreso ante el SERMIG hasta la entrega de la resolución aprobada y la Cédula de Identidad.',
+        'Cierre del proceso junto a nuestra consultoría: revisión de comprobantes del SERMIG, conclusión del expediente y orientaciones finales para esta nueva etapa.',
       'en-US':
-        'End-to-end support from SERMIG filing to the handover of the approved residency resolution and Chilean national ID.',
+        'Closing milestone with our consultancy: reviewing SERMIG confirmations, wrapping up the immigration dossier, and aligning final guidance for life in Chile.',
       'fr-FR':
-        'Suivi complet du dépôt SERMIG jusqu’à la remise de la résolution approuvée et de la carte RUT au bureau.',
+        'Clôture du parcours avec notre cabinet : vérification des justificatifs SERMIG, finalisation du dossier et conseils pour cette nouvelle étape au Chili.',
       'it-IT':
-        'Assistenza completa dal protocollo SERMIG fino alla consegna della risoluzione approvata e della Cédula in ufficio.',
+        'Conclusione del percorso con la nostra consulenza: verifica delle ricevute SERMIG, chiusura del fascicolo e orientamento finale per la nuova vita in Cile.',
     },
     alt: {
       'pt-BR':
-        'Consultor da D&M Integra Chile entregando documento oficial a cliente sorridente segurando sua Cédula de Identidad chilena (RUT) no escritório',
+        'Consultor da D&M Integra Chile revisando os documentos finais do processo com cliente sorridente no escritório da consultoria',
       'es-CL':
-        'Consultor de D&M Integra Chile entregando documentación oficial a cliente sonriente mostrando su Cédula de Identidad chilena (RUT) en la oficina',
+        'Consultor de D&M Integra Chile revisando la documentación final del proceso junto a un cliente sonriente en la oficina',
       'en-US':
-        'D&M Integra Chile advisor handing official documentation to a smiling client holding his Chilean Cédula de Identidad (RUT) in the office',
+        'D&M Integra Chile advisor reviewing final case paperwork with a smiling client at the consultancy office',
       'fr-FR':
-        'Conseiller de D&M Integra Chile remettant un document officiel à un client souriant tenant sa carte RUT chilienne au bureau',
+        'Conseiller de D&M Integra Chile passant en revue le dossier final avec un client souriant au bureau du cabinet',
       'it-IT':
-        'Consulente di D&M Integra Chile consegna documenti ufficiali a un cliente sorridente con la sua Cédula chilena (RUT) in ufficio',
+        'Consulente di D&M Integra Chile rivede i documenti finali della pratica con un cliente sorridente in ufficio',
     },
   },
   {
@@ -97,42 +97,42 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
       'it-IT': 'Consulenza in Ufficio · Cile',
     },
     milestoneLabel: {
-      'pt-BR': 'Residência Regularizada · Cédula RUT',
-      'es-CL': 'Residencia Regularizada · Cédula RUT',
-      'en-US': 'Residency Completed · Chilean RUT',
-      'fr-FR': 'Résidence Régularisée · Carte RUT',
-      'it-IT': 'Residenza Regolarizzata · Cédula RUT',
+      'pt-BR': 'Etapa Concluída · Atendimento Individualizado',
+      'es-CL': 'Etapa Concluida · Atención Personalizada',
+      'en-US': 'Milestone Reached · Personal Advisory',
+      'fr-FR': 'Étape Franchie · Suivi Personnalisé',
+      'it-IT': 'Traguardo Raggiunto · Assistenza Dedicata',
     },
     title: {
-      'pt-BR': 'Conquista da Cédula de Identidad com atendimento direto',
-      'es-CL': 'Obtención de la Cédula de Identidad con atención directa',
-      'en-US': 'Securing the Chilean Cédula de Identidad with direct guidance',
-      'fr-FR': 'Obtention de la Cédula de Identidad avec accompagnement direct',
-      'it-IT': 'Ottenimento della Cédula de Identidad con assistenza diretta',
+      'pt-BR': 'Processo concluído com clareza e acompanhamento direto',
+      'es-CL': 'Proceso concluido con claridad y acompañamiento directo',
+      'en-US': 'Immigration process completed with clear, direct guidance',
+      'fr-FR': 'Démarche migratoire achevée avec un suivi clair et direct',
+      'it-IT': 'Percorso migratorio concluso con guida chiara e diretta',
     },
     caption: {
       'pt-BR':
-        'Atendimento individualizado e transparente em todas as etapas: conferência de certidões, Estampado Electrónico e retirada do RUT.',
+        'Atendimento próximo e transparente em cada etapa: conferência das certidões, acompanhamento no SERMIG e encerramento seguro da assessoria com nossa equipe.',
       'es-CL':
-        'Atención personalizada y transparente en cada etapa: revisión de certificados, Estampado Electrónico y retiro del RUT.',
+        'Atención cercana y transparente en cada paso: revisión de certificados, seguimiento ante el SERMIG y cierre seguro de la asesoría junto a nuestro equipo.',
       'en-US':
-        'Transparent, personal guidance across every milestone: certificate review, Estampado Electrónico, and RUT pickup.',
+        'Close, transparent support through every stage: certificate verification, SERMIG tracking, and a smooth wrap-up of the advisory process with our team.',
       'fr-FR':
-        'Accompagnement individuel et transparent à chaque étape : vérification des actes, Estampado Electrónico et retrait du RUT.',
+        'Un accompagnement proche et transparent à chaque étape : vérification des actes, suivi auprès du SERMIG et clôture sereine du dossier avec notre équipe.',
       'it-IT':
-        'Assistenza individuale e trasparente in ogni fase: verifica dei certificati, Estampado Electrónico e ritiro del RUT.',
+        'Supporto vicino e trasparente in ogni fase: controllo dei certificati, monitoraggio SERMIG e conclusione serena della consulenza con il nostro team.',
     },
     alt: {
       'pt-BR':
-        'Cliente sorridente segurando sua Cédula de Identidad chilena (RUT) durante atendimento presencial na mesa da D&M Integra Chile',
+        'Cliente sorridente celebrando a conclusão do seu processo migratório em reunião de encerramento na D&M Integra Chile',
       'es-CL':
-        'Clienta sonriente mostrando su Cédula de Identidad chilena (RUT) durante atención presencial en la oficina de D&M Integra Chile',
+        'Clienta sonriente celebrando el cierre de su proceso migratorio durante una reunión en la oficina de D&M Integra Chile',
       'en-US':
-        'Smiling client holding her Chilean Cédula de Identidad (RUT) across the desk during an in-person consultation at D&M Integra Chile',
+        'Smiling client celebrating the completion of her immigration process during a wrap-up meeting at D&M Integra Chile',
       'fr-FR':
-        'Cliente souriante montrant sa carte d’identité chilienne (RUT) lors d’un rendez-vous au bureau D&M Integra Chile',
+        'Cliente souriante célébrant la fin de son processus migratoire lors d’un rendez-vous de clôture chez D&M Integra Chile',
       'it-IT':
-        'Cliente sorridente mostra la sua Cédula de Identidad cilena (RUT) durante una consulenza in ufficio presso D&M Integra Chile',
+        'Cliente sorridente celebra la conclusione del proprio percorso migratorio durante un incontro presso D&M Integra Chile',
     },
   },
   {
@@ -147,42 +147,42 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
       'it-IT': 'Ufficio D&M · Cile',
     },
     milestoneLabel: {
-      'pt-BR': 'Processo Concluído · Novo Começo no Chile',
-      'es-CL': 'Trámite Concluido · Nueva Etapa en Chile',
-      'en-US': 'Case Completed · Fresh Start in Chile',
-      'fr-FR': 'Dossier Finalisé · Nouveau Départ au Chili',
-      'it-IT': 'Pratica Conclusa · Nuovo Inizio in Cile',
+      'pt-BR': 'Jornada Concluída · Novo Começo no Chile',
+      'es-CL': 'Proceso Concluido · Nueva Etapa en Chile',
+      'en-US': 'Journey Completed · Fresh Start in Chile',
+      'fr-FR': 'Parcours Achevé · Nouveau Départ au Chili',
+      'it-IT': 'Percorso Concluso · Nuovo Inizio in Cile',
     },
     title: {
-      'pt-BR': 'Encerramento do dossiê migratório e início da vida no Chile',
-      'es-CL': 'Cierre del expediente migratorio e inicio de una nueva etapa',
-      'en-US': 'Finalizing the immigration dossier and starting life in Chile',
-      'fr-FR': 'Clôture du dossier migratoire et début de la vie au Chili',
-      'it-IT': 'Chiusura del fascicolo migratorio e inizio della vita in Cile',
+      'pt-BR': 'Revisão final do dossiê e celebração da conquista',
+      'es-CL': 'Revisión final del expediente y cierre de etapa',
+      'en-US': 'Final dossier review and celebrating a completed case',
+      'fr-FR': 'Vérification finale du dossier et célébration du parcours',
+      'it-IT': 'Revisione finale del fascicolo e celebrazione del traguardo',
     },
     caption: {
       'pt-BR':
-        'Checklist final conferido junto à cliente na entrega do RUT, garantindo segurança documental para trabalho, estudos e moradia no país.',
+        'Conferência final dos registros e orientações práticas no encerramento da consultoria, garantindo tranquilidade documental para trabalhar, estudar e viver no Chile.',
       'es-CL':
-        'Revisión final del expediente junto a la clienta al recibir su RUT, asegurando respaldo documental para trabajar y residir en Chile.',
+        'Revisión final de antecedentes y orientaciones prácticas al cerrar la consultoría, brindando tranquilidad documental para trabajar, estudiar y vivir en Chile.',
       'en-US':
-        'Final dossier checklist reviewed together upon RUT delivery, ensuring complete legal readiness for work, study, and living in Chile.',
+        'Final checklist review and practical guidance as our consultancy engagement concludes, ensuring documentary peace of mind to work, study, and live in Chile.',
       'fr-FR':
-        'Vérification finale du dossier avec la cliente lors de la remise du RUT, en toute sécurité pour travailler et vivre au Chili.',
+        'Revue finale des pièces et conseils pratiques à la fin de notre accompagnement, pour travailler, étudier et vivre au Chili en toute sérénité.',
       'it-IT':
-        'Verifica finale del fascicolo insieme alla cliente alla consegna del RUT, per lavorare, studiare e vivere in Cile in sicurezza.',
+        'Verifica finale dei documenti e consigli pratici a chiusura della consulenza, per lavorare, studiare e vivere in Cile con piena tranquillità.',
     },
     alt: {
       'pt-BR':
-        'Consultor da D&M Integra Chile revisando documentação final com cliente sorridente exibindo sua Cédula de Identidad chilena (RUT)',
+        'Consultor da D&M Integra Chile finalizando o acompanhamento documental com cliente sorridente no escritório',
       'es-CL':
-        'Consultor de D&M Integra Chile revisando documentación final junto a clienta sonriente sosteniendo su Cédula de Identidad chilena (RUT)',
+        'Consultor de D&M Integra Chile cerrando la revisión documental junto a una clienta sonriente en la oficina',
       'en-US':
-        'D&M Integra Chile advisor reviewing final paperwork with a smiling young client showing her Chilean Cédula de Identidad (RUT)',
+        'D&M Integra Chile advisor concluding final case review with a smiling client at the office',
       'fr-FR':
-        'Conseiller de D&M Integra Chile finalisant les documents avec une cliente souriante tenant sa carte RUT chilienne',
+        'Conseiller de D&M Integra Chile finalisant le dossier avec une cliente souriante au bureau',
       'it-IT':
-        'Consulente di D&M Integra Chile controlla i documenti finali con una cliente sorridente che mostra la sua Cédula cilena (RUT)',
+        'Consulente di D&M Integra Chile conclude la revisione finale del fascicolo con una cliente sorridente in ufficio',
     },
   },
 ];
