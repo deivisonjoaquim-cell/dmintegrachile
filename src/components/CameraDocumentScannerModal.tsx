@@ -42,7 +42,6 @@ import {
   standardizeSermigPhotoFromVisualSource,
   type StandardizedSermigOutput,
 } from '../utils/sermigDocumentProcessor';
-import { preloadPortraitSegmenter } from '../utils/sermigPortraitSegmenter';
 
 interface CameraDocumentScannerModalProps {
   open: boolean;
@@ -282,10 +281,6 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
     setSaveError(null);
     setCameraError(null);
 
-    if (resolvedInitialProfile === 'foto_sermig') {
-      void preloadPortraitSegmenter();
-    }
-
     if (initialMode === 'camera') {
       void startCameraStream(spec.defaultFacingMode);
     } else {
@@ -315,59 +310,57 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
     const img = new Image();
     img.onload = () => {
       if (cancelled) return;
-      void (async () => {
-        try {
-          if (sermigProfile === 'foto_sermig') {
-            const photoRes = await standardizeSermigPhotoFromVisualSource(img, {
-              rotationDeg,
-              whitenBackground,
-              whitenStrength: whitenStrengthPct / 100,
-              zoom: photoZoom,
-              offsetY: photoOffsetY,
-              person: caseDocumentTargetPerson,
-              docName: caseDocumentTargetName || title,
-              dateIso: caseDocumentTargetDateIso,
-            });
-            if (!cancelled) {
-              setStandardizedOutput(photoRes);
-              setProfileVaultScan({
-                imageDataUrl: photoRes.previewDataUrl,
-                mimeType: 'image/jpeg',
-                sizeBytes: photoRes.sizeBytes,
-                width: photoRes.width,
-                height: photoRes.height,
-              });
-            }
-          } else {
-            const docRes = standardizeSermigDocumentImageToPdf(img, sermigProfile, {
-              rotationDeg,
-              enhancedScan,
-              cropToGuide: captureMethod === 'camera' && cropToGuide,
-              person: caseDocumentTargetPerson,
-              docName: caseDocumentTargetName || title,
-              dateIso: caseDocumentTargetDateIso,
-            });
-            const vaultScan = captureVisualSourceToCompressedScan(img, {
-              rotationDeg,
-              enhancedScan,
-            });
-            if (!cancelled) {
-              setStandardizedOutput(docRes);
-              setProfileVaultScan(vaultScan);
-            }
-          }
-        } catch (err) {
+      try {
+        if (sermigProfile === 'foto_sermig') {
+          const photoRes = standardizeSermigPhotoFromVisualSource(img, {
+            rotationDeg,
+            whitenBackground,
+            whitenStrength: whitenStrengthPct / 100,
+            zoom: photoZoom,
+            offsetY: photoOffsetY,
+            person: caseDocumentTargetPerson,
+            docName: caseDocumentTargetName || title,
+            dateIso: caseDocumentTargetDateIso,
+          });
           if (!cancelled) {
-            setSaveError(
-              err instanceof Error ? err.message : 'Erro ao padronizar o arquivo para o padrão SERMIG.',
-            );
+            setStandardizedOutput(photoRes);
+            setProfileVaultScan({
+              imageDataUrl: photoRes.previewDataUrl,
+              mimeType: 'image/jpeg',
+              sizeBytes: photoRes.sizeBytes,
+              width: photoRes.width,
+              height: photoRes.height,
+            });
           }
-        } finally {
+        } else {
+          const docRes = standardizeSermigDocumentImageToPdf(img, sermigProfile, {
+            rotationDeg,
+            enhancedScan,
+            cropToGuide: captureMethod === 'camera' && cropToGuide,
+            person: caseDocumentTargetPerson,
+            docName: caseDocumentTargetName || title,
+            dateIso: caseDocumentTargetDateIso,
+          });
+          const vaultScan = captureVisualSourceToCompressedScan(img, {
+            rotationDeg,
+            enhancedScan,
+          });
           if (!cancelled) {
-            setProcessingScan(false);
+            setStandardizedOutput(docRes);
+            setProfileVaultScan(vaultScan);
           }
         }
-      })();
+      } catch (err) {
+        if (!cancelled) {
+          setSaveError(
+            err instanceof Error ? err.message : 'Erro ao padronizar o arquivo para o padrão SERMIG.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProcessingScan(false);
+        }
+      }
     };
     img.onerror = () => {
       if (!cancelled) {
@@ -415,9 +408,6 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
 
   const handleSelectProfile = (nextProfile: SermigDocumentProfile) => {
     setSermigProfile(nextProfile);
-    if (nextProfile === 'foto_sermig') {
-      void preloadPortraitSegmenter();
-    }
     const nextSpec = getSermigProfileSpec(nextProfile);
     setDocType(nextSpec.defaultIdentityDocType);
     if (!titleManuallyEdited && !caseDocumentTargetName) {
@@ -978,7 +968,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                       <Loader2 className="w-6 h-6 animate-spin text-[#E5C76B]" />
                       <span>
                         {isPhotoMode
-                          ? 'Removendo fundo por IA e aplicando branco puro SERMIG (#FFFFFF)...'
+                          ? 'Ajustando enquadramento 4:5 e fundo branco padrão SERMIG...'
                           : 'Aprimorando legibilidade e gerando PDF A4 padrão SERMIG...'}
                       </span>
                     </div>
@@ -990,18 +980,8 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                           alt="Prévia da fotografia padronizada SERMIG"
                           className="h-[260px] w-[208px] object-cover rounded"
                         />
-                        <span
-                          data-bg-mode={
-                            standardizedOutput.profile === 'foto_sermig'
-                              ? standardizedOutput.backgroundRemovalMode
-                              : 'original'
-                          }
-                          className="absolute bottom-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#071422]/85 text-[10px] font-mono text-white whitespace-nowrap"
-                        >
-                          {standardizedOutput.profile === 'foto_sermig' &&
-                          standardizedOutput.backgroundRemovalMode === 'ai_person_cutout'
-                            ? 'Fundo Removido por IA (#FFFFFF) · 600×750'
-                            : '600×750 px · JPG SERMIG'}
+                        <span className="absolute bottom-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#071422]/80 text-[10px] font-mono text-white whitespace-nowrap">
+                          600×750 px · JPG SERMIG
                         </span>
                       </div>
                     ) : (
@@ -1049,7 +1029,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                           }`}
                         >
                           <Sparkles className="w-3.5 h-3.5" />
-                          {whitenBackground ? 'Remover Fundo (#FFFFFF): Ativo' : 'Ativar Remoção de Fundo'}
+                          {whitenBackground ? 'Fundo Branco SERMIG: Ativo' : 'Ativar Fundo Branco'}
                         </button>
                       ) : (
                         <>

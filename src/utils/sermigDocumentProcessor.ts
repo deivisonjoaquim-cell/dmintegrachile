@@ -3,7 +3,6 @@ import type { CaseDocument } from '../types/domain';
 import { dataUrlToFile, estimateBase64ByteSize } from './identityDocumentScan';
 import {
   buildSermigStandardizedFilename,
-  compositePortraitMaskOnPureWhite,
   computeDocumentGuideCropRect,
   computePortraitCropRect,
   detectSermigDocumentProfile,
@@ -17,7 +16,6 @@ import {
   type SermigComplianceReport,
   type SermigDocumentProfile,
 } from './sermigDocumentStandardizer';
-import { segmentPortraitPersonMask } from './sermigPortraitSegmenter';
 
 export interface StandardizedSermigPhotoResult {
   profile: 'foto_sermig';
@@ -30,7 +28,6 @@ export interface StandardizedSermigPhotoResult {
   borderWhitenessPct: number;
   backgroundCoveragePct: number;
   avgSubjectLuma: number;
-  backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original';
   compliance: SermigComplianceReport;
 }
 
@@ -95,10 +92,10 @@ function drawRotatedSourceToCanvas(
 
 /**
  * Standardizes any portrait image or live camera frame into the official SERMIG
- * digital photo standard: 600x750 px (4:5), color JPEG (.jpg), true AI-removed
- * pure white background (#FFFFFF), <= 2 MB.
+ * digital photo standard: 600x750 px (4:5), color JPEG (.jpg), uniform white
+ * background (#FFFFFF), <= 2 MB.
  */
-export async function standardizeSermigPhotoFromVisualSource(
+export function standardizeSermigPhotoFromVisualSource(
   source: HTMLImageElement | HTMLVideoElement,
   options?: {
     rotationDeg?: 0 | 90 | 180 | 270;
@@ -111,7 +108,7 @@ export async function standardizeSermigPhotoFromVisualSource(
     docName?: string;
     dateIso?: string;
   },
-): Promise<StandardizedSermigPhotoResult> {
+): StandardizedSermigPhotoResult {
   const rotated = drawRotatedSourceToCanvas(source, options?.rotationDeg ?? 0);
   const crop = computePortraitCropRect(rotated.width, rotated.height, {
     zoom: options?.zoom ?? 1,
@@ -147,44 +144,15 @@ export async function standardizeSermigPhotoFromVisualSource(
     backgroundCoveragePct: 0,
     avgSubjectLuma: 128,
   };
-  let backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original' =
-    whitenEnabled && strength > 0 ? 'wall_whitening' : 'original';
-
   try {
-    if (whitenEnabled && strength > 0) {
-      // Primary path: real ML human portrait segmentation removing ANY cluttered background to #FFFFFF
-      const segmented = await segmentPortraitPersonMask(outCanvas);
-      const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
-      if (segmented && segmented.personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT) {
-        metrics = compositePortraitMaskOnPureWhite(
-          imgData.data,
-          SERMIG_PHOTO_TARGET_WIDTH,
-          SERMIG_PHOTO_TARGET_HEIGHT,
-          segmented.personMask,
-          { strength },
-        );
-        backgroundRemovalMode = 'ai_person_cutout';
-      } else {
-        // Fallback when ML runtime is unavailable or image has no detectable human silhouette
-        metrics = whitenPortraitBackgroundPixels(
-          imgData.data,
-          SERMIG_PHOTO_TARGET_WIDTH,
-          SERMIG_PHOTO_TARGET_HEIGHT,
-          { strength },
-        );
-        backgroundRemovalMode = 'wall_whitening';
-      }
-      ctx.putImageData(imgData, 0, 0);
-    } else {
-      const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
-      metrics = whitenPortraitBackgroundPixels(
-        imgData.data,
-        SERMIG_PHOTO_TARGET_WIDTH,
-        SERMIG_PHOTO_TARGET_HEIGHT,
-        { strength: 0 },
-      );
-      backgroundRemovalMode = 'original';
-    }
+    const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
+    metrics = whitenPortraitBackgroundPixels(
+      imgData.data,
+      SERMIG_PHOTO_TARGET_WIDTH,
+      SERMIG_PHOTO_TARGET_HEIGHT,
+      { strength },
+    );
+    ctx.putImageData(imgData, 0, 0);
   } catch {
     // Keep drawn portrait if canvas pixel readout is unavailable
   }
@@ -229,7 +197,6 @@ export async function standardizeSermigPhotoFromVisualSource(
     borderWhitenessPct: metrics.borderWhitenessPct,
     backgroundCoveragePct: metrics.backgroundCoveragePct,
     avgSubjectLuma: metrics.avgSubjectLuma,
-    backgroundRemovalMode,
     compliance,
   };
 }
@@ -431,7 +398,7 @@ export async function standardizeFileForSermigDocument(
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(objectUrl);
-      const photoResult = await standardizeSermigPhotoFromVisualSource(img, {
+      const photoResult = standardizeSermigPhotoFromVisualSource(img, {
         rotationDeg: options?.rotationDeg ?? 0,
         whitenBackground: options?.whitenBackground ?? true,
         whitenStrength: options?.whitenStrength ?? 0.92,
