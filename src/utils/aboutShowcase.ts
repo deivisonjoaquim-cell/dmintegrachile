@@ -1,4 +1,5 @@
 import type { EmpresaConfig } from '../types/domain';
+import type { SiteLocale } from './i18n';
 
 export interface OfficeOperationSlide {
   id: string;
@@ -8,6 +9,196 @@ export interface OfficeOperationSlide {
   description: string;
   routineTag: string;
   locationLabel: string;
+}
+
+export interface ClientResultPhoto {
+  id: string;
+  imageUrl: string;
+  objectPosition?: string;
+  milestoneLabel: Record<SiteLocale, string>;
+  title: Record<SiteLocale, string>;
+  caption: Record<SiteLocale, string>;
+  alt: Record<SiteLocale, string>;
+  locationLabel: Record<SiteLocale, string>;
+}
+
+export interface LocalizedClientResultPhoto {
+  id: string;
+  indexLabel: string;
+  imageUrl: string;
+  objectPosition: string;
+  milestoneLabel: string;
+  title: string;
+  caption: string;
+  alt: string;
+  locationLabel: string;
+}
+
+export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
+  {
+    id: 'cliente-entrega-residencia-rut-1',
+    imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8_90bf3286.jpeg',
+    objectPosition: 'object-center',
+    locationLabel: {
+      'pt-BR': 'Santiago · Chile',
+      'es-CL': 'Santiago · Chile',
+      'en-US': 'Santiago · Chile',
+      'fr-FR': 'Santiago · Chili',
+      'it-IT': 'Santiago · Cile',
+    },
+    milestoneLabel: {
+      'pt-BR': 'Visto Aprovado · Cédula RUT em Mãos',
+      'es-CL': 'Visa Aprobada · Cédula RUT en Mano',
+      'en-US': 'Approved Visa · Chilean RUT Delivered',
+      'fr-FR': 'Visa Approuvé · Carte RUT Remise',
+      'it-IT': 'Visto Approvato · Cédula RUT Consegnata',
+    },
+    title: {
+      'pt-BR': 'Entrega da documentação oficial e Cédula chilena (RUT)',
+      'es-CL': 'Entrega de documentación oficial y Cédula chilena (RUT)',
+      'en-US': 'Official residency paperwork and Chilean ID (RUT) handover',
+      'fr-FR': 'Remise du dossier officiel et de la carte d’identité chilienne (RUT)',
+      'it-IT': 'Consegna della documentazione ufficiale e della Cédula cilena (RUT)',
+    },
+    caption: {
+      'pt-BR':
+        'Acompanhamento presencial do protocolo no SERMIG até a entrega da resolução aprovada e da Cédula de Identidad no escritório.',
+      'es-CL':
+        'Acompañamiento presencial desde el ingreso ante el SERMIG hasta la entrega de la resolución aprobada y la Cédula de Identidad.',
+      'en-US':
+        'End-to-end support from SERMIG filing to the handover of the approved residency resolution and Chilean national ID.',
+      'fr-FR':
+        'Suivi complet du dépôt SERMIG jusqu’à la remise de la résolution approuvée et de la carte RUT au bureau.',
+      'it-IT':
+        'Assistenza completa dal protocollo SERMIG fino alla consegna della risoluzione approvata e della Cédula in ufficio.',
+    },
+    alt: {
+      'pt-BR':
+        'Consultor da D&M Integra Chile entregando documento oficial a cliente sorridente segurando sua Cédula de Identidad chilena (RUT) no escritório',
+      'es-CL':
+        'Consultor de D&M Integra Chile entregando documentación oficial a cliente sonriente mostrando su Cédula de Identidad chilena (RUT) en la oficina',
+      'en-US':
+        'D&M Integra Chile advisor handing official documentation to a smiling client holding his Chilean Cédula de Identidad (RUT) in the office',
+      'fr-FR':
+        'Conseiller de D&M Integra Chile remettant un document officiel à un client souriant tenant sa carte RUT chilienne au bureau',
+      'it-IT':
+        'Consulente di D&M Integra Chile consegna documenti ufficiali a un cliente sorridente con la sua Cédula chilena (RUT) in ufficio',
+    },
+  },
+  {
+    id: 'cliente-atendimento-rut-2',
+    imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8__3__aa5d5f7f.jpeg',
+    objectPosition: 'object-center',
+    locationLabel: {
+      'pt-BR': 'Atendimento Presencial · Chile',
+      'es-CL': 'Atención Presencial · Chile',
+      'en-US': 'In-Person Advisory · Chile',
+      'fr-FR': 'Rendez-vous au Bureau · Chili',
+      'it-IT': 'Consulenza in Ufficio · Cile',
+    },
+    milestoneLabel: {
+      'pt-BR': 'Residência Regularizada · Cédula RUT',
+      'es-CL': 'Residencia Regularizada · Cédula RUT',
+      'en-US': 'Residency Completed · Chilean RUT',
+      'fr-FR': 'Résidence Régularisée · Carte RUT',
+      'it-IT': 'Residenza Regolarizzata · Cédula RUT',
+    },
+    title: {
+      'pt-BR': 'Conquista da Cédula de Identidad com atendimento direto',
+      'es-CL': 'Obtención de la Cédula de Identidad con atención directa',
+      'en-US': 'Securing the Chilean Cédula de Identidad with direct guidance',
+      'fr-FR': 'Obtention de la Cédula de Identidad avec accompagnement direct',
+      'it-IT': 'Ottenimento della Cédula de Identidad con assistenza diretta',
+    },
+    caption: {
+      'pt-BR':
+        'Atendimento individualizado e transparente em todas as etapas: conferência de certidões, Estampado Electrónico e retirada do RUT.',
+      'es-CL':
+        'Atención personalizada y transparente en cada etapa: revisión de certificados, Estampado Electrónico y retiro del RUT.',
+      'en-US':
+        'Transparent, personal guidance across every milestone: certificate review, Estampado Electrónico, and RUT pickup.',
+      'fr-FR':
+        'Accompagnement individuel et transparent à chaque étape : vérification des actes, Estampado Electrónico et retrait du RUT.',
+      'it-IT':
+        'Assistenza individuale e trasparente in ogni fase: verifica dei certificati, Estampado Electrónico e ritiro del RUT.',
+    },
+    alt: {
+      'pt-BR':
+        'Cliente sorridente segurando sua Cédula de Identidad chilena (RUT) durante atendimento presencial na mesa da D&M Integra Chile',
+      'es-CL':
+        'Clienta sonriente mostrando su Cédula de Identidad chilena (RUT) durante atención presencial en la oficina de D&M Integra Chile',
+      'en-US':
+        'Smiling client holding her Chilean Cédula de Identidad (RUT) across the desk during an in-person consultation at D&M Integra Chile',
+      'fr-FR':
+        'Cliente souriante montrant sa carte d’identité chilienne (RUT) lors d’un rendez-vous au bureau D&M Integra Chile',
+      'it-IT':
+        'Cliente sorridente mostra la sua Cédula de Identidad cilena (RUT) durante una consulenza in ufficio presso D&M Integra Chile',
+    },
+  },
+  {
+    id: 'cliente-conclusao-processo-rut-3',
+    imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8__2__25cf1bfa.jpeg',
+    objectPosition: 'object-center',
+    locationLabel: {
+      'pt-BR': 'Escritório D&M · Chile',
+      'es-CL': 'Oficina D&M · Chile',
+      'en-US': 'D&M Office · Chile',
+      'fr-FR': 'Bureau D&M · Chili',
+      'it-IT': 'Ufficio D&M · Cile',
+    },
+    milestoneLabel: {
+      'pt-BR': 'Processo Concluído · Novo Começo no Chile',
+      'es-CL': 'Trámite Concluido · Nueva Etapa en Chile',
+      'en-US': 'Case Completed · Fresh Start in Chile',
+      'fr-FR': 'Dossier Finalisé · Nouveau Départ au Chili',
+      'it-IT': 'Pratica Conclusa · Nuovo Inizio in Cile',
+    },
+    title: {
+      'pt-BR': 'Encerramento do dossiê migratório e início da vida no Chile',
+      'es-CL': 'Cierre del expediente migratorio e inicio de una nueva etapa',
+      'en-US': 'Finalizing the immigration dossier and starting life in Chile',
+      'fr-FR': 'Clôture du dossier migratoire et début de la vie au Chili',
+      'it-IT': 'Chiusura del fascicolo migratorio e inizio della vita in Cile',
+    },
+    caption: {
+      'pt-BR':
+        'Checklist final conferido junto à cliente na entrega do RUT, garantindo segurança documental para trabalho, estudos e moradia no país.',
+      'es-CL':
+        'Revisión final del expediente junto a la clienta al recibir su RUT, asegurando respaldo documental para trabajar y residir en Chile.',
+      'en-US':
+        'Final dossier checklist reviewed together upon RUT delivery, ensuring complete legal readiness for work, study, and living in Chile.',
+      'fr-FR':
+        'Vérification finale du dossier avec la cliente lors de la remise du RUT, en toute sécurité pour travailler et vivre au Chili.',
+      'it-IT':
+        'Verifica finale del fascicolo insieme alla cliente alla consegna del RUT, per lavorare, studiare e vivere in Cile in sicurezza.',
+    },
+    alt: {
+      'pt-BR':
+        'Consultor da D&M Integra Chile revisando documentação final com cliente sorridente exibindo sua Cédula de Identidad chilena (RUT)',
+      'es-CL':
+        'Consultor de D&M Integra Chile revisando documentación final junto a clienta sonriente sosteniendo su Cédula de Identidad chilena (RUT)',
+      'en-US':
+        'D&M Integra Chile advisor reviewing final paperwork with a smiling young client showing her Chilean Cédula de Identidad (RUT)',
+      'fr-FR':
+        'Conseiller de D&M Integra Chile finalisant les documents avec une cliente souriante tenant sa carte RUT chilienne',
+      'it-IT':
+        'Consulente di D&M Integra Chile controlla i documenti finali con una cliente sorridente che mostra la sua Cédula cilena (RUT)',
+    },
+  },
+];
+
+export function getLocalizedClientResults(locale: SiteLocale): LocalizedClientResultPhoto[] {
+  return CLIENT_RESULTS_PHOTOS.map((item, idx) => ({
+    id: item.id,
+    indexLabel: `${String(idx + 1).padStart(2, '0')}.`,
+    imageUrl: item.imageUrl,
+    objectPosition: item.objectPosition || 'object-center',
+    milestoneLabel: item.milestoneLabel[locale] || item.milestoneLabel['pt-BR'],
+    title: item.title[locale] || item.title['pt-BR'],
+    caption: item.caption[locale] || item.caption['pt-BR'],
+    alt: item.alt[locale] || item.alt['pt-BR'],
+    locationLabel: item.locationLabel[locale] || item.locationLabel['pt-BR'],
+  }));
 }
 
 export interface AboutTestimonial {

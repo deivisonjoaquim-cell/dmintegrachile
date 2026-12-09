@@ -3,12 +3,12 @@ import type {
   B2BProspectStatus,
   Partner,
   PartnerCategory,
-} from '../types/domain';
+} from '../types/domain.ts';
 import {
   mapCategoryToPartnerTipo,
   normalizePartnerExternalUrl,
-} from './partnerHelpers';
-import { buildPartnerValidationSeals } from './trustedPartnersShowcase';
+} from './partnerHelpers.ts';
+import { buildPartnerValidationSeals } from './trustedPartnersShowcase.ts';
 
 export const MANDATORY_B2B_SIGNATURE = [
   'Atentamente,',
@@ -502,3 +502,478 @@ export function computeB2BQueueCounts(
   }
   return counts;
 }
+
+export type B2BDraftStage = 'initial' | 'followup_1' | 'followup_2';
+export type B2BDraftTone = 'executivo' | 'consultivo' | 'direto';
+
+export interface B2BCampaignPlaybook {
+  id: string;
+  titulo: string;
+  resumo: string;
+  etapas: Array<{ regiao: string; nicho: string; quantidade: number }>;
+}
+
+export const B2B_CAMPAIGN_PLAYBOOKS: readonly B2BCampaignPlaybook[] = [
+  {
+    id: 'sul_imobiliario',
+    titulo: 'Sul do Chile · Imobiliárias & Relocation',
+    resumo: 'Corredoras em Villarrica/Pucón e Puerto Varas + gestão imobiliária',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+    ],
+  },
+  {
+    id: 'santiago_corporativo',
+    titulo: 'Santiago · Contabilidade SpA & Jurídico',
+    resumo: 'Escritórios contábeis e jurídicos para investidores e empresas',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 5 },
+    ],
+  },
+  {
+    id: 'litoral_relocation',
+    titulo: 'Viña del Mar & Valparaíso · Moradia & Saúde',
+    resumo: 'Imobiliárias e corretoras de seguros de saúde no litoral central',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 4 },
+    ],
+  },
+  {
+    id: 'talento_rh',
+    titulo: 'Talento & Carreira · Recrutamento no Chile',
+    resumo: 'Consultorias de RR.HH. em Santiago e Concepción para profissionais brasileiros',
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 5 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 4 },
+    ],
+  },
+] as const;
+
+export function buildSpanishFollowUp2B2BEmail(input: {
+  empresa: string;
+  responsavel?: string;
+  regiao: string;
+  nicho: string;
+}): { subject: string; body: string } {
+  const empresa = input.empresa.trim();
+  const responsavel = (input.responsavel || '').trim();
+  const regiao = input.regiao.trim() || 'Chile';
+  const hasNamedPerson =
+    responsavel.length >= 2 &&
+    !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(
+      responsavel,
+    );
+
+  const greeting = hasNamedPerson
+    ? `Estimado/a ${responsavel},`
+    : `Estimado equipo de ${empresa},`;
+
+  const subject = `Cierre de consulta · Red de Aliados en ${regiao} (${empresa})`;
+
+  const body = [
+    greeting,
+    '',
+    `Les escribo por última vez para no recargar su bandeja. Estamos cerrando el cupo de socios homologados en ${regiao} para derivar a clientes brasileños que buscan servicios de ${input.nicho.trim() || 'su especialidad'} ya con su proceso migratorio encaminado.`,
+    '',
+    'Si hoy no es prioridad, no hay ningún inconveniente. En caso de que les interese evaluar la alianza sin costo ni exclusividad más adelante, pueden dejar sus datos en 1 minuto aquí:',
+    'https://dmintegrachile.vercel.app/seja-parceiro',
+    '',
+    'Muchas gracias por su tiempo y mucho éxito en sus proyectos.',
+    '',
+    MANDATORY_B2B_SIGNATURE,
+  ].join('\n');
+
+  return { subject, body };
+}
+
+export function buildB2BDraftByStage(input: {
+  empresa: string;
+  responsavel?: string;
+  regiao: string;
+  nicho: string;
+  stage?: B2BDraftStage;
+}): { subject: string; body: string } {
+  if (input.stage === 'followup_1') return buildSpanishFollowUpB2BEmail(input);
+  if (input.stage === 'followup_2') return buildSpanishFollowUp2B2BEmail(input);
+  return buildStandardSpanishB2BEmail(input);
+}
+
+const FREE_WEBMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'hotmail.com',
+  'hotmail.cl',
+  'outlook.com',
+  'outlook.cl',
+  'live.com',
+  'live.cl',
+  'yahoo.com',
+  'yahoo.es',
+  'yahoo.com.br',
+  'icloud.com',
+  'me.com',
+  'proton.me',
+  'protonmail.com',
+  'aol.com',
+]);
+
+export function getProspectEmailDomain(email?: string | null): string {
+  const norm = normalizeProspectEmail(email);
+  const atIdx = norm.indexOf('@');
+  return atIdx > 0 ? norm.slice(atIdx + 1) : '';
+}
+
+export function isCorporateEmailDomain(email?: string | null): boolean {
+  const domain = getProspectEmailDomain(email);
+  if (!domain) return false;
+  return !FREE_WEBMAIL_DOMAINS.has(domain);
+}
+
+export function hasNamedProspectContact(responsavel?: string | null): boolean {
+  const clean = String(responsavel || '').trim();
+  return (
+    clean.length >= 2 &&
+    !/^(equipo|equipe|contacto|contato|administraci[oó]n|gerencia|sin especificar|n\/a)/i.test(clean)
+  );
+}
+
+export type B2BLeadPriority =
+  | 'quente'
+  | 'followup_vencido'
+  | 'alta'
+  | 'pronto'
+  | 'aguardando'
+  | 'arquivo';
+
+export interface B2BProspectIntelligence {
+  priority: B2BLeadPriority;
+  priorityLabel: string;
+  isCorporateDomain: boolean;
+  emailDomain: string;
+  hasNamedContact: boolean;
+  hasVerifiedSource: boolean;
+  daysSinceSent: number | null;
+  followUpDue: boolean;
+  suggestedStage: B2BDraftStage;
+  recommendedNextAction: string;
+}
+
+export function analyzeB2BProspect(
+  prospect: B2BProspect,
+  nowMs: number = Date.now(),
+  followUpAfterDays = 4,
+): B2BProspectIntelligence {
+  const emailDomain = getProspectEmailDomain(prospect.email);
+  const isCorporateDomain = isCorporateEmailDomain(prospect.email);
+  const hasNamedContact = hasNamedProspectContact(prospect.responsavel);
+  const hasVerifiedSource = Boolean(
+    normalizePartnerExternalUrl(prospect.fonteVerificada) ||
+      normalizePartnerExternalUrl(prospect.siteOuRede),
+  );
+
+  let daysSinceSent: number | null = null;
+  if (prospect.enviadoEm) {
+    const sentMs = new Date(prospect.enviadoEm).getTime();
+    if (Number.isFinite(sentMs) && sentMs <= nowMs) {
+      daysSinceSent = Math.floor((nowMs - sentMs) / (24 * 60 * 60 * 1000));
+    } else if (Number.isFinite(sentMs)) {
+      daysSinceSent = 0;
+    }
+  }
+
+  const followUpCount = prospect.followUpCount || 0;
+  const followUpDue =
+    prospect.status === 'Enviado' &&
+    !prospect.partnerIdConvertido &&
+    daysSinceSent !== null &&
+    daysSinceSent >= Math.max(1, followUpAfterDays) &&
+    followUpCount < 2;
+
+  const suggestedStage: B2BDraftStage =
+    prospect.status === 'Enviado' || Boolean(prospect.enviadoEm)
+      ? followUpCount >= 1
+        ? 'followup_2'
+        : 'followup_1'
+      : 'initial';
+
+  if (prospect.partnerIdConvertido || prospect.status === 'Pulado') {
+    return {
+      priority: 'arquivo',
+      priorityLabel: prospect.partnerIdConvertido ? 'Parceiro homologado' : 'Pulado',
+      isCorporateDomain,
+      emailDomain,
+      hasNamedContact,
+      hasVerifiedSource,
+      daysSinceSent,
+      followUpDue: false,
+      suggestedStage,
+      recommendedNextAction: prospect.partnerIdConvertido
+        ? 'Gerenciar na Rede de Parceiros'
+        : 'Reativar caso deseje retomar contato',
+    };
+  }
+
+  if (prospect.status === 'Respondeu') {
+    return {
+      priority: 'quente',
+      priorityLabel: 'Respondeu',
+      isCorporateDomain,
+      emailDomain,
+      hasNamedContact,
+      hasVerifiedSource,
+      daysSinceSent,
+      followUpDue: false,
+      suggestedStage,
+      recommendedNextAction: 'Converter em Parceiro Oficial e agendar alinhamento',
+    };
+  }
+
+  if (followUpDue) {
+    return {
+      priority: 'followup_vencido',
+      priorityLabel: `Follow-up (${daysSinceSent}d)`,
+      isCorporateDomain,
+      emailDomain,
+      hasNamedContact,
+      hasVerifiedSource,
+      daysSinceSent,
+      followUpDue: true,
+      suggestedStage,
+      recommendedNextAction:
+        suggestedStage === 'followup_2'
+          ? 'Enviar último toque executivo de fechamento'
+          : 'Enviar 1º follow-up gentil em espanhol',
+    };
+  }
+
+  if (prospect.status === 'Enviado') {
+    return {
+      priority: 'aguardando',
+      priorityLabel:
+        daysSinceSent !== null ? `Aguardando (${daysSinceSent}d)` : 'Aguardando retorno',
+      isCorporateDomain,
+      emailDomain,
+      hasNamedContact,
+      hasVerifiedSource,
+      daysSinceSent,
+      followUpDue: false,
+      suggestedStage,
+      recommendedNextAction:
+        followUpCount >= 2
+          ? 'Ciclo de 2 follow-ups concluído — aguardar retorno'
+          : `Aguardar retorno ou programar follow-up em ${Math.max(1, followUpAfterDays - (daysSinceSent ?? 0))} dia(s)`,
+    };
+  }
+
+  const isHighAffinity = isCorporateDomain && (hasNamedContact || hasVerifiedSource);
+  return {
+    priority: isHighAffinity ? 'alta' : 'pronto',
+    priorityLabel: isHighAffinity ? 'Alta afinidade' : 'Pronto para envio',
+    isCorporateDomain,
+    emailDomain,
+    hasNamedContact,
+    hasVerifiedSource,
+    daysSinceSent,
+    followUpDue: false,
+    suggestedStage: 'initial',
+    recommendedNextAction:
+      prospect.status === 'Pendente'
+        ? 'Personalizar rascunho em espanhol e disparar 1º contato'
+        : 'Revisar rascunho pronto e disparar proposta',
+  };
+}
+
+export type B2BSortMode = 'inteligente' | 'recentes' | 'followup' | 'empresa_az';
+
+const PRIORITY_RANK: Record<B2BLeadPriority, number> = {
+  quente: 0,
+  followup_vencido: 1,
+  alta: 2,
+  pronto: 3,
+  aguardando: 4,
+  arquivo: 5,
+};
+
+export function sortB2BProspectsIntelligently(
+  prospects: B2BProspect[],
+  mode: B2BSortMode = 'inteligente',
+  nowMs: number = Date.now(),
+  followUpAfterDays = 4,
+): B2BProspect[] {
+  const list = [...prospects];
+  if (mode === 'empresa_az') {
+    return list.sort((a, b) => a.empresa.localeCompare(b.empresa, 'es'));
+  }
+  if (mode === 'recentes') {
+    return list.sort((a, b) =>
+      (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''),
+    );
+  }
+
+  const analyzed = new Map<string, B2BProspectIntelligence>();
+  for (const item of list) {
+    analyzed.set(item.id, analyzeB2BProspect(item, nowMs, followUpAfterDays));
+  }
+
+  if (mode === 'followup') {
+    return list.sort((a, b) => {
+      const ia = analyzed.get(a.id)!;
+      const ib = analyzed.get(b.id)!;
+      if (ia.followUpDue !== ib.followUpDue) return ia.followUpDue ? -1 : 1;
+      return (ib.daysSinceSent ?? -1) - (ia.daysSinceSent ?? -1);
+    });
+  }
+
+  return list.sort((a, b) => {
+    const ia = analyzed.get(a.id)!;
+    const ib = analyzed.get(b.id)!;
+    const diff = PRIORITY_RANK[ia.priority] - PRIORITY_RANK[ib.priority];
+    if (diff !== 0) return diff;
+    if (ia.isCorporateDomain !== ib.isCorporateDomain) return ia.isCorporateDomain ? -1 : 1;
+    if (ia.hasNamedContact !== ib.hasNamedContact) return ia.hasNamedContact ? -1 : 1;
+    return (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '');
+  });
+}
+
+export type B2BEmailExportScope =
+  | 'todos'
+  | 'fila'
+  | 'enviados'
+  | 'responderam'
+  | 'followup_vencido'
+  | 'nao_convertidos'
+  | 'selecionados';
+
+export interface B2BEmailExportOptions {
+  scope: B2BEmailExportScope;
+  regiao?: string;
+  nicho?: string;
+  corporateOnly?: boolean;
+  selectedIds?: Iterable<string>;
+  followUpAfterDays?: number;
+  nowMs?: number;
+}
+
+export function filterProspectsForEmailExport(
+  prospects: B2BProspect[],
+  options: B2BEmailExportOptions,
+): B2BProspect[] {
+  const selectedSet = options.selectedIds ? new Set(options.selectedIds) : null;
+  const regiaoFilter = (options.regiao || '').trim();
+  const nichoFilter = (options.nicho || '').trim();
+  const nowMs = options.nowMs ?? Date.now();
+  const followUpDays = options.followUpAfterDays ?? 4;
+
+  const seenEmails = new Set<string>();
+  const out: B2BProspect[] = [];
+
+  for (const p of prospects) {
+    const email = normalizeProspectEmail(p.email);
+    if (!isRealBusinessEmail(email)) continue;
+    if (seenEmails.has(email)) continue;
+
+    if (regiaoFilter && regiaoFilter !== 'Todas' && p.regiao !== regiaoFilter) continue;
+    if (nichoFilter && nichoFilter !== 'Todos' && p.nicho !== nichoFilter) continue;
+    if (options.corporateOnly && !isCorporateEmailDomain(email)) continue;
+
+    if (options.scope === 'fila' && p.status !== 'Pendente' && p.status !== 'Rascunho Pronto') {
+      continue;
+    }
+    if (options.scope === 'enviados' && p.status !== 'Enviado' && p.status !== 'Respondeu') {
+      continue;
+    }
+    if (options.scope === 'responderam' && p.status !== 'Respondeu') {
+      continue;
+    }
+    if (options.scope === 'nao_convertidos' && (p.partnerIdConvertido || p.status === 'Pulado')) {
+      continue;
+    }
+    if (options.scope === 'followup_vencido') {
+      const intel = analyzeB2BProspect(p, nowMs, followUpDays);
+      if (!intel.followUpDue) continue;
+    }
+    if (options.scope === 'selecionados') {
+      if (!selectedSet || !selectedSet.has(p.id)) continue;
+    }
+
+    seenEmails.add(email);
+    out.push({ ...p, email });
+  }
+
+  return out;
+}
+
+export function buildB2BEmailListTxt(prospects: B2BProspect[]): string {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const p of prospects) {
+    const email = normalizeProspectEmail(p.email);
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    lines.push(email);
+  }
+  return lines.join('\n');
+}
+
+export function buildB2BEmailListDelimited(
+  prospects: B2BProspect[],
+  separator: ', ' | '; ' = ', ',
+): string {
+  const seen = new Set<string>();
+  const emails: string[] = [];
+  for (const p of prospects) {
+    const email = normalizeProspectEmail(p.email);
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    emails.push(email);
+  }
+  return emails.join(separator);
+}
+
+export function buildB2BEmailContactsCsv(prospects: B2BProspect[]): string {
+  const header = [
+    'Email',
+    'Responsavel',
+    'Empresa',
+    'Regiao',
+    'Nicho',
+    'Status',
+    'Dominio',
+    'TipoDominio',
+    'Site',
+    'EnviadoEm',
+  ]
+    .map(escapeCsvCell)
+    .join(';');
+
+  const seen = new Set<string>();
+  const rows: string[] = [];
+  for (const p of prospects) {
+    const email = normalizeProspectEmail(p.email);
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    const domain = getProspectEmailDomain(email);
+    rows.push(
+      [
+        email,
+        p.responsavel || 'Equipo Directivo',
+        p.empresa,
+        p.regiao,
+        p.nicho,
+        p.status,
+        domain,
+        isCorporateEmailDomain(email) ? 'Corporativo' : 'Webmail',
+        p.siteOuRede || p.fonteVerificada || '',
+        p.enviadoEm || '',
+      ]
+        .map(escapeCsvCell)
+        .join(';'),
+    );
+  }
+
+  return `\uFEFF${[header, ...rows].join('\r\n')}`;
+}
+

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, MessageCircle, Quote } from 'lucide-react';
+import { ClientResultsGallery } from '../components/about/ClientResultsGallery';
 import { OfficeOperationsCarousel } from '../components/about/OfficeOperationsCarousel';
 import { LegalBaseModal } from '../components/LegalBaseModal';
 import { OptimizedImage } from '../components/OptimizedImage';
@@ -380,13 +381,14 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 2. Carrossel Fotográfico Profissional — Operações Diárias no Escritório */}
+      {/* 2. Clientes Atendidos — Entregas de Visto & Cédula (RUT) no Escritório */}
       <section
-        data-testid="quem-somos-office-gallery"
-        className="bg-[#F7F8FA] dark:bg-[#070B12] border-b border-[#E5E7EB] dark:border-[#1E293B] py-20 lg:py-28"
+        id="clientes-atendidos"
+        data-testid="quem-somos-client-results"
+        className="bg-[#F7F8FA] dark:bg-[#070B12] border-b border-[#E5E7EB] dark:border-[#1E293B] py-20 lg:py-24"
       >
         <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <OfficeOperationsCarousel />
+          <ClientResultsGallery variant="full" />
         </div>
       </section>
 
@@ -674,7 +676,17 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 5. Convite Consultivo Final */}
+      {/* 5. Carrossel Fotográfico Profissional — Operações Diárias no Escritório */}
+      <section
+        data-testid="quem-somos-office-gallery"
+        className="bg-white dark:bg-[#0D1422] border-b border-[#E5E7EB] dark:border-[#1E293B] py-20 lg:py-24"
+      >
+        <div className="max-w-7xl mx-auto px-5 sm:px-8">
+          <OfficeOperationsCarousel />
+        </div>
+      </section>
+
+      {/* 6. Convite Consultivo Final */}
       <section className="bg-[#070E1C] text-white py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div className="max-w-2xl space-y-3">

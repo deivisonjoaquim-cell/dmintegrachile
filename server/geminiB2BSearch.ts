@@ -1,9 +1,11 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
-  buildStandardSpanishB2BEmail,
+  buildB2BDraftByStage,
   deduplicateProspectBatch,
   ensureMandatoryB2BSignature,
   MANDATORY_B2B_SIGNATURE,
+  type B2BDraftStage,
+  type B2BDraftTone,
   type RawProspectCandidate,
   type VerifiedProspectCandidate,
 } from '../src/utils/b2bProspection.ts';
@@ -369,6 +371,8 @@ export async function generateSpanishB2BDraft(params: {
   regiao: string;
   nicho: string;
   siteOuRede?: string;
+  stage?: B2BDraftStage;
+  tone?: B2BDraftTone;
 }): Promise<{
   subject: string;
   body: string;
@@ -379,20 +383,42 @@ export async function generateSpanishB2BDraft(params: {
   const responsavel = (params.responsavel || '').trim().slice(0, 140);
   const regiao = params.regiao.trim().slice(0, 140) || 'Chile';
   const nicho = params.nicho.trim().slice(0, 120) || 'Servicios Profesionales';
+  const stage: B2BDraftStage =
+    params.stage === 'followup_1' || params.stage === 'followup_2' ? params.stage : 'initial';
+  const tone: B2BDraftTone =
+    params.tone === 'consultivo' || params.tone === 'direto' ? params.tone : 'executivo';
 
   if (empresa.length < 2) {
     throw new Error('Nome da empresa obrigatório para gerar o rascunho em espanhol.');
   }
 
-  const baseTemplate = buildStandardSpanishB2BEmail({
+  const baseTemplate = buildB2BDraftByStage({
     empresa,
     responsavel,
     regiao,
     nicho,
+    stage,
   });
 
+  const stageInstruction =
+    stage === 'followup_1'
+      ? 'ETAPA DA CADÊNCIA: 1º FOLLOW-UP GENTIL (4–7 dias após o primeiro envio). Retome brevemente a proposta anterior em 2–3 parágrafos curtos, reforce ausência de custo/exclusividade e convide para uma conversa rápida de 10 minutos.'
+      : stage === 'followup_2'
+        ? 'ETAPA DA CADÊNCIA: 2º FOLLOW-UP / ENCERRAMENTO ELEGANTE DE CICLO. Seja muito breve e respeitoso, avisando que este é o último contato para não lotar a caixa de entrada e deixando o link de cadastro (https://dmintegrachile.vercel.app/seja-parceiro) aberto caso tenham interesse futuro.'
+        : 'ETAPA DA CADÊNCIA: 1º CONTATO DE PROSPECÇÃO B2B. Apresente a proposta de aliança de Referidos Seleccionados y Recíprocos de forma clara e estruturada.';
+
+  const toneInstruction =
+    tone === 'consultivo'
+      ? 'TOM: Consultivo e próximo, valorizando sinergia bilateral e experiência das famílias brasileiras chegando ao Chile.'
+      : tone === 'direto'
+        ? 'TOM: Direto, ultra-objetivo e conciso (máximo ~140 palavras antes da assinatura), ideal para executivos ocupados.'
+        : 'TOM: Executivo institucional, sóbrio, cordial e persuasivo em espanhol chileno/neutro corporativo.';
+
   const prompt = `
-Redija um e-mail B2B formal, cordial, conciso e persuasivo em ESPANHOL CHILENO / NEUTRO corporativo para apresentar a D&M Integra Chile – Relocation & Assessoria a uma potencial empresa parceira no Chile.
+Redija um e-mail B2B em ESPANHOL CHILENO / NEUTRO corporativo para apresentar a D&M Integra Chile – Relocation & Assessoria a uma potencial empresa parceira no Chile.
+
+${stageInstruction}
+${toneInstruction}
 
 Dados do destinatário:
 - Empresa: ${empresa}
@@ -403,15 +429,13 @@ ${params.siteOuRede ? `- Site/Rede: ${params.siteOuRede}` : ''}
 
 PONTOS OBRIGATÓRIOS QUE DEVEM CONSTAR NO CORPO:
 1. Saudação personalizada para ${responsavel || `el equipo de ${empresa}`} mencionando brevemente a atuação em ${regiao} (${nicho}).
-2. Apresentação da "D&M Integra Chile – Relocation & Assessoria".
-3. Modelo de "Referidos Seleccionados y Recíprocos":
+2. Apresentação da "D&M Integra Chile – Relocation & Assessoria" e do modelo de "Referidos Seleccionados y Recíprocos":
    - Foco exclusivo de D&M Integra Chile em assessoria migratória (SERMIG e RUT), sem competir com o serviço do parceiro.
    - Clientes brasileiros precalificados pelo nosso ecossistema digital.
    - Incorporação sem custo e 100% de autonomia comercial e tarifária.
-   - Conformidade rigorosa com LGPD (Brasil) e Ley 19.628 (Chile).
-   - Perfil verificado na vitrine: https://dmintegrachile.vercel.app/parceiros
-   - Chamada à ação (CTA) com menção ao PDF institucional anexado e link de cadastro: https://dmintegrachile.vercel.app/seja-parceiro
-4. Finalizar EXATAMENTE com a assinatura fixa abaixo (sem alterar nenhuma linha):
+   - Conformidade com LGPD (Brasil) e Ley 19.628 (Chile).
+   - Links institucionais: https://dmintegrachile.vercel.app/parceiros e https://dmintegrachile.vercel.app/seja-parceiro
+3. Finalizar EXATAMENTE com a assinatura fixa abaixo (sem alterar nenhuma linha):
 ${MANDATORY_B2B_SIGNATURE}
 
 Retorne EXCLUSIVAMENTE um objeto JSON válido (sem markdown) no formato:

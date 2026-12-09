@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CLIENT_RESULTS_PHOTOS,
   CURATED_ABOUT_TESTIMONIALS,
   OFFICE_OPERATIONS_SLIDES,
   formatSlideCounter,
+  getLocalizedClientResults,
   getNextSlideIndex,
   getPrevSlideIndex,
   mergeAboutTestimonials,
 } from './aboutShowcase';
+import type { SiteLocale } from './i18n';
 
 test('getNextSlideIndex wraps around circularly and handles edge sizes', () => {
   assert.equal(getNextSlideIndex(0, 5), 1);
@@ -39,6 +42,28 @@ test('OFFICE_OPERATIONS_SLIDES contains 5 complete daily office scenes', () => {
     assert.ok(slide.imageUrl.startsWith('/src/assets/images/'));
     assert.ok(slide.title.length > 10);
     assert.ok(slide.description.length > 20);
+  }
+});
+
+test('CLIENT_RESULTS_PHOTOS exposes all 3 client RUT handover photos localized across all 5 locales', () => {
+  assert.equal(CLIENT_RESULTS_PHOTOS.length, 3);
+  const ids = new Set(CLIENT_RESULTS_PHOTOS.map((item) => item.id));
+  assert.equal(ids.size, 3);
+
+  const locales: SiteLocale[] = ['pt-BR', 'es-CL', 'en-US', 'fr-FR', 'it-IT'];
+  for (const locale of locales) {
+    const items = getLocalizedClientResults(locale);
+    assert.equal(items.length, 3);
+    assert.equal(items[0].indexLabel, '01.');
+    assert.equal(items[1].indexLabel, '02.');
+    assert.equal(items[2].indexLabel, '03.');
+    for (const item of items) {
+      assert.ok(item.imageUrl.startsWith('/assets/aistudio/'));
+      assert.ok(item.title.length > 12);
+      assert.ok(item.caption.length > 25);
+      assert.ok(item.alt.length > 25);
+      assert.ok(item.milestoneLabel.length > 8);
+    }
   }
 });
 

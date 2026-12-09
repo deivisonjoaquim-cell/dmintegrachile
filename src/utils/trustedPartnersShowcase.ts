@@ -1,6 +1,6 @@
-import type { Partner, PartnerPublic } from '../types/domain';
-import type { SiteLocale } from './i18n';
-import { isRecruitmentPartner, sanitizePartnerImageUrl } from './partnerHelpers';
+import type { Partner, PartnerPublic } from '../types/domain.ts';
+import type { SiteLocale } from './i18n.ts';
+import { isRecruitmentPartner, sanitizePartnerImageUrl } from './partnerHelpers.ts';
 
 export interface CuratedTrustedPartnerProfile {
   id: string;

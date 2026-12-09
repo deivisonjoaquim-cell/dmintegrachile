@@ -380,7 +380,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
         syncNote = saved.enabled
           ? synced.smtpConfigured
             ? ` Agendador SMTP sincronizado no servidor (${queueSummary.readyToSend.length} item(ns) na fila · próximo ciclo ${formatDateTimeShortBR(synced.scheduler.nextRunAt)}).`
-            : ' Agendamento salvo e sincronizado, aguardando SMTP_HOST, SMTP_USER e SMTP_PASS no .env do servidor para disparar.'
+            : ' Agendamento salvo e sincronizado, aguardando GMAIL_USER + GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas variáveis do servidor para disparar.'
           : ' Agendamento salvo e pausado no servidor.';
       } catch (syncErr) {
         syncNote =
@@ -568,7 +568,7 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
           tone: 'warning',
           text:
             res.warning ||
-            'Credenciais SMTP pendentes no arquivo .env do servidor (SMTP_HOST, SMTP_USER, SMTP_PASS).',
+            'Credenciais de e-mail pendentes neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS).',
         });
       } else {
         setFeedback({
@@ -699,7 +699,9 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
                 ? 'Verificando...'
                 : smtpConfigured
                   ? `Conectável (${emailHealth?.host || 'SMTP'}:${emailHealth?.port || 587})`
-                  : 'Variáveis .env pendentes'}
+                  : emailHealth?.error
+                    ? 'Erro ao consultar servidor'
+                    : 'Variáveis .env pendentes'}
             </p>
           </div>
         </div>
@@ -792,16 +794,23 @@ export const PainelLembretesConfigAdmin: React.FC<PainelLembretesConfigAdminProp
               </div>
             </div>
 
-            {!loadingHealth && !smtpConfigured && (
+            {!loadingHealth && !smtpConfigured && emailHealth?.error && (
+              <div className="rounded-lg border border-red-200 dark:border-red-800/70 bg-red-50/70 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-900 dark:text-red-200 space-y-1">
+                <p className="font-semibold">Não foi possível consultar o servidor SMTP</p>
+                <p>{emailHealth.error}</p>
+              </div>
+            )}
+
+            {!loadingHealth && !smtpConfigured && !emailHealth?.error && (
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
                 <p className="font-semibold">
-                  Variáveis pendentes no arquivo <code className="font-mono">.env</code>:{' '}
+                  Credenciais de e-mail pendentes neste servidor:{' '}
                   <code className="font-mono">
-                    {missingVars.length > 0 ? missingVars.join(', ') : 'SMTP_HOST, SMTP_USER, SMTP_PASS'}
+                    {missingVars.length > 0 ? missingVars.join(', ') : 'GMAIL_USER + GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER, SMTP_PASS)'}
                   </code>
                 </p>
                 <p className="text-amber-800/90 dark:text-amber-300/90">
-                  Você já pode salvar e agendar as regras abaixo; assim que as credenciais estiverem definidas no ambiente do servidor, os disparos ocorrerão automaticamente no horário configurado.
+                  Se você já salvou <code className="font-mono">GMAIL_USER</code> e <code className="font-mono">GMAIL_APP_PASSWORD</code> nos Secrets do AI Studio, lembre-se de republicar o app publicado (ou adicionar as mesmas variáveis em Settings &gt; Environment Variables na Vercel, se estiver acessando pelo domínio publicado).
                 </p>
               </div>
             )}

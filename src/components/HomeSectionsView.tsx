@@ -30,6 +30,7 @@ import {
   HomeVideoGuidesShowcase,
   SmartJourneyConcierge,
 } from './home';
+import { ClientResultsGallery } from './about/ClientResultsGallery';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
@@ -572,93 +573,6 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
         empresa.responsavel_tecnico ||
         'Diretoria Técnica D&M Integra Chile';
 
-      const officeGallery = [
-        {
-          src: '/src/assets/images/founder_advisory_boardroom_1795718965144.jpg',
-          alt: 'Planejamento estratégico de mudança e análise de dossiê no escritório',
-          num: '01.',
-          title: pickLocale({
-            'pt-BR': 'Planejamento estratégico e dossiê sob medida',
-            'es-CL': 'Planificación estratégica y dossier a medida',
-            'en-US': 'Strategic planning & tailored dossier',
-            'fr-FR': 'Planification stratégique et dossier sur mesure',
-            'it-IT': 'Pianificazione strategica e fascicolo su misura',
-          }),
-          caption: pickLocale({
-            'pt-BR': 'Definimos sua rota legal e prazos antes mesmo de embarcar.',
-            'es-CL': 'Definimos tu visa y hoja de ruta antes de viajar.',
-            'en-US': 'We define your visa route and deadlines before you travel.',
-            'fr-FR': 'Nous définissons votre visa et vos délais avant le départ.',
-            'it-IT': 'Definiamo visto e tempistiche prima ancora della partenza.',
-          }),
-          span: 'lg:col-span-6',
-          pos: 'object-[50%_20%]',
-        },
-        {
-          src: '/src/assets/images/founder_office_client_call_1795706903356.jpg',
-          alt: 'Reunião de consultoria migratória online com clientes',
-          num: '02.',
-          title: pickLocale({
-            'pt-BR': 'Conversas individuais em português',
-            'es-CL': 'Sesiones individuales Brasil–Chile',
-            'en-US': '1-on-1 advisory sessions',
-            'fr-FR': 'Sessions individuelles dédiées',
-            'it-IT': 'Consulenze individuali dedicate',
-          }),
-          caption: pickLocale({
-            'pt-BR': 'Atendimento direto para alinhar visto, documentos, prazos e indicações.',
-            'es-CL': 'Acompañamiento directo para alinear visa, familia y plazos.',
-            'en-US': 'Direct support aligning your visa, family documents, and milestones.',
-            'fr-FR': 'Suivi direct pour aligner visa, famille et échéances.',
-            'it-IT': 'Assistenza diretta per allineare visto, famiglia e scadenze.',
-          }),
-          span: 'lg:col-span-6',
-          pos: 'object-[55%_20%]',
-        },
-        {
-          src: '/src/assets/images/founder_office_document_review_1795706904668.jpg',
-          alt: 'Auditoria documental e revisão de dossiês no escritório',
-          num: '03.',
-          title: pickLocale({
-            'pt-BR': 'Auditoria de certidões, apostilas e contratos',
-            'es-CL': 'Revisión técnica de certificados y apostillas',
-            'en-US': 'Technical audit of certificates & apostilles',
-            'fr-FR': 'Audit technique des actes et apostilles',
-            'it-IT': 'Verifica tecnica di certificati e apostille',
-          }),
-          caption: pickLocale({
-            'pt-BR': 'Cada certidão e cláusula conferida antes do protocolo.',
-            'es-CL': 'Cada documento validado antes de ingresar al SERMIG.',
-            'en-US': 'Every certificate verified before official SERMIG submission.',
-            'fr-FR': 'Chaque document vérifié avant le dépôt officiel SERMIG.',
-            'it-IT': 'Ogni documento verificato prima dell’invio ufficiale SERMIG.',
-          }),
-          span: 'lg:col-span-6',
-          pos: 'object-[55%_18%]',
-        },
-        {
-          src: '/src/assets/images/founder_office_desk_work_1795706900230.jpg',
-          alt: 'Gestão digital de processos SERMIG no escritório',
-          num: '04.',
-          title: pickLocale({
-            'pt-BR': 'Controle ativo de prazos no SERMIG e RUT',
-            'es-CL': 'Seguimiento continuo en SERMIG y RUT',
-            'en-US': 'Active SERMIG & RUT deadline tracking',
-            'fr-FR': 'Suivi actif des délais SERMIG & RUT',
-            'it-IT': 'Monitoraggio attivo di SERMIG e RUT',
-          }),
-          caption: pickLocale({
-            'pt-BR': 'Acompanhamento de perto até seu visto aprovado e RUT em mãos.',
-            'es-CL': 'Monitoreo hasta tu Estampado Electrónico y residencia.',
-            'en-US': 'Continuous tracking through your Estampado Electrónico and Chilean RUT.',
-            'fr-FR': 'Suivi continu jusqu’à votre Estampado Electrónico et votre RUT.',
-            'it-IT': 'Assistenza continua fino all’Estampado Electrónico e al tuo RUT.',
-          }),
-          span: 'lg:col-span-6',
-          pos: 'object-[55%_18%]',
-        },
-      ];
-
       return (
         <React.Fragment key={sec.id}>
           <section
@@ -798,74 +712,15 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               </div>
             </div>
 
-            {/* Galeria Editorial de Trabalho no Escritório */}
-            <div className="max-w-7xl mx-auto px-5 sm:px-8 mt-12 pt-10 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-8">
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#C9A86A]">
-                    {pickLocale({
-                      'pt-BR': 'Na Prática · Como Cuidamos do Seu Processo',
-                      'es-CL': 'En la Oficina · Trabajo Técnico Directo',
-                      'en-US': 'In Practice · How We Manage Your Case',
-                      'fr-FR': 'En Pratique · Comment Nous Gérons Votre Dossier',
-                      'it-IT': 'Nella Pratica · Come Seguiamo la Tua Pratica',
-                    })}
-                  </p>
-                  <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0B1628] dark:text-white">
-                    {pickLocale({
-                      'pt-BR': 'Da conferência documental às reuniões de alinhamento com você',
-                      'es-CL': 'Rigor documental y acompañamiento cercano en cada etapa',
-                      'en-US': 'From technical document audits to 1-on-1 alignment sessions',
-                      'fr-FR': 'De l’audit documentaire aux réunions de suivi individuelles',
-                      'it-IT': 'Dalla revisione documentale agli incontri di allineamento',
-                    })}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onMouseEnter={() => prefetchRouteChunk('/quem-somos')}
-                  onClick={() => navigateAction('/quem-somos')}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#C9A86A] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
-                >
-                  {pickLocale({
-                    'pt-BR': 'Ver galeria e trajetória completa',
-                    'es-CL': 'Ver galería y credenciales completas',
-                    'en-US': 'View full story & credentials',
-                    'fr-FR': 'Voir notre histoire et nos références',
-                    'it-IT': 'Vedi storia e credenziali complete',
-                  })}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {officeGallery.map((item) => (
-                  <figure
-                    key={item.num}
-                    className="group bg-[#F8FAFC] dark:bg-[#0A111E] rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#B08D57]/60 dark:hover:border-[#C9A86A]/55 transition-colors flex flex-col"
-                  >
-                    <div className="aspect-[4/3] overflow-hidden bg-[#0B1628]">
-                      <OptimizedImage
-                        src={item.src}
-                        alt={item.alt}
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                        className={`w-full h-full object-cover ${item.pos} transition-transform duration-500 ease-out group-hover:scale-[1.04]`}
-                      />
-                    </div>
-                    <figcaption className="p-4 space-y-1 flex-1">
-                      <p className="font-mono text-[11px] font-semibold text-[#B08D57] dark:text-[#C9A86A]">
-                        {item.num}
-                      </p>
-                      <p className="font-display text-sm font-bold text-[#0B1628] dark:text-white leading-snug">
-                        {item.title}
-                      </p>
-                      <p className="text-xs text-[#4B5563] dark:text-slate-400 leading-relaxed">
-                        {item.caption}
-                      </p>
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
+            {/* Galeria de Clientes Atendidos no Escritório (Entregas de Visto e RUT) */}
+            <div className="max-w-7xl mx-auto px-5 sm:px-8 mt-14 pt-12 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+              <ClientResultsGallery
+                variant="compact"
+                onViewMore={() => {
+                  prefetchRouteChunk('/quem-somos');
+                  navigateAction('/quem-somos');
+                }}
+              />
             </div>
           </section>
 
