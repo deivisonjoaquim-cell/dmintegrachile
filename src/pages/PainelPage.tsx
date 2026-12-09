@@ -289,6 +289,16 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const quickCreateRef = useRef<HTMLDivElement | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (mainScrollRef.current && mainScrollRef.current.scrollTop > 0) {
+      mainScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [activeHub, configTab, processosTab, financeiroTab, selectedCaseId]);
 
   const { theme: globalTheme, isDark, toggleTheme } = useTheme();
   const panelTheme: PanelTheme = globalTheme;
@@ -647,6 +657,22 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setGlobalSearchOpen(false);
         setShortcutsModalOpen((prev) => !prev);
       } else if (e.altKey && !e.ctrlKey && !e.metaKey && !isTypingInField()) {
+        if (e.key === '7' && role === 'admin') {
+          e.preventDefault();
+          setActiveHub('config');
+          setConfigTab('prospeccao_b2b');
+          setSelectedCaseId(null);
+          setMobileMenuOpen(false);
+          return;
+        }
+        if (e.key === '8' && role === 'admin') {
+          e.preventDefault();
+          setActiveHub('config');
+          setConfigTab((prev) => (prev.startsWith('admin_') ? prev : 'admin_lembretes'));
+          setSelectedCaseId(null);
+          setMobileMenuOpen(false);
+          return;
+        }
         const keyMap: Record<string, PanelHubId> = {
           '1': 'hoje',
           '2': 'funil',
@@ -667,6 +693,9 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setGlobalSearchOpen(false);
         setQuickCreateOpen(false);
         setShortcutsModalOpen(false);
+        setMobileMenuOpen(false);
+        setPanelDrawerClientId(null);
+        setPanelDrawerCaseId(null);
       }
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -1646,7 +1675,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       </aside>
 
       {/* Main Content — rolagem independente da barra lateral fixa */}
-      <div className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip">
+      <div
+        ref={mainScrollRef}
+        className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip"
+      >
         {/* Barra Contextual Mínima: Breadcrumb à esquerda · Pulso Operacional + Busca + Tema + Ação Primária à direita */}
         <header className="bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1E2E47] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1871,6 +1903,38 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                       >
                         Novo Parceiro Credenciado
+                      </button>
+                    </>
+                  )}
+                  {role === 'admin' && (
+                    <>
+                      <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
+                      <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
+                        Crescimento B2B &amp; Automação
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickCreateOpen(false);
+                          setActiveHub('config');
+                          setConfigTab('prospeccao_b2b');
+                          setSelectedCaseId(null);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Prospecção B2B (Campanhas Chile)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickCreateOpen(false);
+                          setActiveHub('config');
+                          setConfigTab('admin_lembretes');
+                          setSelectedCaseId(null);
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                      >
+                        Lembretes Automáticos SMTP
                       </button>
                     </>
                   )}
@@ -2200,6 +2264,19 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <div className="p-3 border-t border-[#E5DFD2] dark:border-[#1C324B] flex items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  onClick={() => {
+                    void handleForceFullRefresh();
+                    setMobileMenuOpen(false);
+                  }}
+                  disabled={refreshing}
+                  aria-label="Sincronizar dados do painel"
+                  title="Sincronizar dados agora"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-50 shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
                   onClick={handleTogglePanelTheme}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
                 >
@@ -2225,15 +2302,28 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           }`}
         >
           {firestore.error && (
-            <div className="rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-800 dark:text-red-300 flex items-center justify-between gap-3">
-              <span className="min-w-0 break-words">{firestore.error}</span>
-              <button
-                type="button"
-                onClick={firestore.clearError}
-                className="font-semibold underline shrink-0"
-              >
-                Dispensar
-              </button>
+            <div className="rounded-xl border border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-800 dark:text-red-300 flex flex-wrap items-center justify-between gap-3">
+              <span className="min-w-0 break-words flex-1">{firestore.error}</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    firestore.clearError();
+                    void handleForceFullRefresh();
+                  }}
+                  className="inline-flex items-center gap-1 font-semibold underline hover:opacity-80"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Tentar novamente
+                </button>
+                <button
+                  type="button"
+                  onClick={firestore.clearError}
+                  className="font-semibold opacity-80 hover:opacity-100 underline"
+                >
+                  Dispensar
+                </button>
+              </div>
             </div>
           )}
 

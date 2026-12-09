@@ -1048,3 +1048,60 @@ export function buildB2BEmailContactsCsv(prospects: B2BProspect[]): string {
   return `\uFEFF${[header, ...rows].join('\r\n')}`;
 }
 
+export function selectNextProspectAfterRemoval(params: {
+  allProspects: readonly B2BProspect[];
+  visibleQueue: readonly B2BProspect[];
+  currentSelectedId: string | null;
+  removedIds: readonly string[];
+}): string | null {
+  const removedSet = new Set(params.removedIds);
+  if (
+    params.currentSelectedId &&
+    !removedSet.has(params.currentSelectedId) &&
+    params.allProspects.some((p) => p.id === params.currentSelectedId)
+  ) {
+    return params.currentSelectedId;
+  }
+
+  // Prefer the next adjacent item in the currently visible queue (or previous if last was removed)
+  const currentVisibleIdx = params.currentSelectedId
+    ? params.visibleQueue.findIndex((p) => p.id === params.currentSelectedId)
+    : -1;
+  if (currentVisibleIdx >= 0) {
+    for (let i = currentVisibleIdx + 1; i < params.visibleQueue.length; i += 1) {
+      if (!removedSet.has(params.visibleQueue[i].id)) {
+        return params.visibleQueue[i].id;
+      }
+    }
+    for (let i = currentVisibleIdx - 1; i >= 0; i -= 1) {
+      if (!removedSet.has(params.visibleQueue[i].id)) {
+        return params.visibleQueue[i].id;
+      }
+    }
+  }
+
+  const firstRemainingInQueue = params.visibleQueue.find((p) => !removedSet.has(p.id));
+  if (firstRemainingInQueue) return firstRemainingInQueue.id;
+
+  const firstRemainingAnywhere = params.allProspects.find((p) => !removedSet.has(p.id));
+  return firstRemainingAnywhere?.id || null;
+}
+
+export function partitionProspectsForDeletion(
+  prospects: readonly B2BProspect[],
+  targetIds: readonly string[],
+): { toDelete: B2BProspect[]; remaining: B2BProspect[] } {
+  const idSet = new Set(targetIds);
+  const toDelete: B2BProspect[] = [];
+  const remaining: B2BProspect[] = [];
+  for (const item of prospects) {
+    if (idSet.has(item.id)) {
+      toDelete.push(item);
+    } else {
+      remaining.push(item);
+    }
+  }
+  return { toDelete, remaining };
+}
+
+

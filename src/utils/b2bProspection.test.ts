@@ -27,6 +27,8 @@ import {
   MANDATORY_B2B_SIGNATURE,
   mapNicheToPartnerCategory,
   parseBulkProspectText,
+  partitionProspectsForDeletion,
+  selectNextProspectAfterRemoval,
   sortB2BProspectsIntelligently,
 } from './b2bProspection';
 import type { B2BProspect } from '../types/domain';
@@ -484,4 +486,82 @@ test('expanded Chile presets and buildCustomB2BCampaignPlaybook generate capped 
   assert.equal(custom.etapas[0].regiao, 'Santiago');
   assert.equal(custom.etapas[0].nicho, 'Corredoras de Propiedades');
 });
+
+test('selectNextProspectAfterRemoval advances smoothly in visible queue and partitionProspectsForDeletion splits cleanly', () => {
+  const makeProspect = (id: string, status: B2BProspect['status'] = 'Pendente'): B2BProspect => ({
+    id,
+    empresa: `Empresa ${id}`,
+    responsavel: 'Equipo',
+    regiao: 'Santiago',
+    nicho: 'Corredoras de Propiedades',
+    email: `${id}@empresa.cl`,
+    siteOuRede: 'https://empresa.cl',
+    fonteVerificada: 'https://empresa.cl',
+    status,
+    createdAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T10:00:00Z',
+  });
+
+  const p1 = makeProspect('p1', 'Enviado');
+  const p2 = makeProspect('p2', 'Pendente');
+  const p3 = makeProspect('p3', 'Pendente');
+  const p4 = makeProspect('p4', 'Pendente');
+  const all = [p1, p2, p3, p4];
+  const visible = [p2, p3, p4];
+
+  // Deleting active item selects next item in visible queue
+  assert.equal(
+    selectNextProspectAfterRemoval({
+      allProspects: all,
+      visibleQueue: visible,
+      currentSelectedId: 'p2',
+      removedIds: ['p2'],
+    }),
+    'p3',
+  );
+
+  // Deleting last item in visible queue falls back to previous visible item
+  assert.equal(
+    selectNextProspectAfterRemoval({
+      allProspects: all,
+      visibleQueue: visible,
+      currentSelectedId: 'p4',
+      removedIds: ['p4'],
+    }),
+    'p3',
+  );
+
+  // Deleting non-active item preserves current selection
+  assert.equal(
+    selectNextProspectAfterRemoval({
+      allProspects: all,
+      visibleQueue: visible,
+      currentSelectedId: 'p2',
+      removedIds: ['p3'],
+    }),
+    'p2',
+  );
+
+  // Deleting all visible items falls back to remaining non-visible item
+  assert.equal(
+    selectNextProspectAfterRemoval({
+      allProspects: all,
+      visibleQueue: visible,
+      currentSelectedId: 'p2',
+      removedIds: ['p2', 'p3', 'p4'],
+    }),
+    'p1',
+  );
+
+  const part = partitionProspectsForDeletion(all, ['p2', 'p4']);
+  assert.deepEqual(
+    part.toDelete.map((p) => p.id),
+    ['p2', 'p4'],
+  );
+  assert.deepEqual(
+    part.remaining.map((p) => p.id),
+    ['p1', 'p3'],
+  );
+});
+
 

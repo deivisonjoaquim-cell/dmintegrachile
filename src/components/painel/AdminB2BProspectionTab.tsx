@@ -25,6 +25,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Send,
   SkipForward,
@@ -89,6 +90,8 @@ import {
   isRealBusinessEmail,
   normalizeProspectEmail,
   parseBulkProspectText,
+  partitionProspectsForDeletion,
+  selectNextProspectAfterRemoval,
   sortB2BProspectsIntelligently,
   type B2BCampaignPlaybook,
   type B2BDraftStage,
@@ -281,6 +284,11 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [confirmBulkDeleteTarget, setConfirmBulkDeleteTarget] = useState<'selected' | 'filtered' | null>(null);
+  const [lastDeletedBatch, setLastDeletedBatch] = useState<B2BProspect[]>([]);
+  const [restoringDeleted, setRestoringDeleted] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Automation & Cadence state
@@ -1695,17 +1703,116 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
   const handleDeleteProspect = async (prospect: B2BProspect) => {
     setErrorMsg(null);
+    setDeletingId(prospect.id);
+    setConfirmBulkDeleteTarget(null);
     try {
       await deleteB2BProspect(prospect.id);
+      const nextSelectedId = selectNextProspectAfterRemoval({
+        allProspects: prospects,
+        visibleQueue: queueFiltered,
+        currentSelectedId: selectedId,
+        removedIds: [prospect.id],
+      });
       const remaining = prospects.filter((p) => p.id !== prospect.id);
       setProspects(remaining);
+      setSelectedIds((prev) => prev.filter((id) => id !== prospect.id));
       if (selectedId === prospect.id) {
         lastHydratedIdRef.current = null;
-        setSelectedId(remaining[0]?.id || null);
+        setSelectedId(nextSelectedId);
       }
-      setFeedback(`Registro de "${prospect.empresa}" removido.`);
+      setLastDeletedBatch([prospect]);
+      setFeedback(`"${prospect.empresa}" removida da fila de prospecção.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao remover registro.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleBulkDeleteProspects = async (targetIds: string[]) => {
+    const { toDelete } = partitionProspectsForDeletion(prospects, targetIds);
+    if (toDelete.length === 0) {
+      setConfirmBulkDeleteTarget(null);
+      return;
+    }
+
+    setBulkDeleting(true);
+    setErrorMsg(null);
+    setConfirmBulkDeleteTarget(null);
+
+    const succeededProspects: B2BProspect[] = [];
+    let failedCount = 0;
+
+    try {
+      const chunkSize = 8;
+      for (let i = 0; i < toDelete.length; i += chunkSize) {
+        const chunk = toDelete.slice(i, i + chunkSize);
+        const results = await Promise.allSettled(chunk.map((item) => deleteB2BProspect(item.id)));
+        results.forEach((res, idx) => {
+          if (res.status === 'fulfilled') {
+            succeededProspects.push(chunk[idx]);
+          } else {
+            failedCount += 1;
+          }
+        });
+      }
+
+      if (succeededProspects.length > 0) {
+        const removedIds = succeededProspects.map((p) => p.id);
+        const removedSet = new Set(removedIds);
+        const nextSelectedId = selectNextProspectAfterRemoval({
+          allProspects: prospects,
+          visibleQueue: queueFiltered,
+          currentSelectedId: selectedId,
+          removedIds,
+        });
+        setProspects((prev) => prev.filter((p) => !removedSet.has(p.id)));
+        setSelectedIds((prev) => prev.filter((id) => !removedSet.has(id)));
+        if (selectedId && removedSet.has(selectedId)) {
+          lastHydratedIdRef.current = null;
+          setSelectedId(nextSelectedId);
+        }
+        setLastDeletedBatch(succeededProspects);
+        setFeedback(
+          `${succeededProspects.length} empresa(s) excluída(s) da prospecção.${
+            failedCount > 0 ? ` (${failedCount} falha(s) ignorada(s).)` : ''
+          }`,
+        );
+      } else if (failedCount > 0) {
+        setErrorMsg('Não foi possível excluir os registros selecionados. Tente novamente.');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao excluir registros em lote.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleUndoLastDelete = async () => {
+    if (lastDeletedBatch.length === 0 || restoringDeleted) return;
+    setRestoringDeleted(true);
+    setErrorMsg(null);
+    try {
+      const restored: B2BProspect[] = [];
+      for (const item of lastDeletedBatch) {
+        const saved = await saveB2BProspect(item);
+        restored.push(saved);
+      }
+      setProspects((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const fresh = restored.filter((p) => !existingIds.has(p.id));
+        return [...fresh, ...prev];
+      });
+      if (restored[0]) {
+        lastHydratedIdRef.current = null;
+        setSelectedId(restored[0].id);
+      }
+      setLastDeletedBatch([]);
+      setFeedback(`${restored.length} empresa(s) restaurada(s) na fila com sucesso.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível desfazer a exclusão.');
+    } finally {
+      setRestoringDeleted(false);
     }
   };
 
@@ -1976,7 +2083,23 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             {feedback}
           </span>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {lastDeletedBatch.length > 0 && (
+              <button
+                type="button"
+                disabled={restoringDeleted}
+                onClick={() => void handleUndoLastDelete()}
+                data-testid="b2b-undo-delete-btn"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/60 disabled:opacity-50 whitespace-nowrap"
+              >
+                {restoringDeleted ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3 h-3" />
+                )}
+                Desfazer ({lastDeletedBatch.length})
+              </button>
+            )}
             {onOpenPartners && feedback.includes('Parceiro') && (
               <button
                 type="button"
@@ -1988,7 +2111,10 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
             )}
             <button
               type="button"
-              onClick={() => setFeedback(null)}
+              onClick={() => {
+                setFeedback(null);
+                setLastDeletedBatch([]);
+              }}
               aria-label="Fechar aviso"
               className="opacity-70 hover:opacity-100"
             >
@@ -2868,6 +2994,45 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
               <Download className="w-3.5 h-3.5 shrink-0" />
               Exportar E-mails {selectedIds.length > 0 ? `(${selectedIds.length})` : 'da Fila'}
             </button>
+
+            {selectedIds.length > 0 &&
+              (confirmBulkDeleteTarget === 'selected' ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={() => void handleBulkDeleteProspects(selectedIds)}
+                    data-testid="b2b-confirm-bulk-delete-btn"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 whitespace-nowrap disabled:opacity-50"
+                  >
+                    {bulkDeleting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    Confirmar exclusão ({selectedIds.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkDeleting}
+                    onClick={() => setConfirmBulkDeleteTarget(null)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#142338] whitespace-nowrap"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isBatchBusy || bulkDeleting}
+                  onClick={() => setConfirmBulkDeleteTarget('selected')}
+                  data-testid="b2b-bulk-delete-selected-btn"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-100/80 dark:hover:bg-red-950/60 whitespace-nowrap disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  Excluir selecionados ({selectedIds.length})
+                </button>
+              ))}
           </div>
         </div>
       )}
@@ -2879,9 +3044,31 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden">
             <div className="p-3.5 border-b border-slate-200 dark:border-[#1E2E47] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
-                  Fila do Lote ({queueFiltered.length})
-                </span>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-testid="b2b-queue-select-all"
+                    aria-label="Selecionar todas as empresas visíveis na fila"
+                    disabled={queueFiltered.length === 0}
+                    checked={
+                      queueFiltered.length > 0 &&
+                      queueFiltered.every((item) => selectedIds.includes(item.id))
+                    }
+                    onChange={(e) => {
+                      const visibleIds = queueFiltered.map((item) => item.id);
+                      if (e.target.checked) {
+                        setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+                      } else {
+                        const visibleSet = new Set(visibleIds);
+                        setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+                      }
+                    }}
+                    className="rounded border-slate-300 text-[#0B1F33] focus:ring-[#C9A86A]"
+                  />
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                    Fila do Lote ({queueFiltered.length})
+                  </span>
+                </label>
                 <button
                   type="button"
                   onClick={() => selectNextPending(prospects, selectedId || undefined)}
@@ -2900,8 +3087,18 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     value={queueSearch}
                     onChange={(e) => setQueueSearch(e.target.value)}
                     placeholder="Filtrar fila..."
-                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-[#243652] bg-slate-50 dark:bg-[#08101D] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#C9A86A]"
                   />
+                  {queueSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueSearch('')}
+                      aria-label="Limpar filtro da fila"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
                 <select
                   aria-label="Ordenação da fila"
@@ -2964,10 +3161,12 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   const active = item.id === selectedId;
                   const checked = selectedIds.includes(item.id);
                   const intel = intelligenceMap.get(item.id);
+                  const isDeletingRow = deletingId === item.id;
                   return (
                     <div
                       key={item.id}
-                      className={`flex items-start gap-2.5 px-3.5 py-3 transition-colors ${
+                      data-testid={`b2b-queue-row-${item.id}`}
+                      className={`group flex items-start gap-2 px-3 py-3 transition-colors ${
                         active
                           ? 'bg-amber-50/60 dark:bg-[#142238]'
                           : 'hover:bg-slate-50 dark:hover:bg-[#101B2E]'
@@ -3005,11 +3204,78 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                           {item.regiao} · {intel?.priorityLabel || item.nicho}
                         </p>
                       </button>
+                      <button
+                        type="button"
+                        disabled={isDeletingRow || bulkDeleting}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteProspect(item);
+                        }}
+                        data-testid={`b2b-queue-delete-${item.id}`}
+                        aria-label={`Excluir ${item.empresa} da fila`}
+                        title={`Excluir ${item.empresa} da fila`}
+                        className="mt-0.5 p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 dark:text-slate-500 dark:hover:text-red-400 dark:hover:bg-red-950/40 shrink-0 transition-colors disabled:opacity-40"
+                      >
+                        {isDeletingRow ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                     </div>
                   );
                 })
               )}
             </div>
+
+            {queueFiltered.length > 0 && (
+              <div className="px-3.5 py-2.5 border-t border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#0A111F] flex items-center justify-between gap-2">
+                {confirmBulkDeleteTarget === 'filtered' ? (
+                  <>
+                    <span className="text-[11px] font-medium text-red-700 dark:text-red-300 truncate">
+                      Excluir {queueFiltered.length} da fila atual?
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={bulkDeleting}
+                        onClick={() => void handleBulkDeleteProspects(queueFiltered.map((p) => p.id))}
+                        data-testid="b2b-confirm-clear-queue-btn"
+                        className="px-2 py-1 rounded bg-red-600 text-white text-[11px] font-semibold hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {bulkDeleting ? 'Excluindo...' : 'Confirmar'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkDeleting}
+                        onClick={() => setConfirmBulkDeleteTarget(null)}
+                        className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] text-slate-600 dark:text-slate-300"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {selectedIds.length > 0
+                        ? `${selectedIds.length} selecionada(s)`
+                        : `${queueFiltered.length} na visualização`}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isBatchBusy || bulkDeleting}
+                      onClick={() => setConfirmBulkDeleteTarget('filtered')}
+                      data-testid="b2b-clear-filtered-queue-btn"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 dark:text-red-400 hover:underline disabled:opacity-40 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Limpar fila atual
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Central Review & Send Studio */}
@@ -3310,6 +3576,21 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                     >
                       <SkipForward className="w-3.5 h-3.5" />
                       Pular
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === selectedProspect.id || bulkDeleting}
+                      onClick={() => void handleDeleteProspect(selectedProspect)}
+                      data-testid="b2b-studio-delete-btn"
+                      aria-label={`Excluir ${selectedProspect.empresa}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-100/80 dark:hover:bg-red-950/60 whitespace-nowrap disabled:opacity-40"
+                    >
+                      {deletingId === selectedProspect.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                      Excluir
                     </button>
                     <button
                       type="button"
@@ -3772,6 +4053,43 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
                   <Download className="w-3.5 h-3.5" />
                   CSV
                 </button>
+                {selectedIds.length > 0 &&
+                  (confirmBulkDeleteTarget === 'selected' ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={bulkDeleting}
+                        onClick={() => void handleBulkDeleteProspects(selectedIds)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 whitespace-nowrap disabled:opacity-50"
+                      >
+                        {bulkDeleting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        Confirmar ({selectedIds.length})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkDeleting}
+                        onClick={() => setConfirmBulkDeleteTarget(null)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs text-slate-600 dark:text-slate-300"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={() => setConfirmBulkDeleteTarget('selected')}
+                      data-testid="b2b-history-bulk-delete-btn"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-100/80 dark:hover:bg-red-950/60 whitespace-nowrap disabled:opacity-40"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Excluir selecionados ({selectedIds.length})
+                    </button>
+                  ))}
               </div>
             </div>
           </div>

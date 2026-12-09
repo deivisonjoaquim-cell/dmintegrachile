@@ -90,6 +90,8 @@ export const PANEL_KEYBOARD_SHORTCUTS: PanelKeyboardShortcut[] = [
   { keys: ['Alt', '4'], label: 'Ir para Processos & Clientes', group: 'Navegação Rápida' },
   { keys: ['Alt', '5'], label: 'Ir para Agenda & Prazos', group: 'Navegação Rápida' },
   { keys: ['Alt', '6'], label: 'Ir para Financeiro & Contratos', group: 'Navegação Rápida' },
+  { keys: ['Alt', '7'], label: 'Ir para Prospecção B2B Chile (Admin)', group: 'Navegação Rápida' },
+  { keys: ['Alt', '8'], label: 'Ir para Configurações & Lembretes (Admin)', group: 'Navegação Rápida' },
 ];
 
 export const COMMAND_PALETTE_SCOPES: Array<{
