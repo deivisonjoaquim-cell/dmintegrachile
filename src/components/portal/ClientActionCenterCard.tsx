@@ -13,7 +13,6 @@ import {
   FileSignature,
   Handshake,
   ShieldAlert,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import type {
@@ -29,6 +28,7 @@ interface ClientActionCenterCardProps {
   visaLabel?: string;
   onSelectTab: (tab: PortalActionTab) => void;
   onOpenSignDoc?: (genDocId: string) => void;
+  onOpenLgpd?: () => void;
   onNavigateToPartners?: (macroGroup: string) => void;
 }
 
@@ -38,6 +38,7 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
   visaLabel,
   onSelectTab,
   onOpenSignDoc,
+  onOpenLgpd,
   onNavigateToPartners,
 }) => {
   const { kpis, actions, allClearMessage } = center;
@@ -72,6 +73,10 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
   };
 
   const handleActionClick = (action: ClientNextAction) => {
+    if (action.category === 'lgpd' && onOpenLgpd) {
+      onOpenLgpd();
+      return;
+    }
     if (action.targetGenDocId && onOpenSignDoc) {
       onOpenSignDoc(action.targetGenDocId);
       return;
@@ -85,17 +90,16 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
       aria-label="O que fazer agora no seu processo"
       className="space-y-3"
     >
-      {/* Foco Principal: O que fazer agora */}
-      <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 bg-[#F7F8FA] dark:bg-[#111A2C]">
+      {/* Foco Principal: O que fazer agora (superfície limpa sem card aninhado) */}
+      <div className="space-y-1">
+        <div className="pb-2.5 border-b border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[#C9A86A] shrink-0" />
-            <h2 className="text-sm font-semibold text-[#0B1628] dark:text-white">
+            <h2 className="text-sm font-bold text-[#0B1628] dark:text-white">
               O que fazer agora
             </h2>
             {actions.length > 0 && (
-              <span className="font-mono text-[11px] font-bold tabular-nums px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200">
-                {actions.length}
+              <span className="font-mono text-xs font-semibold tabular-nums text-[#8C6D14] dark:text-[#C9A86A]">
+                ({actions.length})
               </span>
             )}
           </div>
@@ -141,7 +145,7 @@ export const ClientActionCenterCard: React.FC<ClientActionCenterCardProps> = ({
               return (
                 <div
                   key={action.id}
-                  className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F7F8FA]/60 dark:hover:bg-[#111A2C]/50 transition-colors"
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div

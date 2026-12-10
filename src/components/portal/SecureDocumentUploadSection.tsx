@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
   Camera,
   CheckCircle2,
   Clock,
@@ -12,7 +11,6 @@ import {
   FileText,
   Loader2,
   Printer,
-  Scale,
   Search,
   ShieldCheck,
   Sparkles,
@@ -483,43 +481,59 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               <Download className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" aria-hidden="true" />
               {pdfBusy === 'progresso' ? 'Gerando PDF...' : 'Exportar Relatório (PDF)'}
             </button>
-            <button
-              type="button"
-              onClick={onOpenBiblioteca}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
-            >
-              <Scale className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" aria-hidden="true" />
-              Biblioteca Legal
-            </button>
-            <button
-              type="button"
-              onClick={onOpenLaw}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" aria-hidden="true" />
-              Entenda a Lei
-            </button>
           </div>
         </div>
 
-        {/* Faixa de indicadores (single-elevation) */}
+        {/* Faixa interativa de resumo e filtro rápido */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-[#F1EDE4] dark:border-[#1E2E47]">
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
-            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Total do checklist</p>
-            <p className="text-xl font-bold font-mono text-[#0B1F33] dark:text-slate-100 tabular-nums mt-0.5">{summaryCounts.total}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
-            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Aprovados</p>
-            <p className="text-xl font-bold font-mono text-[#146B43] dark:text-emerald-400 tabular-nums mt-0.5">{summaryCounts.approved}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
-            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Em conferência</p>
-            <p className="text-xl font-bold font-mono text-[#0B1F33] dark:text-slate-100 tabular-nums mt-0.5">{summaryCounts.inReview}</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47]">
-            <p className="text-xs text-[#4A5A6D] dark:text-slate-300">Pendentes / Ajustes</p>
-            <p className="text-xl font-bold font-mono text-[#8C6D14] dark:text-[#E5C76B] tabular-nums mt-0.5">{summaryCounts.pending}</p>
-          </div>
+          {(
+            [
+              {
+                key: 'todos' as const,
+                label: 'Total do checklist',
+                value: summaryCounts.total,
+                valueClass: 'text-[#0B1F33] dark:text-slate-100',
+              },
+              {
+                key: 'pendentes' as const,
+                label: 'Faltando enviar',
+                value: summaryCounts.pending,
+                valueClass: 'text-[#8C6D14] dark:text-[#E5C76B]',
+              },
+              {
+                key: 'em_analise' as const,
+                label: 'Em conferência',
+                value: summaryCounts.inReview,
+                valueClass: 'text-[#0F3D91] dark:text-[#60A5FA]',
+              },
+              {
+                key: 'aprovados' as const,
+                label: 'Aprovados',
+                value: summaryCounts.approved,
+                valueClass: 'text-[#146B43] dark:text-emerald-400',
+              },
+            ] as const
+          ).map((card) => {
+            const active = statusFilter === card.key;
+            return (
+              <button
+                key={card.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(card.key)}
+                className={`p-3.5 rounded-xl text-left border transition-colors ${
+                  active
+                    ? 'bg-white dark:bg-[#16243A] border-[#0F3D91] dark:border-[#C9A86A]'
+                    : 'bg-[#FAF9F6] dark:bg-[#111C30] border-[#E5DFD2] dark:border-[#1E2E47] hover:border-slate-400 dark:hover:border-[#334C70]'
+                }`}
+              >
+                <p className="text-xs text-[#4A5A6D] dark:text-slate-300">{card.label}</p>
+                <p className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${card.valueClass}`}>
+                  {card.value}
+                </p>
+              </button>
+            );
+          })}
         </div>
 
         {/* Alerta de vencimentos curtos (< 30 dias) */}

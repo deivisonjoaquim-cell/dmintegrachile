@@ -1888,14 +1888,34 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                 <span>Novo</span>
               </button>
               {quickCreateOpen && (
-                <div className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl shadow-xl p-1.5 z-40 text-xs">
+                <div
+                  role="menu"
+                  aria-label="Criar novo registro"
+                  className="absolute right-0 mt-1.5 w-60 bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl shadow-xl p-1.5 z-40 text-xs space-y-0.5"
+                >
+                  {(role === 'admin' || role === 'consultor') && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => triggerQuickCreate('new_client')}
+                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-semibold text-[#0B1F33] dark:text-slate-100"
+                    >
+                      Novo Cliente + Processo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => triggerQuickCreate('new_case')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                  >
+                    Novo Processo SERMIG
+                  </button>
                   {(role === 'admin' || role === 'consultor') && (
                     <>
-                      <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
-                        Comercial &amp; Contratos
-                      </p>
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => triggerQuickCreate('financeiro')}
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                       >
@@ -1903,91 +1923,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                       </button>
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => triggerQuickCreate('contratos')}
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                       >
                         Contrato / Recibo PDF
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickCreateOpen(false);
-                          handleNavigateLegacySection('assinaturas');
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Status de Assinaturas
-                      </button>
-                      <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
                     </>
                   )}
-                  <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
-                    Operação Migratória
-                  </p>
-                  {(role === 'admin' || role === 'consultor') && (
-                    <button
-                      type="button"
-                      onClick={() => triggerQuickCreate('new_client')}
-                      className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-semibold text-[#0B1F33] dark:text-slate-100"
-                    >
-                      Novo Cliente + Processo (Assistente)
-                    </button>
-                  )}
                   <button
                     type="button"
-                    onClick={() => triggerQuickCreate('new_case')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                  >
-                    Novo Processo SERMIG
-                  </button>
-                  <button
-                    type="button"
+                    role="menuitem"
                     onClick={() => triggerQuickCreate('agenda')}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
                   >
-                    Tarefa, Prazo ou Reunião
+                    Prazo, Tarefa ou Reunião
                   </button>
                   {(role === 'admin' || role === 'consultor') && (
                     <>
                       <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => triggerQuickCreate('new_partner')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#4A5A6D] dark:text-slate-300"
                       >
                         Novo Parceiro Credenciado
-                      </button>
-                    </>
-                  )}
-                  {role === 'admin' && (
-                    <>
-                      <div className="my-1 border-t border-[#E5DFD2] dark:border-[#1C324B]" />
-                      <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
-                        Crescimento B2B &amp; Automação
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickCreateOpen(false);
-                          setActiveHub('config');
-                          setConfigTab('prospeccao_b2b');
-                          setSelectedCaseId(null);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Prospecção B2B (Campanhas Chile)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickCreateOpen(false);
-                          setActiveHub('config');
-                          setConfigTab('admin_lembretes');
-                          setSelectedCaseId(null);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#FAF9F6] dark:hover:bg-[#142942] font-medium text-[#0B1F33] dark:text-slate-200"
-                      >
-                        Lembretes Automáticos SMTP
                       </button>
                     </>
                   )}
@@ -2380,7 +2341,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Faixa Compacta de Etapa Atual (sem duplicar os 6 botões já visíveis na barra lateral no desktop) */}
+          {/* Régua Compacta de Fluxo Operacional (1 → N) com navegação direta entre etapas */}
           {activeStageItem && !selectedCaseId && stageCadence.stages.length > 1 && (() => {
             const currentIdx = stageCadence.stages.findIndex((s) => s.stage.id === activeStageItem.stage.id);
             const prevStageItem = currentIdx > 0 ? stageCadence.stages[currentIdx - 1] : null;
@@ -2392,31 +2353,43 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <section
                 aria-label="Etapa atual do fluxo operacional"
                 data-testid="operational-stage-stepper"
-                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2 no-print"
+                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2.5 no-print"
               >
-                {/* Em telas < lg (sem sidebar fixa), exibe atalhos compactos das etapas */}
-                <div className="flex lg:hidden items-center gap-1 overflow-x-auto pb-0.5">
-                  {stageCadence.stages.map((item) => {
+                <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  {stageCadence.stages.map((item, idx) => {
                     const isCurrent = item.stage.id === activeStageItem.stage.id;
+                    const isPassed = idx < currentIdx;
                     return (
-                      <button
-                        key={item.stage.id}
-                        type="button"
-                        aria-current={isCurrent ? 'step' : undefined}
-                        onClick={() => handleSelectWorkflowStage(item.stage)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          isCurrent
-                            ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034]'
-                        }`}
-                      >
-                        <span className="font-mono text-[10px] tabular-nums">{item.displayStep}</span>
-                        <span>{item.stage.shortLabel}</span>
-                      </button>
+                      <React.Fragment key={item.stage.id}>
+                        <button
+                          type="button"
+                          aria-current={isCurrent ? 'step' : undefined}
+                          title={`Etapa ${item.displayStep}: ${item.stage.label} — ${item.statusSummary}`}
+                          onClick={() => handleSelectWorkflowStage(item.stage)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                            isCurrent
+                              ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
+                              : isPassed
+                                ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#142034]'
+                                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034]'
+                          }`}
+                        >
+                          <span className="font-mono text-[10px] tabular-nums opacity-85">{item.displayStep}.</span>
+                          <span>{item.stage.shortLabel}</span>
+                          {item.volumeCount > 0 && (
+                            <span className="font-mono text-[10px] tabular-nums opacity-80">
+                              ({item.volumeCount})
+                            </span>
+                          )}
+                        </button>
+                        {idx < stageCadence.stages.length - 1 && (
+                          <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true" />
+                        )}
+                      </React.Fragment>
                     );
                   })}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1E2E47] text-xs">
                   <p className="text-slate-600 dark:text-slate-300 min-w-0 truncate">
                     <span className="font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
                       Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
@@ -2427,7 +2400,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     </span>
                     <span className="hidden md:inline text-slate-500 dark:text-slate-400">
                       {' — '}
-                      {activeStageItem.stage.handoffCriteria}
+                      {activeStageItem.statusSummary}
                     </span>
                   </p>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -2585,6 +2558,8 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onNavigateSection={handleNavigateLegacySection}
                   onQuickCreate={triggerQuickCreate}
                   onRefresh={handleRefreshAll}
+                  stageCadence={stageCadence}
+                  onSelectWorkflowStage={handleSelectWorkflowStage}
                   livePresenceSummary={
                     role === 'admin' || role === 'consultor'
                       ? {

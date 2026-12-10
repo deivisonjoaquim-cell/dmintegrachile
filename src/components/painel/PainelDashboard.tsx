@@ -19,7 +19,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import type {
@@ -63,13 +62,17 @@ import {
 import {
   computeDailyPrioritySummary,
   type LegacyPanelSection,
+  type OperationalWorkflowStage,
 } from '../../utils/panelNavigation';
+import type { PanelStageCadenceSnapshot } from '../../utils/panelWorkflowCadence';
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
-import { buildStaffSmartActions } from '../../utils/platformIntelligenceEngine';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
-import { buildConsolidatedDashboardSignals } from '../../utils/workspaceSimplification';
+import {
+  buildConsolidatedDashboardSignals,
+  buildTeamDailyFocusItems,
+} from '../../utils/workspaceSimplification';
 
 const PainelAnalyticsRecharts = lazy(() =>
   import('./PainelAnalyticsRecharts').then((m) => ({ default: m.PainelAnalyticsRecharts })),
@@ -136,6 +139,8 @@ interface PainelDashboardProps {
       authProviderLabel: string;
     }>;
   };
+  stageCadence?: PanelStageCadenceSnapshot;
+  onSelectWorkflowStage?: (stage: OperationalWorkflowStage) => void;
   onOpenPresenceMonitor?: () => void;
 }
 
@@ -177,6 +182,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onQuickCreate,
   onRefresh,
   livePresenceSummary,
+  stageCadence,
+  onSelectWorkflowStage,
   onOpenPresenceMonitor,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
@@ -194,7 +201,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const [inlineReplyFeedback, setInlineReplyFeedback] = useState<string | null>(null);
   const [inlineReplyError, setInlineReplyError] = useState<string | null>(null);
   const [signalsExpanded, setSignalsExpanded] = useState(false);
-  const [slaExpanded, setSlaExpanded] = useState(false);
   const isAssistente = role === 'assistente';
 
   const nowDate = useMemo(() => new Date(), []);
@@ -378,18 +384,34 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
     return { metrics, latestPending };
   }, [generatedDocuments, clients, cases]);
 
-  const staffSmartActions = useMemo(
+  const leadSlaBreachedCount = useMemo(
+    () => computeLeadSlaAlerts(leads, { slaThresholdHours: 2 }).filter((l) => l.slaBreached).length,
+    [leads],
+  );
+
+  const dailyFocusItems = useMemo(
     () =>
-      buildStaffSmartActions({
-        leads,
-        clients,
-        cases: scopedCases,
-        docs: scopedDocs,
-        pendingProposalsCount: pendingPartnerProposalsCount,
+      buildTeamDailyFocusItems({
+        isAssistente,
+        criticalUrgenciesCount: dailySummary.criticalUrgenciesCount,
+        unreadChatCount: unreadChatTotal,
+        docsToReviewCount: pendingDocsReview.length,
+        slaBreachedLeadsCount: leadSlaBreachedCount,
+        newLeadsCount: dailySummary.newLeadsCount,
         pendingSignaturesCount: contractSignatureOverview.metrics.pendentes,
-        now: nowDate,
+        readyToFileCount: operationalRadar.readyToFileCases.length,
+        firstReadyCaseId: operationalRadar.readyToFileCases[0]?.id,
       }),
-    [leads, clients, scopedCases, scopedDocs, pendingPartnerProposalsCount, contractSignatureOverview.metrics.pendentes, nowDate],
+    [
+      isAssistente,
+      dailySummary.criticalUrgenciesCount,
+      unreadChatTotal,
+      pendingDocsReview.length,
+      leadSlaBreachedCount,
+      dailySummary.newLeadsCount,
+      contractSignatureOverview.metrics.pendentes,
+      operationalRadar.readyToFileCases,
+    ],
   );
 
   const operationalHealth = useMemo(
@@ -550,16 +572,6 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
 
           <button
             type="button"
-            onClick={handleExportDailyCsv}
-            title="Baixar lista de urgências e tarefas em aberto em CSV"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#142034] whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">CSV</span>
-          </button>
-
-          <button
-            type="button"
             onClick={handleRecommendedClick}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-opacity hover:opacity-95 shadow-[0_2px_8px_rgba(11,31,51,0.16)]"
             style={{
@@ -574,6 +586,74 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Mapa Prático do Fluxo Operacional (Etapas 1 → 6 em 1 clique) */}
+      {stageCadence && stageCadence.stages.length > 0 && (
+        <section
+          aria-label="Fluxo de trabalho da consultoria por etapas"
+          data-testid="dashboard-workflow-pipeline"
+          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden"
+        >
+          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                Fluxo de Trabalho da Consultoria
+              </h2>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
+                · Clique em qualquer etapa para atuar direto nela
+              </span>
+            </div>
+            {stageCadence.priorityStage && onSelectWorkflowStage && (
+              <button
+                type="button"
+                onClick={() => onSelectWorkflowStage(stageCadence.priorityStage!.stage)}
+                className="text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline whitespace-nowrap shrink-0"
+              >
+                Foco sugerido: {stageCadence.priorityStage.displayStep}. {stageCadence.priorityStage.stage.shortLabel} →
+              </button>
+            )}
+          </div>
+          <div
+            className={`grid grid-cols-2 sm:grid-cols-3 ${
+              stageCadence.stages.length >= 6 ? 'xl:grid-cols-6' : 'xl:grid-cols-5'
+            } divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-[#1E2E47]`}
+          >
+            {stageCadence.stages.map((item) => {
+              const toneClass =
+                item.tone === 'critical'
+                  ? 'text-[#C82333] dark:text-red-400'
+                  : item.tone === 'warning'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : item.tone === 'ok'
+                      ? 'text-[#1E7E34] dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400';
+              return (
+                <button
+                  key={item.stage.id}
+                  type="button"
+                  onClick={() => onSelectWorkflowStage?.(item.stage)}
+                  className="p-3.5 text-left hover:bg-slate-50/90 dark:hover:bg-[#111C30] transition-colors flex flex-col justify-between gap-2 min-w-0"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-mono text-[11px] text-[#8C6D14] dark:text-[#E5C77B] mr-1 tabular-nums">
+                        {item.displayStep}.
+                      </span>
+                      {item.stage.shortLabel}
+                    </span>
+                    <span className={`font-mono text-base font-bold tabular-nums shrink-0 ${toneClass}`}>
+                      {item.volumeCount}
+                    </span>
+                  </div>
+                  <p className={`text-[11px] leading-snug truncate ${toneClass}`}>
+                    {item.statusSummary}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 4 Indicadores Principais (Superfície executiva unificada, 1px hairline, tabular-nums) */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
@@ -698,9 +778,9 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           firstReadyCaseId: operationalRadar.readyToFileCases[0]?.id,
           stalledCasesCount: operationalRadar.stalledCases.length,
           firstStalledCaseId: operationalRadar.stalledCases[0]?.id,
-          unreadChatCount: unreadChatTotal,
+          unreadChatCount: 0,
           pendingPartnerProposalsCount,
-          newLeadsCount: dailySummary.newLeadsCount,
+          newLeadsCount: 0,
         });
 
         if (signals.length === 0) return null;
@@ -871,177 +951,72 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
         </div>
 
         <div className="p-5">
-          {/* ABA 1: ATENÇÃO HOJE (Prioridades + Urgências + Tarefas & Agenda) */}
+          {/* ABA 1: ATENÇÃO HOJE (Prioridades Unificadas + Urgências + Tarefas & Agenda) */}
           {workTab === 'hoje' && (
-            <div className="space-y-4">
-              {/* Próximas Ações Sugeridas (compacto — até 3 ações diretas) */}
-              {staffSmartActions.length > 0 && (
-                <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#0A111D]/70 overflow-hidden">
-                  <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-[#1E2E47] flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-700 dark:text-slate-200">
+            <div className="space-y-5">
+              {/* Lista Única de Prioridades Imediatas (substitui múltiplos cards empilhados) */}
+              {dailyFocusItems.length > 0 && (
+                <div
+                  data-testid="dashboard-unified-focus"
+                  className="border-b border-slate-200 dark:border-[#1E2E47] pb-4 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                       <Rocket className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C77B]" />
-                      Próximas ações sugeridas
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {Math.min(3, staffSmartActions.length)} principal(is)
-                    </span>
+                      O que resolver primeiro ({dailyFocusItems.length})
+                    </h3>
                   </div>
-                  <div className="divide-y divide-slate-200/70 dark:divide-[#1E2E47]">
-                    {staffSmartActions.slice(0, 3).map((act) => (
+                  <div className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
+                    {dailyFocusItems.map((item) => (
                       <div
-                        key={act.id}
-                        className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        key={item.id}
+                        className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
+                          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                             <span
-                              className={`mr-1.5 text-[10px] font-bold uppercase ${
-                                act.priority === 'alta'
+                              className={`mr-1.5 font-semibold ${
+                                item.priority === 'critica'
                                   ? 'text-[#C82333] dark:text-rose-400'
-                                  : 'text-[#8C6D14] dark:text-[#E5C76B]'
+                                  : item.priority === 'alta'
+                                    ? 'text-amber-700 dark:text-amber-400'
+                                    : 'text-[#0F3D91] dark:text-[#60A5FA]'
                               }`}
                             >
-                              [{act.priority === 'alta' ? 'Alta' : 'Atenção'}]
+                              {item.priority === 'critica'
+                                ? 'Urgente ·'
+                                : item.priority === 'alta'
+                                  ? 'Prioridade ·'
+                                  : 'Próximo ·'}
                             </span>
-                            {act.title}
+                            {item.title}
                           </p>
-                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">{act.detail}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.detail}</p>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {act.whatsappPhone && act.whatsappText && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const url = buildWhatsAppUrl(act.whatsappPhone!, act.whatsappText!);
-                                openExternalSafe(url);
-                                void onLogWhatsApp(undefined, act.caseId, act.title, act.whatsappText!);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold hover:bg-emerald-100/70 transition-colors"
-                            >
-                              <MessageCircle className="w-3 h-3" />
-                              WhatsApp
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (act.caseId) {
-                                onOpenCase(act.caseId, 'resumo');
-                              } else if (act.targetSection && onNavigateSection) {
-                                onNavigateSection(act.targetSection);
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (item.targetType === 'workTab' && item.targetWorkTab) {
+                              setWorkTab(item.targetWorkTab);
+                              if (item.id === 'focus_critical_urgencies') {
+                                setUrgencyFilter('Critica');
                               }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#070E1C] text-[11px] font-semibold hover:opacity-90 whitespace-nowrap"
-                          >
-                            {act.ctaLabel}
-                            <ArrowRight className="w-3 h-3" />
-                          </button>
-                        </div>
+                            } else if (item.targetType === 'case' && item.targetCaseId) {
+                              onOpenCase(item.targetCaseId, 'resumo');
+                            } else if (item.targetType === 'section' && item.targetSection) {
+                              onNavigateSection?.(item.targetSection);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-[#0F3D91] dark:hover:border-[#E5C77B] whitespace-nowrap shrink-0 self-start sm:self-center transition-colors"
+                        >
+                          {item.ctaLabel}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-
-              {/* Lead Scoring & SLA de Primeiro Contato (recolhido por padrão para manter foco limpo) */}
-              {(() => {
-                const slaLeads = computeLeadSlaAlerts(leads, { slaThresholdHours: 2 }).slice(0, 5);
-                if (slaLeads.length === 0) return null;
-                const breachedCount = slaLeads.filter((l) => l.slaBreached).length;
-                return (
-                  <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#0A111D]/60 overflow-hidden">
-                    <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <UserCheck className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {breachedCount > 0
-                            ? `${breachedCount} lead(s) novo(s) aguardando 1º contato há mais de 2h`
-                            : `${slaLeads.length} lead(s) aberto(s) prontos para abordagem`}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {onNavigateSection && (
-                          <button
-                            type="button"
-                            onClick={() => onNavigateSection('leads')}
-                            className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
-                          >
-                            Ir para Leads →
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          aria-expanded={slaExpanded}
-                          onClick={() => setSlaExpanded((v) => !v)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                        >
-                          {slaExpanded ? 'Ocultar' : 'Ver fila'}
-                          <ChevronDown className={`w-3 h-3 transition-transform ${slaExpanded ? 'rotate-180' : ''}`} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {slaExpanded && (
-                      <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border-t border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]">
-                        {slaLeads.map((item) => (
-                          <div
-                            key={item.leadId}
-                            className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                          >
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold text-[#0B1F33] dark:text-slate-100 truncate">
-                                  {item.nome}
-                                </span>
-                                <span className="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                                  Score {item.score}/100 · {item.temperature}
-                                </span>
-                                {item.slaBreached ? (
-                                  <span className="text-[10px] font-bold text-red-700 dark:text-red-300 tabular-nums">
-                                    SLA +2h ({item.hoursWaiting}h)
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] text-[#4A5A6D] dark:text-slate-400 tabular-nums">
-                                    {item.hoursWaiting}h
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 truncate">
-                                {item.recommendedRoute} · Origem: {item.origem}
-                              </p>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              {item.whatsapp ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openExternalSafe(
-                                      buildWhatsAppUrl(item.whatsapp, item.contextualWhatsAppMessage),
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  WhatsApp
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => onNavigateSection?.('leads')}
-                                  className="px-2.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942]"
-                                >
-                                  Abrir lead
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
 
               {/* Filtro rápido de busca na fila diária */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1678,19 +1653,30 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                     O filtro de origem abaixo atualiza todos os gráficos de leads e conversão desta aba.
                   </p>
                 </div>
-                <select
-                  value={filterOrigem}
-                  onChange={(e) => setFilterOrigem(e.target.value)}
-                  aria-label="Filtrar métricas por origem de leads"
-                  className="px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-medium text-[#0B1F33] dark:text-slate-200"
-                >
-                  <option value="Todas">Origem dos leads: Todas</option>
-                  <option value="Site">Site</option>
-                  <option value="Instagram">Instagram</option>
-                  <option value="Indicação">Indicação</option>
-                  <option value="Parceiro">Parceiro</option>
-                  <option value="Outro">Outro</option>
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportDailyCsv}
+                    title="Baixar lista de urgências e tarefas em aberto em CSV"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#0D1E31] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#142942] whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    Exportar CSV
+                  </button>
+                  <select
+                    value={filterOrigem}
+                    onChange={(e) => setFilterOrigem(e.target.value)}
+                    aria-label="Filtrar métricas por origem de leads"
+                    className="px-3 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-medium text-[#0B1F33] dark:text-slate-200"
+                  >
+                    <option value="Todas">Origem dos leads: Todas</option>
+                    <option value="Site">Site</option>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Indicação">Indicação</option>
+                    <option value="Parceiro">Parceiro</option>
+                    <option value="Outro">Outro</option>
+                  </select>
+                </div>
               </div>
 
               <Suspense fallback={<ChartSkeletonFallback />}>

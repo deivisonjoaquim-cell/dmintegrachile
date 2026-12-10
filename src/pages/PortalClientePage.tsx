@@ -71,7 +71,10 @@ import { fetchLiveClpBrlRate } from '../services/exchangeRateService';
 import { subscribeUserIdentityDocuments } from '../services/identityDocumentService';
 import type { LiveCostSimulationSnapshot } from '../utils/clientConsolidatedPdfModel';
 import { buildProcessEvolutionModel } from '../utils/processEvolutionModel';
-import { buildClientPortalSimpleSummary } from '../utils/workspaceSimplification';
+import {
+  buildClientPortalSimpleSummary,
+  buildClientWorkflowChecklist,
+} from '../utils/workspaceSimplification';
 import type { PortalChatTopicId } from '../utils/documentChat';
 import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -256,6 +259,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
   const [calendlyOpen, setCalendlyOpen] = useState(false);
   const [lawOpen, setLawOpen] = useState(false);
+  const [lgpdModalOpen, setLgpdModalOpen] = useState(false);
   const [pixCopied, setPixCopied] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState<
@@ -2257,16 +2261,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           <div className="hidden md:flex items-center gap-1.5 lg:gap-2 shrink-0">
             <button
               type="button"
-              data-testid="portal-consolidated-summary-pdf-btn"
-              disabled={pdfBusy !== null}
-              onClick={() => void handlePreviewClientConsolidatedPdf()}
-              className="inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg bg-[#070E1C] dark:bg-[#C9A86A] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity disabled:opacity-50 whitespace-nowrap shrink-0"
-            >
-              <FileDown className="w-3.5 h-3.5 shrink-0" />
-              <span>{pdfBusy === 'consolidado_cliente' ? 'Gerando PDF...' : 'Resumo PDF'}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setNotifDrawerOpen(true)}
               aria-label="Abrir central de notificações do processo"
               className="relative inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap"
@@ -2284,13 +2278,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               onClick={() => setTab('dados')}
               aria-label="Meus Dados e Preferências"
               title="Meus Dados & LGPD"
-              className={`inline-flex items-center justify-center p-2 rounded-lg border transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors ${
                 tab === 'dados'
                   ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#F7F8FA] dark:bg-[#16233B] text-[#0F3D91] dark:text-[#60A5FA]'
                   : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0B1628] dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]'
               }`}
             >
-              <User className="w-3.5 h-3.5" />
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span>Meus Dados</span>
             </button>
             <button
               type="button"
@@ -2468,17 +2463,17 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 },
               },
               {
-                id: 'custos',
-                label: 'Custos no Chile',
-                active: tab === 'custos',
-                onClick: () => setTab('custos'),
-              },
-              {
                 id: 'financeiro',
                 label: 'Financeiro',
                 active: tab === 'financeiro',
                 count: pendingFinanceBadge,
                 onClick: () => setTab('financeiro'),
+              },
+              {
+                id: 'custos',
+                label: 'Custos no Chile',
+                active: tab === 'custos',
+                onClick: () => setTab('custos'),
               },
               {
                 id: 'suporte',
@@ -2631,6 +2626,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 isOrientativa,
               });
 
+              const clientWorkflow = buildClientWorkflowChecklist({
+                basicProfileCompletenessPct: paidProfileCompleteness.percentage,
+                needsLgpdAccept,
+                unsignedDocsCount: signatureQueue.pendingCount,
+                mandatoryDocsCount: clientActionCenter.kpis.mandatoryDocsCount,
+                approvedDocsCount: clientActionCenter.kpis.approvedDocsCount,
+                faltantesObrigatorios: thermo.faltantesObrigatorios,
+                reprovedDocsCount: clientActionCenter.kpis.reprovedDocsCount,
+                pipelineStage: clientActionCenter.kpis.pipelineStage,
+                statusSermig: activeCase?.statusSermig,
+              });
+
               return (
               <div className="space-y-5" data-testid="portal-clean-home">
                 {/* 1. Cabeçalho Único com Etapa, Progresso e 1 Ação Principal */}
@@ -2688,6 +2695,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         <div className="relative" ref={pdfMenuRef}>
                           <button
                             type="button"
+                            data-testid="portal-consolidated-summary-pdf-btn"
                             onClick={() => setPdfMenuOpen((v) => !v)}
                             disabled={pdfBusy !== null}
                             aria-expanded={pdfMenuOpen}
@@ -2777,6 +2785,72 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     </div>
                   </div>
 
+                  {/* Mapa Simples em 4 Passos — orienta o cliente do início ao visto */}
+                  <div
+                    data-testid="portal-4step-journey"
+                    aria-label="Seu passo a passo no portal"
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E7EB] dark:divide-[#1E293B] border-b border-[#E5E7EB] dark:border-[#1E293B] bg-[#FAFBFD] dark:bg-[#0A111D]"
+                  >
+                    {clientWorkflow.steps.map((step) => {
+                      const isDone = step.status === 'done';
+                      const isCurrent = step.status === 'current';
+                      return (
+                        <button
+                          key={step.id}
+                          type="button"
+                          aria-current={isCurrent ? 'step' : undefined}
+                          onClick={() => {
+                            if (step.stepNumber === 1 && needsLgpdAccept) {
+                              setLgpdModalOpen(true);
+                              return;
+                            }
+                            if (step.targetDocsSection) setDocsSection(step.targetDocsSection);
+                            if (step.targetOverviewSection) setOverviewSection(step.targetOverviewSection);
+                            setTab(step.targetTab);
+                          }}
+                          className={`p-4 text-left transition-colors flex flex-col justify-between gap-2 min-w-0 ${
+                            isCurrent
+                              ? 'bg-white dark:bg-[#111C30]'
+                              : 'hover:bg-white/80 dark:hover:bg-[#111C30]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-md font-mono text-[11px] font-bold tabular-nums inline-flex items-center justify-center shrink-0 ${
+                                  isDone
+                                    ? 'bg-emerald-600 text-white'
+                                    : isCurrent
+                                      ? 'bg-[#0F3D91] dark:bg-[#C9A86A] text-white dark:text-[#070E1C]'
+                                      : 'bg-slate-200 dark:bg-[#1E293B] text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {isDone ? <Check className="w-3 h-3" /> : step.stepNumber}
+                              </span>
+                              <span className="text-xs font-bold text-[#0B1628] dark:text-white truncate">
+                                {step.title}
+                              </span>
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                                isDone
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : isCurrent
+                                    ? 'text-[#0F3D91] dark:text-[#C9A86A]'
+                                    : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              {isDone ? 'Concluído' : isCurrent ? 'Atual' : 'Próximo'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#475569] dark:text-slate-300 leading-snug truncate">
+                            {step.shortStatus}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {/* 2. Foco no que fazer agora (sem cards duplicados) */}
                   <div className="p-4 sm:p-5 space-y-4">
                     <ClientActionCenterCard
@@ -2789,6 +2863,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         }
                         setTab(nextTab);
                       }}
+                      onOpenLgpd={() => setLgpdModalOpen(true)}
                       onOpenSignDoc={(genDocId) => {
                         const targetDoc = genDocs.find((g) => g.id === genDocId);
                         if (targetDoc) {
@@ -4273,28 +4348,48 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         </Suspense>
       )}
 
-      {/* Modal obrigatório LGPD no 1º acesso */}
-      {needsLgpdAccept && (
-        <div className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+      {/* Modal LGPD acionado sob demanda pelo passo 1 ou "O que fazer agora" */}
+      {needsLgpdAccept && lgpdModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Aceite do Termo LGPD">
           <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl">
             <BrandRibbon className="h-[3px] w-full" />
-            <div className="px-6 py-4 bg-[#0B1F33] text-white flex items-center gap-2.5">
-              <CheckCircle2 className="w-5 h-5 text-[#E5C76B] shrink-0" />
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#E5C76B]">Lei nº 13.709/2018</p>
-                <h2 className="font-display text-lg font-bold text-white">
-                  Aceite LGPD Obrigatório (Versão {empresa.termoLgpdVersao})
-                </h2>
+            <div className="px-6 py-4 bg-[#0B1F33] text-white flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CheckCircle2 className="w-5 h-5 text-[#E5C76B] shrink-0" />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#E5C76B]">Lei nº 13.709/2018</p>
+                  <h2 className="font-display text-lg font-bold text-white">
+                    Aceite do Termo LGPD (Versão {empresa.termoLgpdVersao})
+                  </h2>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setLgpdModalOpen(false)}
+                aria-label="Fechar termo LGPD"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <div className="p-6 space-y-4">
               <div className="max-h-60 overflow-y-auto p-4 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] text-xs text-[#0B1F33] dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
                 {empresa.termoLgpd}
               </div>
-              <div className="flex justify-end">
+              <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={handleAcceptLgpd}
+                  onClick={() => setLgpdModalOpen(false)}
+                  className="px-4 py-2.5 rounded-lg text-sm font-semibold border border-[#D1D5DB] dark:border-[#24324A] text-[#334155] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#16243A]"
+                >
+                  Ler depois
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleAcceptLgpd();
+                    setLgpdModalOpen(false);
+                  }}
                   className="px-5 py-2.5 rounded-lg text-sm font-semibold text-white hover:opacity-95"
                   style={{ backgroundColor: 'var(--color-primary)' }}
                 >

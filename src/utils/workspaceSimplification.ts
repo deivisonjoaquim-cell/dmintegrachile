@@ -224,3 +224,278 @@ export function buildClientPortalSimpleSummary(input: {
     pendingCount: Math.max(0, input.pendingActionsCount),
   };
 }
+
+export type ClientWorkflowStepId =
+  | 'cadastro_contrato'
+  | 'documentos_sermig'
+  | 'revisao_protocolo'
+  | 'visto_chegada';
+
+export type ClientWorkflowStepStatus = 'done' | 'current' | 'upcoming';
+
+export interface ClientWorkflowStepItem {
+  id: ClientWorkflowStepId;
+  stepNumber: number;
+  title: string;
+  shortStatus: string;
+  ctaLabel: string;
+  status: ClientWorkflowStepStatus;
+  targetTab: 'processo' | 'documentos' | 'dados';
+  targetDocsSection?: 'checklist' | 'oficiais';
+  targetOverviewSection?: 'jornada' | 'chegada90';
+}
+
+export interface ClientWorkflowChecklist {
+  steps: ClientWorkflowStepItem[];
+  currentStep: ClientWorkflowStepItem;
+  completedCount: number;
+  totalSteps: number;
+}
+
+/**
+ * Organiza toda a experiência do Portal do Cliente em 4 passos simples e claros:
+ * 1. Cadastro & Contrato → 2. Documentos SERMIG → 3. Revisão & Protocolo → 4. Visto & Chegada.
+ */
+export function buildClientWorkflowChecklist(input: {
+  basicProfileCompletenessPct: number;
+  needsLgpdAccept: boolean;
+  unsignedDocsCount: number;
+  mandatoryDocsCount: number;
+  approvedDocsCount: number;
+  faltantesObrigatorios: number;
+  reprovedDocsCount: number;
+  pipelineStage: number;
+  statusSermig?: string;
+}): ClientWorkflowChecklist {
+  const step1Done =
+    input.basicProfileCompletenessPct >= 80 &&
+    !input.needsLgpdAccept &&
+    input.unsignedDocsCount === 0;
+
+  const step2Done =
+    input.mandatoryDocsCount > 0
+      ? input.faltantesObrigatorios === 0 && input.reprovedDocsCount === 0
+      : input.pipelineStage >= 4;
+
+  const sermigNormalized = (input.statusSermig || '').toLowerCase();
+  const isApprovedOrFinal =
+    input.pipelineStage >= 7 ||
+    sermigNormalized.includes('aprov') ||
+    sermigNormalized.includes('estampado') ||
+    sermigNormalized.includes('conclu');
+
+  const step3Done =
+    isApprovedOrFinal ||
+    input.pipelineStage >= 5 ||
+    sermigNormalized.includes('trâmite') ||
+    sermigNormalized.includes('tramite');
+
+  const step4Done = input.pipelineStage >= 8 || sermigNormalized.includes('conclu');
+
+  const step1Status = step1Done
+    ? 'Cadastro e contrato em dia'
+    : input.unsignedDocsCount > 0
+      ? `${input.unsignedDocsCount} contrato(s) p/ assinar`
+      : input.needsLgpdAccept
+        ? 'Confirmar aceite LGPD'
+        : `Cadastro em ${Math.round(input.basicProfileCompletenessPct)}%`;
+
+  const step2Status = step2Done
+    ? input.mandatoryDocsCount > 0
+      ? `${input.approvedDocsCount}/${input.mandatoryDocsCount} conferidos`
+      : 'Documentação enviada'
+    : input.reprovedDocsCount > 0
+      ? `${input.reprovedDocsCount} doc(s) p/ reenviar`
+      : input.faltantesObrigatorios > 0
+        ? `Faltam ${input.faltantesObrigatorios} obrigatório(s)`
+        : 'Enviar checklist SERMIG';
+
+  const step3Status = step3Done
+    ? input.statusSermig?.trim() || 'Protocolado no SERMIG'
+    : step2Done
+      ? 'Equipe conferindo p/ protocolo'
+      : 'Aguardando seus documentos';
+
+  const step4Status = step4Done
+    ? 'Visto concluído e guia ativo'
+    : isApprovedOrFinal
+      ? 'Visto aprovado · Primeiros 90 dias'
+      : 'Guia de chegada ao Chile';
+
+  const raw: Array<Omit<ClientWorkflowStepItem, 'status'> & { done: boolean }> = [
+    {
+      id: 'cadastro_contrato',
+      stepNumber: 1,
+      title: 'Cadastro & Contrato',
+      shortStatus: step1Status,
+      ctaLabel: input.unsignedDocsCount > 0 ? 'Assinar contrato' : 'Meus dados',
+      targetTab: input.unsignedDocsCount > 0 ? 'documentos' : 'dados',
+      targetDocsSection: input.unsignedDocsCount > 0 ? 'oficiais' : undefined,
+      done: step1Done,
+    },
+    {
+      id: 'documentos_sermig',
+      stepNumber: 2,
+      title: 'Documentos SERMIG',
+      shortStatus: step2Status,
+      ctaLabel: step2Done ? 'Ver documentos' : 'Enviar documentos',
+      targetTab: 'documentos',
+      targetDocsSection: 'checklist',
+      done: step2Done,
+    },
+    {
+      id: 'revisao_protocolo',
+      stepNumber: 3,
+      title: 'Revisão & Protocolo',
+      shortStatus: step3Status,
+      ctaLabel: 'Ver linha do tempo',
+      targetTab: 'processo',
+      targetOverviewSection: 'jornada',
+      done: step3Done,
+    },
+    {
+      id: 'visto_chegada',
+      stepNumber: 4,
+      title: 'Visto & Chegada',
+      shortStatus: step4Status,
+      ctaLabel: 'Primeiros 90 dias',
+      targetTab: 'processo',
+      targetOverviewSection: 'chegada90',
+      done: step4Done,
+    },
+  ];
+
+  let assignedCurrent = false;
+  const steps: ClientWorkflowStepItem[] = raw.map(({ done, ...rest }) => {
+    if (done) return { ...rest, status: 'done' };
+    if (!assignedCurrent) {
+      assignedCurrent = true;
+      return { ...rest, status: 'current' };
+    }
+    return { ...rest, status: 'upcoming' };
+  });
+
+  const completedCount = steps.filter((s) => s.status === 'done').length;
+  const currentStep = steps.find((s) => s.status === 'current') || steps[steps.length - 1];
+
+  return {
+    steps,
+    currentStep,
+    completedCount,
+    totalSteps: steps.length,
+  };
+}
+
+export interface TeamDailyFocusItem {
+  id: string;
+  priority: 'critica' | 'alta' | 'normal';
+  category: 'urgencia' | 'chat' | 'documento' | 'lead' | 'contrato';
+  title: string;
+  detail: string;
+  ctaLabel: string;
+  targetType: 'workTab' | 'section' | 'case';
+  targetWorkTab?: 'hoje' | 'documentos' | 'chat';
+  targetSection?: LegacyPanelSection;
+  targetCaseId?: string;
+}
+
+/**
+ * Unifica os avisos concorrentes do Painel da Equipe em até 4 prioridades claras e sem duplicação,
+ * substituindo múltiplos banners empilhados por um único ponto de foco diário.
+ */
+export function buildTeamDailyFocusItems(input: {
+  isAssistente: boolean;
+  criticalUrgenciesCount: number;
+  unreadChatCount: number;
+  docsToReviewCount: number;
+  slaBreachedLeadsCount: number;
+  newLeadsCount: number;
+  pendingSignaturesCount: number;
+  readyToFileCount: number;
+  firstReadyCaseId?: string;
+}): TeamDailyFocusItem[] {
+  const items: TeamDailyFocusItem[] = [];
+
+  if (input.criticalUrgenciesCount > 0) {
+    items.push({
+      id: 'focus_critical_urgencies',
+      priority: 'critica',
+      category: 'urgencia',
+      title: `${input.criticalUrgenciesCount} urgência(s) crítica(s) de prazo`,
+      detail: 'Prazos legais SERMIG ou documentos vencendo nos próximos dias.',
+      ctaLabel: 'Ver urgências',
+      targetType: 'workTab',
+      targetWorkTab: 'hoje',
+    });
+  }
+
+  if (input.unreadChatCount > 0) {
+    items.push({
+      id: 'focus_unread_chat',
+      priority: 'alta',
+      category: 'chat',
+      title: `${input.unreadChatCount} dúvida(s) aguardando no Portal`,
+      detail: 'Clientes enviaram mensagens e aguardam retorno da equipe.',
+      ctaLabel: 'Responder',
+      targetType: 'workTab',
+      targetWorkTab: 'chat',
+    });
+  }
+
+  if (input.docsToReviewCount > 0) {
+    items.push({
+      id: 'focus_docs_review',
+      priority: 'alta',
+      category: 'documento',
+      title: `${input.docsToReviewCount} documento(s) enviado(s) para conferir`,
+      detail: 'Aprove ou solicite ajuste para destravar o dossiê SERMIG.',
+      ctaLabel: 'Conferir docs',
+      targetType: 'workTab',
+      targetWorkTab: 'documentos',
+    });
+  }
+
+  if (input.slaBreachedLeadsCount > 0 || input.newLeadsCount > 0) {
+    const count = input.slaBreachedLeadsCount > 0 ? input.slaBreachedLeadsCount : input.newLeadsCount;
+    items.push({
+      id: 'focus_leads',
+      priority: input.slaBreachedLeadsCount > 0 ? 'alta' : 'normal',
+      category: 'lead',
+      title:
+        input.slaBreachedLeadsCount > 0
+          ? `${count} lead(s) acima do SLA de 2h`
+          : `${count} novo(s) lead(s) para 1º contato`,
+      detail: 'Realize a triagem comercial e avance para proposta.',
+      ctaLabel: 'Abrir Leads',
+      targetType: 'section',
+      targetSection: 'leads',
+    });
+  }
+
+  if (!input.isAssistente && input.pendingSignaturesCount > 0) {
+    items.push({
+      id: 'focus_signatures',
+      priority: 'normal',
+      category: 'contrato',
+      title: `${input.pendingSignaturesCount} contrato(s) aguardando assinatura`,
+      detail: 'Acompanhe os contratos enviados para formalização.',
+      ctaLabel: 'Ver contratos',
+      targetType: 'section',
+      targetSection: 'assinaturas',
+    });
+  } else if (input.readyToFileCount > 0 && input.firstReadyCaseId) {
+    items.push({
+      id: 'focus_ready_to_file',
+      priority: 'normal',
+      category: 'documento',
+      title: `${input.readyToFileCount} caso(s) pronto(s) para protocolo`,
+      detail: 'Documentação com ≥90% de prontidão para envio ao SERMIG.',
+      ctaLabel: 'Abrir processo',
+      targetType: 'case',
+      targetCaseId: input.firstReadyCaseId,
+    });
+  }
+
+  return items.slice(0, 4);
+}
+
