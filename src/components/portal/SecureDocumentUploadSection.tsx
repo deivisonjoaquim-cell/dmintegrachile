@@ -162,16 +162,22 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const [selectedDocId, setSelectedDocId] = useState<string>('');
   const [issueDate, setIssueDate] = useState<string>('');
   const [stagedFile, setStagedFile] = useState<File | null>(null);
+  const [stagedOriginalUrl, setStagedOriginalUrl] = useState<string | null>(null);
+  const [stagedShowOriginal, setStagedShowOriginal] = useState(false);
   const [stagedStandardized, setStagedStandardized] = useState<{
     file: File;
     profile: SermigDocumentProfile;
     wasTransformed: boolean;
     previewDataUrl?: string;
+    backgroundRemovalMode?: 'studio_ai' | 'ai_person_cutout' | 'wall_whitening' | 'original';
+    borderWhitenessPct?: number;
     compliance: SermigComplianceReport;
   } | null>(null);
   const [standardizingStaged, setStandardizingStaged] = useState(false);
   const [stagedWhitenBg, setStagedWhitenBg] = useState(true);
   const [stagedWhitenStrength, setStagedWhitenStrength] = useState(92);
+  const [stagedZoom, setStagedZoom] = useState(1);
+  const [stagedOffsetY, setStagedOffsetY] = useState(0);
   const [stagedEnhanceDoc, setStagedEnhanceDoc] = useState(true);
   const [dragActive, setDragActive] = useState(false);
   const [uploadingDocId, setUploadingDocId] = useState<string | null>(null);
@@ -185,6 +191,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const resolvedPreviewDocUrl = useResolvedDocumentPreviewUrl(previewDoc?.arquivoUrl);
   const [cartorioGuideOpen, setCartorioGuideOpen] = useState(false);
   const dropInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadZoneRef = useRef<HTMLDivElement | null>(null);
 
   const cartorioGuide = useMemo(
     () => buildCartorioPreparationGuide(sortedDocs),
@@ -275,6 +282,22 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     [selectedDocProfile],
   );
 
+  // Mantém URL local do arquivo original para comparação Antes / Depois na foto SERMIG
+  useEffect(() => {
+    setStagedShowOriginal(false);
+    setStagedZoom(1);
+    setStagedOffsetY(0);
+    if (!stagedFile || !stagedFile.type.startsWith('image/')) {
+      setStagedOriginalUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(stagedFile);
+    setStagedOriginalUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [stagedFile]);
+
   // Padroniza automaticamente qualquer arquivo selecionado/arrastado para o padrão SERMIG
   useEffect(() => {
     if (!stagedFile || !selectedDoc) {
@@ -287,6 +310,8 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     void standardizeFileForSermigDocument(stagedFile, selectedDoc, {
       whitenBackground: stagedWhitenBg,
       whitenStrength: stagedWhitenStrength / 100,
+      zoom: stagedZoom,
+      offsetY: stagedOffsetY,
       enhancedScan: stagedEnhanceDoc,
       issueDateIso: issueDate || selectedDoc.dataEmissao || undefined,
     })
@@ -297,6 +322,8 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
             profile: res.profile,
             wasTransformed: res.wasTransformed,
             previewDataUrl: res.previewDataUrl,
+            backgroundRemovalMode: res.photoResult?.backgroundRemovalMode,
+            borderWhitenessPct: res.photoResult?.borderWhitenessPct,
             compliance: res.compliance,
           });
         }
@@ -315,7 +342,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     return () => {
       cancelled = true;
     };
-  }, [stagedFile, selectedDoc, stagedWhitenBg, stagedWhitenStrength, stagedEnhanceDoc, issueDate]);
+  }, [stagedFile, selectedDoc, stagedWhitenBg, stagedWhitenStrength, stagedZoom, stagedOffsetY, stagedEnhanceDoc, issueDate]);
 
   const effectiveStagedFile = stagedStandardized?.file || stagedFile;
 
@@ -559,7 +586,10 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
 
         {/* Área dedicada de envio seguro (Drag & Drop) */}
         {sortedDocs.length > 0 && (
-          <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-4 sm:p-5 space-y-4 no-print">
+          <div
+            ref={uploadZoneRef}
+            className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-4 sm:p-5 space-y-4 no-print"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#146B43] dark:text-emerald-400 shrink-0" aria-hidden="true" />
@@ -689,6 +719,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                           : 'Escolher arquivo para envio'}
                   </button>
                   <input
+                    id="portal-upload-file-input"
                     ref={dropInputRef}
                     type="file"
                     accept={selectedDocProfile === 'foto_sermig' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.jpg,.jpeg,.png,.webp'}
@@ -738,7 +769,13 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                             <p className="text-[11px] text-slate-600 dark:text-slate-300">
                               {stagedStandardized?.wasTransformed
                                 ? stagedStandardized.profile === 'foto_sermig'
-                                  ? 'Fundo removido automaticamente por IA e foto padronizada em 600×750 px (4:5 JPG, #FFFFFF).'
+                                  ? stagedStandardized.backgroundRemovalMode === 'studio_ai'
+                                    ? 'Fundo removido com IA de Estúdio (alta precisão) e foto padronizada em 600×750 px (4:5 JPG, #FFFFFF).'
+                                    : stagedStandardized.backgroundRemovalMode === 'ai_person_cutout'
+                                      ? 'Fundo removido automaticamente por IA e foto padronizada em 600×750 px (4:5 JPG, #FFFFFF).'
+                                      : stagedStandardized.backgroundRemovalMode === 'original'
+                                        ? 'Foto enquadrada em 600×750 px (4:5 JPG) mantendo o fundo original.'
+                                        : 'Ajuste de fundo claro aplicado em 600×750 px (4:5 JPG). Revise a prévia ou use a câmera com fundo neutro.'
                                   : 'Imagem convertida automaticamente para PDF A4 colorido padrão SERMIG.'
                                 : stagedPreValidation.canUpload
                                   ? stagedPreValidation.severity === 'warning'
@@ -759,52 +796,146 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
 
                         {/* Prévia visual da padronização + controles rápidos */}
                         {stagedStandardized?.wasTransformed && stagedStandardized.previewDataUrl && (
-                          <div className="flex flex-col sm:flex-row items-start gap-3 p-3 rounded-lg bg-white/80 dark:bg-[#0D1422]/80 border border-slate-200 dark:border-[#1E2E47]">
-                            <img
-                              src={stagedStandardized.previewDataUrl}
-                              alt="Prévia padronizada no formato SERMIG"
-                              className={
-                                stagedStandardized.profile === 'foto_sermig'
-                                  ? 'w-20 h-[100px] object-cover rounded border border-slate-300 dark:border-[#2C3F5E] bg-white shrink-0'
-                                  : 'w-20 h-24 object-contain rounded border border-slate-300 dark:border-[#2C3F5E] bg-white p-1 shrink-0'
-                              }
-                            />
-                            <div className="flex-1 min-w-0 space-y-2 text-xs">
-                              <p className="font-semibold text-[#0B1F33] dark:text-slate-100">
-                                {stagedStandardized.profile === 'foto_sermig'
-                                  ? 'Prévia Foto SERMIG (600×750 px · JPG)'
-                                  : 'Prévia PDF A4 SERMIG (colorido e legível)'}
-                              </p>
-                              {stagedStandardized.profile === 'foto_sermig' ? (
-                                <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex flex-col sm:flex-row items-start gap-4 p-3.5 rounded-lg bg-white/85 dark:bg-[#0D1422]/85 border border-slate-200 dark:border-[#1E2E47]">
+                            {stagedStandardized.profile === 'foto_sermig' ? (
+                              <div className="shrink-0 space-y-1.5">
+                                <div className="p-1.5 rounded-lg bg-[#071422] border border-slate-300 dark:border-[#2C3F5E] shadow-sm">
+                                  <img
+                                    src={
+                                      stagedShowOriginal && stagedOriginalUrl
+                                        ? stagedOriginalUrl
+                                        : stagedStandardized.previewDataUrl
+                                    }
+                                    alt={
+                                      stagedShowOriginal
+                                        ? 'Foto original enviada pelo cliente'
+                                        : 'Prévia da fotografia padronizada com fundo branco SERMIG'
+                                    }
+                                    data-sermig-preview={stagedShowOriginal ? 'original' : 'standardized'}
+                                    data-bg-mode={stagedStandardized.backgroundRemovalMode || 'original'}
+                                    className="w-36 h-[180px] object-cover rounded bg-white"
+                                  />
+                                </div>
+                                {stagedOriginalUrl && (
                                   <button
                                     type="button"
-                                    aria-pressed={stagedWhitenBg}
-                                    onClick={() => setStagedWhitenBg((v) => !v)}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                                      stagedWhitenBg
-                                        ? 'bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] border-[#0B1F33] dark:border-[#C8A236]'
-                                        : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2C3F5E]'
-                                    }`}
+                                    onClick={() => setStagedShowOriginal((v) => !v)}
+                                    className="w-full px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] transition-colors"
                                   >
-                                    <Sparkles className="w-3 h-3" />
-                                    {stagedWhitenBg ? 'Fundo Branco: Ativo' : 'Ativar Fundo Branco'}
+                                    {stagedShowOriginal ? 'Ver Fundo Branco (#FFFFFF)' : 'Comparar Original'}
                                   </button>
-                                  {stagedWhitenBg && (
-                                    <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
-                                      <span>Intensidade:</span>
+                                )}
+                              </div>
+                            ) : (
+                              <img
+                                src={stagedStandardized.previewDataUrl}
+                                alt="Prévia padronizada no formato SERMIG"
+                                className="w-24 h-32 object-contain rounded border border-slate-300 dark:border-[#2C3F5E] bg-white p-1 shrink-0"
+                              />
+                            )}
+                            <div className="flex-1 min-w-0 space-y-2.5 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-semibold text-[#0B1F33] dark:text-slate-100">
+                                  {stagedStandardized.profile === 'foto_sermig'
+                                    ? 'Prévia Foto SERMIG (600×750 px · JPG)'
+                                    : 'Prévia PDF A4 SERMIG (colorido e legível)'}
+                                </p>
+                                {stagedStandardized.profile === 'foto_sermig' && (
+                                  <span
+                                    data-bg-mode={stagedStandardized.backgroundRemovalMode || 'original'}
+                                    className="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400"
+                                  >
+                                    {stagedStandardized.backgroundRemovalMode === 'studio_ai'
+                                      ? 'IA Estúdio · #FFFFFF'
+                                      : stagedStandardized.backgroundRemovalMode === 'ai_person_cutout'
+                                        ? 'IA Local · #FFFFFF'
+                                        : stagedStandardized.backgroundRemovalMode === 'original'
+                                          ? 'Fundo Original'
+                                          : 'Ajuste de Fundo'}
+                                    {typeof stagedStandardized.borderWhitenessPct === 'number'
+                                      ? ` (${stagedStandardized.borderWhitenessPct}%)`
+                                      : ''}
+                                  </span>
+                                )}
+                              </div>
+                              {stagedStandardized.profile === 'foto_sermig' ? (
+                                <div className="space-y-2.5">
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <button
+                                      type="button"
+                                      aria-pressed={stagedWhitenBg}
+                                      onClick={() => {
+                                        setStagedShowOriginal(false);
+                                        setStagedWhitenBg((v) => !v);
+                                      }}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                                        stagedWhitenBg
+                                          ? 'bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] border-[#0B1F33] dark:border-[#C8A236]'
+                                          : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-[#2C3F5E]'
+                                      }`}
+                                    >
+                                      <Sparkles className="w-3 h-3" />
+                                      {stagedWhitenBg ? 'Remover Fundo (#FFFFFF): Ativo' : 'Ativar Remoção de Fundo'}
+                                    </button>
+                                    {stagedWhitenBg && (
+                                      <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
+                                        <span>Fundo branco:</span>
+                                        <input
+                                          type="range"
+                                          min={50}
+                                          max={100}
+                                          step={5}
+                                          value={stagedWhitenStrength}
+                                          onChange={(e) => {
+                                            setStagedShowOriginal(false);
+                                            setStagedWhitenStrength(Number(e.target.value));
+                                          }}
+                                          className="w-24 accent-[#0F3D91] dark:accent-[#C8A236]"
+                                        />
+                                        <span className="font-mono tabular-nums">{stagedWhitenStrength}%</span>
+                                      </label>
+                                    )}
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-100 dark:border-[#1E2E47]">
+                                    <label className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
+                                      <span className="flex justify-between font-medium">
+                                        <span>Zoom no rosto/ombros</span>
+                                        <span className="font-mono tabular-nums">{stagedZoom.toFixed(2)}×</span>
+                                      </span>
                                       <input
                                         type="range"
-                                        min={50}
-                                        max={100}
-                                        step={5}
-                                        value={stagedWhitenStrength}
-                                        onChange={(e) => setStagedWhitenStrength(Number(e.target.value))}
-                                        className="w-24 accent-[#0F3D91] dark:accent-[#C8A236]"
+                                        min={1}
+                                        max={1.8}
+                                        step={0.05}
+                                        value={stagedZoom}
+                                        onChange={(e) => {
+                                          setStagedShowOriginal(false);
+                                          setStagedZoom(Number(e.target.value));
+                                        }}
+                                        className="w-full accent-[#0F3D91] dark:accent-[#C8A236]"
                                       />
-                                      <span className="font-mono tabular-nums">{stagedWhitenStrength}%</span>
                                     </label>
-                                  )}
+                                    <label className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300">
+                                      <span className="flex justify-between font-medium">
+                                        <span>Altura do rosto</span>
+                                        <span className="font-mono tabular-nums">
+                                          {stagedOffsetY === 0 ? 'Centro' : `${stagedOffsetY > 0 ? '+' : ''}${Math.round(stagedOffsetY * 100)}%`}
+                                        </span>
+                                      </span>
+                                      <input
+                                        type="range"
+                                        min={-0.5}
+                                        max={0.5}
+                                        step={0.05}
+                                        value={stagedOffsetY}
+                                        onChange={(e) => {
+                                          setStagedShowOriginal(false);
+                                          setStagedOffsetY(Number(e.target.value));
+                                        }}
+                                        className="w-full accent-[#0F3D91] dark:accent-[#C8A236]"
+                                      />
+                                    </label>
+                                  </div>
                                 </div>
                               ) : (
                                 <button
@@ -1134,7 +1265,16 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                           const file = e.target.files?.[0];
                           if (file) {
                             setSelectedDocId(d.id);
-                            void executeSecureUpload(d, file);
+                            if (detectSermigDocumentProfile(d) === 'foto_sermig') {
+                              // Sempre mostra a prévia com remoção de fundo de estúdio (#FFFFFF) antes de enviar
+                              setUploadFeedback(null);
+                              setStagedFile(file);
+                              window.setTimeout(() => {
+                                uploadZoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }, 60);
+                            } else {
+                              void executeSecureUpload(d, file);
+                            }
                           }
                           e.target.value = '';
                         }}

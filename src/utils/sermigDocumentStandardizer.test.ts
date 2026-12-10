@@ -11,7 +11,9 @@ import {
   evaluateSermigPhotoCompliance,
   getSermigProfileSpec,
   isSermigPhotoDocument,
+  keepPrimaryPortraitSubject,
   orientPersonConfidenceMask,
+  refinePortraitMaskWithGuidedFilter,
   upsampleMaskBilinear,
   whitenPortraitBackgroundPixels,
 } from './sermigDocumentStandardizer';
@@ -272,3 +274,203 @@ test('compositePortraitMaskOnPureWhite removes cluttered colored backgrounds to 
   assert.ok(rgba[faceIdx] >= 185 && rgba[faceIdx] <= 205);
   assert.ok(rgba[faceIdx + 2] >= 100 && rgba[faceIdx + 2] <= 120);
 });
+
+test('keepPrimaryPortraitSubject drops detached background islands while keeping centered subject', () => {
+  const w = 30;
+  const h = 30;
+  const mask = new Float32Array(w * h);
+
+  for (let y = 1; y <= 4; y++) {
+    for (let x = 1; x <= 4; x++) {
+      mask[y * w + x] = 0.9;
+    }
+  }
+  for (let y = 8; y < h; y++) {
+    for (let x = 10; x <= 20; x++) {
+      mask[y * w + x] = 0.95;
+    }
+  }
+
+  const cleaned = keepPrimaryPortraitSubject(mask, w, h, 0.25);
+  assert.equal(cleaned[2 * w + 2], 0, 'Detached top-left background island must be removed');
+  assert.ok(cleaned[20 * w + 15] > 0.9, 'Centered portrait subject must be preserved');
+});
+
+test('refinePortraitMaskWithGuidedFilter aligns coarse mask boundary to sharp RGB edge', () => {
+  const w = 32;
+  const h = 32;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const coarseMask = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const idx = p * 4;
+      const isRight = x >= 16;
+      rgba[idx] = isRight ? 35 : 220;
+      rgba[idx + 1] = isRight ? 40 : 225;
+      rgba[idx + 2] = isRight ? 50 : 230;
+      rgba[idx + 3] = 255;
+      coarseMask[p] = x < 13 ? 0 : x > 19 ? 1 : (x - 13) / 6;
+    }
+  }
+
+  const refined = refinePortraitMaskWithGuidedFilter(rgba, coarseMask, w, h, { radius: 4, eps: 0.001 });
+  const leftEdge = refined[16 * w + 14];
+  const rightEdge = refined[16 * w + 17];
+  assert.ok(
+    rightEdge - leftEdge > 0.55,
+    `Expected sharp guided edge jump, got left=${leftEdge.toFixed(2)} right=${rightEdge.toFixed(2)}`,
+  );
+});
+
+test('compositePortraitMaskOnPureWhite studio_alpha removes green background spill halo along semi-transparent edge', () => {
+  const w = 24;
+  const h = 24;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const mask = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const idx = p * 4;
+      if (x >= 10 && x <= 18 && y >= 6 && y <= 23) {
+        mask[p] = 1.0;
+        rgba[idx] = 32;
+        rgba[idx + 1] = 44;
+        rgba[idx + 2] = 68;
+        rgba[idx + 3] = 255;
+      } else if (x === 9 && y >= 6 && y <= 23) {
+        mask[p] = 0.5;
+        rgba[idx] = 20;
+        rgba[idx + 1] = 220;
+        rgba[idx + 2] = 30;
+        rgba[idx + 3] = 255;
+      } else {
+        mask[p] = 0.0;
+        rgba[idx] = 15;
+        rgba[idx + 1] = 230;
+        rgba[idx + 2] = 25;
+        rgba[idx + 3] = 255;
+      }
+    }
+  }
+
+  compositePortraitMaskOnPureWhite(rgba, w, h, mask, { strength: 0.92, maskSource: 'studio_alpha' });
+
+  assert.equal(rgba[0], 255);
+  assert.equal(rgba[1], 255);
+  assert.equal(rgba[2], 255);
+
+  const edgeIdx = (14 * w + 9) * 4;
+  const greenExcess = rgba[edgeIdx + 1] - Math.max(rgba[edgeIdx], rgba[edgeIdx + 2]);
+  assert.ok(
+    greenExcess < 20,
+    `Green spill halo should be neutralized on edge pixel, got RGB(${rgba[edgeIdx]},${rgba[edgeIdx + 1]},${rgba[edgeIdx + 2]})`,
+  );
+});
+
+test('keepPrimaryPortraitSubject removes detached corner background islands while keeping centered subject', () => {
+  const w = 60;
+  const h = 75;
+  const mask = new Float32Array(w * h);
+
+  // Main person in center (x: 18..42, y: 15..74)
+  for (let y = 15; y < h; y++) {
+    for (let x = 18; x <= 42; x++) {
+      mask[y * w + x] = 0.96;
+    }
+  }
+  // Detached stray lamp / wall frame in top-left corner (x: 2..8, y: 2..10)
+  for (let y = 2; y <= 10; y++) {
+    for (let x = 2; x <= 8; x++) {
+      mask[y * w + x] = 0.92;
+    }
+  }
+
+  const cleaned = keepPrimaryPortraitSubject(mask, w, h, 0.42);
+  assert.equal(cleaned[5 * w + 5], 0, 'Detached corner artifact must be suppressed to 0');
+  assert.ok(cleaned[40 * w + 30] >= 0.95, 'Primary centered person must remain intact');
+});
+
+test('refinePortraitMaskWithGuidedFilter sharpens soft boundary along high-contrast RGB edge', () => {
+  const w = 40;
+  const h = 40;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const coarseMask = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const idx = p * 4;
+      // Sharp vertical RGB edge at x = 20: bright wall on left, dark blazer on right
+      const isSubject = x >= 20;
+      rgba[idx] = isSubject ? 30 : 220;
+      rgba[idx + 1] = isSubject ? 35 : 220;
+      rgba[idx + 2] = isSubject ? 45 : 225;
+      rgba[idx + 3] = 255;
+
+      // Coarse blurry mask bleeding 2px across the edge
+      coarseMask[p] = x < 18 ? 0 : x > 22 ? 1 : (x - 18) / 4;
+    }
+  }
+
+  const refined = refinePortraitMaskWithGuidedFilter(rgba, coarseMask, w, h, { radius: 4, eps: 0.002 });
+  assert.ok(refined[20 * w + 19] < 0.35, 'Background side of RGB edge should snap down toward 0');
+  assert.ok(refined[20 * w + 21] > 0.65, 'Foreground side of RGB edge should snap up toward 1');
+});
+
+test('compositePortraitMaskOnPureWhite with studio_alpha decontaminates green/colored edge halos on #FFFFFF', () => {
+  const w = 40;
+  const h = 40;
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const mask = new Float32Array(w * h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const idx = p * 4;
+      if (x >= 15 && x <= 25 && y >= 10 && y <= 39) {
+        // Opaque dark hair/blazer subject (40, 35, 30)
+        mask[p] = 1.0;
+        rgba[idx] = 40;
+        rgba[idx + 1] = 35;
+        rgba[idx + 2] = 30;
+        rgba[idx + 3] = 255;
+      } else if (x === 14 && y >= 10 && y <= 39) {
+        // Semi-transparent edge pixel heavily contaminated with bright green background spill!
+        mask[p] = 0.5;
+        rgba[idx] = 20;
+        rgba[idx + 1] = 240;
+        rgba[idx + 2] = 20;
+        rgba[idx + 3] = 255;
+      } else {
+        // Bright green background
+        mask[p] = 0.0;
+        rgba[idx] = 0;
+        rgba[idx + 1] = 255;
+        rgba[idx + 2] = 0;
+        rgba[idx + 3] = 255;
+      }
+    }
+  }
+
+  const metrics = compositePortraitMaskOnPureWhite(rgba, w, h, mask, {
+    strength: 0.92,
+    maskSource: 'studio_alpha',
+  });
+
+  // Pure white background
+  assert.equal(rgba[0], 255);
+  assert.equal(rgba[1], 255);
+  assert.equal(rgba[2], 255);
+  assert.equal(metrics.borderWhitenessPct, 100);
+
+  // Decontaminated edge pixel (x=14, y=20) should NOT retain heavy green color cast (G - R should be small!)
+  const edgeIdx = (20 * w + 14) * 4;
+  assert.ok(
+    rgba[edgeIdx + 1] - rgba[edgeIdx] < 45,
+    `Expected green halo to be decontaminated, got RGB(${rgba[edgeIdx]}, ${rgba[edgeIdx + 1]}, ${rgba[edgeIdx + 2]})`,
+  );
+});
+

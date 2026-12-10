@@ -43,6 +43,7 @@ import {
   runBatchOfficialLegalCheck,
   type SermigSourceCheckInput,
 } from './server/sermigLegalService.ts';
+import { generateStudioPortraitAlphaMask } from './server/sermigPhotoCutoutService.ts';
 import { loadFirebaseServerConfig } from './server/firebaseServerConfig.ts';
 import {
   assertPathInsideBaseDir,
@@ -440,6 +441,13 @@ const publicDiagnosticoRateLimit = createBoundedRateLimiter({
   errorMessage: 'Limite temporário de requisições de IA atingido. Aguarde alguns minutos.',
 });
 
+const photoCutoutRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxReqs: 40,
+  keyFn: (req) => (req.authUser?.uid ? `uid:${req.authUser.uid}` : `ip:${req.ip || 'anon_photo'}`),
+  errorMessage: 'Muitas solicitações de recorte de fotografia em sequência. Aguarde alguns instantes.',
+});
+
 const publicSynergyRateLimit = createBoundedRateLimiter({
   windowMs: 5 * 60 * 1000,
   maxReqs: 15,
@@ -631,8 +639,13 @@ if (fs.existsSync(MEDIAPIPE_WASM_DIR)) {
     '/assets/mediapipe/wasm',
     express.static(MEDIAPIPE_WASM_DIR, {
       maxAge: '365d',
-      setHeaders: (res) => {
+      setHeaders: (res, filePath) => {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        if (/\.wasm$/i.test(filePath)) {
+          res.setHeader('Content-Type', 'application/wasm');
+        } else if (/\.js$/i.test(filePath)) {
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        }
       },
     }),
   );
@@ -1305,6 +1318,52 @@ app.post('/api/auth/check-admin', requireAuth, (req: AuthedRequest, res: Respons
     email: req.authUser?.email || '',
   });
 });
+
+app.post(
+  '/api/sermig/remove-background',
+  optionalAuth,
+  photoCutoutRateLimit,
+  asyncRoute(async (req: AuthedRequest, res: Response) => {
+    const body = (req.body || {}) as {
+      imageBase64?: unknown;
+      targetWidth?: unknown;
+      targetHeight?: unknown;
+      width?: unknown;
+      height?: unknown;
+    };
+
+    if (typeof body.imageBase64 !== 'string' || body.imageBase64.trim().length < 32) {
+      res.status(400).json({ error: 'Envie uma imagem válida em base64 para remoção de fundo.' });
+      return;
+    }
+
+    const rawW = body.targetWidth ?? body.width;
+    const rawH = body.targetHeight ?? body.height;
+    const parsedW = typeof rawW === 'number' && Number.isFinite(rawW) ? rawW : undefined;
+    const parsedH = typeof rawH === 'number' && Number.isFinite(rawH) ? rawH : undefined;
+
+    try {
+      const result = await generateStudioPortraitAlphaMask({
+        imageBase64: body.imageBase64,
+        targetWidth: parsedW,
+        targetHeight: parsedH,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        ...result,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Não foi possível concluir a remoção de fundo de estúdio.';
+      console.warn('[SERMIG Cutout API] Falha ao remover fundo:', message);
+      const status = /inválid|limite|obrigatóri/i.test(message) ? 400 : 422;
+      res.status(status).json({ error: message });
+    }
+  }),
+);
 
 app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: Response) => {
   if (req.authUser?.status === 'inativo') {

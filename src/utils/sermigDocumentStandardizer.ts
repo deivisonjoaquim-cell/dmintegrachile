@@ -641,10 +641,297 @@ export function upsampleMaskBilinear(
 }
 
 /**
+ * Connected-component cleanup for portrait masks: keeps the primary centered
+ * person silhouette and removes small disconnected floating background artifacts
+ * (desk corners, lamps, plants, chairs, wall frames) while preserving soft edges
+ * adjacent to the kept subject.
+ */
+export function keepPrimaryPortraitSubject(
+  mask: Float32Array,
+  width: number,
+  height: number,
+  threshold = 0.42,
+): Float32Array {
+  const total = width * height;
+  if (total === 0 || mask.length < total) return mask;
+
+  const labels = new Int32Array(total);
+  const queue = new Int32Array(total);
+  const compAreas: number[] = [0];
+  const compCenterHits: number[] = [0];
+  const compBottomHits: number[] = [0];
+  let nextLabel = 0;
+
+  const cxMin = Math.floor(width * 0.22);
+  const cxMax = Math.ceil(width * 0.78);
+  const cyMin = Math.floor(height * 0.14);
+  const cyMax = Math.ceil(height * 0.92);
+  const bottomMinY = Math.floor(height * 0.65);
+
+  for (let p = 0; p < total; p++) {
+    if (mask[p] < threshold || labels[p] !== 0) continue;
+    nextLabel++;
+    let head = 0;
+    let tail = 0;
+    labels[p] = nextLabel;
+    queue[tail++] = p;
+
+    let area = 0;
+    let centerHits = 0;
+    let bottomHits = 0;
+
+    while (head < tail) {
+      const curr = queue[head++];
+      area++;
+      const x = curr % width;
+      const y = (curr - x) / width;
+      if (x >= cxMin && x <= cxMax && y >= cyMin && y <= cyMax) centerHits++;
+      if (y >= bottomMinY && x >= cxMin && x <= cxMax) bottomHits++;
+
+      if (x > 0) {
+        const n = curr - 1;
+        if (labels[n] === 0 && mask[n] >= threshold) {
+          labels[n] = nextLabel;
+          queue[tail++] = n;
+        }
+      }
+      if (x + 1 < width) {
+        const n = curr + 1;
+        if (labels[n] === 0 && mask[n] >= threshold) {
+          labels[n] = nextLabel;
+          queue[tail++] = n;
+        }
+      }
+      if (y > 0) {
+        const n = curr - width;
+        if (labels[n] === 0 && mask[n] >= threshold) {
+          labels[n] = nextLabel;
+          queue[tail++] = n;
+        }
+      }
+      if (y + 1 < height) {
+        const n = curr + width;
+        if (labels[n] === 0 && mask[n] >= threshold) {
+          labels[n] = nextLabel;
+          queue[tail++] = n;
+        }
+      }
+    }
+
+    compAreas.push(area);
+    compCenterHits.push(centerHits);
+    compBottomHits.push(bottomHits);
+  }
+
+  if (nextLabel <= 1) {
+    return mask;
+  }
+
+  // Score each component favoring large, centrally located portrait silhouettes
+  let bestLabel = 1;
+  let bestScore = -1;
+  for (let lbl = 1; lbl <= nextLabel; lbl++) {
+    const area = compAreas[lbl];
+    const centerRatio = area > 0 ? compCenterHits[lbl] / area : 0;
+    const bottomBonus = compBottomHits[lbl] > 0 ? 1.15 : 1.0;
+    const score = area * (0.4 + 2.6 * centerRatio) * bottomBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestLabel = lbl;
+    }
+  }
+
+  const bestArea = compAreas[bestLabel];
+  const keepLabel = new Uint8Array(nextLabel + 1);
+  keepLabel[bestLabel] = 1;
+  // Keep any secondary large central torso/shoulder fragment (>= 28% of primary area)
+  for (let lbl = 1; lbl <= nextLabel; lbl++) {
+    if (lbl === bestLabel) continue;
+    if (compAreas[lbl] >= bestArea * 0.28 && compCenterHits[lbl] > compAreas[lbl] * 0.25) {
+      keepLabel[lbl] = 1;
+    }
+  }
+
+  // Build 4-px dilated halo around kept components so delicate hair strands adjacent
+  // to the head/shoulders retain their exact soft alpha values.
+  const nearKept = new Uint8Array(total);
+  const dilateRadius = Math.max(2, Math.min(6, Math.round(width / 120)));
+  const rowKept = new Uint8Array(total);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let lastKeptX = -9999;
+    for (let x = 0; x < width; x++) {
+      if (keepLabel[labels[row + x]]) lastKeptX = x;
+      if (x - lastKeptX <= dilateRadius) rowKept[row + x] = 1;
+    }
+    lastKeptX = 999999;
+    for (let x = width - 1; x >= 0; x--) {
+      if (keepLabel[labels[row + x]]) lastKeptX = x;
+      if (lastKeptX - x <= dilateRadius) rowKept[row + x] = 1;
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let lastKeptY = -9999;
+    for (let y = 0; y < height; y++) {
+      const idx = y * width + x;
+      if (rowKept[idx]) lastKeptY = y;
+      if (y - lastKeptY <= dilateRadius) nearKept[idx] = 1;
+    }
+    lastKeptY = 999999;
+    for (let y = height - 1; y >= 0; y--) {
+      const idx = y * width + x;
+      if (rowKept[idx]) lastKeptY = y;
+      if (lastKeptY - y <= dilateRadius) nearKept[idx] = 1;
+    }
+  }
+
+  const cleaned = new Float32Array(total);
+  for (let p = 0; p < total; p++) {
+    const lbl = labels[p];
+    if (lbl !== 0) {
+      cleaned[p] = keepLabel[lbl] ? mask[p] : 0;
+    } else {
+      cleaned[p] = nearKept[p] ? mask[p] : 0;
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Fast O(N) separable box mean used by the Guided Image Filter.
+ */
+function boxMeanFloat(
+  src: Float32Array,
+  width: number,
+  height: number,
+  radius: number,
+): Float32Array {
+  const total = width * height;
+  const tmp = new Float32Array(total);
+  const out = new Float32Array(total);
+
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let acc = 0;
+    let count = 0;
+    const initEnd = Math.min(width - 1, radius);
+    for (let x = 0; x <= initEnd; x++) {
+      acc += src[row + x];
+      count++;
+    }
+    for (let x = 0; x < width; x++) {
+      if (x > 0) {
+        const addX = x + radius;
+        if (addX < width) {
+          acc += src[row + addX];
+          count++;
+        }
+        const remX = x - radius - 1;
+        if (remX >= 0) {
+          acc -= src[row + remX];
+          count--;
+        }
+      }
+      tmp[row + x] = acc / count;
+    }
+  }
+
+  for (let x = 0; x < width; x++) {
+    let acc = 0;
+    let count = 0;
+    const initEnd = Math.min(height - 1, radius);
+    for (let y = 0; y <= initEnd; y++) {
+      acc += tmp[y * width + x];
+      count++;
+    }
+    for (let y = 0; y < height; y++) {
+      if (y > 0) {
+        const addY = y + radius;
+        if (addY < height) {
+          acc += tmp[addY * width + x];
+          count++;
+        }
+        const remY = y - radius - 1;
+        if (remY >= 0) {
+          acc -= tmp[remY * width + x];
+          count--;
+        }
+      }
+      out[y * width + x] = acc / count;
+    }
+  }
+  return out;
+}
+
+/**
+ * Fast O(N) Guided Image Filter (He, Sun & Tang) that aligns a coarse low-resolution
+ * neural segmentation mask razor-sharp onto the exact full-resolution RGB edges
+ * (hair, ears, glasses, collar, shoulders) without introducing blur halos.
+ */
+export function refinePortraitMaskWithGuidedFilter(
+  rgba: Uint8ClampedArray,
+  mask: Float32Array,
+  width: number,
+  height: number,
+  options?: {
+    radius?: number;
+    eps?: number;
+  },
+): Float32Array {
+  const total = width * height;
+  if (total === 0 || rgba.length < total * 4 || mask.length < total) {
+    return mask;
+  }
+
+  const radius = Math.max(2, Math.min(12, Math.round(options?.radius ?? Math.max(3, width / 96))));
+  const eps = options?.eps ?? 0.0025;
+
+  const I = new Float32Array(total);
+  const II = new Float32Array(total);
+  const Ip = new Float32Array(total);
+
+  for (let p = 0; p < total; p++) {
+    const idx = p * 4;
+    const gray = (0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2]) / 255;
+    const m = mask[p];
+    I[p] = gray;
+    II[p] = gray * gray;
+    Ip[p] = gray * m;
+  }
+
+  const meanI = boxMeanFloat(I, width, height, radius);
+  const meanP = boxMeanFloat(mask, width, height, radius);
+  const meanII = boxMeanFloat(II, width, height, radius);
+  const meanIp = boxMeanFloat(Ip, width, height, radius);
+
+  const a = new Float32Array(total);
+  const b = new Float32Array(total);
+
+  for (let p = 0; p < total; p++) {
+    const varI = Math.max(0, meanII[p] - meanI[p] * meanI[p]);
+    const covIp = meanIp[p] - meanI[p] * meanP[p];
+    const ap = covIp / (varI + eps);
+    a[p] = ap;
+    b[p] = meanP[p] - ap * meanI[p];
+  }
+
+  const meanA = boxMeanFloat(a, width, height, radius);
+  const meanB = boxMeanFloat(b, width, height, radius);
+
+  const refined = new Float32Array(total);
+  for (let p = 0; p < total; p++) {
+    const val = meanA[p] * I[p] + meanB[p];
+    refined[p] = val <= 0 ? 0 : val >= 1 ? 1 : val;
+  }
+  return refined;
+}
+
+/**
  * Composites a portrait RGBA buffer onto 100% pure studio white (`#FFFFFF`) using an
- * ML person-probability mask (`1.0` = person, `0.0` = background), completely removing
- * cluttered backgrounds while preserving 100% of the subject's real facial pixels and
- * eliminating dark/colored fringe halos around hair and shoulders.
+ * AI person-probability / continuous alpha matte (`1.0` = person, `0.0` = background),
+ * completely removing cluttered backgrounds while preserving 100% of the subject's real
+ * facial pixels, removing disconnected background artifacts, and applying foreground
+ * color decontamination so dark/colored background fringes never halo hair or shoulders.
  */
 export function compositePortraitMaskOnPureWhite(
   rgba: Uint8ClampedArray,
@@ -653,6 +940,7 @@ export function compositePortraitMaskOnPureWhite(
   personMask: Float32Array,
   options?: {
     strength?: number;
+    maskSource?: 'studio_alpha' | 'coarse_neural';
   },
 ): PortraitBackgroundResult {
   const total = width * height;
@@ -661,71 +949,145 @@ export function compositePortraitMaskOnPureWhite(
   }
 
   const strength = Math.max(0, Math.min(1, options?.strength ?? 0.92));
+  const maskSource = options?.maskSource ?? 'coarse_neural';
 
-  // 1-pass separable box smooth (radius 1) to eliminate micro-jaggies on hair/shoulder edges
-  const smoothMask = new Float32Array(total);
-  const tmpMask = new Float32Array(total);
-  for (let y = 0; y < height; y++) {
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      const xm = x > 0 ? x - 1 : 0;
-      const xp = x < width - 1 ? x + 1 : width - 1;
-      tmpMask[row + x] = (personMask[row + xm] + personMask[row + x] * 2 + personMask[row + xp]) * 0.25;
-    }
-  }
-  for (let y = 0; y < height; y++) {
-    const ym = y > 0 ? y - 1 : 0;
-    const yp = y < height - 1 ? y + 1 : height - 1;
-    const row = y * width;
-    for (let x = 0; x < width; x++) {
-      smoothMask[row + x] = (tmpMask[ym * width + x] + tmpMask[row + x] * 2 + tmpMask[yp * width + x]) * 0.25;
-    }
+  // 1. Drop floating background islands (desk edges, wall frames, chairs) keeping primary person
+  let workingMask = keepPrimaryPortraitSubject(personMask, width, height, 0.42);
+
+  // 2. For coarse 256x256 client neural masks, snap edges razor-sharp onto full-res RGB via
+  //    Guided Filter. For studio full-res alpha mattes (ISNet), keep fine hair detail intact.
+  if (maskSource === 'coarse_neural') {
+    const guided = refinePortraitMaskWithGuidedFilter(rgba, workingMask, width, height, {
+      radius: Math.max(3, Math.min(8, Math.round(width / 100))),
+      eps: 0.0022,
+    });
+    workingMask = guided;
   }
 
-  const lowCut = 0.22 + strength * 0.24;
-  const highCut = Math.min(0.92, lowCut + 0.30);
+  // 3. Map probability/alpha cleanly to final foreground opacity `fgAlphaBuf`
+  const lowCut =
+    maskSource === 'studio_alpha'
+      ? Math.max(0.03, Math.min(0.24, 0.04 + strength * 0.14))
+      : 0.22 + strength * 0.24;
+  const highCut =
+    maskSource === 'studio_alpha'
+      ? Math.min(0.96, lowCut + 0.62)
+      : Math.min(0.92, lowCut + 0.30);
   const span = Math.max(0.05, highCut - lowCut);
 
+  const fgAlphaBuf = new Float32Array(total);
+  for (let p = 0; p < total; p++) {
+    const prob = workingMask[p];
+    if (prob <= lowCut) {
+      fgAlphaBuf[p] = 0;
+    } else if (prob >= highCut) {
+      fgAlphaBuf[p] = 1;
+    } else {
+      const t = (prob - lowCut) / span;
+      fgAlphaBuf[p] = maskSource === 'studio_alpha' ? t : t * t * (3 - 2 * t);
+    }
+  }
+
+  // Snapshot original RGB so edge color decontamination reads clean untouched foreground colors
+  const origRgb = new Uint8ClampedArray(total * 3);
+  for (let p = 0; p < total; p++) {
+    const i4 = p * 4;
+    const i3 = p * 3;
+    origRgb[i3] = rgba[i4];
+    origRgb[i3 + 1] = rgba[i4 + 1];
+    origRgb[i3 + 2] = rgba[i4 + 2];
+  }
+
+  const decontamRadius = Math.max(2, Math.min(4, Math.round(width / 160)));
   let bgPixels = 0;
   let subjectLumaSum = 0;
   let subjectPixels = 0;
 
-  for (let p = 0; p < total; p++) {
-    const idx = p * 4;
-    const prob = smoothMask[p];
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const p = row + x;
+      const idx = p * 4;
+      const fgAlpha = fgAlphaBuf[p];
 
-    if (prob <= lowCut) {
-      rgba[idx] = 255;
-      rgba[idx + 1] = 255;
-      rgba[idx + 2] = 255;
-      rgba[idx + 3] = 255;
-      bgPixels++;
-    } else if (prob >= highCut) {
-      const r = rgba[idx];
-      const g = rgba[idx + 1];
-      const b = rgba[idx + 2];
-      rgba[idx] = Math.min(255, Math.round(r * 1.02 + 2));
-      rgba[idx + 1] = Math.min(255, Math.round(g * 1.02 + 2));
-      rgba[idx + 2] = Math.min(255, Math.round(b * 1.02 + 2));
-      rgba[idx + 3] = 255;
-      subjectLumaSum += 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
-      subjectPixels++;
-    } else {
-      const t = (prob - lowCut) / span;
-      const fgAlpha = t * t * (3 - 2 * t);
-      const spillLift = (1 - fgAlpha) * 18;
-      const fr = Math.min(255, rgba[idx] + spillLift);
-      const fg = Math.min(255, rgba[idx + 1] + spillLift);
-      const fb = Math.min(255, rgba[idx + 2] + spillLift);
-      rgba[idx] = Math.round(fr * fgAlpha + 255 * (1 - fgAlpha));
-      rgba[idx + 1] = Math.round(fg * fgAlpha + 255 * (1 - fgAlpha));
-      rgba[idx + 2] = Math.round(fb * fgAlpha + 255 * (1 - fgAlpha));
-      rgba[idx + 3] = 255;
-      if (fgAlpha < 0.5) {
+      if (fgAlpha <= 0.004) {
+        // 100% Pure SERMIG studio white (#FFFFFF)
+        rgba[idx] = 255;
+        rgba[idx + 1] = 255;
+        rgba[idx + 2] = 255;
+        rgba[idx + 3] = 255;
         bgPixels++;
-      } else {
+      } else if (fgAlpha >= 0.996) {
+        const i3 = p * 3;
+        const r = origRgb[i3];
+        const g = origRgb[i3 + 1];
+        const b = origRgb[i3 + 2];
+        // Very subtle neutral studio exposure lift without distorting natural skin tones
+        rgba[idx] = Math.min(255, Math.round(r * 1.015 + 1.5));
+        rgba[idx + 1] = Math.min(255, Math.round(g * 1.015 + 1.5));
+        rgba[idx + 2] = Math.min(255, Math.round(b * 1.015 + 1.5));
+        rgba[idx + 3] = 255;
         subjectLumaSum += 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
         subjectPixels++;
+      } else {
+        // Foreground Color Decontamination:
+        // Semi-transparent hair/shoulder pixels contain blended original background color.
+        // Sample nearby opaque foreground pixels (fgAlpha >= 0.92) to recover pure subject
+        // color before compositing onto pure #FFFFFF — completely eliminates colored/dark halos!
+        let sumR = 0;
+        let sumG = 0;
+        let sumB = 0;
+        let wSum = 0;
+
+        const y0 = Math.max(0, y - decontamRadius);
+        const y1 = Math.min(height - 1, y + decontamRadius);
+        const x0 = Math.max(0, x - decontamRadius);
+        const x1 = Math.min(width - 1, x + decontamRadius);
+
+        for (let ny = y0; ny <= y1; ny++) {
+          const nRow = ny * width;
+          for (let nx = x0; nx <= x1; nx++) {
+            const np = nRow + nx;
+            const nAlpha = fgAlphaBuf[np];
+            if (nAlpha >= 0.9) {
+              const distSq = (nx - x) * (nx - x) + (ny - y) * (ny - y);
+              const w = nAlpha / (1 + distSq * 0.5);
+              const ni3 = np * 3;
+              sumR += origRgb[ni3] * w;
+              sumG += origRgb[ni3 + 1] * w;
+              sumB += origRgb[ni3 + 2] * w;
+              wSum += w;
+            }
+          }
+        }
+
+        const i3 = p * 3;
+        let fr = origRgb[i3];
+        let fg = origRgb[i3 + 1];
+        let fb = origRgb[i3 + 2];
+
+        if (wSum > 0) {
+          const cleanR = sumR / wSum;
+          const cleanG = sumG / wSum;
+          const cleanB = sumB / wSum;
+          // Studio-grade foreground decontamination on semi-transparent boundary pixels
+          const decontamMix = Math.min(0.96, 0.4 + (1 - fgAlpha) * 0.85);
+          fr = fr * (1 - decontamMix) + cleanR * decontamMix;
+          fg = fg * (1 - decontamMix) + cleanG * decontamMix;
+          fb = fb * (1 - decontamMix) + cleanB * decontamMix;
+        }
+
+        rgba[idx] = Math.min(255, Math.max(0, Math.round(fr * fgAlpha + 255 * (1 - fgAlpha))));
+        rgba[idx + 1] = Math.min(255, Math.max(0, Math.round(fg * fgAlpha + 255 * (1 - fgAlpha))));
+        rgba[idx + 2] = Math.min(255, Math.max(0, Math.round(fb * fgAlpha + 255 * (1 - fgAlpha))));
+        rgba[idx + 3] = 255;
+
+        if (fgAlpha < 0.5) {
+          bgPixels++;
+        } else {
+          subjectLumaSum += 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
+          subjectPixels++;
+        }
       }
     }
   }
@@ -735,7 +1097,7 @@ export function compositePortraitMaskOnPureWhite(
   for (let x = 0; x < width; x += Math.max(1, Math.floor(width / 40))) {
     const idx = x * 4;
     totalBorderCount++;
-    if (rgba[idx] >= 240 && rgba[idx + 1] >= 240 && rgba[idx + 2] >= 240) {
+    if (rgba[idx] >= 245 && rgba[idx + 1] >= 245 && rgba[idx + 2] >= 245) {
       whiteBorderCount++;
     }
   }
@@ -743,7 +1105,7 @@ export function compositePortraitMaskOnPureWhite(
     for (const x of [0, width - 1]) {
       const idx = (y * width + x) * 4;
       totalBorderCount++;
-      if (rgba[idx] >= 240 && rgba[idx + 1] >= 240 && rgba[idx + 2] >= 240) {
+      if (rgba[idx] >= 245 && rgba[idx + 1] >= 245 && rgba[idx + 2] >= 245) {
         whiteBorderCount++;
       }
     }

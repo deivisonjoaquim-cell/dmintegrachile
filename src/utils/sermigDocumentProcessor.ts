@@ -17,7 +17,11 @@ import {
   type SermigComplianceReport,
   type SermigDocumentProfile,
 } from './sermigDocumentStandardizer';
-import { segmentPortraitPersonMask } from './sermigPortraitSegmenter';
+import {
+  segmentPortraitPersonMask,
+  type PortraitMaskSource,
+  type PortraitSegmentationEngine,
+} from './sermigPortraitSegmenter';
 
 export interface StandardizedSermigPhotoResult {
   profile: 'foto_sermig';
@@ -30,7 +34,7 @@ export interface StandardizedSermigPhotoResult {
   borderWhitenessPct: number;
   backgroundCoveragePct: number;
   avgSubjectLuma: number;
-  backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original';
+  backgroundRemovalMode: 'studio_ai' | 'ai_person_cutout' | 'wall_whitening' | 'original';
   compliance: SermigComplianceReport;
 }
 
@@ -96,6 +100,8 @@ function drawRotatedSourceToCanvas(
 let cachedPortraitMask: {
   key: string;
   personMask: Float32Array;
+  maskSource: PortraitMaskSource;
+  engine: PortraitSegmentationEngine;
 } | null = null;
 
 function buildPortraitMaskCacheKey(
@@ -170,38 +176,49 @@ export async function standardizeSermigPhotoFromVisualSource(
     backgroundCoveragePct: 0,
     avgSubjectLuma: 128,
   };
-  let backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original' =
+  let backgroundRemovalMode: 'studio_ai' | 'ai_person_cutout' | 'wall_whitening' | 'original' =
     whitenEnabled && strength > 0 ? 'wall_whitening' : 'original';
 
   try {
     if (whitenEnabled && strength > 0) {
       const cacheKey = buildPortraitMaskCacheKey(source, rotationDeg, zoom, offsetX, offsetY);
-      let personMask: Float32Array | null =
-        cacheKey && cachedPortraitMask?.key === cacheKey ? cachedPortraitMask.personMask : null;
+      let cachedEntry = cacheKey && cachedPortraitMask?.key === cacheKey ? cachedPortraitMask : null;
 
-      if (!personMask) {
+      if (!cachedEntry) {
         const segmented = await segmentPortraitPersonMask(outCanvas);
         if (
           segmented &&
           segmented.personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT
         ) {
-          personMask = segmented.personMask;
+          cachedEntry = {
+            key: cacheKey || '',
+            personMask: segmented.personMask,
+            maskSource: segmented.maskSource,
+            engine: segmented.engine,
+          };
           if (cacheKey) {
-            cachedPortraitMask = { key: cacheKey, personMask };
+            cachedPortraitMask = cachedEntry;
           }
         }
       }
 
       const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
-      if (personMask && personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT) {
+      if (
+        cachedEntry &&
+        cachedEntry.personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT
+      ) {
         metrics = compositePortraitMaskOnPureWhite(
           imgData.data,
           SERMIG_PHOTO_TARGET_WIDTH,
           SERMIG_PHOTO_TARGET_HEIGHT,
-          personMask,
-          { strength },
+          cachedEntry.personMask,
+          {
+            strength,
+            maskSource: cachedEntry.maskSource,
+          },
         );
-        backgroundRemovalMode = 'ai_person_cutout';
+        backgroundRemovalMode =
+          cachedEntry.engine === 'studio_isnet_server' ? 'studio_ai' : 'ai_person_cutout';
       } else {
         metrics = whitenPortraitBackgroundPixels(
           imgData.data,

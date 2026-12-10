@@ -160,6 +160,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
   const [standardizedOutput, setStandardizedOutput] = useState<StandardizedSermigOutput | null>(null);
   const [profileVaultScan, setProfileVaultScan] = useState<CompressedScanResult | null>(null);
   const [processingScan, setProcessingScan] = useState(false);
+  const [showOriginalPreview, setShowOriginalPreview] = useState(false);
 
   // Form metadata
   const [docType, setDocType] = useState<IdentityDocumentType>(resolvedInitialDocType);
@@ -472,6 +473,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
       setCropToGuide(true);
       setPhotoZoom(1.0);
       setPhotoOffsetY(0);
+      setShowOriginalPreview(false);
       setRawSourceDataUrl(rawUrl);
       setStep('review');
     } catch (err) {
@@ -482,6 +484,8 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
   const handlePickDeviceFile = async (file: File) => {
     setCameraError(null);
     setSaveError(null);
+    setShowOriginalPreview(false);
+    setShowOriginalPreview(false);
     if (!file.type || !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type.toLowerCase())) {
       setCameraError('Selecione uma imagem válida nos formatos JPG, PNG ou WEBP.');
       return;
@@ -505,6 +509,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
       setCropToGuide(false);
       setPhotoZoom(1.0);
       setPhotoOffsetY(0);
+      setShowOriginalPreview(false);
       setRawSourceDataUrl(dataUrl);
       setStep('review');
     } catch (err) {
@@ -518,6 +523,7 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
     setStandardizedOutput(null);
     setProfileVaultScan(null);
     setSaveError(null);
+    setShowOriginalPreview(false);
     setStep('capture');
     void startCameraStream(facingMode);
   };
@@ -984,25 +990,58 @@ export const CameraDocumentScannerModal: React.FC<CameraDocumentScannerModalProp
                     </div>
                   ) : standardizedOutput ? (
                     isPhotoMode ? (
-                      <div className="relative bg-white p-1.5 rounded-lg shadow-xl border border-white/25">
-                        <img
-                          src={standardizedOutput.previewDataUrl}
-                          alt="Prévia da fotografia padronizada SERMIG"
-                          className="h-[260px] w-[208px] object-cover rounded"
-                        />
-                        <span
-                          data-bg-mode={
-                            standardizedOutput.profile === 'foto_sermig'
-                              ? standardizedOutput.backgroundRemovalMode
-                              : 'original'
-                          }
-                          className="absolute bottom-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#071422]/85 text-[10px] font-mono text-white whitespace-nowrap"
-                        >
-                          {standardizedOutput.profile === 'foto_sermig' &&
-                          standardizedOutput.backgroundRemovalMode === 'ai_person_cutout'
-                            ? 'Fundo Removido por IA (#FFFFFF) · 600×750'
-                            : '600×750 px · JPG SERMIG'}
-                        </span>
+                      <div className="flex flex-col items-center gap-2.5">
+                        <div className="relative bg-white p-1.5 rounded-lg shadow-xl border border-white/25">
+                          <img
+                            src={
+                              showOriginalPreview && rawSourceDataUrl
+                                ? rawSourceDataUrl
+                                : standardizedOutput.previewDataUrl
+                            }
+                            alt={
+                              showOriginalPreview
+                                ? 'Fotografia original antes da remoção de fundo'
+                                : 'Prévia da fotografia padronizada SERMIG'
+                            }
+                            data-sermig-preview={showOriginalPreview ? 'original' : 'standardized'}
+                            data-bg-mode={
+                              standardizedOutput.profile === 'foto_sermig'
+                                ? standardizedOutput.backgroundRemovalMode
+                                : 'original'
+                            }
+                            className="h-[260px] w-[208px] object-cover rounded"
+                          />
+                          <span
+                            data-bg-mode={
+                              standardizedOutput.profile === 'foto_sermig'
+                                ? standardizedOutput.backgroundRemovalMode
+                                : 'original'
+                            }
+                            className="absolute bottom-3 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#071422]/85 text-[10px] font-mono text-white whitespace-nowrap"
+                          >
+                            {showOriginalPreview
+                              ? 'Original (antes do recorte)'
+                              : standardizedOutput.profile === 'foto_sermig' &&
+                                  standardizedOutput.backgroundRemovalMode === 'studio_ai'
+                                ? 'IA Estúdio (#FFFFFF) · 600×750'
+                                : standardizedOutput.profile === 'foto_sermig' &&
+                                    standardizedOutput.backgroundRemovalMode === 'ai_person_cutout'
+                                  ? 'Fundo Removido por IA (#FFFFFF) · 600×750'
+                                  : standardizedOutput.profile === 'foto_sermig' &&
+                                      standardizedOutput.backgroundRemovalMode === 'wall_whitening'
+                                    ? 'Ajuste Fundo Claro · 600×750'
+                                    : '600×750 px · JPG SERMIG'}
+                          </span>
+                        </div>
+                        {rawSourceDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setShowOriginalPreview((v) => !v)}
+                            className="px-3 py-1 rounded-md bg-white/15 hover:bg-white/25 border border-white/20 text-[11px] font-semibold text-white transition-colors"
+                          >
+                            {showOriginalPreview ? 'Ver Fundo Branco (#FFFFFF)' : 'Comparar Original'}
+                          </button>
+                        )}
                       </div>
                     ) : (
                       <div className="relative bg-white p-2 rounded-lg shadow-xl border border-white/25">

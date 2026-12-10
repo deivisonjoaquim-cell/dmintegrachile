@@ -91,6 +91,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/uploads\//,
+            /^\/assets\/mediapipe\//,
             /^\/sitemap\.xml$/,
             /^\/robots\.txt$/,
             /firebase-messaging-sw\.js$/,
