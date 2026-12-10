@@ -9,7 +9,7 @@ import {
 } from './aiTelemetryAndRetry.ts';
 
 export const DEFAULT_GEMINI_PRIMARY_MODEL = 'gemini-4-hydrogen';
-export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 export const MSG_AI_HIGH_DEMAND =
   'Rascunho estruturado pelas regras SERMIG/BCN enquanto a IA está com alta demanda. Você pode tentar novamente em instantes.';
@@ -208,7 +208,8 @@ export async function callOpenAiCompatibleProvider<T extends Record<string, unkn
   }
 }
 
-const RETIRED_GEMINI_MODEL_RE = /^gemini-(?:1(?:\.\d+)?|2(?:\.\d+)?|pro|pro-vision)(?:-|$)/i;
+const RETIRED_GEMINI_MODEL_RE =
+  /^gemini-(?:1(?:\.\d+)?|2(?:\.\d+)?|3\.1-flash-lite$|pro|pro-vision)(?:-|$)/i;
 
 export function resolveGeminiModelFromEnv(raw: string | undefined, defaultModel: string): string {
   if (typeof raw !== 'string') return defaultModel;
@@ -218,7 +219,7 @@ export function resolveGeminiModelFromEnv(raw: string | undefined, defaultModel:
     .trim()
     .replace(/^models\//i, '');
   if (!cleaned) return defaultModel;
-  // Reject pure numbers (e.g. accidental timeout value like "30000"), booleans, whitespace, or invalid chars
+  // Silently reject pure numbers (e.g. accidental timeout value like "30000"), booleans, whitespace, or retired models
   if (
     /^\d+$/.test(cleaned) ||
     /^(true|false|null|undefined|none)$/i.test(cleaned) ||
@@ -226,7 +227,6 @@ export function resolveGeminiModelFromEnv(raw: string | undefined, defaultModel:
     /^MY_/i.test(cleaned) ||
     RETIRED_GEMINI_MODEL_RE.test(cleaned)
   ) {
-    console.warn(`[Gemini] Valor inválido ou obsoleto para modelo ("${cleaned}"); usando padrão "${defaultModel}".`);
     return defaultModel;
   }
   return cleaned;
@@ -252,7 +252,7 @@ export function getEffectiveRuntimeConfig(
 ): GeminiRuntimeConfig & { maxWallClockMs: number } {
   if (isVercelEnv && !hasExplicitOverride) {
     // Alinhado ao maxDuration: 60s configurado em vercel.json para api/index.ts,
-    // garantindo folga real para o modelo principal (gemini-4-hydrogen) e failover (gemini-3.1-flash-lite).
+    // garantindo folga real para o modelo principal (gemini-4-hydrogen) e failover (gemini-3.5-flash-lite).
     return {
       ...runtime,
       timeoutMs: Math.min(runtime.timeoutMs, 22000),
@@ -296,7 +296,6 @@ export function resolveBoundedIntEnv(
   if (!trimmed) return defaultValue;
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < min || parsed > max) {
-    console.warn(`[Gemini] Valor inválido para ${envName} ("${trimmed}"); usando padrão ${defaultValue}.`);
     return defaultValue;
   }
   return parsed;

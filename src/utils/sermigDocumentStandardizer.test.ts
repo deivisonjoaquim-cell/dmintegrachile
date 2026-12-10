@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSermigStandardizedFilename,
+  compositePortraitMaskOnPureWhite,
   computeDocumentGuideCropRect,
   computePortraitCropRect,
   detectSermigDocumentProfile,
@@ -10,6 +11,8 @@ import {
   evaluateSermigPhotoCompliance,
   getSermigProfileSpec,
   isSermigPhotoDocument,
+  orientPersonConfidenceMask,
+  upsampleMaskBilinear,
   whitenPortraitBackgroundPixels,
 } from './sermigDocumentStandardizer';
 
@@ -206,4 +209,66 @@ test('buildSermigStandardizedFilename outputs clean SERMIG .jpg and .pdf filenam
     ),
     'Conjuge_Certificado_de_Antecedentes_Criminais_PF.pdf',
   );
+});
+
+test('orientPersonConfidenceMask automatically corrects inverted background-channel masks', () => {
+  const w = 20;
+  const h = 20;
+  const inverted = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inCenter = x >= 6 && x <= 14 && y >= 5 && y <= 14;
+      inverted[y * w + x] = inCenter ? 0.05 : 0.96;
+    }
+  }
+  const oriented = orientPersonConfidenceMask(inverted, w, h);
+  assert.ok(oriented[0] < 0.1, 'Corner background should orient near 0.0');
+  assert.ok(oriented[10 * w + 10] > 0.9, 'Center person should orient near 1.0');
+});
+
+test('upsampleMaskBilinear smoothly interpolates segmentation mask to portrait dimensions', () => {
+  const src = new Float32Array([0, 0, 1, 1]);
+  const dst = upsampleMaskBilinear(src, 2, 2, 4, 4);
+  assert.equal(dst.length, 16);
+  assert.ok(dst[0] < 0.2, 'Top row should stay near 0');
+  assert.ok(dst[15] > 0.8, 'Bottom row should stay near 1');
+});
+
+test('compositePortraitMaskOnPureWhite removes cluttered colored backgrounds to pure #FFFFFF while keeping face untouched', () => {
+  const width = 40;
+  const height = 50;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const mask = new Float32Array(width * height);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      const idx = p * 4;
+      const isPerson = x >= 12 && x <= 28 && y >= 12 && y <= 49;
+      if (isPerson) {
+        mask[p] = 0.98;
+        rgba[idx] = 188;
+        rgba[idx + 1] = 136;
+        rgba[idx + 2] = 104;
+        rgba[idx + 3] = 255;
+      } else {
+        mask[p] = 0.02;
+        rgba[idx] = (x * 17) % 140;
+        rgba[idx + 1] = 40 + ((y * 13) % 120);
+        rgba[idx + 2] = 25 + (((x + y) * 19) % 130);
+        rgba[idx + 3] = 255;
+      }
+    }
+  }
+
+  const metrics = compositePortraitMaskOnPureWhite(rgba, width, height, mask, { strength: 0.92 });
+
+  assert.equal(rgba[0], 255);
+  assert.equal(rgba[1], 255);
+  assert.equal(rgba[2], 255);
+  assert.equal(metrics.borderWhitenessPct, 100);
+
+  const faceIdx = (25 * width + 20) * 4;
+  assert.ok(rgba[faceIdx] >= 185 && rgba[faceIdx] <= 205);
+  assert.ok(rgba[faceIdx + 2] >= 100 && rgba[faceIdx + 2] <= 120);
 });

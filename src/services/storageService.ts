@@ -85,6 +85,7 @@ export async function uploadClientDocumentSecure(params: {
   params.onProgress?.(20);
   const uploadRes = await uploadFileToServer(preparedFile, {
     preserveFormat: sermigProfile === 'foto_sermig' || effectiveMimeType === 'application/pdf',
+    persistInline: true,
   });
   const downloadUrl = uploadRes.url;
   params.onProgress?.(100);

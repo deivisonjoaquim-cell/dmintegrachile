@@ -80,7 +80,7 @@ export function deriveEffectiveAiHealth(params: {
 
   const baseEngine = serverStatus?.activeEngine || 'IA Gemini';
   const basePrimary = serverStatus?.primaryModel || 'gemini-4-hydrogen';
-  const baseFallback = serverStatus?.fallbackModel || 'gemini-3.1-flash-lite';
+  const baseFallback = serverStatus?.fallbackModel || 'gemini-3.5-flash-lite';
 
   if (!isOnline) {
     return {
@@ -336,7 +336,7 @@ export async function fetchAiServiceStatus(options?: { force?: boolean }): Promi
           cloudAiConfigured: Boolean(latestServerStatus?.cloudAiConfigured),
           activeProvider: latestServerStatus?.activeProvider || 'local_rules',
           primaryModel: latestServerStatus?.primaryModel || 'gemini-4-hydrogen',
-          fallbackModel: latestServerStatus?.fallbackModel || 'gemini-3.1-flash-lite',
+          fallbackModel: latestServerStatus?.fallbackModel || 'gemini-3.5-flash-lite',
           activeEngine: 'Servidor de IA indisponível',
           inCooldown: false,
           cooldownRemainingSec: 0,
@@ -367,7 +367,7 @@ export async function fetchAiServiceStatus(options?: { force?: boolean }): Promi
         cloudAiConfigured: Boolean(latestServerStatus?.cloudAiConfigured),
         activeProvider: latestServerStatus?.activeProvider || 'local_rules',
         primaryModel: latestServerStatus?.primaryModel || 'gemini-4-hydrogen',
-        fallbackModel: latestServerStatus?.fallbackModel || 'gemini-3.1-flash-lite',
+        fallbackModel: latestServerStatus?.fallbackModel || 'gemini-3.5-flash-lite',
         activeEngine: 'Conexão indisponível',
         inCooldown: false,
         cooldownRemainingSec: 0,

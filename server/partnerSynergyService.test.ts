@@ -272,7 +272,7 @@ test('analyzePartnerSynergy fails over to fallback model when primary returns 50
     },
     partners: SAMPLE_PARTNERS,
     model: 'gemini-4-hydrogen',
-    fallbackModel: 'gemini-3.1-flash-lite',
+    fallbackModel: 'gemini-3.5-flash-lite',
     generateFn: async (args) => {
       modelsTried.push(args.model);
       if (args.model === 'gemini-4-hydrogen') {
@@ -301,9 +301,9 @@ test('analyzePartnerSynergy fails over to fallback model when primary returns 50
   });
 
   assert.equal(res.ok, true);
-  assert.deepEqual(modelsTried, ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+  assert.deepEqual(modelsTried, ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
   if (res.ok) {
-    assert.equal(res.data.modeloUsado, 'gemini-3.1-flash-lite');
+    assert.equal(res.data.modeloUsado, 'gemini-3.5-flash-lite');
   }
 });
 
@@ -365,7 +365,7 @@ test('analyzePartnerSynergy retries gemini-4 without thinkingConfig on HTTP 400'
     },
     partners: SAMPLE_PARTNERS,
     model: 'gemini-4-hydrogen',
-    fallbackModel: 'gemini-3.1-flash-lite',
+    fallbackModel: 'gemini-3.5-flash-lite',
     generateFn: async ({ config }) => {
       const hasThinking = Boolean(config.thinkingConfig);
       thinkingFlags.push(hasThinking);

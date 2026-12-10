@@ -799,7 +799,8 @@ describe('chamarGemini() — Unified Retry, Backup Model, Timeout & Fallbacks', 
     assert.equal(resolveGeminiModelFromEnv('gemini-2.5-flash', DEFAULT_GEMINI_PRIMARY_MODEL), DEFAULT_GEMINI_PRIMARY_MODEL);
     assert.equal(resolveGeminiModelFromEnv('gemini-1.5-pro', DEFAULT_GEMINI_PRIMARY_MODEL), DEFAULT_GEMINI_PRIMARY_MODEL);
     assert.equal(resolveGeminiModelFromEnv('models/gemini-4-hydrogen', DEFAULT_GEMINI_PRIMARY_MODEL), 'gemini-4-hydrogen');
-    assert.equal(resolveGeminiModelFromEnv('"gemini-3.1-flash-lite"', DEFAULT_GEMINI_FALLBACK_MODEL), 'gemini-3.1-flash-lite');
+    assert.equal(resolveGeminiModelFromEnv('gemini-3.1-flash-lite', DEFAULT_GEMINI_FALLBACK_MODEL), DEFAULT_GEMINI_FALLBACK_MODEL);
+    assert.equal(resolveGeminiModelFromEnv('"gemini-3.5-flash-lite"', DEFAULT_GEMINI_FALLBACK_MODEL), 'gemini-3.5-flash-lite');
   });
 
   it('auto-recovers to DEFAULT_GEMINI_PRIMARY_MODEL when a custom configured primary model returns HTTP 404', async () => {

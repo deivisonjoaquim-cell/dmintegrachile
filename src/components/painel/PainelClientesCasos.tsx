@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { AiServiceHealthMonitor } from '../AiServiceHealthMonitor';
 import { CameraDocumentScannerModal } from '../CameraDocumentScannerModal';
+import { ProfileIdentityDocumentsCard } from '../ProfileIdentityDocumentsCard';
 import { LegalBaseModal } from '../LegalBaseModal';
 import { ConfirmActionModal, UiButton } from '../ui/DesignSystem';
 import { ClientDossierModal } from './ClientDossierModal';
@@ -62,8 +63,16 @@ import {
   makeId,
   saveDocumentAudited,
   setClientPortalAccessAudited,
+  subscribeCaseDocumentsForCase,
   uploadFileToServer,
 } from '../../services/firestoreService';
+import {
+  dataUrlToBlob,
+  inferDownloadFilename,
+  isPreviewableImageDoc,
+  triggerDocumentDownload,
+  useResolvedDocumentPreviewUrl,
+} from '../../utils/documentViewerUrl';
 import { CONSULTANCY_PLANS, normalizePaidModality } from '../../utils/portalAccess';
 import {
   buildClientPortalInviteMessage,
@@ -436,6 +445,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [zipBusy, setZipBusy] = useState(false);
   const [previewDocModal, setPreviewDocModal] = useState<CaseDocument | null>(null);
+  const resolvedPreviewModalUrl = useResolvedDocumentPreviewUrl(previewDocModal?.arquivoUrl);
+  const [liveCaseDocsState, setLiveCaseDocsState] = useState<{ caseId: string; docs: CaseDocument[] } | null>(null);
   const [docModalOpen, setDocModalOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<Partial<CaseDocument> | null>(null);
   const [staffScannerTargetDoc, setStaffScannerTargetDoc] = useState<CaseDocument | null>(null);
@@ -1113,8 +1124,29 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     setSermigStatusNote('');
   };
 
-  // Dados filtrados do caso ativo
-  const caseDocs = useMemo(() => (activeCase ? docs.filter((d) => d.caseId === activeCase.id) : []), [docs, activeCase]);
+  // Assinatura em tempo real dos documentos do processo aberto (evita atraso de cache para envios do cliente)
+  useEffect(() => {
+    if (!activeCase?.id) {
+      setLiveCaseDocsState(null);
+      return;
+    }
+    const targetCaseId = activeCase.id;
+    const unsub = subscribeCaseDocumentsForCase(targetCaseId, (liveItems) => {
+      setLiveCaseDocsState({ caseId: targetCaseId, docs: liveItems });
+    });
+    return () => {
+      unsub();
+    };
+  }, [activeCase?.id]);
+
+  // Dados filtrados do caso ativo (prioriza snapshot em tempo real do Firestore quando disponível)
+  const caseDocs = useMemo(() => {
+    if (!activeCase) return [];
+    if (liveCaseDocsState && liveCaseDocsState.caseId === activeCase.id) {
+      return liveCaseDocsState.docs;
+    }
+    return docs.filter((d) => d.caseId === activeCase.id);
+  }, [docs, activeCase, liveCaseDocsState]);
   const caseDependents = useMemo(
     () => (activeCase ? dependents.filter((d) => d.clientId === activeCase.clientId) : []),
     [dependents, activeCase],
@@ -1885,6 +1917,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         }
         const uploaded = await uploadFileToServer(preparedFile, {
           preserveFormat: sermigProfile === 'foto_sermig' || preparedFile.type === 'application/pdf',
+          persistInline: true,
         });
         uploadedItems.push({
           nome: uploaded.filename || preparedFile.name,
@@ -1958,9 +1991,18 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         indexLines.push(`- [${d.pessoa}] ${d.nomeDocumento} | Status: ${d.status} | Emissao: ${formatDateBR(d.dataEmissao)}`);
         if (d.arquivoUrl) {
           void logSensitiveDocumentAccess(d, 'baixar', role);
-          const ext = d.arquivoNome?.split('.').pop() || 'pdf';
+          const inferredName = inferDownloadFilename(d);
+          const ext = inferredName.split('.').pop() || 'pdf';
           const stdName = formatStandardDocFilename(d.pessoa, d.nomeDocumento, d.dataEmissao, ext);
           try {
+            if (d.arquivoUrl.startsWith('data:')) {
+              const blob = dataUrlToBlob(d.arquivoUrl);
+              if (blob) {
+                const buf = new Uint8Array(await blob.arrayBuffer());
+                entries.push({ name: `${d.pessoa}/${stdName}`, data: buf });
+                continue;
+              }
+            }
             const resp = await fetch(d.arquivoUrl);
             if (resp.ok) {
               const buf = new Uint8Array(await resp.arrayBuffer());
@@ -3869,17 +3911,20 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                                   <Eye className="w-3.5 h-3.5" />
                                   Preview v{d.versao}
                                 </button>
-                                <a
-                                  href={d.arquivoUrl}
-                                  download={stdFilename}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={() => void logSensitiveDocumentAccess(d, 'baixar', role)}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void logSensitiveDocumentAccess(d, 'baixar', role);
+                                    triggerDocumentDownload(
+                                      d.arquivoUrl!,
+                                      inferDownloadFilename(d, stdFilename),
+                                    );
+                                  }}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                   Baixar
-                                </a>
+                                </button>
                               </>
                             )}
                             <button
@@ -4061,6 +4106,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {activeClient?.userId && (
+                <div className="pt-2">
+                  <ProfileIdentityDocumentsCard
+                    userProfile={userProfile}
+                    targetUid={activeClient.userId}
+                    readOnly
+                    compact
+                    title="Fotos e Documentos no Cofre do Perfil do Cliente"
+                    subtitle="Capturas salvas pelo cliente no perfil pessoal (sincronizadas em tempo real para conferência do consultor)."
+                  />
                 </div>
               )}
 
@@ -5078,23 +5136,63 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
         {/* Modal Preview Documento (PDF/Imagem) */}
         {previewDocModal && previewDocModal.arquivoUrl && (
-          <div className="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setPreviewDocModal(null)}
+          >
+            <div
+              className="bg-white dark:bg-[#0D1422] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-5 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{previewDocModal.nomeDocumento}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{previewDocModal.pessoa} · Versão {previewDocModal.versao}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {previewDocModal.pessoa} · Versão {previewDocModal.versao}
+                    {previewDocModal.arquivoNome ? ` · ${previewDocModal.arquivoNome}` : ''}
+                  </p>
                 </div>
-                <button type="button" onClick={() => setPreviewDocModal(null)} aria-label="Fechar pré-visualização" className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47] shrink-0">
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void logSensitiveDocumentAccess(previewDocModal, 'baixar', role);
+                      triggerDocumentDownload(
+                        previewDocModal.arquivoUrl!,
+                        inferDownloadFilename(previewDocModal),
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] text-xs font-bold hover:opacity-90"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Baixar arquivo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDocModal(null)}
+                    aria-label="Fechar pré-visualização"
+                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47] shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <div className="flex-1 bg-slate-100 dark:bg-[#162238] p-4 overflow-auto flex items-center justify-center min-h-[380px]">
-                {/\.(png|jpg|jpeg|webp)(\?|$)/i.test(previewDocModal.arquivoUrl) ? (
-                  <img src={previewDocModal.arquivoUrl} alt={previewDocModal.nomeDocumento} className="max-h-[70vh] object-contain rounded" />
-                ) : (
-                  <iframe src={previewDocModal.arquivoUrl} title={previewDocModal.nomeDocumento} className="w-full h-[70vh] bg-white dark:bg-[#0D1422] rounded border border-slate-200 dark:border-[#1E2E47]" />
-                )}
+                {isPreviewableImageDoc(previewDocModal) ? (
+                  <img
+                    src={previewDocModal.arquivoUrl}
+                    alt={previewDocModal.nomeDocumento}
+                    className="max-h-[70vh] w-auto object-contain rounded shadow-md bg-white"
+                  />
+                ) : resolvedPreviewModalUrl ? (
+                  <iframe
+                    src={resolvedPreviewModalUrl}
+                    title={previewDocModal.nomeDocumento}
+                    className="w-full h-[70vh] bg-white dark:bg-[#0D1422] rounded border border-slate-200 dark:border-[#1E2E47]"
+                  />
+                ) : null}
               </div>
             </div>
           </div>

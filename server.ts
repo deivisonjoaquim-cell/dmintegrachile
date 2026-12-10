@@ -625,6 +625,19 @@ app.use(
   }),
 );
 
+const MEDIAPIPE_WASM_DIR = path.join(process.cwd(), 'node_modules', '@mediapipe', 'tasks-vision', 'wasm');
+if (fs.existsSync(MEDIAPIPE_WASM_DIR)) {
+  app.use(
+    '/assets/mediapipe/wasm',
+    express.static(MEDIAPIPE_WASM_DIR, {
+      maxAge: '365d',
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    }),
+  );
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timestamp: new Date().toISOString() });
 });
@@ -1363,6 +1376,30 @@ app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: 
             : 'Falha ao pré-processar a imagem enviada para WebP.';
         res.status(400).json({ error: msg });
         return;
+      }
+    }
+
+    if (IS_VERCEL && req.file.size <= 620 * 1024) {
+      try {
+        const safePath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
+        const fileBuffer = fs.readFileSync(safePath);
+        try {
+          if (fs.existsSync(safePath)) fs.unlinkSync(safePath);
+        } catch {
+          // ignore cleanup failure
+        }
+        const safeMime = req.file.mimetype || 'application/octet-stream';
+        res.json({
+          url: `data:${safeMime};base64,${fileBuffer.toString('base64')}`,
+          filename: req.file.originalname,
+          size: req.file.size,
+          mimeType: safeMime,
+          convertedToWebp: false,
+          storageBackend: 'inline_data_url',
+        });
+        return;
+      } catch {
+        // fall back to standard response if read failed
       }
     }
 

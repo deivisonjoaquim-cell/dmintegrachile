@@ -91,9 +91,10 @@ export function devE2eSaveDocument(
 ): void {
   const list = (e2eDataset[collectionName] || []) as Array<Record<string, unknown>>;
   const idx = list.findIndex((item) => item.id === docId);
-  const next = { ...data, id: docId };
   e2eDataset[collectionName] =
-    idx >= 0 ? list.map((item, i) => (i === idx ? next : item)) : [...list, next];
+    idx >= 0
+      ? list.map((item, i) => (i === idx ? { ...item, ...data, id: docId } : item))
+      : [...list, { ...data, id: docId }];
   notifyListeners();
 }
 

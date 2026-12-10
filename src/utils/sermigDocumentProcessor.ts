@@ -3,6 +3,7 @@ import type { CaseDocument } from '../types/domain';
 import { dataUrlToFile, estimateBase64ByteSize } from './identityDocumentScan';
 import {
   buildSermigStandardizedFilename,
+  compositePortraitMaskOnPureWhite,
   computeDocumentGuideCropRect,
   computePortraitCropRect,
   detectSermigDocumentProfile,
@@ -16,6 +17,7 @@ import {
   type SermigComplianceReport,
   type SermigDocumentProfile,
 } from './sermigDocumentStandardizer';
+import { segmentPortraitPersonMask } from './sermigPortraitSegmenter';
 
 export interface StandardizedSermigPhotoResult {
   profile: 'foto_sermig';
@@ -28,6 +30,7 @@ export interface StandardizedSermigPhotoResult {
   borderWhitenessPct: number;
   backgroundCoveragePct: number;
   avgSubjectLuma: number;
+  backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original';
   compliance: SermigComplianceReport;
 }
 
@@ -90,12 +93,30 @@ function drawRotatedSourceToCanvas(
   return canvas;
 }
 
+let cachedPortraitMask: {
+  key: string;
+  personMask: Float32Array;
+} | null = null;
+
+function buildPortraitMaskCacheKey(
+  source: HTMLImageElement | HTMLVideoElement,
+  rotationDeg: number,
+  zoom: number,
+  offsetX: number,
+  offsetY: number,
+): string | null {
+  if (source instanceof HTMLVideoElement) return null;
+  const srcKey = source.src ? `${source.src.length}:${source.src.slice(0, 64)}:${source.src.slice(-32)}` : '';
+  if (!srcKey) return null;
+  return `${srcKey}|${source.naturalWidth}x${source.naturalHeight}|r=${rotationDeg}|z=${zoom.toFixed(3)}|x=${offsetX.toFixed(3)}|y=${offsetY.toFixed(3)}`;
+}
+
 /**
  * Standardizes any portrait image or live camera frame into the official SERMIG
- * digital photo standard: 600x750 px (4:5), color JPEG (.jpg), uniform white
- * background (#FFFFFF), <= 2 MB.
+ * digital photo standard: 600x750 px (4:5), color JPEG (.jpg), true AI-removed
+ * pure white background (#FFFFFF), <= 2 MB.
  */
-export function standardizeSermigPhotoFromVisualSource(
+export async function standardizeSermigPhotoFromVisualSource(
   source: HTMLImageElement | HTMLVideoElement,
   options?: {
     rotationDeg?: 0 | 90 | 180 | 270;
@@ -108,12 +129,17 @@ export function standardizeSermigPhotoFromVisualSource(
     docName?: string;
     dateIso?: string;
   },
-): StandardizedSermigPhotoResult {
-  const rotated = drawRotatedSourceToCanvas(source, options?.rotationDeg ?? 0);
+): Promise<StandardizedSermigPhotoResult> {
+  const rotationDeg = options?.rotationDeg ?? 0;
+  const zoom = options?.zoom ?? 1;
+  const offsetX = options?.offsetX ?? 0;
+  const offsetY = options?.offsetY ?? 0;
+
+  const rotated = drawRotatedSourceToCanvas(source, rotationDeg);
   const crop = computePortraitCropRect(rotated.width, rotated.height, {
-    zoom: options?.zoom ?? 1,
-    offsetX: options?.offsetX ?? 0,
-    offsetY: options?.offsetY ?? 0,
+    zoom,
+    offsetX,
+    offsetY,
   });
 
   const outCanvas = document.createElement('canvas');
@@ -144,20 +170,62 @@ export function standardizeSermigPhotoFromVisualSource(
     backgroundCoveragePct: 0,
     avgSubjectLuma: 128,
   };
+  let backgroundRemovalMode: 'ai_person_cutout' | 'wall_whitening' | 'original' =
+    whitenEnabled && strength > 0 ? 'wall_whitening' : 'original';
+
   try {
-    const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
-    metrics = whitenPortraitBackgroundPixels(
-      imgData.data,
-      SERMIG_PHOTO_TARGET_WIDTH,
-      SERMIG_PHOTO_TARGET_HEIGHT,
-      { strength },
-    );
-    ctx.putImageData(imgData, 0, 0);
+    if (whitenEnabled && strength > 0) {
+      const cacheKey = buildPortraitMaskCacheKey(source, rotationDeg, zoom, offsetX, offsetY);
+      let personMask: Float32Array | null =
+        cacheKey && cachedPortraitMask?.key === cacheKey ? cachedPortraitMask.personMask : null;
+
+      if (!personMask) {
+        const segmented = await segmentPortraitPersonMask(outCanvas);
+        if (
+          segmented &&
+          segmented.personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT
+        ) {
+          personMask = segmented.personMask;
+          if (cacheKey) {
+            cachedPortraitMask = { key: cacheKey, personMask };
+          }
+        }
+      }
+
+      const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
+      if (personMask && personMask.length === SERMIG_PHOTO_TARGET_WIDTH * SERMIG_PHOTO_TARGET_HEIGHT) {
+        metrics = compositePortraitMaskOnPureWhite(
+          imgData.data,
+          SERMIG_PHOTO_TARGET_WIDTH,
+          SERMIG_PHOTO_TARGET_HEIGHT,
+          personMask,
+          { strength },
+        );
+        backgroundRemovalMode = 'ai_person_cutout';
+      } else {
+        metrics = whitenPortraitBackgroundPixels(
+          imgData.data,
+          SERMIG_PHOTO_TARGET_WIDTH,
+          SERMIG_PHOTO_TARGET_HEIGHT,
+          { strength },
+        );
+        backgroundRemovalMode = 'wall_whitening';
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      const imgData = ctx.getImageData(0, 0, SERMIG_PHOTO_TARGET_WIDTH, SERMIG_PHOTO_TARGET_HEIGHT);
+      metrics = whitenPortraitBackgroundPixels(
+        imgData.data,
+        SERMIG_PHOTO_TARGET_WIDTH,
+        SERMIG_PHOTO_TARGET_HEIGHT,
+        { strength: 0 },
+      );
+      backgroundRemovalMode = 'original';
+    }
   } catch {
     // Keep drawn portrait if canvas pixel readout is unavailable
   }
 
-  // Adaptive JPEG encoding (keeps high visual clarity while fitting comfortably under 420 KB)
   const qualities = [0.92, 0.86, 0.78, 0.68];
   let dataUrl = outCanvas.toDataURL('image/jpeg', 0.9);
   let sizeBytes = estimateBase64ByteSize(dataUrl);
@@ -197,6 +265,7 @@ export function standardizeSermigPhotoFromVisualSource(
     borderWhitenessPct: metrics.borderWhitenessPct,
     backgroundCoveragePct: metrics.backgroundCoveragePct,
     avgSubjectLuma: metrics.avgSubjectLuma,
+    backgroundRemovalMode,
     compliance,
   };
 }
@@ -398,7 +467,7 @@ export async function standardizeFileForSermigDocument(
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await loadImageElement(objectUrl);
-      const photoResult = standardizeSermigPhotoFromVisualSource(img, {
+      const photoResult = await standardizeSermigPhotoFromVisualSource(img, {
         rotationDeg: options?.rotationDeg ?? 0,
         whitenBackground: options?.whitenBackground ?? true,
         whitenStrength: options?.whitenStrength ?? 0.92,

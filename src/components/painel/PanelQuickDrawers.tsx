@@ -611,7 +611,9 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
       title={client?.nomeCompleto || 'Cliente'}
       subtitle={
         client
-          ? `${client.email} · ${client.whatsapp}${client.cpf ? ` · CPF ${client.cpf}` : ''}`
+          ? [client.email, client.whatsapp, client.cpf ? `CPF ${client.cpf}` : '']
+              .filter((part) => Boolean(part && String(part).trim()))
+              .join(' · ') || undefined
           : undefined
       }
       footer={

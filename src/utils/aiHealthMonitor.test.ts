@@ -14,7 +14,7 @@ const HEALTHY_SERVER: AiServerStatusPayload = {
   cloudAiConfigured: true,
   activeProvider: 'gemini',
   primaryModel: 'gemini-4-hydrogen',
-  fallbackModel: 'gemini-3.1-flash-lite',
+  fallbackModel: 'gemini-3.5-flash-lite',
   activeEngine: 'IA Gemini (gemini-4-hydrogen)',
   inCooldown: false,
   cooldownRemainingSec: 0,

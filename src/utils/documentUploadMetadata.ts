@@ -174,10 +174,16 @@ export function buildDocumentReviewMetadata(params: {
     originalFileName: params.file.name,
   });
 
+  const safePerson = (params.doc.pessoa || 'Titular').trim() || 'Titular';
+  const safeCategory = (params.doc.categoriaDoc || 'Outros') as CaseDocument['categoriaDoc'];
+  const safeDocName = (params.doc.nomeDocumento || 'Documento').trim() || 'Documento';
+  const safeFileName = (params.file?.name || 'documento').trim() || 'documento';
+  const safeMimeType = (params.mimeType || 'application/octet-stream').trim();
+
   const priority = computeReviewPriority(params.doc);
-  const isTitular = params.doc.pessoa.trim().toLowerCase() === 'titular';
-  const catSlug = slugifyTagPart(params.doc.categoriaDoc) || 'geral';
-  const isPdf = params.mimeType === 'application/pdf';
+  const isTitular = safePerson.toLowerCase() === 'titular';
+  const catSlug = slugifyTagPart(String(safeCategory)) || 'geral';
+  const isPdf = safeMimeType === 'application/pdf';
 
   const tags: string[] = [
     'pendente-revisao',
@@ -207,18 +213,18 @@ export function buildDocumentReviewMetadata(params: {
   const reviewMetadata: CaseDocumentReviewMetadata = {
     reviewStatus: 'pending_internal_review',
     reviewPriority: priority,
-    documentCategory: params.doc.categoriaDoc,
-    person: params.doc.pessoa,
+    documentCategory: safeCategory,
+    person: safePerson,
     version: params.nextVersion,
     requiresApostille: Boolean(params.doc.exigeApostila),
     requiresTranslation: Boolean(params.doc.exigeTraducao),
     mandatory: Boolean(params.doc.obrigatorio),
-    uploadedByUid: params.uploadedByUid.slice(0, 128),
-    uploadedByEmail: params.uploadedByEmail.trim().toLowerCase().slice(0, 200),
+    uploadedByUid: (params.uploadedByUid || '').slice(0, 128),
+    uploadedByEmail: (params.uploadedByEmail || '').trim().toLowerCase().slice(0, 200),
     uploadedAt: nowIso,
-    originalFileName: params.file.name.trim().slice(0, 250),
+    originalFileName: safeFileName.slice(0, 250),
     sanitizedFileName: sanitizedFileName.slice(0, 250),
-    mimeType: params.mimeType.slice(0, 100),
+    mimeType: safeMimeType.slice(0, 100),
     fileSizeBytes: params.file.size,
     storagePath,
     expirationDays: params.doc.validadeDias > 0 ? params.doc.validadeDias : undefined,
@@ -226,12 +232,12 @@ export function buildDocumentReviewMetadata(params: {
 
   // Firebase Storage customMetadata values must be strings
   const customMetadata: Record<string, string> = {
-    clientId: params.doc.clientId,
-    caseId: params.doc.caseId,
-    documentId: params.doc.id,
-    documentName: params.doc.nomeDocumento.slice(0, 180),
-    documentCategory: params.doc.categoriaDoc,
-    person: params.doc.pessoa.slice(0, 80),
+    clientId: params.doc.clientId || '',
+    caseId: params.doc.caseId || '',
+    documentId: params.doc.id || '',
+    documentName: safeDocName.slice(0, 180),
+    documentCategory: String(safeCategory),
+    person: safePerson.slice(0, 80),
     version: String(params.nextVersion),
     reviewStatus: reviewMetadata.reviewStatus,
     reviewPriority: priority,
