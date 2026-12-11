@@ -275,10 +275,24 @@ export function normalizeCollectionWritePayload(
       delete base.modalidadeConsultoria;
     }
   } else if (collectionName === 'clients') {
-    if (typeof base.nomeCompleto === 'string') base.nomeCompleto = base.nomeCompleto.trim().slice(0, 200);
-    if (typeof base.email === 'string') base.email = base.email.trim().toLowerCase().slice(0, 200);
+    const rawNome = typeof base.nomeCompleto === 'string' ? base.nomeCompleto.trim() : '';
+    base.nomeCompleto = (rawNome.length >= 2 ? rawNome : `${rawNome || 'Cliente'} Cadastro`).slice(0, 200);
+    const rawEmail = typeof base.email === 'string' ? base.email.trim().toLowerCase() : '';
+    base.email = (rawEmail.length >= 3 ? rawEmail : `cliente-${docId}@pendente.local`).slice(0, 200);
     if (typeof base.whatsapp === 'string') base.whatsapp = base.whatsapp.trim().slice(0, 40);
     if (typeof base.cpf === 'string') base.cpf = base.cpf.trim().slice(0, 20);
+    if (typeof base.dataNascimento === 'string') base.dataNascimento = base.dataNascimento.trim().slice(0, 30);
+    if (typeof base.estadoCivil === 'string') base.estadoCivil = base.estadoCivil.trim().slice(0, 60);
+    if (typeof base.nacionalidade === 'string') base.nacionalidade = base.nacionalidade.trim().slice(0, 80);
+    if (typeof base.naturalidade === 'string') base.naturalidade = base.naturalidade.trim().slice(0, 120);
+    if (typeof base.enderecoCompleto === 'string') base.enderecoCompleto = base.enderecoCompleto.trim().slice(0, 300);
+    if (typeof base.profissao === 'string') base.profissao = base.profissao.trim().slice(0, 160);
+    if (typeof base.escolaridade === 'string') base.escolaridade = base.escolaridade.trim().slice(0, 120);
+    if (typeof base.contatoEmergencia === 'string') base.contatoEmergencia = base.contatoEmergencia.trim().slice(0, 200);
+    if (typeof base.objetivoChile === 'string') base.objetivoChile = base.objetivoChile.trim().slice(0, 200);
+    if (typeof base.dataPrevistaMudanca === 'string') base.dataPrevistaMudanca = base.dataPrevistaMudanca.trim().slice(0, 40);
+    if (typeof base.lgpdAceitoEm === 'string') base.lgpdAceitoEm = base.lgpdAceitoEm.trim().slice(0, 64);
+    if (typeof base.lgpdVersao === 'string') base.lgpdVersao = base.lgpdVersao.trim().slice(0, 30);
     if (typeof base.observacoes === 'string') base.observacoes = base.observacoes.slice(0, 10000);
     if (typeof base.portalLiberado !== 'boolean') base.portalLiberado = Boolean(base.portalLiberado);
     const validStatus = ['Não solicitado', 'Pendente liberação', 'Liberado'];
@@ -287,6 +301,56 @@ export function normalizeCollectionWritePayload(
     }
     if (base.modalidadeConsultoria !== 'orientativa' && base.modalidadeConsultoria !== 'completa') {
       delete base.modalidadeConsultoria;
+    }
+    if (
+      base.preferenciaContato !== 'WhatsApp' &&
+      base.preferenciaContato !== 'E-mail' &&
+      base.preferenciaContato !== 'Ligação'
+    ) {
+      delete base.preferenciaContato;
+    }
+    if (Array.isArray(base.documentosExtrasPlanejados)) {
+      base.documentosExtrasPlanejados = base.documentosExtrasPlanejados
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .slice(0, 40);
+    }
+  } else if (collectionName === 'dependents') {
+    const allowedDepKeys = new Set([
+      'id',
+      'clientId',
+      'nomeCompleto',
+      'parentesco',
+      'dataNascimento',
+      'idade',
+      'estudante',
+      'nacionalidade',
+      'cpf',
+      'passaporteNumero',
+      'passaporteValidade',
+      'viajaComAmbosOsPais',
+      'possuiGuardaUnica',
+      'observacoes',
+      'createdAt',
+      'updatedAt',
+    ]);
+    for (const k of Object.keys(base)) {
+      if (!allowedDepKeys.has(k)) delete base[k];
+    }
+    if (typeof base.nomeCompleto === 'string') base.nomeCompleto = (base.nomeCompleto.trim() || 'Dependente').slice(0, 200);
+    if (typeof base.parentesco === 'string') base.parentesco = (base.parentesco.trim() || 'Outro').slice(0, 80);
+    if (typeof base.dataNascimento === 'string') base.dataNascimento = base.dataNascimento.trim().slice(0, 40);
+    if (typeof base.nacionalidade === 'string') base.nacionalidade = base.nacionalidade.trim().slice(0, 80);
+    if (typeof base.cpf === 'string') base.cpf = base.cpf.trim().slice(0, 20);
+    if (typeof base.passaporteNumero === 'string') base.passaporteNumero = base.passaporteNumero.trim().slice(0, 60);
+    if (typeof base.passaporteValidade === 'string') base.passaporteValidade = base.passaporteValidade.trim().slice(0, 40);
+    if (typeof base.observacoes === 'string') base.observacoes = base.observacoes.slice(0, 1000);
+    if (base.idade !== undefined && base.idade !== null) {
+      const n = Number(base.idade);
+      if (Number.isFinite(n) && n >= 0 && n <= 130) {
+        base.idade = Math.round(n);
+      } else {
+        delete base.idade;
+      }
     }
   } else if (collectionName === 'leads') {
     if (typeof base.nome === 'string') base.nome = base.nome.trim().slice(0, 200);

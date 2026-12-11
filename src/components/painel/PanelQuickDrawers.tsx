@@ -87,7 +87,9 @@ import {
 } from './SmartFieldControls';
 import { SafeDateInput } from '../shared/SafeDateInput';
 import { DependentManagerSection } from '../shared/DependentManagerSection';
+import { ExtraDocumentsLegalizationSection } from '../shared/ExtraDocumentsLegalizationSection';
 import { normalizeDateInputValue } from '../../utils/dateUtils';
+import { hasActiveLinkedClient, shouldAutoConvertOnStageChange } from '../../utils/leadConversionHelpers';
 
 /* -------------------------------------------------------------------------- */
 /* 1. LEAD QUICK DRAWER                                                       */
@@ -95,22 +97,26 @@ import { normalizeDateInputValue } from '../../utils/dateUtils';
 
 export interface LeadQuickDrawerProps {
   lead: Lead | null;
+  clients?: Client[];
   onClose: () => void;
   role: UserRole;
   staffUsers: UserProfile[];
   onRefresh: () => Promise<void>;
   onOpenConvertWizard?: (lead: Lead) => void;
+  onConvertLead?: (lead: Lead) => Promise<void>;
   companyName?: string;
   onSendCadenceScript?: (lead: Lead, script: LeadFollowUpScript) => Promise<void>;
 }
 
 export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
   lead,
+  clients = [],
   onClose,
   role,
   staffUsers,
   onRefresh,
   onOpenConvertWizard,
+  onConvertLead,
   companyName,
   onSendCadenceScript,
 }) => {
@@ -178,6 +184,12 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
         motivoPerda: statusFunil === 'Perdido' ? motivoPerda || undefined : undefined,
         notas: notas.trim() || undefined,
       };
+      if (onConvertLead && shouldAutoConvertOnStageChange(lead, statusFunil, clients, role)) {
+        await onConvertLead(updated);
+        setSavedNotice(true);
+        window.setTimeout(() => setSavedNotice(false), 2000);
+        return;
+      }
       await saveDocumentAudited(
         'leads',
         lead.id,
@@ -225,7 +237,7 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
         lead ? (
           <div className="w-full flex items-center justify-between gap-2">
             <div>
-              {onOpenConvertWizard && !lead.convertedClientId && (role === 'admin' || role === 'consultor') && (
+              {onOpenConvertWizard && !hasActiveLinkedClient(lead, clients) && (role === 'admin' || role === 'consultor') && (
                 <button
                   type="button"
                   onClick={() => {
@@ -496,7 +508,7 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
   onOpenCase,
   onOpenCaseInDrawer,
 }) => {
-  const [tab, setTab] = useState<'perfil' | 'dependentes' | 'processos' | 'portal'>('perfil');
+  const [tab, setTab] = useState<'perfil' | 'dependentes' | 'docs_extras' | 'processos' | 'portal'>('perfil');
   const [form, setForm] = useState<Partial<Client>>({});
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -630,10 +642,14 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
     >
       {client && (
         <>
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F1EA] dark:bg-[#11263D] w-fit">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F4F1EA] dark:bg-[#11263D] w-fit max-w-full overflow-x-auto">
             {[
               { id: 'perfil' as const, label: 'Perfil' },
               { id: 'dependentes' as const, label: `Dependentes (${clientDeps.length})` },
+              {
+                id: 'docs_extras' as const,
+                label: `Docs & Apostila (${(client.documentosExtrasPlanejados || []).length})`,
+              },
               { id: 'processos' as const, label: `Processos (${clientCases.length})` },
               { id: 'portal' as const, label: 'Portal & Acesso' },
             ].map((t) => (
@@ -848,6 +864,25 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
               dependents={clientDeps}
               activeCase={clientCases[0] || null}
               caseDocuments={clientCaseDocs}
+              canEdit={role === 'admin' || role === 'consultor'}
+              onRefresh={onRefresh}
+            />
+          )}
+
+          {tab === 'docs_extras' && (
+            <ExtraDocumentsLegalizationSection
+              mode="staff"
+              compact
+              client={client}
+              role={role}
+              dependents={clientDeps}
+              activeCase={clientCases[0] || null}
+              caseDocuments={clientCaseDocs}
+              isMercosulRoute={
+                !clientCases[0] ||
+                clientCases[0].visaCategoryId === 'visa_15_mercosul' ||
+                (clientCases[0].titulo || '').toLowerCase().includes('mercosul')
+              }
               canEdit={role === 'admin' || role === 'consultor'}
               onRefresh={onRefresh}
             />

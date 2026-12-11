@@ -2628,6 +2628,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onRefresh={handleRefreshAll}
                   onLogWhatsApp={handleLogWhatsApp}
                   onOpenCase={handleOpenCase}
+                  onOpenClients={() => {
+                    setActiveHub('processos');
+                    setProcessosTab('clientes');
+                    setSelectedCaseId(null);
+                  }}
                   onOpenConvertWizard={(lead) => handleOpenOnboardingWizard(lead)}
                 />
               )}
@@ -3173,6 +3178,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
           visaCategories={visaCategories}
           visaRequirements={visaRequirements}
           initialLead={onboardingWizardLead}
+          existingClients={effectiveWorkspace.clients}
           onCompleted={async (result) => {
             setOnboardingWizardOpen(false);
             setOnboardingWizardLead(null);

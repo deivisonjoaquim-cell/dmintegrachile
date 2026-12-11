@@ -1498,43 +1498,46 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
     modalidadeConsultoria,
   } = params;
   const chosenModality: PaidConsultancyModality = modalidadeConsultoria || lead.modalidadeInteresse || 'completa';
-  const cleanPhone = (p: string) => p.replace(/\D/g, '');
-  const existingClient = clients.find(
-    (c) =>
-      c.email.toLowerCase() === lead.email.toLowerCase() ||
-      (cleanPhone(c.whatsapp) && cleanPhone(c.whatsapp) === cleanPhone(lead.whatsapp)),
-  );
+  const answers: DiagnosticAnswers | undefined = lead.respostasTriagem;
+
+  const { findMatchingClientForLead, buildClientPayloadFromLead } = await import('../utils/leadConversionHelpers');
+  const { buildClientExtraDocumentsFromDiagnostic } = await import('../utils/documentLegalizationCatalog');
+
+  const plannedExtraDocs = answers ? buildClientExtraDocumentsFromDiagnostic(answers) : [];
+  const existingClient = findMatchingClientForLead(lead, clients);
 
   let clientId = existingClient?.id;
   if (!clientId) {
     clientId = makeId('cli');
-    const newClient: Client = {
-      id: clientId,
-      nomeCompleto: lead.nome,
-      cpf: '',
-      email: lead.email.trim().toLowerCase(),
-      whatsapp: lead.whatsapp,
-      enderecoCompleto: lead.cidadeUf,
-      objetivoChile: lead.interesse,
-      portalLiberado: false,
-      statusAcessoPortal: 'Pendente liberação',
-      modalidadeConsultoria: chosenModality,
-      lgpdAceito: lead.lgpdAceito,
-      lgpdAceitoEm: lead.lgpdData,
-      lgpdVersao: lead.lgpdVersao,
-      createdAt: new Date().toISOString(),
-    };
+    const newClient = buildClientPayloadFromLead({
+      clientId,
+      lead,
+      modality: chosenModality,
+      extraDocuments: plannedExtraDocs,
+    });
     await saveDocumentAudited('clients', clientId, newClient as unknown as Record<string, unknown>, true, role, 'conversao_lead');
-  } else if (existingClient && existingClient.modalidadeConsultoria !== chosenModality) {
-    await saveDocumentAudited(
-      'clients',
-      existingClient.id,
-      { ...existingClient, modalidadeConsultoria: chosenModality },
-      false,
-      role,
-      'modalidadeConsultoria',
-      existingClient.modalidadeConsultoria,
-    );
+  } else if (existingClient) {
+    const needsUnarchive = Boolean(existingClient.arquivado);
+    const needsModality = existingClient.modalidadeConsultoria !== chosenModality;
+    const needsExtraDocs =
+      plannedExtraDocs.length > 0 &&
+      (!existingClient.documentosExtrasPlanejados || existingClient.documentosExtrasPlanejados.length === 0);
+    if (needsUnarchive || needsModality || needsExtraDocs) {
+      await saveDocumentAudited(
+        'clients',
+        existingClient.id,
+        {
+          ...existingClient,
+          arquivado: false,
+          modalidadeConsultoria: chosenModality,
+          ...(needsExtraDocs ? { documentosExtrasPlanejados: plannedExtraDocs } : {}),
+        },
+        false,
+        role,
+        needsUnarchive ? 'reativacao_cliente_lead' : 'modalidadeConsultoria',
+        existingClient.modalidadeConsultoria,
+      );
+    }
   }
 
   const matchedVisa =
@@ -1561,8 +1564,23 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
   };
   await saveDocumentAudited('cases', caseId, newCase as unknown as Record<string, unknown>, true, role, 'conversao_lead');
 
+  // Vincula imediatamente o lead ao cliente/caso criados para evitar estados órfãos mesmo se um anexo opcional falhar
+  await saveDocumentAudited(
+    'leads',
+    lead.id,
+    {
+      ...lead,
+      statusFunil: 'Fechado',
+      primeiroContatoEm: lead.primeiroContatoEm || new Date().toISOString(),
+      convertedClientId: clientId,
+      convertedCaseId: caseId,
+    },
+    false,
+    role,
+    'conversao_em_caso',
+  );
+
   // Gerar diagnóstico completo para vincular checklist por pessoa, plano de ação em tarefas e parecer inicial
-  const answers: DiagnosticAnswers | undefined = lead.respostasTriagem;
   let docsCount = 0;
   let tasksCount = 0;
 
@@ -1603,11 +1621,22 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
             dataNascimento: matchedInput?.dataNascimento || undefined,
             idade: matchedInput?.idade,
             estudante: matchedInput?.estudante,
-            nacionalidade: matchedInput?.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira',
+            nacionalidade:
+              matchedInput?.nacionalidade?.trim() ||
+              (matchedInput?.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira'),
             viajaComAmbosOsPais: matchedInput?.viajaComAmbosOsPais,
+            possuiGuardaUnica: matchedInput?.possuiGuardaUnica,
           };
-          createdDeps.push(depRecord);
-          await saveDocumentAudited('dependents', depId, depRecord as unknown as Record<string, unknown>, true, role, 'dependente_lead');
+          try {
+            await saveDocumentAudited('dependents', depId, depRecord as unknown as Record<string, unknown>, true, role, 'dependente_lead');
+            createdDeps.push(depRecord);
+          } catch (depErr) {
+            reportAppError(depErr, {
+              source: 'convert-lead-dependent',
+              operation: OperationType.CREATE,
+              path: `dependents/${depId}`,
+            });
+          }
         }
       }
     }
@@ -1637,8 +1666,12 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
         peso: req.peso,
         versao: 1,
       };
-      await saveDocumentAudited('caseDocuments', docId, caseDoc as unknown as Record<string, unknown>, true, role, 'checklist_lead');
-      docsCount += 1;
+      try {
+        await saveDocumentAudited('caseDocuments', docId, caseDoc as unknown as Record<string, unknown>, true, role, 'checklist_lead');
+        docsCount += 1;
+      } catch (docErr) {
+        reportAppError(docErr, { source: 'convert-lead-doc', operation: OperationType.CREATE, path: `caseDocuments/${docId}` });
+      }
     }
 
     // Checklist etário específico para cada dependente (Ley 21.325 / Decreto 177)
@@ -1652,8 +1685,12 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
         dispensaTraducaoMercosul: (matchedVisa?.id || 'visa_15_mercosul') === 'visa_15_mercosul',
       });
       for (const depDoc of depDocs) {
-        await saveDocumentAudited('caseDocuments', depDoc.id, depDoc as unknown as Record<string, unknown>, true, role, 'checklist_dependente_lead');
-        docsCount += 1;
+        try {
+          await saveDocumentAudited('caseDocuments', depDoc.id, depDoc as unknown as Record<string, unknown>, true, role, 'checklist_dependente_lead');
+          docsCount += 1;
+        } catch (depDocErr) {
+          reportAppError(depDocErr, { source: 'convert-lead-dep-doc', operation: OperationType.CREATE, path: `caseDocuments/${depDoc.id}` });
+        }
       }
     }
 
@@ -1675,8 +1712,12 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
         status: 'Pendente',
         createdAt: new Date().toISOString(),
       };
-      await saveDocumentAudited('tasks', taskId, t as unknown as Record<string, unknown>, true, role, 'plano_acao_lead');
-      tasksCount += 1;
+      try {
+        await saveDocumentAudited('tasks', taskId, t as unknown as Record<string, unknown>, true, role, 'plano_acao_lead');
+        tasksCount += 1;
+      } catch (taskErr) {
+        reportAppError(taskErr, { source: 'convert-lead-task', operation: OperationType.CREATE, path: `tasks/${taskId}` });
+      }
     }
 
     // Parecer técnico inicial vinculado ao caso
@@ -1702,24 +1743,13 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
       createdAt: new Date().toISOString(),
     };
     if (role === 'admin' || role === 'consultor') {
-      await saveDocumentAudited('viabilityAssessments', assessmentId, assessment as unknown as Record<string, unknown>, true, role, 'parecer_inicial_lead');
+      try {
+        await saveDocumentAudited('viabilityAssessments', assessmentId, assessment as unknown as Record<string, unknown>, true, role, 'parecer_inicial_lead');
+      } catch (viabErr) {
+        reportAppError(viabErr, { source: 'convert-lead-viab', operation: OperationType.CREATE, path: `viabilityAssessments/${assessmentId}` });
+      }
     }
   }
-
-  await saveDocumentAudited(
-    'leads',
-    lead.id,
-    {
-      ...lead,
-      statusFunil: 'Fechado',
-      primeiroContatoEm: lead.primeiroContatoEm || new Date().toISOString(),
-      convertedClientId: clientId,
-      convertedCaseId: caseId,
-    },
-    false,
-    role,
-    'conversao_em_caso',
-  );
 
   return { clientId, caseId, clientReused: Boolean(existingClient), docsCount, tasksCount };
 }
@@ -4090,6 +4120,9 @@ export async function linkGoogleUserToClientOrLead(
   user: UserProfile,
   options?: { force?: boolean; knownClient?: Client | null },
 ): Promise<UserProfile> {
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    return user;
+  }
   if (user.role !== 'cliente' || user.status === 'inativo') {
     return user;
   }

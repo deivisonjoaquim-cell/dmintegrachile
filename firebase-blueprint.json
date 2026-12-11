@@ -401,6 +401,10 @@
         "modalidadeConsultoria": { "type": "string", "enum": ["orientativa", "completa"] },
         "simuladorSermigLiberado": { "type": "boolean" },
         "observacoesInternas": { "type": "string", "maxLength": 10000 },
+        "documentosExtrasPlanejados": {
+          "type": "array",
+          "description": "Documentos complementares planejados para apostilamento, tradução e reconhecimento no Chile (máx. 40 itens)."
+        },
         "arquivado": { "type": "boolean" },
         "arquivadoEm": { "type": "string", "format": "date-time" },
         "conviteEnviadoEm": { "type": "string", "format": "date-time" },

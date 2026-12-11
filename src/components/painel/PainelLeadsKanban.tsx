@@ -22,8 +22,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { Lead, UserRole } from '../../types/domain';
+import type { Client, Lead, UserRole } from '../../types/domain';
 import { formatDateBR } from '../../utils/formatters';
+import { hasActiveLinkedClient } from '../../utils/leadConversionHelpers';
 import {
   FUNIL_STAGES,
   computeLeadUrgency,
@@ -38,6 +39,7 @@ type KanbanLayoutMode = 'grade' | 'esteira';
 
 interface PainelLeadsKanbanProps {
   leads: Lead[];
+  clients?: Client[];
   role: UserRole;
   selectedLeadIds: string[];
   convertingId: string | null;
@@ -84,6 +86,7 @@ const LOSS_PRESETS = [
 
 export const PainelLeadsKanban: React.FC<PainelLeadsKanbanProps> = ({
   leads,
+  clients = [],
   role,
   selectedLeadIds,
   convertingId,
@@ -541,7 +544,7 @@ export const PainelLeadsKanban: React.FC<PainelLeadsKanbanProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1 min-w-0">
-            {l.convertedCaseId ? (
+            {l.convertedCaseId && hasActiveLinkedClient(l, clients) ? (
               <button
                 type="button"
                 onClick={() => onOpenCase(l.convertedCaseId!)}
@@ -554,12 +557,16 @@ export const PainelLeadsKanban: React.FC<PainelLeadsKanbanProps> = ({
                 type="button"
                 disabled={convertingId === l.id}
                 onClick={() => void onConvertLead(l)}
-                title="Converter lead em cliente e caso"
+                title={
+                  l.statusFunil === 'Fechado'
+                    ? 'Criar ficha em Clientes e Processo para este lead fechado'
+                    : 'Converter lead em cliente e caso'
+                }
                 className="inline-flex items-center gap-1 px-2 py-1 rounded font-semibold text-white whitespace-nowrap shrink-0 disabled:opacity-50"
                 style={{ backgroundColor: 'var(--color-primary)' }}
               >
                 <ArrowRightCircle className="w-3 h-3" />
-                {convertingId === l.id ? '...' : 'Converter'}
+                {convertingId === l.id ? '...' : l.statusFunil === 'Fechado' ? 'Criar Cliente' : 'Converter'}
               </button>
             ) : null}
 

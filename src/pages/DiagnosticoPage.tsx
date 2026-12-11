@@ -35,6 +35,13 @@ import {
   classifyDependentAgeProfile,
   isChildRelationship,
 } from '../utils/dependentDocumentRules';
+import {
+  DOCUMENT_LEGALIZATION_CATALOG,
+  EXTRA_DOCUMENT_CATEGORY_LABELS,
+  evaluateDocumentLegalizationPlan,
+  getSuggestedExtraDocumentIds,
+} from '../utils/documentLegalizationCatalog';
+import type { ExtraDocumentCategory } from '../types/domain';
 import { useApp } from '../contexts/AppContext';
 import { useFirestore } from '../hooks/useFirestore';
 import {
@@ -170,6 +177,8 @@ const INITIAL_ANSWERS: DiagnosticAnswers = {
   quantidadeDependentes: 0,
   prazoPretendido: '1 a 3 meses',
   documentosJaPossui: [],
+  documentosComplementares: [],
+  outrosDocumentosDescricao: '',
   lgpdAceito: false,
   lgpdVersao: '1.0',
 };
@@ -1122,6 +1131,8 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
         quantidadeDependentes: answers.quantidadeDependentes,
         prazoPretendido: answers.prazoPretendido,
         documentosJaPossui: answers.documentosJaPossui,
+        documentosComplementares: answers.documentosComplementares,
+        outrosDocumentosDescricao: answers.outrosDocumentosDescricao,
       };
 
       const data = await callAiEndpoint<AiDiagnosticDraft>(
@@ -2807,15 +2818,30 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                     className="w-40 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
                                   />
                                 </div>
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-3">
                                   <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
                                     <input
                                       type="checkbox"
                                       checked={p.nacionalidadeBrasileira}
-                                      onChange={(e) => updateFamilyMember(idx, { nacionalidadeBrasileira: e.target.checked })}
+                                      onChange={(e) =>
+                                        updateFamilyMember(idx, {
+                                          nacionalidadeBrasileira: e.target.checked,
+                                          nacionalidade: e.target.checked ? 'Brasileira' : p.nacionalidade || '',
+                                        })
+                                      }
                                     />
                                     Brasileiro(a)
                                   </label>
+                                  {!p.nacionalidadeBrasileira && (
+                                    <input
+                                      type="text"
+                                      value={p.nacionalidade || ''}
+                                      onChange={(e) => updateFamilyMember(idx, { nacionalidade: e.target.value })}
+                                      placeholder="Qual nacionalidade?"
+                                      aria-label={`Nacionalidade do familiar ${idx + 1}`}
+                                      className="w-36 px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 text-[11px]"
+                                    />
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => removeFamilyMember(idx)}
@@ -2840,7 +2866,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                   {depAge !== null ? `${depAge} anos · ` : 'Informe a data de nascimento para regras etárias · '}
                                   {depProfile?.bracketLabel}
                                   {depProfile?.bracket === 'menor_18'
-                                    ? ' — Isento de Antecedentes PF'
+                                    ? ' — Isento de Antecedentes PF · incluir histórico escolar e vacinação se aplicável'
                                     : depProfile && !depProfile.elegivelComoDependente
                                       ? ' — Recomendado protocolo próprio (Mercosul 15)'
                                       : ''}
@@ -2857,14 +2883,31 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                     </label>
                                   )}
                                   {showMinorToggle && (
-                                    <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
-                                      <input
-                                        type="checkbox"
-                                        checked={p.viajaComAmbosOsPais !== false}
-                                        onChange={(e) => updateFamilyMember(idx, { viajaComAmbosOsPais: e.target.checked })}
-                                      />
-                                      Viaja com ambos os pais
-                                    </label>
+                                    <>
+                                      <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
+                                        <input
+                                          type="checkbox"
+                                          checked={p.viajaComAmbosOsPais !== false}
+                                          onChange={(e) =>
+                                            updateFamilyMember(idx, {
+                                              viajaComAmbosOsPais: e.target.checked,
+                                              possuiGuardaUnica: e.target.checked ? false : p.possuiGuardaUnica,
+                                            })
+                                          }
+                                        />
+                                        Viaja com ambos os pais
+                                      </label>
+                                      {p.viajaComAmbosOsPais === false && (
+                                        <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(p.possuiGuardaUnica)}
+                                            onChange={(e) => updateFamilyMember(idx, { possuiGuardaUnica: e.target.checked })}
+                                          />
+                                          Guarda unilateral judicial
+                                        </label>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </div>
@@ -2933,6 +2976,153 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     })}
                   </div>
                 </div>
+
+                {/* Outros documentos para apostilamento, tradução e uso no Chile (Diplomas, Certificados, CNH, IRPF, etc.) */}
+                {(() => {
+                  const selectedExtraIds = answers.documentosComplementares || [];
+                  const isMercosulLive = isMercosulEligibleNationality(answers);
+                  const liveLegalPlan = evaluateDocumentLegalizationPlan({
+                    selectedDocIds: selectedExtraIds,
+                    customDocumentsText: answers.outrosDocumentosDescricao || '',
+                    isMercosulRoute: isMercosulLive,
+                    answers,
+                  });
+                  const categoriesOrder: ExtraDocumentCategory[] = [
+                    'academicos',
+                    'profissionais',
+                    'civis_familiares',
+                    'financeiros_previdenciarios',
+                    'saude_transito_residencia',
+                  ];
+                  return (
+                    <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/80 dark:bg-[#0B1220] space-y-3.5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
+                            Outros documentos que pretende levar ou validar no Chile (Diplomas, Certificados, CNH, IRPF, etc.)
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                            Selecione os documentos extras para verificar exatamente o que precisa de Apostila de Haia, Tradução Oficial, validade e ordem de emissão.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const suggested = getSuggestedExtraDocumentIds(answers);
+                            const merged = Array.from(new Set([...selectedExtraIds, ...suggested]));
+                            updateAnswers({ documentosComplementares: merged });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap"
+                        >
+                          Sugerir para meu perfil
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {categoriesOrder.map((catKey) => {
+                          const docsInCat = DOCUMENT_LEGALIZATION_CATALOG.filter((d) => d.categoria === catKey);
+                          if (docsInCat.length === 0) return null;
+                          return (
+                            <div key={catKey} className="space-y-1.5">
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                {EXTRA_DOCUMENT_CATEGORY_LABELS[catKey]}
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                {docsInCat.map((item) => {
+                                  const isChecked = selectedExtraIds.includes(item.id);
+                                  return (
+                                    <label
+                                      key={item.id}
+                                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                        isChecked
+                                          ? 'border-[#0B1628] dark:border-[#60A5FA] bg-white dark:bg-[#111C30]'
+                                          : 'border-[#E5E7EB] dark:border-[#1E293B] bg-white/70 dark:bg-[#0D1422] hover:bg-white dark:hover:bg-[#111C30]'
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => {
+                                          const next = isChecked
+                                            ? selectedExtraIds.filter((id) => id !== item.id)
+                                            : [...selectedExtraIds, item.id];
+                                          updateAnswers({ documentosComplementares: next });
+                                        }}
+                                        className="mt-0.5 rounded border-slate-300 dark:border-slate-600"
+                                      />
+                                      <span className="min-w-0">
+                                        <span className="block font-medium text-[#0B1628] dark:text-slate-100">
+                                          {item.nomeCurto}
+                                        </span>
+                                        <span className="block text-[10px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                                          {item.orgaoEmissor} · {item.validadeResumo}
+                                        </span>
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div>
+                        <label
+                          className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1"
+                          htmlFor="diag-outros-docs"
+                        >
+                          Outros documentos específicos não listados acima (opcional — separe por vírgula)
+                        </label>
+                        <input
+                          id="diag-outros-docs"
+                          type="text"
+                          value={answers.outrosDocumentosDescricao || ''}
+                          onChange={(e) => updateAnswers({ outrosDocumentosDescricao: e.target.value })}
+                          placeholder="Ex.: Diploma de Mestrado, Certidão de Divórcio, Carta do CRM, Sentença Judicial"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+
+                      {liveLegalPlan.totalDocumentos > 0 && (
+                        <div className="rounded-xl border border-[#DDD6C7] dark:border-[#24324A] bg-white dark:bg-[#0D1422] p-3.5 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-[#1E293B] pb-2">
+                            <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
+                              Matriz prévia de Apostila de Haia &amp; Tradução ({liveLegalPlan.totalDocumentos} documento(s))
+                            </p>
+                            <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+                              {liveLegalPlan.totalApostilaObrigatoria} apostila(s) · {liveLegalPlan.totalTraducaoObrigatoria} tradução(ões) obrigatória(s)
+                              {liveLegalPlan.totalDispensadosTraducaoMercosul > 0
+                                ? ` · ${liveLegalPlan.totalDispensadosTraducaoMercosul} disp. Mercosul`
+                                : ''}
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                            {liveLegalPlan.resumoLegalTraducao}
+                          </p>
+                          <div className="divide-y divide-slate-100 dark:divide-[#1E293B]">
+                            {liveLegalPlan.itens.map((docItem) => (
+                              <div key={docItem.id} className="py-2 text-xs space-y-0.5">
+                                <p className="font-semibold text-[#0B1628] dark:text-slate-100">{docItem.nome}</p>
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  Apostila:{' '}
+                                  <strong className="text-slate-900 dark:text-white">{docItem.apostilaLabel}</strong>
+                                  {' · '}Tradução:{' '}
+                                  <strong className="text-slate-900 dark:text-white">{docItem.traducaoLabel}</strong>
+                                  {' · '}Validade:{' '}
+                                  <span className="tabular-nums">{docItem.validadeResumo}</span>
+                                </p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {docItem.orgaoEmissor} · Base legal: {docItem.fundamentoLegal}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-2">
                   <label className="flex items-start gap-2.5 text-xs text-[#475569] dark:text-slate-300 cursor-pointer">

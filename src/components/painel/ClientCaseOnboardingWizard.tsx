@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -54,6 +54,7 @@ export interface ClientCaseOnboardingWizardProps {
   visaCategories: VisaCategory[];
   visaRequirements: VisaRequirement[];
   initialLead?: Lead | null;
+  existingClients?: Client[];
   onCompleted: (result: { clientId: string; caseId?: string }) => void | Promise<void>;
 }
 
@@ -61,8 +62,13 @@ interface DraftDependent {
   id: string;
   nomeCompleto: string;
   parentesco: Dependent['parentesco'];
+  dataNascimento?: string;
+  idade?: number;
+  estudante?: boolean;
   nacionalidade: string;
   passaporteNumero: string;
+  viajaComAmbosOsPais?: boolean;
+  possuiGuardaUnica?: boolean;
 }
 
 function buildInitialDraft(
@@ -119,6 +125,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
   visaCategories,
   visaRequirements,
   initialLead,
+  existingClients = [],
   onCompleted,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -134,13 +141,47 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const initializedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedKeyRef.current = null;
+      return;
+    }
+    const openKey = `${initialLead?.id || 'manual'}`;
+    if (initializedKeyRef.current === openKey) return;
+    initializedKeyRef.current = openKey;
+
     setStep(1);
     setDraft(buildInitialDraft(visaCategories, userProfile, initialLead));
     setManualTitleEdited(false);
-    setDependents([]);
+
+    const familyDeps: DraftDependent[] = (initialLead?.respostasTriagem?.pessoasFamilia || [])
+      .filter((p) => p.papel === 'Dependente' && (p.nome || '').trim())
+      .map((p) => ({
+        id: makeId('dep'),
+        nomeCompleto: p.nome.trim(),
+        parentesco:
+          (p.parentesco || '').includes('Cônjuge')
+            ? 'Cônjuge'
+            : (p.parentesco || '').includes('Companheir')
+              ? 'Companheiro(a)'
+              : (p.parentesco || '').includes('Filho')
+                ? 'Filho(a)'
+                : (p.parentesco || '').includes('Entead')
+                  ? 'Enteado(a)'
+                  : (p.parentesco || '').includes('Pai') || (p.parentesco || '').includes('Mãe')
+                    ? 'Pai/Mãe'
+                    : 'Outro',
+        dataNascimento: p.dataNascimento || undefined,
+        idade: p.idade,
+        estudante: p.estudante,
+        nacionalidade: p.nacionalidade?.trim() || (p.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira'),
+        passaporteNumero: '',
+        viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+        possuiGuardaUnica: p.possuiGuardaUnica,
+      }));
+    setDependents(familyDeps);
     setDepName('');
     setDepParentesco('Cônjuge');
     setDepNac('Brasileira');
@@ -253,22 +294,37 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
     setSubmitError(null);
     try {
       const now = new Date().toISOString();
-      const clientId = makeId('cli');
+      const normalizedEmail = draft.email.trim().toLowerCase();
+      const cleanPhone = (v: string) => v.replace(/\D/g, '');
+      const matchedExisting = existingClients.find(
+        (c) =>
+          (initialLead?.convertedClientId && c.id === initialLead.convertedClientId) ||
+          (normalizedEmail && c.email.trim().toLowerCase() === normalizedEmail) ||
+          (cleanPhone(draft.whatsapp).length >= 8 && cleanPhone(c.whatsapp) === cleanPhone(draft.whatsapp)),
+      );
+
+      const { buildClientExtraDocumentsFromDiagnostic } = await import('../../utils/documentLegalizationCatalog');
+      const extraDocsFromLead = initialLead?.respostasTriagem
+        ? buildClientExtraDocumentsFromDiagnostic(initialLead.respostasTriagem)
+        : [];
+
+      const clientId = matchedExisting?.id || makeId('cli');
       const shouldReleasePortal = canReleasePortal && draft.liberarPortal;
 
       const newClient: Client = {
+        ...(matchedExisting || {}),
         id: clientId,
         nomeCompleto: draft.nomeCompleto.trim(),
-        cpf: draft.cpf.trim(),
-        email: draft.email.trim().toLowerCase(),
+        cpf: draft.cpf.trim() || matchedExisting?.cpf || '',
+        email: normalizedEmail,
         whatsapp: draft.whatsapp.trim(),
-        nacionalidade: draft.nacionalidade.trim() || 'Brasileira',
-        estadoCivil: draft.estadoCivil.trim() || undefined,
-        profissao: draft.profissao.trim() || undefined,
-        escolaridade: draft.escolaridade.trim() || undefined,
-        origemRenda: draft.origemRenda.trim() || undefined,
-        enderecoCompleto: draft.cidadeUf.trim() || undefined,
-        objetivoChile: draft.objetivoChile.trim() || undefined,
+        nacionalidade: draft.nacionalidade.trim() || matchedExisting?.nacionalidade || 'Brasileira',
+        estadoCivil: draft.estadoCivil.trim() || matchedExisting?.estadoCivil || undefined,
+        profissao: draft.profissao.trim() || matchedExisting?.profissao || undefined,
+        escolaridade: draft.escolaridade.trim() || matchedExisting?.escolaridade || undefined,
+        origemRenda: draft.origemRenda.trim() || matchedExisting?.origemRenda || undefined,
+        enderecoCompleto: draft.cidadeUf.trim() || matchedExisting?.enderecoCompleto || undefined,
+        objetivoChile: draft.objetivoChile.trim() || matchedExisting?.objetivoChile || undefined,
         preferenciaContato: draft.preferenciaContato,
         passaporte:
           draft.passaporteNumero.trim() || draft.passaporteValidade
@@ -276,11 +332,22 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                 numero: draft.passaporteNumero.trim() || undefined,
                 validade: draft.passaporteValidade || undefined,
               }
-            : undefined,
-        portalLiberado: shouldReleasePortal,
-        statusAcessoPortal: shouldReleasePortal ? 'Liberado' : 'Não solicitado',
+            : matchedExisting?.passaporte,
+        portalLiberado: shouldReleasePortal || Boolean(matchedExisting?.portalLiberado),
+        statusAcessoPortal:
+          shouldReleasePortal || matchedExisting?.portalLiberado ? 'Liberado' : 'Não solicitado',
         modalidadeConsultoria: draft.modalidadeConsultoria,
-        createdAt: now,
+        arquivado: false,
+        lgpdAceito: initialLead?.lgpdAceito ?? matchedExisting?.lgpdAceito,
+        lgpdAceitoEm: initialLead?.lgpdData ?? matchedExisting?.lgpdAceitoEm,
+        lgpdVersao: initialLead?.lgpdVersao ?? matchedExisting?.lgpdVersao,
+        documentosExtrasPlanejados:
+          matchedExisting?.documentosExtrasPlanejados && matchedExisting.documentosExtrasPlanejados.length > 0
+            ? matchedExisting.documentosExtrasPlanejados
+            : extraDocsFromLead.length > 0
+              ? extraDocsFromLead
+              : undefined,
+        createdAt: matchedExisting?.createdAt || now,
         updatedAt: now,
       };
 
@@ -288,9 +355,9 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
         'clients',
         clientId,
         newClient as unknown as Record<string, unknown>,
-        true,
+        !matchedExisting,
         role,
-        'cliente_assistente',
+        matchedExisting ? 'cliente_assistente_atualizado' : 'cliente_assistente',
       );
 
       if (shouldReleasePortal) {
@@ -306,14 +373,20 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
         }
       }
 
+      const savedDeps: Dependent[] = [];
       for (const dep of dependents) {
         const depRecord: Dependent = {
           id: dep.id,
           clientId,
           nomeCompleto: dep.nomeCompleto,
           parentesco: dep.parentesco,
+          dataNascimento: dep.dataNascimento || undefined,
+          idade: dep.idade,
+          estudante: dep.estudante,
           nacionalidade: dep.nacionalidade,
           passaporteNumero: dep.passaporteNumero || undefined,
+          viajaComAmbosOsPais: dep.viajaComAmbosOsPais,
+          possuiGuardaUnica: dep.possuiGuardaUnica,
         };
         await saveDocumentAudited(
           'dependents',
@@ -323,6 +396,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
           role,
           'dependente_assistente',
         );
+        savedDeps.push(depRecord);
       }
 
       let createdCaseId: string | undefined;
@@ -339,7 +413,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
           subcategoriaIa: selectedVisa?.nomePortugues,
           etapaPipeline: 1,
           statusSermig: 'Não protocolado',
-          portalLiberado: shouldReleasePortal,
+          portalLiberado: shouldReleasePortal || Boolean(matchedExisting?.portalLiberado),
           modalidadeConsultoria: draft.modalidadeConsultoria,
           relatorioViabilidadeLiberado: false,
           prioridade: draft.prioridade,
@@ -392,6 +466,29 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
               'checklist_inicial',
             );
           }
+
+          if (savedDeps.length > 0) {
+            const { buildMissingDependentCaseDocuments } = await import('../../utils/dependentDocumentRules');
+            for (const depRecord of savedDeps) {
+              const depDocs = buildMissingDependentCaseDocuments({
+                dependent: depRecord,
+                activeCase: { id: newCaseId, clientId },
+                existingDocs: [],
+                makeIdFn: makeId,
+                dispensaTraducaoMercosul: draft.visaCategoryId === 'visa_15_mercosul',
+              });
+              for (const depDoc of depDocs) {
+                await saveDocumentAudited(
+                  'caseDocuments',
+                  depDoc.id,
+                  depDoc as unknown as Record<string, unknown>,
+                  true,
+                  role,
+                  'checklist_dependente_assistente',
+                );
+              }
+            }
+          }
         }
       }
 
@@ -402,6 +499,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
           {
             ...initialLead,
             statusFunil: 'Fechado',
+            primeiroContatoEm: initialLead.primeiroContatoEm || now,
             convertedClientId: clientId,
             convertedCaseId: createdCaseId,
           } as unknown as Record<string, unknown>,

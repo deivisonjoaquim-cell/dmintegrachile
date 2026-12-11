@@ -295,6 +295,28 @@ export interface BasicDiagnosticSummary {
   pontosAtencao?: string[];
   alternativasMapeadas?: BasicDiagnosticAlternative[];
   roteiroMacro?: BasicDiagnosticPhase[];
+  documentosExtrasResumo?: {
+    total: number;
+    apostilaObrigatoria: number;
+    traducaoObrigatoria: number;
+    dispensadosMercosul: number;
+    resumoLegal: string;
+    itens: Array<{
+      nome: string;
+      apostilaLabel: string;
+      traducaoLabel: string;
+      validadeResumo: string;
+      fundamentoLegal: string;
+    }>;
+  };
+  dependentesResumo?: Array<{
+    nome: string;
+    papel: 'Titular' | 'Dependente';
+    parentesco: string;
+    subcategoriaIndicada: string;
+    observacao: string;
+    documentosEspecificos: string[];
+  }>;
   itensBloqueados: string[];
   dataCalculo?: string;
 }
@@ -521,6 +543,34 @@ export function buildBasicDiagnosticSummary(
     pontosAtencao: pontosAtencao.slice(0, 3),
     alternativasMapeadas,
     roteiroMacro: buildMacroRoadmap(answers?.localizacao),
+    documentosExtrasResumo:
+      result.planoLegalizacaoDocumentos && result.planoLegalizacaoDocumentos.totalDocumentos > 0
+        ? {
+            total: result.planoLegalizacaoDocumentos.totalDocumentos,
+            apostilaObrigatoria: result.planoLegalizacaoDocumentos.totalApostilaObrigatoria,
+            traducaoObrigatoria: result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria,
+            dispensadosMercosul: result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul,
+            resumoLegal: result.planoLegalizacaoDocumentos.resumoLegalTraducao,
+            itens: result.planoLegalizacaoDocumentos.itens.slice(0, 12).map((item) => ({
+              nome: item.nome,
+              apostilaLabel: item.apostilaLabel,
+              traducaoLabel: item.traducaoLabel,
+              validadeResumo: item.validadeResumo,
+              fundamentoLegal: item.fundamentoLegal,
+            })),
+          }
+        : undefined,
+    dependentesResumo:
+      result.diagnosticoPorPessoa && result.diagnosticoPorPessoa.length > 0
+        ? result.diagnosticoPorPessoa.map((p) => ({
+            nome: p.nome,
+            papel: p.papel,
+            parentesco: p.parentesco,
+            subcategoriaIndicada: p.subcategoriaIndicada,
+            observacao: p.observacao,
+            documentosEspecificos: p.documentosEspecificos,
+          }))
+        : undefined,
     itensBloqueados: [
       'Plano de ação detalhado com sequência exata de emissão para não perder validade de 60 dias',
       'Estimativa completa de taxas oficiais SERMIG, apostilamentos CNJ e traduções (BRL/CLP/USD)',

@@ -347,4 +347,62 @@ test('Remote work and financial reserve enrich Mercosul guidance without reducin
   assert.ok(result.regrasAcionadas.some((r) => r.toLowerCase().includes('diploma')));
 });
 
+test('Pure Mercosul diagnostic reports zero mandatory SERMIG translations under Decreto 5.852/2006', () => {
+  const result = runDiagnosticEngine(DIAGNOSTIC_TEST_PROFILES[0].answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+  assert.ok(result.planoLegalizacaoDocumentos);
+  assert.equal(result.planoLegalizacaoDocumentos.totalDocumentos, 0);
+  const tradItem = result.custosEstimados.itensDetalhados.find((i) => i.label.toLowerCase().includes('traduç'));
+  assert.ok(tradItem, 'Expected translation cost line in itemized costs');
+  assert.ok(tradItem.label.includes('5.852/2006'));
+  assert.ok(tradItem.valorTexto.includes('R$ 0'));
+});
 
+test('Complementary documents (diploma + CNH + custom) populate legalization plan, cost lines, alerts, and legal sources', () => {
+  const answers: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    documentosComplementares: ['doc_diploma_universitario', 'doc_cnh_canje'],
+    outrosDocumentosDescricao: 'Certificado de curso técnico de solda',
+  };
+  const result = runDiagnosticEngine(answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+
+  assert.ok(result.planoLegalizacaoDocumentos.totalDocumentos >= 3);
+  assert.ok(result.planoLegalizacaoDocumentos.totalApostilaObrigatoria >= 2);
+  assert.ok(result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria >= 1);
+  assert.ok(result.planoAcao.facaAgora.some((item) => item.id === 'act_extra_doc_diploma_universitario'));
+  assert.ok(result.alertas.some((a) => a.toLowerCase().includes('5.852/2006')));
+  assert.ok(result.custosEstimados.itensDetalhados.some((i) => i.label.toLowerCase().includes('complementares')));
+});
+
+test('Minor dependent with unilateral judicial custody swaps travel authorization for apostilled custody decree', () => {
+  const answers: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    familiaAcompanhante: true,
+    composicaoFamiliar: 'familia_com_filhos',
+    quantidadeDependentes: 1,
+    pessoasFamilia: [
+      { nome: 'Ana Titular', papel: 'Titular', parentesco: 'Titular', nacionalidadeBrasileira: true },
+      {
+        nome: 'Mateus Filho',
+        papel: 'Dependente',
+        parentesco: 'Filho(a)',
+        nacionalidadeBrasileira: true,
+        dataNascimento: '2018-05-10',
+        viajaComAmbosOsPais: false,
+        possuiGuardaUnica: true,
+      },
+    ],
+  };
+
+  const result = runDiagnosticEngine(answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+  const mateus = result.diagnosticoPorPessoa.find((p) => p.nome === 'Mateus Filho');
+  assert.ok(mateus);
+  assert.ok(
+    mateus.documentosEspecificos.some((d) => d.toLowerCase().includes('guarda')),
+    'Expected custody decree requirement for unilateral custody minor',
+  );
+  assert.equal(
+    mateus.documentosEspecificos.some((d) => d.toLowerCase().includes('antecedentes')),
+    false,
+    'Minor under 18 must remain exempt from criminal record certificate',
+  );
+});

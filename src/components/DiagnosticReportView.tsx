@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Printer,
   RotateCcw,
+  Scale,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
@@ -834,6 +835,93 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* 4C. MATRIZ DE APOSTILA DE HAIA, TRADUÇÃO & VALIDADE (DOCUMENTOS COMPLEMENTARES) */}
+            {result.planoLegalizacaoDocumentos && result.planoLegalizacaoDocumentos.totalDocumentos > 0 && (
+              <div
+                data-testid="report-public-legalization-matrix"
+                className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
+              >
+                <div className="px-5 py-4 border-b border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
+                      Legalização Documental Brasil – Chile · Haia CNJ &amp; Decreto Nº 5.852/2006
+                    </p>
+                    <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
+                      Matriz de Apostila de Haia, Tradução &amp; Validade ({result.planoLegalizacaoDocumentos.totalDocumentos} documento(s))
+                    </h2>
+                  </div>
+                  <p className="text-xs font-mono tabular-nums text-[#4A5A6D] dark:text-slate-300">
+                    {result.planoLegalizacaoDocumentos.totalApostilaObrigatoria} apostila(s) obrigatória(s) ·{' '}
+                    {result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria} tradução(ões) oficial(is)
+                    {result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul > 0
+                      ? ` · ${result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul} disp. Mercosul`
+                      : ''}
+                  </p>
+                </div>
+                <div className="p-5 space-y-3">
+                  <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
+                    {result.planoLegalizacaoDocumentos.resumoLegalTraducao}
+                  </p>
+                  <div className="divide-y divide-[#EFECE3] dark:divide-[#1E2E47] border border-[#EFECE3] dark:border-[#1E2E47] rounded-xl overflow-hidden">
+                    {result.planoLegalizacaoDocumentos.itens.map((docItem) => (
+                      <div key={docItem.id} className="p-3.5 text-xs space-y-1 bg-white dark:bg-[#0D1422]">
+                        <p className="font-bold text-[#0B1F33] dark:text-slate-100">{docItem.nome}</p>
+                        <p className="text-[11px] text-[#334155] dark:text-slate-300">
+                          <strong>Apostila:</strong> {docItem.apostilaLabel} · <strong>Tradução:</strong> {docItem.traducaoLabel} ·{' '}
+                          <span className="tabular-nums"><strong>Validade:</strong> {docItem.validadeResumo}</span>
+                        </p>
+                        <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                          {docItem.orgaoEmissor} · Base legal: {docItem.fundamentoLegal}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 4D. CONSOLIDADO FAMILIAR & REGRAS ETÁRIAS SERMIG (QUANDO HÁ DEPENDENTES) */}
+            {result.diagnosticoPorPessoa && result.diagnosticoPorPessoa.length > 0 && (
+              <div
+                data-testid="report-public-family-rules"
+                className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-4"
+              >
+                <div className="flex items-center gap-2 border-b border-[#EFECE3] dark:border-[#1E2E47] pb-3">
+                  <Users className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B]" />
+                  <div>
+                    <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100">
+                      Regras Familiares &amp; Documentação por Idade (Ley Nº 21.325 Art. 74)
+                    </h2>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400">
+                      Enquadramento individual do titular e cada dependente informado
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {result.diagnosticoPorPessoa.map((p, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] space-y-1.5 text-xs"
+                    >
+                      <p className="font-bold text-[#0B1F33] dark:text-slate-100">
+                        {p.nome}{' '}
+                        <span className="font-normal text-[#64748B] dark:text-slate-400">
+                          · {p.papel} ({p.parentesco})
+                        </span>
+                      </p>
+                      <p className="font-semibold text-[#0F3D91] dark:text-sky-300">{p.subcategoriaIndicada}</p>
+                      <p className="text-[11px] text-[#475569] dark:text-slate-300 leading-relaxed">{p.observacao}</p>
+                      <ul className="text-[11px] text-[#334155] dark:text-slate-300 space-y-0.5 pt-1.5 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
+                        {p.documentosEspecificos.map((d, j) => (
+                          <li key={j}>· {d}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* 4C. ORDEM OPERACIONAL RECOMENDADA DE EMISSÃO DOCUMENTAL */}
             <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-3.5">
@@ -1810,6 +1898,68 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </ul>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Matriz de Legalização — Documentos Complementares (Diplomas, Certificados, CNH, etc.) */}
+      {result.planoLegalizacaoDocumentos && result.planoLegalizacaoDocumentos.totalDocumentos > 0 && (
+        <div
+          data-testid="report-consultant-legalization-matrix"
+          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-2xl p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Scale className="w-5 h-5 text-[var(--color-primary)]" />
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                  Matriz de Apostila de Haia, Tradução &amp; Validade ({result.planoLegalizacaoDocumentos.totalDocumentos} documento(s))
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Documentos complementares informados no diagnóstico (diplomas, certificados, CNH, IRPF, certidões e outros)
+                </p>
+              </div>
+            </div>
+            <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+              {result.planoLegalizacaoDocumentos.totalApostilaObrigatoria} apostila(s) ·{' '}
+              {result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria} tradução(ões) oficial(is)
+              {result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul > 0
+                ? ` · ${result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul} disp. Mercosul`
+                : ''}
+            </p>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3 leading-relaxed">
+            {result.planoLegalizacaoDocumentos.resumoLegalTraducao}
+          </p>
+          <div className="overflow-x-auto border border-slate-200 dark:border-[#1E2E47] rounded-xl">
+            <table className="w-full min-w-[680px] text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#111C30] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-[#1E2E47]">
+                  <th className="py-2.5 px-3 font-semibold">Documento</th>
+                  <th className="py-2.5 px-3 font-semibold">Apostila de Haia</th>
+                  <th className="py-2.5 px-3 font-semibold">Tradução</th>
+                  <th className="py-2.5 px-3 font-semibold">Validade &amp; Ordem</th>
+                  <th className="py-2.5 px-3 font-semibold">Base Legal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
+                {result.planoLegalizacaoDocumentos.itens.map((item) => (
+                  <tr key={item.id} className="align-top">
+                    <td className="py-2.5 px-3">
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{item.nome}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.orgaoEmissor}</p>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700 dark:text-slate-200">{item.apostilaLabel}</td>
+                    <td className="py-2.5 px-3 text-slate-700 dark:text-slate-200">{item.traducaoLabel}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 tabular-nums">
+                      {item.validadeResumo}
+                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">{item.ordemEmissaoLabel}</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-[11px] text-slate-500 dark:text-slate-400">{item.fundamentoLegal}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

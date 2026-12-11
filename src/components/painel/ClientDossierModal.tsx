@@ -24,6 +24,7 @@ import { ConfirmTypedModal, UiButton } from '../ui/DesignSystem';
 import { ProfileIdentityDocumentsCard } from '../ProfileIdentityDocumentsCard';
 import { SafeDateInput } from '../shared/SafeDateInput';
 import { DependentManagerSection } from '../shared/DependentManagerSection';
+import { ExtraDocumentsLegalizationSection } from '../shared/ExtraDocumentsLegalizationSection';
 import { normalizeDateInputValue } from '../../utils/dateUtils';
 import {
   archiveClientAudited,
@@ -839,6 +840,23 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                   subtitle="Capturas salvas diretamente no perfil Firestore do cliente (/users/{uid}/identityDocuments)."
                 />
               )}
+
+              <ExtraDocumentsLegalizationSection
+                mode="staff"
+                client={client}
+                role={role}
+                dependents={clientDeps}
+                activeCase={clientCases[0] || null}
+                caseDocuments={clientDocs}
+                isMercosulRoute={
+                  !clientCases[0] ||
+                  clientCases[0].visaCategoryId === 'visa_15_mercosul' ||
+                  (clientCases[0].titulo || '').toLowerCase().includes('mercosul')
+                }
+                canEdit={canEdit}
+                onRefresh={onRefresh}
+                onFeedback={(msg) => setFeedback(msg)}
+              />
 
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3 text-xs">
                 <p className="font-bold text-slate-900 dark:text-slate-100">Adicionar / Anexar Documento na Ficha do Cliente</p>

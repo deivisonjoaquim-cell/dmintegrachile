@@ -797,7 +797,30 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     }
 
     if (key === 'faq') {
-      const perguntas = (meta.perguntas as { pergunta: string; resposta: string }[] | undefined) || [];
+      const storedPerguntas = (meta.perguntas as { pergunta: string; resposta: string }[] | undefined) || [];
+      const fallbackLegalFaqs: { pergunta: string; resposta: string; checkKeyword: string }[] = [
+        {
+          checkKeyword: '5.852',
+          pergunta: 'Quais documentos precisam de Apostila de Haia e quais exigem Tradução Oficial no Chile?',
+          resposta:
+            'Todos os documentos públicos brasileiros usados no Chile exigem Apostila de Haia em cartório credenciado pelo CNJ (Resolução CNJ Nº 228/2016 e CPC Chile Arts. 345 e 345 bis). No protocolo migratório do Visto Mercosul no SERMIG, o Decreto Nº 5.852/2006 dispensa tradução para documentos em português — porém diplomas e históricos universitários (revalidação na Universidad de Chile / MINEDUC), registros em conselhos de classe, certidões de terceiros países e rotas fora do Mercosul exigem tradução oficial ao espanhol. Já a troca da CNH (Canje) segue o Acordo Brasil–Chile (Decreto Nº 9.313/2018) com prontuário do DETRAN apostilado.',
+        },
+        {
+          checkKeyword: 'art. 74',
+          pergunta: 'Como funcionam as regras e documentos para dependentes (cônjuge e filhos de diferentes idades)?',
+          resposta:
+            'Pela Ley Nº 21.325 (Art. 74) e Decreto Nº 177/2022, os documentos mudam conforme o vínculo e a idade: menores de 18 anos são isentos da Certidão de Antecedentes Criminais da PF, mas precisam de certidão de nascimento apostilada (e autorização apostilada ou sentença de guarda unilateral caso viajem com apenas um genitor). Filhos de 18 a 24 anos podem ser dependentes comprovando matrícula de estudante + antecedentes PF. A partir de 25 anos, filhos brasileiros não entram como dependentes — devem protocolar o próprio Visto Mercosul (Subcategoria 15) como titulares independentes.',
+        },
+      ];
+      const existingJoined = storedPerguntas
+        .map((p) => `${p.pergunta} ${p.resposta}`.toLowerCase())
+        .join(' ');
+      const perguntas = [
+        ...storedPerguntas,
+        ...fallbackLegalFaqs
+          .filter((f) => !existingJoined.includes(f.checkKeyword))
+          .map(({ pergunta, resposta }) => ({ pergunta, resposta })),
+      ];
       if (perguntas.length === 0) return null;
       const normalizedFaqQuery = faqQuery
         .trim()

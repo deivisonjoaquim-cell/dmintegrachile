@@ -305,7 +305,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
           passo: '03',
           titulo: 'Documentação Blindada no Brasil',
           descricao:
-            'Organizamos certidões, Apostila de Haia e traduções juramentadas na sequência certa para nada vencer ou travar no SERMIG.',
+            'Organizamos certidões, diplomas, CNH, Apostila de Haia (CNJ) e traduções oficiais (aplicando a dispensa do Decreto 5.852/2006 no SERMIG Mercosul) na sequência certa para nada vencer ou travar.',
         },
         {
           passo: '04',
@@ -388,6 +388,16 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
           pergunta: 'Quando posso conquistar a Residência Definitiva no Chile?',
           resposta:
             'Na maioria das rotas — incluindo o Acordo Mercosul — você pode pedir a Residência Definitiva ao completar 24 meses vivendo regularmente no Chile, respeitando o limite de viagens para fora do país e protocolando entre 90 e 10 dias antes do vencimento.',
+        },
+        {
+          pergunta: 'Quais documentos precisam de Apostila de Haia e quais exigem Tradução Oficial no Chile?',
+          resposta:
+            'Todos os documentos públicos brasileiros usados no Chile exigem Apostila de Haia em cartório credenciado pelo CNJ (Resolução CNJ Nº 228/2016 e CPC Chile Arts. 345 e 345 bis). No protocolo migratório do Visto Mercosul no SERMIG, o Decreto Nº 5.852/2006 dispensa tradução para documentos em português — porém diplomas e históricos universitários (revalidação na Universidad de Chile / MINEDUC), registros em conselhos de classe, certidões de terceiros países e rotas fora do Mercosul exigem tradução oficial ao espanhol. Já a troca da CNH (Canje) segue o Acordo Brasil–Chile (Decreto Nº 9.313/2018) com prontuário do DETRAN apostilado.',
+        },
+        {
+          pergunta: 'Como funcionam as regras e documentos para dependentes (cônjuge e filhos de diferentes idades)?',
+          resposta:
+            'Pela Ley Nº 21.325 (Art. 74) e Decreto Nº 177/2022, os documentos mudam conforme o vínculo e a idade: menores de 18 anos são isentos da Certidão de Antecedentes Criminais da PF, mas precisam de certidão de nascimento apostilada (e autorização apostilada ou sentença de guarda unilateral caso viajem com apenas um genitor). Filhos de 18 a 24 anos podem ser dependentes comprovando matrícula de estudante + antecedentes PF. A partir de 25 anos, filhos brasileiros não entram como dependentes — devem protocolar o próprio Visto Mercosul (Subcategoria 15) como titulares independentes.',
         },
       ],
     },
@@ -942,8 +952,9 @@ export const SEED_VISA_REQUIREMENTS: VisaRequirement[] = [
     visaCategoryId: 'visa_01_reunificacao',
     nomeDocumento: 'Certidão de Casamento, União Civil ou Nascimento apostilada',
     categoriaDoc: 'Familiares',
-    descricao: 'Comprovação formal do vínculo familiar (emitida há menos de 60 dias se estrangeira, apostilada e traduzida se necessário).',
-    comoObterInstrucoes: 'Solicitar 2ª via atualizada em cartório brasileiro e apostilar pela Convenção da Haia.',
+    descricao:
+      'Comprovação formal do vínculo familiar (emitida há menos de 60 dias se estrangeira, apostilada pela Convenção da Haia; exige tradução oficial para rotas fora do Mercosul ou inscrição no Registro Civil do Chile).',
+    comoObterInstrucoes: 'Solicitar 2ª via atualizada em cartório brasileiro e apostilar pela Convenção da Haia (CNJ).',
     comoObterUrl: 'https://www.cnj.jus.br/poder-judiciario/relacoes-internacionais/apostila-da-haia/',
     obrigatorio: true,
     peso: 5,
@@ -1187,14 +1198,15 @@ export const SEED_VISA_REQUIREMENTS: VisaRequirement[] = [
     visaCategoryId: 'fluxo_dependente',
     nomeDocumento: 'Certidão de Casamento ou Nascimento do dependente apostilada',
     categoriaDoc: 'Familiares',
-    descricao: 'Comprova o vínculo familiar direto com o titular. Validade 60 dias.',
-    comoObterInstrucoes: 'Emitir 2ª via recente em cartório e apostilar.',
+    descricao:
+      'Comprova o vínculo familiar direto com o titular (validade de 60 dias no SERMIG). Dispensada de tradução na rota Mercosul (Decreto Nº 5.852/2006), exigindo tradução oficial nas demais subcategorias ou para transcrição civil no Chile.',
+    comoObterInstrucoes: 'Emitir 2ª via recente em cartório e apostilar no CNJ.',
     comoObterUrl: 'https://www.cnj.jus.br',
     obrigatorio: true,
     peso: 5,
     ordemPrioridadeEmissao: 14,
     exigeApostila: true,
-    exigeTraducao: true,
+    exigeTraducao: false,
     validadeDias: 60,
     orgaoEmissor: 'Cartório Civil',
   },
@@ -1700,6 +1712,66 @@ export const SEED_LEGAL_SOURCES: LegalSource[] = [
     ultimaVerificacao: '2026-11-18',
     deadlineTipos: ['Janela Prorrogação'],
     normasRelacionadas: ['leg_ley_21325', 'leg_dec_296', 'leg_dec_181_2023'],
+  },
+  {
+    id: 'leg_revalidacao_diplomas',
+    titulo: 'DFL Nº 3/2006 Art. 6º (Chile) – Revalidação de Títulos (Universidad de Chile / MINEDUC) & Decreto Nº 5.518/2005',
+    tipo: 'Lei',
+    pais: 'Chile',
+    numeroAno: 'DFL 3/2006 · Dec. 5.518/2005',
+    orgaoEmissor: 'Universidad de Chile / Ministerio de Educación (MINEDUC) / Mercosul',
+    artigos: 'DFL Nº 3/2006 Art. 6º (revalidação de títulos estrangeiros) e Acordo de Admissão de Títulos Universitários Mercosul',
+    resumoPortugues:
+      'Disciplina o reconhecimento e a revalidação de diplomas universitários, históricos escolares e ementas curriculares estrangeiras no Chile. Diferentemente do protocolo migratório Mercosul no SERMIG, a revalidação acadêmica exige Apostila de Haia (CNJ) e tradução oficial ao espanhol.',
+    explicacaoCliente:
+      'Define as regras para validar diplomas universitários, históricos e cursos no Chile. Mesmo na rota Mercosul, diplomas para revalidação exigem Apostila de Haia feita no Brasil e tradução oficial ao espanhol.',
+    textoIntegral: '',
+    tags: ['diploma', 'revalidacao', 'universidad de chile', 'mineduc', 'traducao oficial', 'apostila'],
+    linkOficial: 'https://uchile.cl/portal/presentacion/relaciones-internacionales/revalidacion-de-titulos-extranjeros',
+    versao: '1.0',
+    statusVigencia: 'Vigente',
+    ultimaVerificacao: '2026-11-18',
+    normasRelacionadas: ['leg_apostila_haia', 'leg_cpc_345', 'leg_dec_5852'],
+  },
+  {
+    id: 'leg_cnh_brasil_chile',
+    titulo: 'Acordo de Reconhecimento Recíproco de CNH Brasil–Chile (Decreto Nº 9.313/2018 · D.S. Nº 192/2017)',
+    tipo: 'Acordo Internacional',
+    pais: 'Mercosul',
+    numeroAno: 'Dec. 9.313/2018 · D.S. 192/2017',
+    orgaoEmissor: 'República Federativa do Brasil / Ministerio de Transportes y Telecomunicaciones (MTT Chile)',
+    artigos: 'Reconhecimento recíproco e troca (canje) de carteiras de habilitação definitivas vigentes',
+    resumoPortugues:
+      'Acordo bilateral entre Brasil e Chile que permite a brasileiros residentes com Cédula (RUT) solicitar a troca (canje) da CNH definitiva brasileira pela Licencia de Conducir chilena mediante CNH vigente e Certidão de Prontuário do DETRAN apostilada.',
+    explicacaoCliente:
+      'Permite trocar sua CNH definitiva brasileira pela carteira de motorista chilena após emitir seu RUT, levando o prontuário do DETRAN apostilado ainda no Brasil.',
+    textoIntegral: '',
+    tags: ['cnh', 'canje', 'transito', 'detran', 'mtt', 'bilateral'],
+    linkOficial: 'https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/decreto/d9313.htm',
+    versao: '1.0',
+    statusVigencia: 'Vigente',
+    ultimaVerificacao: '2026-11-18',
+    normasRelacionadas: ['leg_apostila_haia', 'leg_registro_civil'],
+  },
+  {
+    id: 'leg_previdencia_br_cl',
+    titulo: 'Acordo de Previdência Social Brasil–Chile (Decreto Nº 6.976/2009)',
+    tipo: 'Acordo Internacional',
+    pais: 'Mercosul',
+    numeroAno: 'Decreto Nº 6.976/2009',
+    orgaoEmissor: 'República Federativa do Brasil / República de Chile (INSS / Superintendencia de Pensiones)',
+    artigos: 'Totalização de períodos contributivos e transferência de benefícios previdenciários entre Brasil e Chile',
+    resumoPortugues:
+      'Acordo bilateral que regulamenta a contagem recíproca de tempo de contribuição e o recebimento de aposentadorias e pensões entre os sistemas previdenciários do Brasil (INSS) e do Chile.',
+    explicacaoCliente:
+      'Permite somar tempo de contribuição entre Brasil e Chile e orienta o uso de comprovantes oficiais do INSS apostilados na mudança para o Chile.',
+    textoIntegral: '',
+    tags: ['previdencia', 'inss', 'aposentadoria', 'bilateral', 'acordo'],
+    linkOficial: 'https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2009/decreto/d6976.htm',
+    versao: '1.0',
+    statusVigencia: 'Vigente',
+    ultimaVerificacao: '2026-11-18',
+    normasRelacionadas: ['leg_apostila_haia', 'leg_dec_177_2022'],
   },
 ];
 

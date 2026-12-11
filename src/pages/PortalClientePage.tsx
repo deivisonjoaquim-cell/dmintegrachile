@@ -54,6 +54,7 @@ import { FamilyPortalSummaryCard } from '../components/portal/FamilyPortalSummar
 import { SecureDocumentUploadSection } from '../components/portal/SecureDocumentUploadSection';
 import { ClientBasicProfileForm } from '../components/portal/ClientBasicProfileForm';
 import { DependentManagerSection } from '../components/shared/DependentManagerSection';
+import { ExtraDocumentsLegalizationSection } from '../components/shared/ExtraDocumentsLegalizationSection';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
@@ -306,7 +307,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [showEvolutionChart, setShowEvolutionChart] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const [overviewSection, setOverviewSection] = useState<'jornada' | 'chegada90' | 'familia' | 'prazos' | 'dossie'>('jornada');
-  const [docsSection, setDocsSection] = useState<'checklist' | 'oficiais' | 'identidade'>('checklist');
+  const [docsSection, setDocsSection] = useState<'checklist' | 'extras' | 'oficiais' | 'identidade'>('checklist');
   const [helpSection, setHelpSection] = useState<'suporte' | 'biblioteca' | 'parceiros' | 'simulador'>('suporte');
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [pushSettingsOpen, setPushSettingsOpen] = useState(false);
@@ -3385,6 +3386,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         count: thermo.faltantesObrigatorios > 0 ? thermo.faltantesObrigatorios : undefined,
                       },
                       {
+                        id: 'extras',
+                        label: 'Diplomas & Outros Docs',
+                        count:
+                          (client?.documentosExtrasPlanejados || []).length > 0
+                            ? (client?.documentosExtrasPlanejados || []).length
+                            : undefined,
+                      },
+                      {
                         id: 'oficiais',
                         label: 'Contratos & Pareceres',
                         count: signatureQueue.pendingCount > 0 ? signatureQueue.pendingCount : undefined,
@@ -3447,6 +3456,24 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     onOpenLaw={() => setLawOpen(true)}
                     onExportPdf={handleExportProgressoPdf}
                     pdfBusy={pdfBusy}
+                  />
+                )}
+
+                {docsSection === 'extras' && client && (
+                  <ExtraDocumentsLegalizationSection
+                    mode="client"
+                    client={client}
+                    role="cliente"
+                    dependents={dependents}
+                    activeCase={activeCase}
+                    caseDocuments={activeDocs}
+                    isMercosulRoute={
+                      !activeCase ||
+                      activeCase.visaCategoryId === 'visa_15_mercosul' ||
+                      (activeCase.titulo || '').toLowerCase().includes('mercosul')
+                    }
+                    canEdit
+                    onRefresh={loadPortal}
                   />
                 )}
 

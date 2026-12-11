@@ -19,6 +19,10 @@ import type {
   VisaRequirement,
 } from '../types/domain';
 import { buildDependentDocumentPlan } from './dependentDocumentRules';
+import {
+  evaluateDocumentLegalizationPlan,
+  type DocumentLegalizationPlanSummary,
+} from './documentLegalizationCatalog';
 
 /**
  * Normaliza respostas booleanas Sim/Não: null/undefined/false NUNCA contam como Sim.
@@ -225,6 +229,7 @@ export interface DiagnosticResult {
   custosEstimados: CostEstimateSummary;
   cronogramaFaixas: TimelineRangeSummary;
   diagnosticoPorPessoa: FamilyPersonDiagnostic[];
+  planoLegalizacaoDocumentos: DocumentLegalizationPlanSummary;
   viabilidade: {
     dimensoes: ViabilityDimension[];
     total: number;
@@ -587,6 +592,11 @@ export function runDiagnosticEngine(
         observacaoLegal: 'Estimativa referencial sem garantia de data ou aprovação pelo SERMIG.',
       },
       diagnosticoPorPessoa: [],
+      planoLegalizacaoDocumentos: evaluateDocumentLegalizationPlan({
+        selectedDocIds: [],
+        isMercosulRoute: true,
+        answers,
+      }),
       viabilidade: { dimensoes: [], total: 0, veredito: 'Inviável no momento' },
       confianca: 'Baixa',
       fatoresConfianca: ['Todas as respostas essenciais estão vazias.'],
@@ -1886,6 +1896,38 @@ export function runDiagnosticEngine(
     );
   }
 
+  const isMercosulRoute = recomendada.visa.codigo === '15';
+  const planoLegalizacaoDocumentos = evaluateDocumentLegalizationPlan({
+    selectedDocIds: answers.documentosComplementares || [],
+    customDocumentsText: answers.outrosDocumentosDescricao || '',
+    isMercosulRoute,
+    answers,
+  });
+
+  if (planoLegalizacaoDocumentos.totalDocumentos > 0) {
+    for (const extraItem of planoLegalizacaoDocumentos.itens) {
+      if (extraItem.ordemEmissao === 'emitir_primeiro') {
+        facaAgora.push({
+          id: `act_extra_${extraItem.id}`,
+          titulo: `Preparar ${extraItem.nome} (${extraItem.exigeApostila === 'obrigatoria' ? 'Apostilar' : 'Conferir'}${extraItem.exigeTraducao === 'obrigatoria_oficial' ? ' + Traduzir' : ''})`,
+          detalhe: `${extraItem.apostilaLabel} · ${extraItem.traducaoLabel}. ${extraItem.observacaoPratica}`.trim(),
+          prioridade: 4,
+          validadeDias: extraItem.validadeDias,
+          orgao: extraItem.orgaoEmissor,
+          bloco: 'facaAgora',
+        });
+      }
+    }
+    if (planoLegalizacaoDocumentos.totalTraducaoObrigatoria > 0 && isMercosulRoute) {
+      alertas.push(
+        `Documentos complementares selecionados (${planoLegalizacaoDocumentos.totalTraducaoObrigatoria} com tradução obrigatória): apesar do Decreto Nº 5.852/2006 dispensar tradução nos documentos migratórios civis/administrativos do Mercosul, diplomas acadêmicos (Universidad de Chile/MINEDUC), registros profissionais e atos notariais exigem Apostila de Haia e tradução oficial ao espanhol.`,
+      );
+    }
+    regrasAcionadas.push(
+      `Matriz de legalização complementar: ${planoLegalizacaoDocumentos.totalDocumentos} doc(s) avaliado(s) (${planoLegalizacaoDocumentos.totalApostilaObrigatoria} apostila(s) obrigatória(s), ${planoLegalizacaoDocumentos.totalTraducaoObrigatoria} tradução(ões) oficial(is), ${planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul} dispensado(s) de tradução no SERMIG Mercosul).`,
+    );
+  }
+
   // Ordenar cada bloco: validadeDias === 0 primeiro, validade <= 60 por último
   const sortAction = (a: ActionPlanItem, b: ActionPlanItem) => {
     const a60 = a.validadeDias > 0 && a.validadeDias <= 60 ? 1 : 0;
@@ -1915,17 +1957,24 @@ export function runDiagnosticEngine(
   const apostilasBrlMin = qtdApostilas * (custosPadrao.apostilaCnjBrl ?? 165) * numPessoas;
   const apostilasBrlMax = Math.round(apostilasBrlMin * 1.25);
 
-  const qtdTraducoes = checklistItems.filter((i) => i.exigeTraducao).length || 1;
+  const qtdTraducoes = checklistItems.filter((i) => i.exigeTraducao).length;
   const traducoesBrlMin = qtdTraducoes * (custosPadrao.traducaoJuramentadaBrl ?? 180) * numPessoas;
   const traducoesBrlMax = Math.round(traducoesBrlMin * 1.5);
+
+  const extraApostilasQtd = planoLegalizacaoDocumentos.totalApostilaObrigatoria;
+  const extraTraducoesQtd = planoLegalizacaoDocumentos.totalTraducaoObrigatoria;
+  const extraDocsBrlMin =
+    extraApostilasQtd * (custosPadrao.apostilaCnjBrl ?? 165) +
+    extraTraducoesQtd * (custosPadrao.traducaoJuramentadaBrl ?? 180);
+  const extraDocsBrlMax = Math.round(extraDocsBrlMin * 1.35);
 
   const cedulaClp = (custosPadrao.cedulaIdentidadeClp ?? 4270) * numPessoas;
   const cedulaBrl = clpToBrl(cedulaClp);
 
-  const taxasOficiaisBrlMin = taxaSermigBrl + apostilasBrlMin + traducoesBrlMin + cedulaBrl;
-  const taxasOficiaisBrlMax = taxaSermigBrl + apostilasBrlMax + traducoesBrlMax + cedulaBrl;
-  const taxasOficiaisClpMin = brlToClp(taxaSermigBrl + apostilasBrlMin + traducoesBrlMin) + cedulaClp;
-  const taxasOficiaisClpMax = brlToClp(taxaSermigBrl + apostilasBrlMax + traducoesBrlMax) + cedulaClp;
+  const taxasOficiaisBrlMin = taxaSermigBrl + apostilasBrlMin + traducoesBrlMin + extraDocsBrlMin + cedulaBrl;
+  const taxasOficiaisBrlMax = taxaSermigBrl + apostilasBrlMax + traducoesBrlMax + extraDocsBrlMax + cedulaBrl;
+  const taxasOficiaisClpMin = brlToClp(taxaSermigBrl + apostilasBrlMin + traducoesBrlMin + extraDocsBrlMin) + cedulaClp;
+  const taxasOficiaisClpMax = brlToClp(taxaSermigBrl + apostilasBrlMax + traducoesBrlMax + extraDocsBrlMax) + cedulaClp;
 
   const honorariosFactor = numPessoas > 1 ? 1 + (numPessoas - 1) * 0.35 : 1;
   const honorariosMinBrl = Math.round(custosConfig.honorariosMinBrl * honorariosFactor);
@@ -1936,6 +1985,43 @@ export function runDiagnosticEngine(
   const totalMaxBrl = taxasOficiaisBrlMax;
   const totalMinClp = taxasOficiaisClpMin;
   const totalMaxClp = taxasOficiaisClpMax;
+
+  const itensDetalhadosCustos: { label: string; valorTexto: string }[] = [
+    {
+      label: `Taxa governamental SERMIG (~USD ${taxaSermigUsd}/pessoa × ${numPessoas})`,
+      valorTexto: `~R$ ${taxaSermigBrl.toLocaleString('pt-BR')} (≈ CLP ${taxaSermigClp.toLocaleString('es-CL')})`,
+    },
+    {
+      label: `Apostilas de Haia SERMIG (${qtdApostilas} doc./pessoa × ${numPessoas})`,
+      valorTexto: `R$ ${apostilasBrlMin.toLocaleString('pt-BR')} a R$ ${apostilasBrlMax.toLocaleString('pt-BR')} (≈ CLP ${brlToClp(apostilasBrlMin).toLocaleString('es-CL')} a ${brlToClp(apostilasBrlMax).toLocaleString('es-CL')})`,
+    },
+    {
+      label:
+        qtdTraducoes > 0
+          ? `Traduções juramentadas SERMIG (${qtdTraducoes} doc./pessoa × ${numPessoas})`
+          : 'Traduções SERMIG (Decreto Nº 5.852/2006 — Mercosul)',
+      valorTexto:
+        qtdTraducoes > 0
+          ? `R$ ${traducoesBrlMin.toLocaleString('pt-BR')} a R$ ${traducoesBrlMax.toLocaleString('pt-BR')} (≈ CLP ${brlToClp(traducoesBrlMin).toLocaleString('es-CL')} a ${brlToClp(traducoesBrlMax).toLocaleString('es-CL')})`
+          : 'R$ 0 — dispensadas p/ docs em português na rota Mercosul',
+    },
+  ];
+  if (extraDocsBrlMin > 0) {
+    itensDetalhadosCustos.push({
+      label: `Documentos complementares (${extraApostilasQtd} apostila(s) · ${extraTraducoesQtd} tradução(ões))`,
+      valorTexto: `R$ ${extraDocsBrlMin.toLocaleString('pt-BR')} a R$ ${extraDocsBrlMax.toLocaleString('pt-BR')} (≈ CLP ${brlToClp(extraDocsBrlMin).toLocaleString('es-CL')} a ${brlToClp(extraDocsBrlMax).toLocaleString('es-CL')})`,
+    });
+  }
+  itensDetalhadosCustos.push(
+    {
+      label: `Cédula de Identidade Chile (${numPessoas}x)`,
+      valorTexto: `CLP ${cedulaClp.toLocaleString('es-CL')} (≈ R$ ${cedulaBrl.toLocaleString('pt-BR')})`,
+    },
+    {
+      label: `Honorários de Assessoria D&M (${numPessoas} pessoa(s))`,
+      valorTexto: 'A consultar — proposta personalizada',
+    },
+  );
 
   const custosEstimados: CostEstimateSummary = {
     honorariosSobConsulta: true,
@@ -1958,28 +2044,7 @@ export function runDiagnosticEngine(
     taxaCambioBrlClp: custosConfig.taxaCambioBrlClp,
     taxaCambioUsdBrl: custosConfig.taxaCambioUsdBrl,
     avisoEstimativa: 'Taxas oficiais e terceiros estimados — confirmar na fonte oficial (SERMIG, CNJ e Registro Civil).',
-    itensDetalhados: [
-      {
-        label: `Taxa governamental SERMIG (~USD ${taxaSermigUsd}/pessoa × ${numPessoas})`,
-        valorTexto: `~R$ ${taxaSermigBrl.toLocaleString('pt-BR')} (≈ CLP ${taxaSermigClp.toLocaleString('es-CL')})`,
-      },
-      {
-        label: `Apostilas de Haia (${qtdApostilas} doc./pessoa × ${numPessoas})`,
-        valorTexto: `R$ ${apostilasBrlMin.toLocaleString('pt-BR')} a R$ ${apostilasBrlMax.toLocaleString('pt-BR')} (≈ CLP ${brlToClp(apostilasBrlMin).toLocaleString('es-CL')} a ${brlToClp(apostilasBrlMax).toLocaleString('es-CL')})`,
-      },
-      {
-        label: `Traduções juramentadas estimadas (${qtdTraducoes} doc./pessoa × ${numPessoas})`,
-        valorTexto: `R$ ${traducoesBrlMin.toLocaleString('pt-BR')} a R$ ${traducoesBrlMax.toLocaleString('pt-BR')} (≈ CLP ${brlToClp(traducoesBrlMin).toLocaleString('es-CL')} a ${brlToClp(traducoesBrlMax).toLocaleString('es-CL')})`,
-      },
-      {
-        label: `Cédula de Identidade Chile (${numPessoas}x)`,
-        valorTexto: `CLP ${cedulaClp.toLocaleString('es-CL')} (≈ R$ ${cedulaBrl.toLocaleString('pt-BR')})`,
-      },
-      {
-        label: `Honorários de Assessoria D&M (${numPessoas} pessoa(s))`,
-        valorTexto: 'A consultar — proposta personalizada',
-      },
-    ],
+    itensDetalhados: itensDetalhadosCustos,
   };
 
   // 18. Cronograma em faixas (sem prometer data exata)
@@ -2156,9 +2221,11 @@ export function runDiagnosticEngine(
             parentesco: normalizedParentesco,
             dataNascimento: p.dataNascimento,
             idade: p.idade,
-            nacionalidade: p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira',
+            nacionalidade:
+              p.nacionalidade?.trim() || (p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira'),
             estudante: p.estudante,
             viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+            possuiGuardaUnica: p.possuiGuardaUnica,
           },
           { dispensaTraducaoMercosul: recomendada.visa.codigo === '15' },
         );
@@ -2271,6 +2338,24 @@ export function runDiagnosticEngine(
   ];
 
   const relevantSourceIds = new Set(recomendada.visa.legalSourceIds || ['leg_ley_21325', 'leg_acordo_mercosul', 'leg_dec_177_2022']);
+  if (planoLegalizacaoDocumentos.totalDocumentos > 0) {
+    relevantSourceIds.add('leg_cnj_apostila');
+    if (isMercosulRoute) relevantSourceIds.add('leg_dec_5852_2006');
+    const selectedIds = new Set(planoLegalizacaoDocumentos.itens.map((i) => i.catalogId || ''));
+    if (
+      selectedIds.has('doc_diploma_universitario') ||
+      selectedIds.has('doc_historico_ementa_superior') ||
+      selectedIds.has('doc_certificado_tecnico_curso')
+    ) {
+      relevantSourceIds.add('leg_revalidacao_diplomas');
+    }
+    if (selectedIds.has('doc_cnh_canje')) {
+      relevantSourceIds.add('leg_cnh_brasil_chile');
+    }
+    if (selectedIds.has('doc_aposentadoria_inss')) {
+      relevantSourceIds.add('leg_previdencia_br_cl');
+    }
+  }
   const fontesLegais = legalSources.filter((s) => relevantSourceIds.has(s.id));
 
   if (explicacaoConsultor.length === 0) {
@@ -2318,6 +2403,7 @@ export function runDiagnosticEngine(
     custosEstimados,
     cronogramaFaixas,
     diagnosticoPorPessoa,
+    planoLegalizacaoDocumentos,
     viabilidade: {
       dimensoes,
       total,

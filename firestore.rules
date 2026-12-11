@@ -859,6 +859,14 @@ service cloud.firestore {
           && isOptString(data.passaporte, 'validade', 30));
     }
 
+    function isValidExtraDocumentsList(data) {
+      return !('documentosExtrasPlanejados' in data)
+        || data.documentosExtrasPlanejados == null
+        || (data.documentosExtrasPlanejados is list
+          && data.documentosExtrasPlanejados.size() <= 40
+          && (data.documentosExtrasPlanejados.size() == 0 || data.documentosExtrasPlanejados[0] is map));
+    }
+
     function isValidClient(data) {
       return data.keys().hasAll(['nomeCompleto', 'email', 'portalLiberado'])
         && isReqString(data, 'nomeCompleto', 2, 200)
@@ -886,6 +894,7 @@ service cloud.firestore {
         && isOptString(data, 'lgpdAceitoEm', 64)
         && isOptString(data, 'lgpdVersao', 30)
         && isOptString(data, 'observacoes', 10000)
+        && isValidExtraDocumentsList(data)
         && isOptString(data, 'updatedAt', 64);
     }
 
@@ -903,7 +912,7 @@ service cloud.firestore {
         && isReqString(data, 'nomeCompleto', 1, 200)
         && isReqString(data, 'parentesco', 1, 80)
         && isOptString(data, 'dataNascimento', 40)
-        && isOptNumber(data, 'idade')
+        && isOptNum(data, 'idade')
         && isOptBool(data, 'estudante')
         && isOptString(data, 'nacionalidade', 80)
         && isOptString(data, 'cpf', 20)
@@ -1405,6 +1414,7 @@ service cloud.firestore {
         && (!('lgpdAceito' in data.diff(prev).affectedKeys()) || isOptBool(data, 'lgpdAceito'))
         && (!('lgpdAceitoEm' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdAceitoEm', 64))
         && (!('lgpdVersao' in data.diff(prev).affectedKeys()) || isOptString(data, 'lgpdVersao', 30))
+        && (!('documentosExtrasPlanejados' in data.diff(prev).affectedKeys()) || isValidExtraDocumentsList(data))
         && (!('updatedAt' in data.diff(prev).affectedKeys()) || isOptString(data, 'updatedAt', 64));
     }
 
@@ -1788,7 +1798,7 @@ service cloud.firestore {
             (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
             ('email' in existing() && matchesSignedInEmail(existing().email))
           )
-          && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'documentosExtrasPlanejados', 'updatedAt'])
           && isValidClientSelfUpdate(incoming(), existing()))
       );
       allow delete: if isAdminOrConsultor() && isValidId(clientId);

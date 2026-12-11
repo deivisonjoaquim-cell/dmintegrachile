@@ -1717,7 +1717,7 @@ export function buildClientDiagnosticDossierDoc(input: ClientDiagnosticPdfInput)
       : [
           'Ley Nº 21.325 de Migración y Extranjería (SERMIG)',
           'Decreto Supremo Nº 177 - Subcategorías Temporales',
-          'Acuerdo de Residencia Mercosur (Brasil-Chile)',
+          'Acuerdo de Residencia Mercosur (Brasil-Chile) · Decreto 5.852/2006',
         ];
   legalList.forEach((leg, idx) => {
     const ly = y2 + 9.8 + idx * 5.2;
@@ -1943,16 +1943,42 @@ export function buildClientDiagnosticDossierDoc(input: ClientDiagnosticPdfInput)
     guideStartY + 1.5,
   );
 
+  const extraDocsSummary = result?.planoLegalizacaoDocumentos;
+  const extraDocsLine =
+    extraDocsSummary && extraDocsSummary.totalDocumentos > 0
+      ? `Docs complementares (${extraDocsSummary.totalDocumentos}): ${extraDocsSummary.itens
+          .slice(0, 4)
+          .map(
+            (i) =>
+              `${safeText(i.nome)} [${i.exigeApostila === 'obrigatoria' ? 'Apostila' : 'Conferir'}${
+                i.exigeTraducao === 'obrigatoria_oficial'
+                  ? ' + Trad. Oficial'
+                  : i.exigeTraducao === 'dispensada_mercosul'
+                    ? ' · Disp. Trad. Mercosul'
+                    : ''
+              }]`,
+          )
+          .join(' | ')}`
+      : '';
+  const familyRulesLine =
+    result?.diagnosticoPorPessoa && result.diagnosticoPorPessoa.length > 1
+      ? `Regras familiares (Art. 74): ${result.diagnosticoPorPessoa
+          .filter((p) => p.papel === 'Dependente')
+          .slice(0, 3)
+          .map((p) => `${safeText(p.nome)} (${safeText(p.parentesco)}) -> ${safeText(p.subcategoriaIndicada)}`)
+          .join(' | ')}`
+      : '';
+
   const notePrompts =
     locale === 'es-CL'
       ? [
-          '1. Ajustes de documentos y Apostilla de La Haya:',
-          '2. Fecha sugerida para Antecedentes PF (60 días) y postulación SERMIG:',
+          extraDocsLine || '1. Ajustes de documentos y Apostilla de La Haya:',
+          familyRulesLine || '2. Fecha sugerida para Antecedentes PF (60 días) y postulación SERMIG:',
           '3. Planificación de ingreso y solicitud de Cédula (RUT) en Registro Civil:',
         ]
       : [
-          '1. Ajustes documentais e Apostila de Haia (CNJ):',
-          '2. Janela ideal para Antecedentes PF (60 dias) e protocolo SERMIG:',
+          extraDocsLine || '1. Ajustes documentais e Apostila de Haia (CNJ):',
+          familyRulesLine || '2. Janela ideal para Antecedentes PF (60 dias) e protocolo SERMIG:',
           '3. Planejamento de ingresso no Chile e emissão da Cédula (RUT):',
         ];
 

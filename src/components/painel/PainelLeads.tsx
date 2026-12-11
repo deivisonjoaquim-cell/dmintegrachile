@@ -65,6 +65,12 @@ import { InlineStatusSelect } from './SmartFieldControls';
 import { LeadQuickDrawer } from './PanelQuickDrawers';
 import type { LeadFollowUpScript } from '../../utils/nextLevelUpgradesEngine';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
+import {
+  findOrphanedConvertedLeads,
+  hasActiveLinkedClient,
+  shouldAutoConvertOnStageChange,
+} from '../../utils/leadConversionHelpers';
+import { translateAppError } from '../../services/errorService';
 type PanelTheme = 'light' | 'dark';
 
 interface PainelLeadsProps {
@@ -85,6 +91,7 @@ interface PainelLeadsProps {
   onRefresh: () => Promise<void>;
   onLogWhatsApp: (clientId: string | undefined, caseId: string | undefined, assunto: string, msg: string) => Promise<void>;
   onOpenCase: (caseId: string) => void;
+  onOpenClients?: () => void;
   onOpenConvertWizard?: (lead: Lead) => void;
 }
 
@@ -104,6 +111,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
   onRefresh,
   onLogWhatsApp,
   onOpenCase,
+  onOpenClients,
   onOpenConvertWizard,
 }) => {
   const [view, setView] = useState<'lista' | 'kanban' | 'inteligencia'>(() => {
@@ -381,6 +389,39 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
     setOptimisticLeads((prev) => ({ ...prev, [lead.id]: updatedLead }));
     setFeedback(null);
     try {
+      // Se o status for movido para "Fechado" e ainda não houver ficha de cliente ativa,
+      // converte automaticamente em Cliente + Caso para nunca gerar lead "Fechado" órfão.
+      if (shouldAutoConvertOnStageChange(lead, updatedLead.statusFunil, clients, role)) {
+        const res = await convertLeadToClientAndCaseEnhanced({
+          lead: updatedLead,
+          clients,
+          visaCategories,
+          visaRequirements,
+          legalSources,
+          activeRules,
+          empresa,
+          role,
+          autorNome: userProfile.nome || userProfile.email,
+          modalidadeConsultoria: updatedLead.modalidadeInteresse || convertModality,
+        });
+        setFeedback(
+          `Lead "${lead.nome}" fechado e convertido automaticamente! Cliente ${res.clientReused ? 'atualizado' : 'criado em Clientes'} e processo aberto (${res.docsCount} doc(s), ${res.tasksCount} tarefa(s)).`,
+        );
+        await onRefresh();
+        return;
+      }
+
+      if (
+        updatedLead.statusFunil === 'Fechado' &&
+        !hasActiveLinkedClient(lead, clients) &&
+        role !== 'admin' &&
+        role !== 'consultor'
+      ) {
+        setFeedback(
+          `Lead "${lead.nome}" marcado como Fechado. Peça a um Admin ou Consultor para concluir a criação da ficha em Clientes.`,
+        );
+      }
+
       await saveDocumentAudited(
         'leads',
         lead.id,
@@ -394,7 +435,9 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
           temperatura: lead.temperatura,
         },
       );
-      setFeedback(`Lead "${lead.nome}" atualizado: ${updatedLead.statusFunil} · Prioridade ${updatedLead.prioridade}.`);
+      if (updatedLead.statusFunil !== 'Fechado' || hasActiveLinkedClient(lead, clients)) {
+        setFeedback(`Lead "${lead.nome}" atualizado: ${updatedLead.statusFunil} · Prioridade ${updatedLead.prioridade}.`);
+      }
       await onRefresh();
     } catch (err) {
       setOptimisticLeads((prev) => {
@@ -402,8 +445,8 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         delete clone[lead.id];
         return clone;
       });
-      const msg = err instanceof Error ? err.message : 'Não foi possível atualizar o lead.';
-      setFeedback(msg);
+      const msg = translateAppError(err, { source: 'painel-leads-quick-update', operation: 'write' }).message;
+      setFeedback(`Erro ao atualizar/converter lead: ${msg}`);
       throw err instanceof Error ? err : new Error(msg);
     } finally {
       setMovingLeadId(null);
@@ -490,7 +533,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
       setFeedback('Apenas Admin ou Consultor podem converter leads em Clientes e Casos.');
       return;
     }
-    const chosenModality = modalityOverride || convertModality;
+    const chosenModality = modalityOverride || lead.modalidadeInteresse || convertModality;
     setConvertingId(lead.id);
     setFeedback(null);
     try {
@@ -507,11 +550,74 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         modalidadeConsultoria: chosenModality,
       });
       setFeedback(
-        `Lead convertido na modalidade ${CONSULTANCY_PLANS[chosenModality].nome}! Cliente ${res.clientReused ? 'reutilizado' : 'criado'}, Caso aberto com ${res.docsCount} documento(s) e ${res.tasksCount} tarefa(s).`,
+        `Lead "${lead.nome}" convertido na modalidade ${CONSULTANCY_PLANS[chosenModality].nome}! Cliente ${res.clientReused ? 'reutilizado/reativado' : 'criado em Clientes'}, processo aberto com ${res.docsCount} documento(s) e ${res.tasksCount} tarefa(s).`,
       );
       await onRefresh();
+    } catch (err) {
+      const msg = translateAppError(err, { source: 'painel-leads-convert', operation: 'write' }).message;
+      setFeedback(`Não foi possível converter "${lead.nome}" em cliente: ${msg}`);
     } finally {
       setConvertingId(null);
+    }
+  };
+
+  const orphanedConvertedLeads = useMemo(
+    () => findOrphanedConvertedLeads(leads, clients),
+    [leads, clients],
+  );
+
+  const handleSyncOrphanedConvertedLeads = async () => {
+    if (orphanedConvertedLeads.length === 0) return;
+    if (role !== 'admin' && role !== 'consultor') {
+      setFeedback('Apenas Admin ou Consultor podem sincronizar leads fechados em Clientes.');
+      return;
+    }
+    setBusyAction(true);
+    setFeedback(null);
+    let created = 0;
+    let failed = 0;
+    const workingClients = [...clients];
+    try {
+      for (const orphan of orphanedConvertedLeads) {
+        try {
+          const res = await convertLeadToClientAndCaseEnhanced({
+            lead: orphan,
+            clients: workingClients,
+            visaCategories,
+            visaRequirements,
+            legalSources,
+            activeRules,
+            empresa,
+            role,
+            autorNome: userProfile.nome || userProfile.email,
+            modalidadeConsultoria: orphan.modalidadeInteresse || convertModality,
+          });
+          if (!workingClients.some((c) => c.id === res.clientId)) {
+            workingClients.push({
+              id: res.clientId,
+              nomeCompleto: orphan.nome,
+              cpf: '',
+              email: orphan.email.trim().toLowerCase(),
+              whatsapp: orphan.whatsapp,
+              portalLiberado: false,
+              statusAcessoPortal: 'Pendente liberação',
+              arquivado: false,
+              createdAt: new Date().toISOString(),
+            });
+          }
+          created += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      await onRefresh();
+      setFeedback(
+        failed === 0
+          ? `${created} lead(s) fechado(s) sincronizado(s) com sucesso em Clientes e Processos.`
+          : `${created} lead(s) sincronizado(s) em Clientes; ${failed} falhou(aram) — verifique permissões ou dados de contato.`,
+      );
+    } finally {
+      setBusyAction(false);
     }
   };
 
@@ -670,7 +776,38 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
     setFeedback(null);
     try {
       const targets = leads.filter((l) => selectedLeadIds.includes(l.id));
+      let convertedCount = 0;
+      const workingClients = [...clients];
       for (const target of targets) {
+        if (shouldAutoConvertOnStageChange(target, bulkStatusTarget, workingClients, role)) {
+          const res = await convertLeadToClientAndCaseEnhanced({
+            lead: target,
+            clients: workingClients,
+            visaCategories,
+            visaRequirements,
+            legalSources,
+            activeRules,
+            empresa,
+            role,
+            autorNome: userProfile.nome || userProfile.email,
+            modalidadeConsultoria: target.modalidadeInteresse || convertModality,
+          });
+          if (!workingClients.some((c) => c.id === res.clientId)) {
+            workingClients.push({
+              id: res.clientId,
+              nomeCompleto: target.nome,
+              cpf: '',
+              email: target.email.trim().toLowerCase(),
+              whatsapp: target.whatsapp,
+              portalLiberado: false,
+              statusAcessoPortal: 'Pendente liberação',
+              arquivado: false,
+              createdAt: new Date().toISOString(),
+            });
+          }
+          convertedCount += 1;
+          continue;
+        }
         const patch: Partial<Lead> = {
           statusFunil: bulkStatusTarget,
           ...(bulkStatusTarget !== 'Novo' && !target.primeiroContatoEm
@@ -687,10 +824,18 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
           { statusFunil: target.statusFunil },
         );
       }
-      setFeedback(`${targets.length} lead(s) movido(s) para "${bulkStatusTarget}" com auditoria.`);
+      setFeedback(
+        convertedCount > 0
+          ? `${targets.length} lead(s) movido(s) para "${bulkStatusTarget}" e ${convertedCount} ficha(s) criada(s) em Clientes.`
+          : `${targets.length} lead(s) movido(s) para "${bulkStatusTarget}" com auditoria.`,
+      );
       setSelectedLeadIds([]);
       setBulkStatusTarget('');
       await onRefresh();
+    } catch (err) {
+      setFeedback(
+        `Erro ao atualizar leads em lote: ${translateAppError(err, { source: 'painel-leads-bulk', operation: 'write' }).message}`,
+      );
     } finally {
       setBusyAction(false);
     }
@@ -945,6 +1090,42 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         </div>
       ) : (
         <>
+          {orphanedConvertedLeads.length > 0 && (role === 'admin' || role === 'consultor') && (
+            <div className="rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="min-w-0 text-xs">
+                  <p className="font-semibold text-amber-950 dark:text-amber-200">
+                    {orphanedConvertedLeads.length} lead(s) marcado(s) como Fechado ainda sem ficha ativa em Clientes
+                  </p>
+                  <p className="text-amber-800 dark:text-amber-300/90 mt-0.5">
+                    Sincronize em 1 clique para criar automaticamente a ficha em Clientes, o processo migratório e o checklist inicial.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void handleSyncOrphanedConvertedLeads()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#0B1F33] text-xs font-semibold hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <ArrowRightCircle className="w-3.5 h-3.5" />
+                  {busyAction ? 'Sincronizando...' : `Criar ${orphanedConvertedLeads.length} cliente(s) agora`}
+                </button>
+                {onOpenClients && (
+                  <button
+                    type="button"
+                    onClick={onOpenClients}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap"
+                  >
+                    Abrir Clientes
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Faixa Executiva de KPIs do CRM de Leads (clique para filtrar) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <button
@@ -1298,7 +1479,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                               <MessageCircle className="w-3.5 h-3.5" />
                               WhatsApp
                             </button>
-                            {l.convertedCaseId ? (
+                            {l.convertedCaseId && hasActiveLinkedClient(l, clients) ? (
                               <button
                                 type="button"
                                 onClick={() => onOpenCase(l.convertedCaseId!)}
@@ -1317,12 +1498,20 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                                     void handleConvert(l);
                                   }
                                 }}
-                                title="Abrir assistente de cadastro do cliente e processo"
+                                title={
+                                  l.statusFunil === 'Fechado'
+                                    ? 'Criar ficha em Clientes e Processo para este lead fechado'
+                                    : 'Abrir assistente de cadastro do cliente e processo'
+                                }
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap"
                                 style={{ backgroundColor: 'var(--color-primary)' }}
                               >
                                 <ArrowRightCircle className="w-3.5 h-3.5" />
-                                {convertingId === l.id ? 'Convertendo...' : 'Converter'}
+                                {convertingId === l.id
+                                  ? 'Convertendo...'
+                                  : l.statusFunil === 'Fechado'
+                                    ? 'Criar Cliente'
+                                    : 'Converter'}
                               </button>
                             )}
                             <button
@@ -1356,6 +1545,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
           ) : (
             <PainelLeadsKanban
               leads={filtered}
+              clients={clients}
               role={role}
               selectedLeadIds={selectedLeadIds}
               convertingId={convertingId}
@@ -1448,12 +1638,14 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
       {/* Gaveta Lateral Rápida para Visualizar & Editar Lead sem sair da lista */}
       <LeadQuickDrawer
         lead={editingLead}
+        clients={clients}
         onClose={() => setEditingLead(null)}
         role={role}
         staffUsers={staffUsers}
         onRefresh={onRefresh}
         companyName={empresa.nome_empresa}
         onSendCadenceScript={handleSendCadenceScript}
+        onConvertLead={handleConvert}
         onOpenConvertWizard={(targetLead) => {
           setEditingLead(null);
           if (onOpenConvertWizard) {

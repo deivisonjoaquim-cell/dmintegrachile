@@ -495,15 +495,58 @@ export type DiagnosticObjective =
 
 export type RiskFieldKey = 'overstay' | 'ordenAbandono' | 'rejeicaoAnterior' | 'antecedentesCriminais';
 
+export type ExtraDocumentCategory =
+  | 'academicos'
+  | 'profissionais'
+  | 'civis_familiares'
+  | 'financeiros_previdenciarios'
+  | 'saude_transito_residencia';
+
+export type ApostilleRequirementLevel = 'obrigatoria' | 'recomendada' | 'nao_exigida';
+
+export type TranslationRequirementLevel =
+  | 'obrigatoria_oficial'
+  | 'dispensada_mercosul'
+  | 'recomendada_chile'
+  | 'nao_exigida';
+
+export type DocumentPurposeScope =
+  | 'sermig_visto'
+  | 'revalidacao_academica'
+  | 'vida_pratica_chile'
+  | 'ambos';
+
+export type ClientExtraDocumentStatus =
+  | 'planejado'
+  | 'em_emissao'
+  | 'apostilado'
+  | 'traduzido'
+  | 'pronto';
+
+export interface ClientExtraDocumentPlanItem {
+  id: string;
+  catalogId?: string;
+  nomeDocumento: string;
+  categoria: ExtraDocumentCategory;
+  pessoa: string;
+  finalidade: DocumentPurposeScope;
+  statusPreparo: ClientExtraDocumentStatus;
+  observacoes?: string;
+  updatedAt?: string;
+}
+
 export interface DiagnosticFamilyMemberInput {
   nome: string;
   papel: 'Titular' | 'Dependente';
   parentesco: string;
   nacionalidadeBrasileira: boolean;
+  nacionalidade?: string;
   dataNascimento?: string;
   idade?: number;
   estudante?: boolean;
   viajaComAmbosOsPais?: boolean;
+  possuiGuardaUnica?: boolean;
+  documentosExtras?: string[];
 }
 
 export interface DiagnosticAnswers {
@@ -568,6 +611,8 @@ export interface DiagnosticAnswers {
   quantidadeDependentes: number;
   prazoPretendido: 'Imediato (até 30 dias)' | '1 a 3 meses' | '3 a 6 meses' | 'Mais de 6 meses';
   documentosJaPossui: string[];
+  documentosComplementares?: string[];
+  outrosDocumentosDescricao?: string;
   lgpdAceito: boolean;
   lgpdVersao: string;
 }
@@ -724,6 +769,7 @@ export interface Client {
   preferenciaContato?: 'WhatsApp' | 'E-mail' | 'Ligação';
   observacoes?: string;
   observacoesInternas?: string;
+  documentosExtrasPlanejados?: ClientExtraDocumentPlanItem[];
   arquivado?: boolean;
   arquivadoEm?: string;
   conviteEnviadoEm?: string;
