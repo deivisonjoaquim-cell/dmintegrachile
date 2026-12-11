@@ -413,12 +413,22 @@
       "description": "Dependente familiar vinculado a um cliente.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128 },
         "clientId": { "type": "string", "maxLength": 128 },
         "nomeCompleto": { "type": "string", "maxLength": 200 },
         "parentesco": { "type": "string", "maxLength": 80 },
+        "dataNascimento": { "type": "string", "maxLength": 40 },
         "idade": { "type": "number" },
         "estudante": { "type": "boolean" },
-        "passaporteValidade": { "type": "string", "maxLength": 40 }
+        "nacionalidade": { "type": "string", "maxLength": 80 },
+        "cpf": { "type": "string", "maxLength": 20 },
+        "passaporteNumero": { "type": "string", "maxLength": 60 },
+        "passaporteValidade": { "type": "string", "maxLength": 40 },
+        "viajaComAmbosOsPais": { "type": "boolean" },
+        "possuiGuardaUnica": { "type": "boolean" },
+        "observacoes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["clientId", "nomeCompleto", "parentesco"]
     },

@@ -3221,6 +3221,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             role={userProfile.role}
             dependents={effectiveWorkspace.dependents}
             cases={effectiveWorkspace.cases}
+            caseDocuments={effectiveWorkspace.caseDocuments}
             onRefresh={handleRefreshAll}
             onOpenCase={(caseId) => {
               setPanelDrawerClientId(null);

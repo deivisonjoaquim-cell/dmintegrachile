@@ -240,3 +240,111 @@ test('Viability Radar calibrates Histórico / Riscos for reserved consultant rev
   assert.ok(step5Rec.titulo.toLowerCase().includes('sigilosa'));
 });
 
+test('Third-country residency in the last 5 years adds SERMIG alert, immediate action item, and complementary question', () => {
+  const answers: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    morouOutroPaisUltimos5Anos: true,
+    outrosPaisesResidencia: 'Portugal e Espanha',
+  };
+  const result = runDiagnosticEngine(answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+
+  assert.ok(
+    result.alertas.some((a) => a.includes('Portugal e Espanha') && a.includes('5 anos')),
+    'Expected third-country residency alert',
+  );
+  assert.ok(
+    result.planoAcao.facaAgora.some((item) => item.id === 'act_antecedentes_terceiros_paises'),
+    'Expected immediate action item for third-country criminal background',
+  );
+  assert.ok(
+    result.perguntasComplementares.some((q) => q.includes('últimos 5 anos')),
+    'Expected complementary question about third-country criminal records',
+  );
+});
+
+test('Family per-person diagnostic applies exact SERMIG age rules (minor exempt from Antecedentes, 21y student eligible, 26y own Mercosul 15)', () => {
+  const answers: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    familiaAcompanhante: true,
+    composicaoFamiliar: 'familia_com_filhos',
+    quantidadeDependentes: 3,
+    pessoasFamilia: [
+      { nome: 'Carlos Titular', papel: 'Titular', parentesco: 'Titular', nacionalidadeBrasileira: true },
+      {
+        nome: 'Lucas Menor',
+        papel: 'Dependente',
+        parentesco: 'Filho(a)',
+        nacionalidadeBrasileira: true,
+        idade: 10,
+        viajaComAmbosOsPais: false,
+      },
+      {
+        nome: 'Sofia Estudante',
+        papel: 'Dependente',
+        parentesco: 'Filho(a)',
+        nacionalidadeBrasileira: true,
+        idade: 21,
+        estudante: true,
+      },
+      {
+        nome: 'Pedro Adulto',
+        papel: 'Dependente',
+        parentesco: 'Filho(a)',
+        nacionalidadeBrasileira: true,
+        idade: 26,
+        estudante: false,
+      },
+    ],
+  };
+
+  const result = runDiagnosticEngine(answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+  const lucas = result.diagnosticoPorPessoa.find((p) => p.nome === 'Lucas Menor');
+  const sofia = result.diagnosticoPorPessoa.find((p) => p.nome === 'Sofia Estudante');
+  const pedro = result.diagnosticoPorPessoa.find((p) => p.nome === 'Pedro Adulto');
+
+  assert.ok(lucas, 'Expected Lucas in diagnosticoPorPessoa');
+  assert.equal(
+    lucas.documentosEspecificos.some((d) => d.toLowerCase().includes('antecedentes')),
+    false,
+    'Minor under 18 must be exempt from criminal background certificate',
+  );
+  assert.ok(
+    lucas.documentosEspecificos.some((d) => d.toLowerCase().includes('autorização')),
+    'Minor traveling without both parents must require travel authorization',
+  );
+
+  assert.ok(sofia, 'Expected Sofia in diagnosticoPorPessoa');
+  assert.ok(
+    sofia.documentosEspecificos.some((d) => d.toLowerCase().includes('matrícula')),
+    '21-year-old student child must require enrollment proof',
+  );
+  assert.ok(
+    sofia.documentosEspecificos.some((d) => d.toLowerCase().includes('antecedentes')),
+    '21-year-old dependent must require criminal background certificate',
+  );
+
+  assert.ok(pedro, 'Expected Pedro in diagnosticoPorPessoa');
+  assert.ok(
+    pedro.subcategoriaIndicada.includes('15 – Mercosul próprio'),
+    `Expected 26y Brazilian child to be routed to own Mercosul 15, got ${pedro.subcategoriaIndicada}`,
+  );
+});
+
+test('Remote work and financial reserve enrich Mercosul guidance without reducing financial dimension score', () => {
+  const answers: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    modalidadeTrabalho: 'remoto_exterior',
+    escolaridadeNivel: 'pos_mestrado_doutorado',
+    reservaFinanceiraFaixa: 'acima_10000',
+  };
+  const result = runDiagnosticEngine(answers, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+  const finDim = result.viabilidade.dimensoes.find((d) => d.nome === 'Capacidade Financeira');
+
+  assert.ok(finDim);
+  assert.equal(finDim.pontos, 15);
+  assert.ok(finDim.observacao.toLowerCase().includes('remota'));
+  assert.ok(result.regrasAcionadas.some((r) => r.toLowerCase().includes('trabalho remoto')));
+  assert.ok(result.regrasAcionadas.some((r) => r.toLowerCase().includes('diploma')));
+});
+
+

@@ -16,6 +16,8 @@ import {
   type PreferenciaContatoValue,
 } from '../../utils/clientPortalPatches';
 import { maskCPF, maskPhoneBR } from '../../utils/formatters';
+import { normalizeDateInputValue } from '../../utils/dateUtils';
+import { SafeDateInput } from '../shared/SafeDateInput';
 import {
   updateClientPortalDocAudited,
   updateUserBasicProfileSelf,
@@ -89,7 +91,7 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
   );
   const [cpf, setCpf] = useState(client?.cpf || userProfile.cpf || '');
   const [dataNascimento, setDataNascimento] = useState(
-    client?.dataNascimento || userProfile.dataNascimento || '',
+    normalizeDateInputValue(client?.dataNascimento || userProfile.dataNascimento || ''),
   );
   const [estadoCivil, setEstadoCivil] = useState(
     client?.estadoCivil || userProfile.estadoCivil || '',
@@ -113,7 +115,9 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
     client?.contatoEmergencia || userProfile.contatoEmergencia || '',
   );
   const [passaporteNumero, setPassaporteNumero] = useState(initialPassport.numero);
-  const [passaporteValidade, setPassaporteValidade] = useState(initialPassport.validade);
+  const [passaporteValidade, setPassaporteValidade] = useState(
+    normalizeDateInputValue(initialPassport.validade),
+  );
   const [profissao, setProfissao] = useState(
     client?.profissao || userProfile.profissao || '',
   );
@@ -135,7 +139,7 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
     const pass = extractPassportFields(client, userProfile);
     setNomeCompleto(client?.nomeCompleto || userProfile.nome || '');
     setCpf(client?.cpf || userProfile.cpf || '');
-    setDataNascimento(client?.dataNascimento || userProfile.dataNascimento || '');
+    setDataNascimento(normalizeDateInputValue(client?.dataNascimento || userProfile.dataNascimento || ''));
     setEstadoCivil(client?.estadoCivil || userProfile.estadoCivil || '');
     setNacionalidade(client?.nacionalidade || userProfile.nacionalidade || 'Brasileira');
     setNaturalidade(client?.naturalidade || userProfile.naturalidade || '');
@@ -146,7 +150,7 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
     setEnderecoCompleto(client?.enderecoCompleto || userProfile.enderecoCompleto || '');
     setContatoEmergencia(client?.contatoEmergencia || userProfile.contatoEmergencia || '');
     setPassaporteNumero(pass.numero);
-    setPassaporteValidade(pass.validade);
+    setPassaporteValidade(normalizeDateInputValue(pass.validade));
     setProfissao(client?.profissao || userProfile.profissao || '');
     setEscolaridade(client?.escolaridade || userProfile.escolaridade || '');
     setObjetivoChile(client?.objetivoChile || userProfile.objetivoChile || '');
@@ -382,11 +386,10 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
             <label className={labelClass} htmlFor="cb-nasc">
               Data de nascimento
             </label>
-            <input
+            <SafeDateInput
               id="cb-nasc"
-              type="date"
               value={dataNascimento}
-              onChange={(e) => setDataNascimento(e.target.value)}
+              onChange={(val) => setDataNascimento(val)}
               className={inputClass}
             />
           </div>
@@ -538,11 +541,10 @@ export const ClientBasicProfileForm: React.FC<ClientBasicProfileFormProps> = ({
             <label className={labelClass} htmlFor="cb-pass-val">
               Validade do Passaporte
             </label>
-            <input
+            <SafeDateInput
               id="cb-pass-val"
-              type="date"
               value={passaporteValidade}
-              onChange={(e) => setPassaporteValidade(e.target.value)}
+              onChange={(val) => setPassaporteValidade(val)}
               className={inputClass}
             />
           </div>

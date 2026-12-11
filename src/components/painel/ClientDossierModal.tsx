@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -22,10 +22,12 @@ import {
 } from 'lucide-react';
 import { ConfirmTypedModal, UiButton } from '../ui/DesignSystem';
 import { ProfileIdentityDocumentsCard } from '../ProfileIdentityDocumentsCard';
+import { SafeDateInput } from '../shared/SafeDateInput';
+import { DependentManagerSection } from '../shared/DependentManagerSection';
+import { normalizeDateInputValue } from '../../utils/dateUtils';
 import {
   archiveClientAudited,
   deleteClientCascadeAudited,
-  deleteDocumentAudited,
   logSensitiveDocumentAccess,
   makeId,
   mergeClientsAudited,
@@ -150,16 +152,6 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  // Novo dependente
-  const [depForm, setDepForm] = useState({
-    nomeCompleto: '',
-    parentesco: 'Cônjuge' as Dependent['parentesco'],
-    idade: '',
-    estudante: false,
-    passaporteNumero: '',
-    passaporteValidade: '',
-  });
-
   // Novo documento na ficha do cliente
   const [docForm, setDocForm] = useState({
     caseId: '',
@@ -178,9 +170,26 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
   const [commCanal, setCommCanal] = useState<CommunicationLog['canal']>('WhatsApp');
   const [commTplId, setCommTplId] = useState('');
 
+  const initializedClientKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (open && client) {
-      setForm({ ...client, passaporte: { ...(client.passaporte || {}) } });
+    if (!open || !client) {
+      initializedClientKeyRef.current = null;
+      return;
+    }
+    const nextKey = client.id;
+    const isNewClientOpen = initializedClientKeyRef.current !== nextKey;
+    if (isNewClientOpen) {
+      initializedClientKeyRef.current = nextKey;
+      setForm({
+        ...client,
+        dataNascimento: normalizeDateInputValue(client.dataNascimento),
+        passaporte: {
+          ...(client.passaporte || {}),
+          emissao: normalizeDateInputValue(client.passaporte?.emissao),
+          validade: normalizeDateInputValue(client.passaporte?.validade),
+        },
+      });
       setFeedback(null);
       setErrorMsg(null);
       setTab('dados');
@@ -645,7 +654,12 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de nascimento</label>
-                  <input type="date" disabled={!canEdit} value={form.dataNascimento || ''} onChange={(e) => setForm({ ...form, dataNascimento: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]" />
+                  <SafeDateInput
+                    disabled={!canEdit}
+                    value={form.dataNascimento || ''}
+                    onChange={(val) => setForm({ ...form, dataNascimento: val })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Estado civil</label>
@@ -727,21 +741,19 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
-                  <input
-                    type="date"
+                  <SafeDateInput
                     disabled={!canEdit}
                     value={form.passaporte?.emissao || ''}
-                    onChange={(e) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), emissao: e.target.value } })}
+                    onChange={(val) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), emissao: val } })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de validade</label>
-                  <input
-                    type="date"
+                  <SafeDateInput
                     disabled={!canEdit}
                     value={form.passaporte?.validade || ''}
-                    onChange={(e) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), validade: e.target.value } })}
+                    onChange={(val) => setForm({ ...form, passaporte: { ...(form.passaporte || {}), validade: val } })}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
                   />
                 </div>
@@ -758,105 +770,19 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
 
           {/* TAB 3: FAMÍLIA / DEPENDENTES */}
           {tab === 'familia' && (
-            <div className="space-y-4">
-              {canEdit && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!depForm.nomeCompleto.trim()) return;
-                    const id = makeId('dep');
-                    const payload: Dependent = {
-                      id,
-                      clientId: client.id,
-                      nomeCompleto: depForm.nomeCompleto.trim(),
-                      parentesco: depForm.parentesco,
-                      idade: depForm.idade ? Number(depForm.idade) : undefined,
-                      estudante: depForm.estudante,
-                      passaporteNumero: depForm.passaporteNumero || undefined,
-                      passaporteValidade: depForm.passaporteValidade || undefined,
-                    };
-                    await saveDocumentAudited('dependents', id, payload as unknown as Record<string, unknown>, true, role, 'dependente_cliente');
-                    setDepForm({ nomeCompleto: '', parentesco: 'Cônjuge', idade: '', estudante: false, passaporteNumero: '', passaporteValidade: '' });
-                    await onRefresh();
-                  }}
-                  className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs items-end"
-                >
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome do dependente *</label>
-                    <input required value={depForm.nomeCompleto} onChange={(e) => setDepForm({ ...depForm, nomeCompleto: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Parentesco</label>
-                    <select value={depForm.parentesco} onChange={(e) => setDepForm({ ...depForm, parentesco: e.target.value as Dependent['parentesco'] })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]">
-                      <option value="Cônjuge">Cônjuge</option>
-                      <option value="Companheiro(a)">Companheiro(a)</option>
-                      <option value="Filho(a)">Filho(a)</option>
-                      <option value="Enteado(a)">Enteado(a)</option>
-                      <option value="Pai/Mãe">Pai/Mãe</option>
-                      <option value="Outro">Outro</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Idade</label>
-                    <input type="number" min={0} max={120} value={depForm.idade} onChange={(e) => setDepForm({ ...depForm, idade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Val. Passaporte</label>
-                    <input type="date" value={depForm.passaporteValidade} onChange={(e) => setDepForm({ ...depForm, passaporteValidade: e.target.value })} className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]" />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label className="inline-flex items-center gap-1.5 text-[11px]">
-                      <input type="checkbox" checked={depForm.estudante} onChange={(e) => setDepForm({ ...depForm, estudante: e.target.checked })} />
-                      Estudante (18–24a)
-                    </label>
-                    <UiButton type="submit" size="sm" variant="primary">
-                      + Adicionar
-                    </UiButton>
-                  </div>
-                </form>
-              )}
-
-              {clientDeps.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum dependente cadastrado.</p>
-              ) : (
-                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
-                  {clientDeps.map((dep) => {
-                    const depDays = daysUntilDate(dep.passaporteValidade);
-                    return (
-                      <div key={dep.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-slate-900 dark:text-slate-100 break-words">
-                            {dep.nomeCompleto} ({dep.parentesco})
-                          </p>
-                          <p className="text-slate-500 dark:text-slate-400 break-words">
-                            {dep.idade !== undefined ? `${dep.idade} anos · ` : ''}
-                            {dep.estudante ? 'Estudante · ' : ''}
-                            {dep.passaporteNumero ? `Passaporte ${dep.passaporteNumero} · ` : ''}
-                            {dep.passaporteValidade ? `Validade ${formatDateBR(dep.passaporteValidade)}` : ''}
-                            {depDays !== null && depDays < 365 && (
-                              <span className="text-[#C82333] dark:text-red-400 font-semibold ml-1">(Passaporte &lt; 12 meses!)</span>
-                            )}
-                          </p>
-                        </div>
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await deleteDocumentAudited('dependents', dep.id, role, dep);
-                              await onRefresh();
-                            }}
-                            className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 shrink-0"
-                            aria-label="Remover dependente"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <DependentManagerSection
+              mode="staff"
+              compact
+              clientId={client.id}
+              defaultNationality={form.nacionalidade || 'Brasileira'}
+              role={role}
+              dependents={clientDeps}
+              activeCase={clientCases[0] || null}
+              caseDocuments={clientDocs}
+              canEdit={canEdit}
+              onRefresh={onRefresh}
+              onFeedback={(msg) => setFeedback(msg)}
+            />
           )}
 
           {/* TAB 4: CASOS */}

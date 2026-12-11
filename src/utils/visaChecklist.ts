@@ -1,9 +1,11 @@
 import type {
   Case,
   CaseDocument,
+  Dependent,
   DocCategory,
   VisaRequirement,
 } from '../types/domain';
+import { buildDependentDocumentPlan } from './dependentDocumentRules';
 
 export interface ChecklistRowEntry {
   key: string;
@@ -50,8 +52,30 @@ export function getApplicableRequirementsForPerson(
   visaCategoryId: string,
   pessoa: string,
   visaRequirements: VisaRequirement[],
+  dependent?: Dependent,
 ): VisaRequirement[] {
   const isDependent = pessoa.trim() !== '' && pessoa.trim() !== 'Titular';
+  if (isDependent && dependent) {
+    const plan = buildDependentDocumentPlan(dependent, {
+      dispensaTraducaoMercosul: visaCategoryId === 'visa_15_mercosul' || visaCategoryId === '15',
+    });
+    return plan.obrigatorios.map((rule) => ({
+      id: `dep_rule_${rule.codigo.toLowerCase()}`,
+      visaCategoryId: 'fluxo_dependente',
+      nomeDocumento: rule.nomeDocumento,
+      descricao: rule.observacao || rule.fundamentoLegal,
+      categoriaDoc: rule.categoriaDoc,
+      obrigatorio: rule.obrigatorio,
+      peso: rule.peso,
+      validadeDias: rule.validadeDias,
+      exigeApostila: rule.exigeApostila,
+      exigeTraducao: rule.exigeTraducao,
+      ordemPrioridadeEmissao: rule.ordemPrioridadeEmissao,
+      orgaoEmissor: rule.orgaoEmissor,
+      comoObterUrl: '',
+      comoObterInstrucoes: `${rule.fundamentoLegal} — ${rule.comoObterInstrucoes}`,
+    }));
+  }
   if (isDependent) {
     const depReqs = visaRequirements.filter((r) => r.visaCategoryId === 'fluxo_dependente');
     if (depReqs.length > 0) {
@@ -77,6 +101,7 @@ export function buildVisaChecklistEntries(params: {
   visaRequirements: VisaRequirement[];
   caseDocuments: CaseDocument[];
   includeExtraCaseDocs?: boolean;
+  dependent?: Dependent;
 }): ChecklistRowEntry[] {
   const {
     visaCategoryId,
@@ -84,10 +109,16 @@ export function buildVisaChecklistEntries(params: {
     visaRequirements,
     caseDocuments,
     includeExtraCaseDocs = true,
+    dependent,
   } = params;
 
   const normalizedPerson = pessoa.trim() || 'Titular';
-  const reqs = getApplicableRequirementsForPerson(visaCategoryId, normalizedPerson, visaRequirements);
+  const reqs = getApplicableRequirementsForPerson(
+    visaCategoryId,
+    normalizedPerson,
+    visaRequirements,
+    dependent,
+  );
   const personDocs = caseDocuments.filter(
     (d) => (d.pessoa || 'Titular').trim() === normalizedPerson,
   );

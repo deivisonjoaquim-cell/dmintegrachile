@@ -481,6 +481,12 @@ export const SlideOverDrawer: React.FC<SlideOverDrawerProps> = ({
 }) => {
   const titleId = useId();
   const [entered, setEntered] = useState(false);
+  const onCloseRef = useRef(onClose);
+  const backdropMouseDownRef = useRef(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -491,7 +497,23 @@ export const SlideOverDrawer: React.FC<SlideOverDrawerProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (active) {
+        const tag = active.tagName.toLowerCase();
+        const inputType = tag === 'input' ? ((active as HTMLInputElement).type || '').toLowerCase() : '';
+        if (
+          tag === 'select' ||
+          inputType === 'date' ||
+          inputType === 'datetime-local' ||
+          inputType === 'month' ||
+          inputType === 'time'
+        ) {
+          active.blur();
+          return;
+        }
+      }
+      onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -499,7 +521,7 @@ export const SlideOverDrawer: React.FC<SlideOverDrawerProps> = ({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -512,11 +534,18 @@ export const SlideOverDrawer: React.FC<SlideOverDrawerProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          onCloseRef.current();
+        }
+        backdropMouseDownRef.current = false;
       }}
     >
       <div
+        onMouseDown={(e) => e.stopPropagation()}
         className={`w-full ${widthClass} h-full bg-white dark:bg-[#0D1E31] border-l border-[#E5DFD2] dark:border-[#1C324B] shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           entered ? 'translate-x-0' : 'translate-x-6'
         }`}

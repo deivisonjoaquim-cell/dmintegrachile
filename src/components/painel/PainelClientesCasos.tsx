@@ -39,6 +39,10 @@ import { ConfirmActionModal, UiButton } from '../ui/DesignSystem';
 import { ClientDossierModal } from './ClientDossierModal';
 import { ContractGeneratorModal } from './ContractGeneratorModal';
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
+import { SafeDateInput } from '../shared/SafeDateInput';
+import { DependentManagerSection } from '../shared/DependentManagerSection';
+import { buildMissingDependentCaseDocuments } from '../../utils/dependentDocumentRules';
+import { normalizeDateInputValue } from '../../utils/dateUtils';
 import {
   clearAiDraftCache,
   compactCaseForAi,
@@ -496,14 +500,6 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   };
 
   // Formulários internos da Ficha do Caso
-  const [depForm, setDepForm] = useState({
-    nomeCompleto: '',
-    parentesco: 'Cônjuge' as Dependent['parentesco'],
-    idade: '',
-    estudante: false,
-    passaporteNumero: '',
-    passaporteValidade: '',
-  });
   const [newDocName, setNewDocName] = useState('');
   const [newDocPessoa, setNewDocPessoa] = useState('Titular');
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -992,43 +988,46 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   const createChecklistForCase = async (caseId: string, clientId: string, visaCatId: string) => {
     const reqs = visaRequirements.filter((r) => r.visaCategoryId === visaCatId);
     const deps = dependents.filter((d) => d.clientId === clientId);
-    const pessoas = ['Titular', ...deps.map((d) => d.nomeCompleto)];
     const sched = gerarCronogramaEmissao(reqs, dataAlvoProtocolo);
     let created = 0;
 
-    for (const pessoa of pessoas) {
-      const targetReqs =
-        pessoa === 'Titular'
-          ? sched
-          : gerarCronogramaEmissao(
-              visaRequirements.filter((r) => r.visaCategoryId === 'fluxo_dependente'),
-              dataAlvoProtocolo,
-            );
-      const listToUse = targetReqs.length > 0 ? targetReqs : sched;
-      for (const item of listToUse) {
-        const docId = makeId('doc');
-        const newDoc: CaseDocument = {
-          id: docId,
-          caseId,
-          clientId,
-          pessoa,
-          visaRequirementId: item.requirement.id,
-          nomeDocumento: item.requirement.nomeDocumento,
-          categoriaDoc: item.requirement.categoriaDoc,
-          etapaEsteira: '1 Aguardando Envio',
-          ordemEmissao: item.ordem,
-          prazoSugeridoEmissao: item.dataSugeridaIso,
-          status: 'Pendente',
-          validadeDias: item.requirement.validadeDias,
-          apostilado: false,
-          traduzido: false,
-          exigeApostila: item.requirement.exigeApostila,
-          exigeTraducao: item.requirement.exigeTraducao,
-          obrigatorio: item.requirement.obrigatorio,
-          peso: item.requirement.peso,
-          versao: 1,
-        };
-        await saveDocumentAudited('caseDocuments', docId, newDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist');
+    for (const item of sched) {
+      const docId = makeId('doc');
+      const newDoc: CaseDocument = {
+        id: docId,
+        caseId,
+        clientId,
+        pessoa: 'Titular',
+        visaRequirementId: item.requirement.id,
+        nomeDocumento: item.requirement.nomeDocumento,
+        categoriaDoc: item.requirement.categoriaDoc,
+        etapaEsteira: '1 Aguardando Envio',
+        ordemEmissao: item.ordem,
+        prazoSugeridoEmissao: item.dataSugeridaIso,
+        status: 'Pendente',
+        validadeDias: item.requirement.validadeDias,
+        apostilado: false,
+        traduzido: false,
+        exigeApostila: item.requirement.exigeApostila,
+        exigeTraducao: item.requirement.exigeTraducao,
+        obrigatorio: item.requirement.obrigatorio,
+        peso: item.requirement.peso,
+        versao: 1,
+      };
+      await saveDocumentAudited('caseDocuments', docId, newDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist');
+      created += 1;
+    }
+
+    for (const dep of deps) {
+      const depDocs = buildMissingDependentCaseDocuments({
+        dependent: dep,
+        activeCase: { id: caseId, clientId },
+        existingDocs: [],
+        makeIdFn: makeId,
+        dispensaTraducaoMercosul: visaCatId === 'visa_15_mercosul',
+      });
+      for (const depDoc of depDocs) {
+        await saveDocumentAudited('caseDocuments', depDoc.id, depDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist_dependente');
         created += 1;
       }
     }
@@ -1662,51 +1661,54 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       setErrorMsg('Esta subcategoria não possui requisitos padrão cadastrados ainda.');
       return;
     }
-    const pessoas = ['Titular', ...caseDependents.map((d) => d.nomeCompleto)];
     const sched = gerarCronogramaEmissao(reqs, dataAlvoProtocolo);
     let created = 0;
 
-    for (const pessoa of pessoas) {
-      const targetReqs =
-        pessoa === 'Titular'
-          ? sched
-          : gerarCronogramaEmissao(
-              visaRequirements.filter((r) => r.visaCategoryId === 'fluxo_dependente'),
-              dataAlvoProtocolo,
-            );
-      const listToUse = targetReqs.length > 0 ? targetReqs : sched;
-      for (const item of listToUse) {
-        const exists = caseDocs.some(
-          (d) => d.pessoa === pessoa && d.nomeDocumento === item.requirement.nomeDocumento,
-        );
-        if (exists) continue;
-        const id = makeId('doc');
-        const newDoc: CaseDocument = {
-          id,
-          caseId: activeCase.id,
-          clientId: activeCase.clientId,
-          pessoa,
-          visaRequirementId: item.requirement.id,
-          nomeDocumento: item.requirement.nomeDocumento,
-          categoriaDoc: item.requirement.categoriaDoc,
-          etapaEsteira: '1 Aguardando Envio',
-          ordemEmissao: item.ordem,
-          prazoSugeridoEmissao: item.dataSugeridaIso,
-          status: 'Pendente',
-          validadeDias: item.requirement.validadeDias,
-          apostilado: false,
-          traduzido: false,
-          exigeApostila: item.requirement.exigeApostila,
-          exigeTraducao: item.requirement.exigeTraducao,
-          obrigatorio: item.requirement.obrigatorio,
-          peso: item.requirement.peso,
-          versao: 1,
-        };
-        await saveDocumentAudited('caseDocuments', id, newDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist');
+    for (const item of sched) {
+      const exists = caseDocs.some(
+        (d) => d.pessoa === 'Titular' && d.nomeDocumento === item.requirement.nomeDocumento,
+      );
+      if (exists) continue;
+      const id = makeId('doc');
+      const newDoc: CaseDocument = {
+        id,
+        caseId: activeCase.id,
+        clientId: activeCase.clientId,
+        pessoa: 'Titular',
+        visaRequirementId: item.requirement.id,
+        nomeDocumento: item.requirement.nomeDocumento,
+        categoriaDoc: item.requirement.categoriaDoc,
+        etapaEsteira: '1 Aguardando Envio',
+        ordemEmissao: item.ordem,
+        prazoSugeridoEmissao: item.dataSugeridaIso,
+        status: 'Pendente',
+        validadeDias: item.requirement.validadeDias,
+        apostilado: false,
+        traduzido: false,
+        exigeApostila: item.requirement.exigeApostila,
+        exigeTraducao: item.requirement.exigeTraducao,
+        obrigatorio: item.requirement.obrigatorio,
+        peso: item.requirement.peso,
+        versao: 1,
+      };
+      await saveDocumentAudited('caseDocuments', id, newDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist');
+      created++;
+    }
+
+    for (const dep of caseDependents) {
+      const depDocs = buildMissingDependentCaseDocuments({
+        dependent: dep,
+        activeCase: { id: activeCase.id, clientId: activeCase.clientId },
+        existingDocs: caseDocs,
+        makeIdFn: makeId,
+        dispensaTraducaoMercosul: (activeCase.visaCategoryId || 'visa_15_mercosul') === 'visa_15_mercosul',
+      });
+      for (const depDoc of depDocs) {
+        await saveDocumentAudited('caseDocuments', depDoc.id, depDoc as unknown as Record<string, unknown>, true, role, 'gerar_checklist_dependente');
         created++;
       }
     }
-    setFeedback(created > 0 ? `${created} item(ns) documental(is) adicionados ao checklist.` : 'Checklist já completo para titular e dependentes.');
+    setFeedback(created > 0 ? `${created} item(ns) documental(is) adicionados ao checklist (regras etárias aplicadas).` : 'Checklist já completo para titular e dependentes.');
     await onRefresh();
   };
 
@@ -2083,27 +2085,8 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   };
 
   // ===========================================================================
-  // Dependentes, Agenda, Comunicação, Relocation e Financeiro do Caso
+  // Agenda, Comunicação, Relocation e Financeiro do Caso
   // ===========================================================================
-  const handleAddDependent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeCase || !depForm.nomeCompleto.trim() || isAssistente) return;
-    const id = makeId('dep');
-    const payload: Dependent = {
-      id,
-      clientId: activeCase.clientId,
-      nomeCompleto: depForm.nomeCompleto.trim(),
-      parentesco: depForm.parentesco,
-      idade: depForm.idade ? Number(depForm.idade) : undefined,
-      estudante: depForm.estudante,
-      passaporteNumero: depForm.passaporteNumero,
-      passaporteValidade: depForm.passaporteValidade || undefined,
-    };
-    await saveDocumentAudited('dependents', id, payload as unknown as Record<string, unknown>, true, role, 'dependente');
-    setDepForm({ nomeCompleto: '', parentesco: 'Cônjuge', idade: '', estudante: false, passaporteNumero: '', passaporteValidade: '' });
-    await onRefresh();
-  };
-
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeCase || !newTaskTitle.trim()) return;
@@ -2923,12 +2906,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                           Data do Protocolo
                         </label>
-                        <input
-                          type="date"
-                          defaultValue={activeCase.dataProtocolo || ''}
-                          onBlur={(e) => {
-                            if (e.target.value !== (activeCase.dataProtocolo || '')) {
-                              void handleSaveCaseField({ dataProtocolo: e.target.value }, 'dataProtocolo');
+                        <SafeDateInput
+                          value={normalizeDateInputValue(activeCase.dataProtocolo)}
+                          onChange={(val) => {
+                            if (val !== normalizeDateInputValue(activeCase.dataProtocolo)) {
+                              void handleSaveCaseField({ dataProtocolo: val }, 'dataProtocolo');
                             }
                           }}
                           className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
@@ -2947,12 +2929,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                         Entrada (90d Estampado)
                       </label>
-                      <input
-                        type="date"
-                        defaultValue={activeCase.dataLimiteEntrada || ''}
-                        onBlur={(e) => {
-                          if (e.target.value !== (activeCase.dataLimiteEntrada || '')) {
-                            void handleSaveCaseField({ dataLimiteEntrada: e.target.value }, 'dataLimiteEntrada');
+                      <SafeDateInput
+                        value={normalizeDateInputValue(activeCase.dataLimiteEntrada)}
+                        onChange={(val) => {
+                          if (val !== normalizeDateInputValue(activeCase.dataLimiteEntrada)) {
+                            void handleSaveCaseField({ dataLimiteEntrada: val }, 'dataLimiteEntrada');
                           }
                         }}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
@@ -2962,12 +2943,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                         Vencimento Residência
                       </label>
-                      <input
-                        type="date"
-                        defaultValue={activeCase.dataVencimentoResidencia || ''}
-                        onBlur={(e) => {
-                          if (e.target.value !== (activeCase.dataVencimentoResidencia || '')) {
-                            void handleSaveCaseField({ dataVencimentoResidencia: e.target.value }, 'dataVencimentoResidencia');
+                      <SafeDateInput
+                        value={normalizeDateInputValue(activeCase.dataVencimentoResidencia)}
+                        onChange={(val) => {
+                          if (val !== normalizeDateInputValue(activeCase.dataVencimentoResidencia)) {
+                            void handleSaveCaseField({ dataVencimentoResidencia: val }, 'dataVencimentoResidencia');
                           }
                         }}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
@@ -2977,12 +2957,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
                         Prazo Requerimento
                       </label>
-                      <input
-                        type="date"
-                        defaultValue={activeCase.prazoRequerimento || ''}
-                        onBlur={(e) => {
-                          if (e.target.value !== (activeCase.prazoRequerimento || '')) {
-                            void handleSaveCaseField({ prazoRequerimento: e.target.value }, 'prazoRequerimento');
+                      <SafeDateInput
+                        value={normalizeDateInputValue(activeCase.prazoRequerimento)}
+                        onChange={(val) => {
+                          if (val !== normalizeDateInputValue(activeCase.prazoRequerimento)) {
+                            void handleSaveCaseField({ prazoRequerimento: val }, 'prazoRequerimento');
                           }
                         }}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
@@ -3378,145 +3357,40 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
           {/* ABA 2: DEPENDENTES */}
           {caseTab === 'dependentes' && (
-            <div className="space-y-5 pt-2">
-              {canManageClients && (
-                <form onSubmit={handleAddDependent} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome completo do dependente</label>
-                    <input
-                      required
-                      value={depForm.nomeCompleto}
-                      onChange={(e) => setDepForm({ ...depForm, nomeCompleto: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Parentesco</label>
-                    <select
-                      value={depForm.parentesco}
-                      onChange={(e) => setDepForm({ ...depForm, parentesco: e.target.value as Dependent['parentesco'] })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                    >
-                      <option value="Cônjuge">Cônjuge</option>
-                      <option value="Companheiro(a)">Companheiro(a)</option>
-                      <option value="Filho(a)">Filho(a)</option>
-                      <option value="Enteado(a)">Enteado(a)</option>
-                      <option value="Pai/Mãe">Pai/Mãe</option>
-                      <option value="Outro">Outro</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Idade</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={110}
-                      value={depForm.idade}
-                      onChange={(e) => setDepForm({ ...depForm, idade: e.target.value })}
-                      placeholder="Ex.: 12"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Passaporte</label>
-                    <input
-                      value={depForm.passaporteNumero}
-                      onChange={(e) => setDepForm({ ...depForm, passaporteNumero: e.target.value })}
-                      placeholder="Nº passaporte"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Validade Passaporte</label>
-                    <input
-                      type="date"
-                      value={depForm.passaporteValidade}
-                      onChange={(e) => setDepForm({ ...depForm, passaporteValidade: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                      <input
-                        type="checkbox"
-                        checked={depForm.estudante}
-                        onChange={(e) => setDepForm({ ...depForm, estudante: e.target.checked })}
-                      />
-                      Dependente estudante (aplicável prorrogação até 24 anos, Art. 74 Ley 21.325)
-                    </label>
-                  </div>
-                  <div className="sm:col-span-2 flex justify-end">
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-                      style={{ backgroundColor: 'var(--color-primary)' }}
-                    >
-                      + Adicionar Dependente
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {caseDependents.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400 py-4">Nenhum dependente vinculado a este cliente.</p>
-              ) : (
-                <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl">
+            <div className="space-y-4 pt-2">
+              {caseDependents.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Filtrar checklist por dependente:</span>
                   {caseDependents.map((dep) => {
-                    const passDays = daysUntilDate(dep.passaporteValidade);
                     const depDocsCount = caseDocs.filter((d) => d.pessoa === dep.nomeCompleto).length;
                     return (
-                      <div key={dep.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-                        <div>
-                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            {dep.nomeCompleto}
-                            {dep.idade !== undefined ? ` (${dep.idade} anos)` : ''}
-                            {dep.estudante ? ' · Estudante' : ''}
-                          </p>
-                          <p className="text-slate-500 dark:text-slate-400">
-                            {dep.parentesco}
-                            {dep.passaporteNumero ? ` · Passaporte ${dep.passaporteNumero}` : ''}
-                            {dep.passaporteValidade ? ` · Val. ${formatDateBR(dep.passaporteValidade)}` : ''}
-                          </p>
-                          {passDays !== null && passDays < 365 && (
-                            <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 mt-0.5">
-                              Alerta: passaporte com menos de 12 meses de validade ({passDays} dias).
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDocPersonFilter(dep.nomeCompleto);
-                              setCaseTab('documentos');
-                            }}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                          >
-                            Ver Documentos ({depDocsCount})
-                          </button>
-                          {canManageClients && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteTarget({
-                                  kind: 'dependent',
-                                  item: dep,
-                                  label: dep.nomeCompleto,
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-xs font-semibold whitespace-nowrap shrink-0"
-                              aria-label={`Remover ${dep.nomeCompleto}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Excluir
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                      <button
+                        key={dep.id}
+                        type="button"
+                        onClick={() => {
+                          setDocPersonFilter(dep.nomeCompleto);
+                          setCaseTab('documentos');
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
+                      >
+                        {dep.nomeCompleto} ({depDocsCount})
+                      </button>
                     );
                   })}
                 </div>
               )}
+              <DependentManagerSection
+                mode="staff"
+                clientId={activeCase.clientId}
+                defaultNationality={activeClient?.nacionalidade || 'Brasileira'}
+                role={role}
+                dependents={caseDependents}
+                activeCase={activeCase}
+                caseDocuments={caseDocs}
+                canEdit={canManageClients}
+                onRefresh={onRefresh}
+                onFeedback={(msg) => setFeedback(msg)}
+              />
             </div>
           )}
 
@@ -5241,11 +5115,10 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
-                  <input
-                    type="date"
+                  <SafeDateInput
                     value={editingDoc.dataEmissao || ''}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, dataEmissao: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                    onChange={(val) => setEditingDoc({ ...editingDoc, dataEmissao: val })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
                   />
                 </div>
                 <div>
@@ -6476,6 +6349,14 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                 />
               </div>
               <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de nascimento</label>
+                <SafeDateInput
+                  value={editingClient.dataNascimento || ''}
+                  onChange={(val) => setEditingClient({ ...editingClient, dataNascimento: val })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
+                />
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Profissão</label>
                 <input
                   value={editingClient.profissao || ''}
@@ -6704,6 +6585,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         role={role}
         dependents={dependents}
         cases={cases}
+        caseDocuments={docs}
         onRefresh={onRefresh}
         onOpenCase={(caseId) => {
           setQuickDrawerClientId(null);

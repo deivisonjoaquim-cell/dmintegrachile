@@ -1574,12 +1574,15 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
       honorariosMaxBrl: activeRules.honorariosMaxBrl ?? empresa.honorariosPadraoMaxBrl,
     });
 
-    // Dependentes e checklist por pessoa
-    const depNames: string[] = [];
+    // Dependentes e checklist por pessoa (com regras etárias SERMIG)
+    const createdDeps: Dependent[] = [];
     if (diag.diagnosticoPorPessoa.length > 0) {
+      const familyInputs = answers.pessoasFamilia || [];
       for (const p of diag.diagnosticoPorPessoa) {
         if (p.papel === 'Dependente') {
-          depNames.push(p.nome);
+          const matchedInput = familyInputs.find(
+            (fi) => fi.papel === 'Dependente' && (fi.nome || '').trim().toLowerCase() === p.nome.trim().toLowerCase(),
+          );
           const depId = makeId('dep');
           const depRecord: Dependent = {
             id: depId,
@@ -1588,42 +1591,68 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
             parentesco:
               p.parentesco.includes('Cônjuge')
                 ? 'Cônjuge'
-                : p.parentesco.includes('Filho')
-                  ? 'Filho(a)'
-                  : 'Outro',
+                : p.parentesco.includes('Companheir')
+                  ? 'Companheiro(a)'
+                  : p.parentesco.includes('Filho')
+                    ? 'Filho(a)'
+                    : p.parentesco.includes('Entead')
+                      ? 'Enteado(a)'
+                      : p.parentesco.includes('Pai') || p.parentesco.includes('Mãe')
+                        ? 'Pai/Mãe'
+                        : 'Outro',
+            dataNascimento: matchedInput?.dataNascimento || undefined,
+            idade: matchedInput?.idade,
+            estudante: matchedInput?.estudante,
+            nacionalidade: matchedInput?.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira',
+            viajaComAmbosOsPais: matchedInput?.viajaComAmbosOsPais,
           };
+          createdDeps.push(depRecord);
           await saveDocumentAudited('dependents', depId, depRecord as unknown as Record<string, unknown>, true, role, 'dependente_lead');
         }
       }
     }
 
-    const pessoasParaChecklist = ['Titular', ...depNames];
     const reqs = visaRequirements.filter((r) => r.visaCategoryId === (matchedVisa?.id || 'visa_15_mercosul'));
 
-    for (const pessoa of pessoasParaChecklist) {
-      for (const req of reqs) {
-        const docId = makeId('doc');
-        const caseDoc: CaseDocument = {
-          id: docId,
-          caseId,
-          clientId,
-          pessoa,
-          visaRequirementId: req.id,
-          nomeDocumento: req.nomeDocumento,
-          categoriaDoc: req.categoriaDoc,
-          etapaEsteira: '1 Aguardando Envio',
-          ordemEmissao: req.ordemPrioridadeEmissao,
-          status: 'Pendente',
-          validadeDias: req.validadeDias,
-          apostilado: false,
-          traduzido: false,
-          exigeApostila: req.exigeApostila,
-          exigeTraducao: req.exigeTraducao,
-          obrigatorio: req.obrigatorio,
-          peso: req.peso,
-          versao: 1,
-        };
-        await saveDocumentAudited('caseDocuments', docId, caseDoc as unknown as Record<string, unknown>, true, role, 'checklist_lead');
+    // Checklist do Titular
+    for (const req of reqs) {
+      const docId = makeId('doc');
+      const caseDoc: CaseDocument = {
+        id: docId,
+        caseId,
+        clientId,
+        pessoa: 'Titular',
+        visaRequirementId: req.id,
+        nomeDocumento: req.nomeDocumento,
+        categoriaDoc: req.categoriaDoc,
+        etapaEsteira: '1 Aguardando Envio',
+        ordemEmissao: req.ordemPrioridadeEmissao,
+        status: 'Pendente',
+        validadeDias: req.validadeDias,
+        apostilado: false,
+        traduzido: false,
+        exigeApostila: req.exigeApostila,
+        exigeTraducao: req.exigeTraducao,
+        obrigatorio: req.obrigatorio,
+        peso: req.peso,
+        versao: 1,
+      };
+      await saveDocumentAudited('caseDocuments', docId, caseDoc as unknown as Record<string, unknown>, true, role, 'checklist_lead');
+      docsCount += 1;
+    }
+
+    // Checklist etário específico para cada dependente (Ley 21.325 / Decreto 177)
+    const { buildMissingDependentCaseDocuments } = await import('../utils/dependentDocumentRules');
+    for (const depRecord of createdDeps) {
+      const depDocs = buildMissingDependentCaseDocuments({
+        dependent: depRecord,
+        activeCase: { id: caseId, clientId },
+        existingDocs: [],
+        makeIdFn: makeId,
+        dispensaTraducaoMercosul: (matchedVisa?.id || 'visa_15_mercosul') === 'visa_15_mercosul',
+      });
+      for (const depDoc of depDocs) {
+        await saveDocumentAudited('caseDocuments', depDoc.id, depDoc as unknown as Record<string, unknown>, true, role, 'checklist_dependente_lead');
         docsCount += 1;
       }
     }

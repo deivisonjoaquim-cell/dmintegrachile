@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CameraDocumentScannerModal } from '../CameraDocumentScannerModal';
+import { SafeDateInput } from '../shared/SafeDateInput';
 import { auth, OperationType } from '../../firebase';
 import { translateAppError } from '../../services/errorService';
 import { updateClientPortalDocAudited } from '../../services/firestoreService';
@@ -635,11 +636,10 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 >
                   2. Data de emissão (opcional)
                 </label>
-                <input
+                <SafeDateInput
                   id="portal-upload-issue-date"
-                  type="date"
                   value={issueDate}
-                  onChange={(e) => setIssueDate(e.target.value)}
+                  onChange={setIssueDate}
                   disabled={uploadingDocId !== null}
                   className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                 />

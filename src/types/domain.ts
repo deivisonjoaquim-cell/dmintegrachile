@@ -500,6 +500,10 @@ export interface DiagnosticFamilyMemberInput {
   papel: 'Titular' | 'Dependente';
   parentesco: string;
   nacionalidadeBrasileira: boolean;
+  dataNascimento?: string;
+  idade?: number;
+  estudante?: boolean;
+  viajaComAmbosOsPais?: boolean;
 }
 
 export interface DiagnosticAnswers {
@@ -548,11 +552,16 @@ export interface DiagnosticAnswers {
     | 'refugio_asilo'
     | 'outro';
   titularTemResidenciaChile: boolean | null;
+  modalidadeTrabalho?: 'remoto_exterior' | 'emprego_chile' | 'autonomo_empresa' | 'nao_trabalha' | '';
+  escolaridadeNivel?: 'medio_tecnico' | 'superior' | 'pos_mestrado_doutorado' | '';
+  reservaFinanceiraFaixa?: 'ate_3000' | '3000_10000' | 'acima_10000' | '';
   // Etapa 5 (Riscos independentes)
   overstay: boolean | null;
   ordenAbandono: boolean | null;
   rejeicaoAnterior: boolean | null;
   antecedentesCriminais: boolean | null;
+  morouOutroPaisUltimos5Anos?: boolean | null;
+  outrosPaisesResidencia?: string;
   riscoConsultaConsultor?: RiskFieldKey[];
   // Etapa 6
   familiaAcompanhante: boolean | null;
@@ -735,7 +744,11 @@ export interface Dependent {
   cpf?: string;
   passaporteNumero?: string;
   passaporteValidade?: string;
+  viajaComAmbosOsPais?: boolean;
+  possuiGuardaUnica?: boolean;
   observacoes?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Case {

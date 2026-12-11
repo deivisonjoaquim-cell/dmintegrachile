@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -10,10 +10,8 @@ import {
   FileCheck2,
   FolderOpen,
   MessageSquare,
-  Plus,
   Save,
   ShieldCheck,
-  Trash2,
   User,
   UserCheck,
 } from 'lucide-react';
@@ -34,10 +32,8 @@ import type {
   VisaCategory,
 } from '../../types/domain';
 import {
-  makeId,
   saveDocumentAudited,
   setClientPortalAccessAudited,
-  deleteDocumentAudited,
 } from '../../services/firestoreService';
 import { PIPELINE_STAGES } from '../../data/seeds';
 import { formatDateBR, buildWhatsAppUrl, openExternalSafe } from '../../utils/formatters';
@@ -76,7 +72,6 @@ import {
   NACIONALIDADES_OPTIONS,
   OBJETIVOS_CHILE_OPTIONS,
   ORIGENS_RENDA_OPTIONS,
-  PARENTESCO_OPTIONS,
   PRIORIDADE_OPTIONS,
   PROFISSOES_OPTIONS,
   STATUS_DOCUMENTO_OPTIONS,
@@ -90,6 +85,9 @@ import {
   SlideOverDrawer,
   SmartCombobox,
 } from './SmartFieldControls';
+import { SafeDateInput } from '../shared/SafeDateInput';
+import { DependentManagerSection } from '../shared/DependentManagerSection';
+import { normalizeDateInputValue } from '../../utils/dateUtils';
 
 /* -------------------------------------------------------------------------- */
 /* 1. LEAD QUICK DRAWER                                                       */
@@ -140,8 +138,15 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
     [cadenceScripts, selectedCadenceId],
   );
 
+  const initializedLeadIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!lead) return;
+    if (!lead) {
+      initializedLeadIdRef.current = null;
+      return;
+    }
+    if (initializedLeadIdRef.current === lead.id) return;
+    initializedLeadIdRef.current = lead.id;
     setStatusFunil(lead.statusFunil);
     setTemperatura(lead.temperatura || 'Morno');
     setPrioridade(lead.prioridade || 'Média');
@@ -474,6 +479,7 @@ export interface ClientQuickDrawerProps {
   role: UserRole;
   dependents: Dependent[];
   cases: Case[];
+  caseDocuments?: CaseDocument[];
   onRefresh: () => Promise<void>;
   onOpenCase: (caseId: string) => void;
   onOpenCaseInDrawer?: (caseId: string) => void;
@@ -485,6 +491,7 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
   role,
   dependents,
   cases,
+  caseDocuments = [],
   onRefresh,
   onOpenCase,
   onOpenCaseInDrawer,
@@ -493,13 +500,24 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
   const [form, setForm] = useState<Partial<Client>>({});
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [newDepName, setNewDepName] = useState('');
-  const [newDepRel, setNewDepRel] = useState<Dependent['parentesco']>('Cônjuge');
-  const [newDepPass, setNewDepPass] = useState('');
+  const initializedClientIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!client) return;
-    setForm({ ...client });
+    if (!client) {
+      initializedClientIdRef.current = null;
+      return;
+    }
+    if (initializedClientIdRef.current === client.id) return;
+    initializedClientIdRef.current = client.id;
+    setForm({
+      ...client,
+      dataNascimento: normalizeDateInputValue(client.dataNascimento),
+      passaporte: {
+        ...(client.passaporte || {}),
+        emissao: normalizeDateInputValue(client.passaporte?.emissao),
+        validade: normalizeDateInputValue(client.passaporte?.validade),
+      },
+    });
     setTab('perfil');
     setSavedNotice(false);
   }, [client]);
@@ -571,37 +589,10 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
     }
   };
 
-  const handleAddDep = async () => {
-    if (!client || !newDepName.trim()) return;
-    setSaving(true);
-    try {
-      const id = makeId('dep');
-      const dep: Dependent = {
-        id,
-        clientId: client.id,
-        nomeCompleto: newDepName.trim(),
-        parentesco: newDepRel,
-        nacionalidade: client.nacionalidade || 'Brasileira',
-        passaporteNumero: newDepPass.trim() || undefined,
-      };
-      await saveDocumentAudited('dependents', id, dep as unknown as Record<string, unknown>, true, role, 'dependente');
-      setNewDepName('');
-      setNewDepPass('');
-      await onRefresh();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteDep = async (dep: Dependent) => {
-    setSaving(true);
-    try {
-      await deleteDocumentAudited('dependents', dep.id, role, dep);
-      await onRefresh();
-    } finally {
-      setSaving(false);
-    }
-  };
+  const clientCaseDocs = useMemo(
+    () => (client ? caseDocuments.filter((d) => d.clientId === client.id) : []),
+    [client, caseDocuments],
+  );
 
   return (
     <SlideOverDrawer
@@ -728,10 +719,10 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                     Data de nascimento
                   </label>
-                  <input
-                    type="date"
+                  <SafeDateInput
+                    data-testid="quick-drawer-client-birth-date"
                     value={form.dataNascimento || ''}
-                    onChange={(e) => setForm((p) => ({ ...p, dataNascimento: e.target.value }))}
+                    onChange={(val) => setForm((p) => ({ ...p, dataNascimento: val }))}
                     className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                   />
                 </div>
@@ -800,13 +791,13 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                     Validade do Passaporte
                   </label>
-                  <input
-                    type="date"
+                  <SafeDateInput
+                    data-testid="quick-drawer-client-passport-validade"
                     value={form.passaporte?.validade || ''}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setForm((p) => ({
                         ...p,
-                        passaporte: { ...(p.passaporte || {}), validade: e.target.value },
+                        passaporte: { ...(p.passaporte || {}), validade: val },
                       }))
                     }
                     className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
@@ -848,73 +839,18 @@ export const ClientQuickDrawer: React.FC<ClientQuickDrawerProps> = ({
           )}
 
           {tab === 'dependentes' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <input
-                  type="text"
-                  value={newDepName}
-                  onChange={(e) => setNewDepName(e.target.value)}
-                  placeholder="Nome completo do dependente..."
-                  className="sm:col-span-5 px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100"
-                />
-                <select
-                  aria-label="Parentesco"
-                  value={newDepRel}
-                  onChange={(e) => setNewDepRel(e.target.value as Dependent['parentesco'])}
-                  className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100"
-                >
-                  {PARENTESCO_OPTIONS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={newDepPass}
-                  onChange={(e) => setNewDepPass(e.target.value)}
-                  placeholder="Passaporte"
-                  className="sm:col-span-2 px-2.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono"
-                />
-                <button
-                  type="button"
-                  disabled={saving || !newDepName.trim()}
-                  onClick={() => void handleAddDep()}
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#0B1F33] text-xs font-semibold disabled:opacity-50"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Incluir
-                </button>
-              </div>
-
-              {clientDeps.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center border border-dashed border-[#DDD6C7] dark:border-[#1C324B] rounded-xl">
-                  Nenhum dependente vinculado a este titular.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[#ECE6DA] dark:divide-[#1C324B] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-hidden">
-                  {clientDeps.map((dep) => (
-                    <li key={dep.id} className="px-4 py-3 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <p className="font-semibold text-[#0B1F33] dark:text-slate-100">{dep.nomeCompleto}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {dep.parentesco} · {dep.nacionalidade || 'Brasileira'}
-                          {dep.passaporteNumero ? ` · Passaporte ${dep.passaporteNumero}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteDep(dep)}
-                        aria-label={`Remover ${dep.nomeCompleto}`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <DependentManagerSection
+              mode="staff"
+              compact
+              clientId={client.id}
+              defaultNationality={form.nacionalidade || client.nacionalidade || 'Brasileira'}
+              role={role}
+              dependents={clientDeps}
+              activeCase={clientCases[0] || null}
+              caseDocuments={clientCaseDocs}
+              canEdit={role === 'admin' || role === 'consultor'}
+              onRefresh={onRefresh}
+            />
           )}
 
           {tab === 'processos' && (
@@ -1146,15 +1082,18 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const [showSecondaryFields, setShowSecondaryFields] = useState(false);
 
+  const initializedCaseIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!caseItem?.id) return;
+    if (!caseItem?.id) {
+      initializedCaseIdRef.current = null;
+      return;
+    }
+    if (initializedCaseIdRef.current === caseItem.id) return;
+    initializedCaseIdRef.current = caseItem.id;
     setTab('resumo');
     setSavedNotice(false);
     setShowSecondaryFields(false);
-  }, [caseItem?.id]);
-
-  useEffect(() => {
-    if (!caseItem) return;
     setTitulo(caseItem.titulo || '');
     setStatusSermig(caseItem.statusSermig || 'Não protocolado');
     setEtapaPipeline(caseItem.etapaPipeline || 1);
@@ -1163,10 +1102,10 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
     setVisaCategoryId(caseItem.visaCategoryId || '');
     setConsultorId(caseItem.consultorId || '');
     setNumeroPedidoSermig(caseItem.numeroPedidoSermig || '');
-    setDataProtocolo(caseItem.dataProtocolo || '');
-    setPrazoRequerimento(caseItem.prazoRequerimento || '');
-    setDataLimiteEntrada(caseItem.dataLimiteEntrada || '');
-    setDataVencimentoResidencia(caseItem.dataVencimentoResidencia || '');
+    setDataProtocolo(normalizeDateInputValue(caseItem.dataProtocolo));
+    setPrazoRequerimento(normalizeDateInputValue(caseItem.prazoRequerimento));
+    setDataLimiteEntrada(normalizeDateInputValue(caseItem.dataLimiteEntrada));
+    setDataVencimentoResidencia(normalizeDateInputValue(caseItem.dataVencimentoResidencia));
     setObservacoesInternas(caseItem.observacoesInternas || '');
     setNotaDespacho('');
   }, [caseItem]);
@@ -1599,10 +1538,9 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                         <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                           Data do Protocolo SERMIG
                         </label>
-                        <input
-                          type="date"
+                        <SafeDateInput
                           value={dataProtocolo}
-                          onChange={(e) => setDataProtocolo(e.target.value)}
+                          onChange={setDataProtocolo}
                           className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                         />
                       </div>
@@ -1610,10 +1548,9 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                         <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                           Prazo de Requerimento
                         </label>
-                        <input
-                          type="date"
+                        <SafeDateInput
                           value={prazoRequerimento}
-                          onChange={(e) => setPrazoRequerimento(e.target.value)}
+                          onChange={setPrazoRequerimento}
                           className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                         />
                       </div>
@@ -1621,10 +1558,9 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                         <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                           Data Limite Entrada (90d)
                         </label>
-                        <input
-                          type="date"
+                        <SafeDateInput
                           value={dataLimiteEntrada}
-                          onChange={(e) => setDataLimiteEntrada(e.target.value)}
+                          onChange={setDataLimiteEntrada}
                           className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                         />
                       </div>
@@ -1632,10 +1568,9 @@ export const CaseQuickDrawer: React.FC<CaseQuickDrawerProps> = ({
                         <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                           Vencimento da Residência
                         </label>
-                        <input
-                          type="date"
+                        <SafeDateInput
                           value={dataVencimentoResidencia}
-                          onChange={(e) => setDataVencimentoResidencia(e.target.value)}
+                          onChange={setDataVencimentoResidencia}
                           className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                         />
                       </div>

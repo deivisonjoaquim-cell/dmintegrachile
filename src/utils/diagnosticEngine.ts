@@ -18,6 +18,7 @@ import type {
   VisaCategory,
   VisaRequirement,
 } from '../types/domain';
+import { buildDependentDocumentPlan } from './dependentDocumentRules';
 
 /**
  * Normaliza respostas booleanas Sim/Não: null/undefined/false NUNCA contam como Sim.
@@ -1613,8 +1614,14 @@ export function runDiagnosticEngine(
       pontos: ptsFinanceira,
       maximo: VIABILITY_WEIGHTS.CAPACIDADE_FINANCEIRA,
       observacao: isMercosulTop
-        ? 'Subcategoria Mercosul não exige contrato nem comprovação de renda mínima.'
-        : 'Avaliado conforme exigência de sustento da subcategoria.',
+        ? answers.modalidadeTrabalho === 'remoto_exterior'
+          ? 'Mercosul não exige contrato chileno nem renda mínima — permite trabalhar remotamente para o exterior livremente.'
+          : answers.reservaFinanceiraFaixa === 'acima_10000'
+            ? 'Mercosul não exige renda mínima; reserva financeira informada oferece excelente margem para instalação inicial.'
+            : 'Subcategoria Mercosul não exige contrato nem comprovação de renda mínima.'
+        : answers.reservaFinanceiraFaixa === 'acima_10000'
+          ? 'Avaliado conforme exigência de sustento da subcategoria, reforçado por reserva inicial confortável.'
+          : 'Avaliado conforme exigência de sustento da subcategoria.',
     },
     {
       nome: 'Histórico / Riscos',
@@ -1846,6 +1853,37 @@ export function runDiagnosticEngine(
       orgao: 'Polícia Federal + CNJ',
       bloco: 'antesProtocolo',
     });
+  }
+
+  if (isYes(answers.morouOutroPaisUltimos5Anos)) {
+    const paisesTxt = (answers.outrosPaisesResidencia || '').trim();
+    alertas.push(
+      `Residência em outro país nos últimos 5 anos${paisesTxt ? ` (${paisesTxt})` : ''}: o SERMIG (Decreto Supremo Nº 177/2022) exige certidão de antecedentes criminais apostilada/legalizada de TODOS os países onde residiu por mais de 1 ano nos últimos 5 anos — inicie a solicitação imediatamente.`,
+    );
+    regrasAcionadas.push(
+      `Residência em terceiros países nos últimos 5 anos${paisesTxt ? ` (${paisesTxt})` : ''}: exigidos antecedentes criminais apostilados/legalizados de cada país (Decreto 177/2022).`,
+    );
+    facaAgora.push({
+      id: 'act_antecedentes_terceiros_paises',
+      titulo: `Solicitar antecedentes criminais apostilados dos países onde morou nos últimos 5 anos${paisesTxt ? ` (${paisesTxt})` : ''}`,
+      detalhe:
+        'Emissões internacionais e apostilamentos consulares podem levar de 30 a 90 dias. Inicie antes da certidão brasileira da PF.',
+      prioridade: 2,
+      validadeDias: 0,
+      orgao: 'Autoridade policial / Consulado do país de residência',
+      bloco: 'facaAgora',
+    });
+  }
+
+  if (answers.modalidadeTrabalho === 'remoto_exterior' && recomendada.visa.codigo === '15') {
+    regrasAcionadas.push(
+      'Trabalho remoto para o exterior: brasileiros não precisam de visto especial de nômade — a Subcategoria 15 (Mercosul) autoriza trabalho remoto ou local livremente.',
+    );
+  }
+  if (answers.escolaridadeNivel === 'superior' || answers.escolaridadeNivel === 'pos_mestrado_doutorado') {
+    regrasAcionadas.push(
+      'Formação superior/pós-graduação informada: avaliar apostilamento de diploma para eventual revalidação profissional no Chile (Universidad de Chile / MinRel).',
+    );
   }
 
   // Ordenar cada bloco: validadeDias === 0 primeiro, validade <= 60 por último
@@ -2095,21 +2133,68 @@ export function runDiagnosticEngine(
     if (listaInformada.length > 0) {
       for (const p of listaInformada) {
         const ehTitular = p.papel === 'Titular';
+        if (ehTitular) {
+          diagnosticoPorPessoa.push({
+            nome: p.nome || answers.nome || 'Titular',
+            papel: 'Titular',
+            parentesco: p.parentesco || 'Titular',
+            subcategoriaIndicada: `${recomendada.visa.codigo} – ${recomendada.visa.nomePortugues}`,
+            observacao: 'Responsável pelo protocolo principal e comprovação de vínculo familiar.',
+            documentosEspecificos: ['Passaporte vigente', 'Certidão Nascimento/Casamento', 'Antecedentes PF (60d)'],
+          });
+          continue;
+        }
+
+        const validParentescos = ['Cônjuge', 'Companheiro(a)', 'Filho(a)', 'Enteado(a)', 'Pai/Mãe', 'Outro'] as const;
+        const normalizedParentesco = validParentescos.includes(p.parentesco as (typeof validParentescos)[number])
+          ? (p.parentesco as (typeof validParentescos)[number])
+          : 'Outro';
+
+        const depPlan = buildDependentDocumentPlan(
+          {
+            nomeCompleto: p.nome || 'Dependente',
+            parentesco: normalizedParentesco,
+            dataNascimento: p.dataNascimento,
+            idade: p.idade,
+            nacionalidade: p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira',
+            estudante: p.estudante,
+            viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+          },
+          { dispensaTraducaoMercosul: recomendada.visa.codigo === '15' },
+        );
+
+        const { profile } = depPlan;
+        const subcatDep = !profile.elegivelComoDependente
+          ? p.nacionalidadeBrasileira
+            ? '15 – Mercosul próprio (Titular independente)'
+            : 'Protocolo próprio (Titular independente — não elegível como dependente)'
+          : p.nacionalidadeBrasileira && recomendacaoPermiteIndependente(recomendada.visa.codigo)
+            ? 'DEP (Dependente do Titular) ou 15 – Mercosul próprio'
+            : 'DEP – Dependente vinculado ao Titular';
+
+        const idadePrefix = profile.idadeExata !== null ? `${profile.idadeExata} anos (${profile.bracketLabel}). ` : '';
+        const alertaSuffix = profile.alertaElegibilidade ? ` Atenção: ${profile.alertaElegibilidade}` : '';
+
+        if (!profile.elegivelComoDependente) {
+          alertas.push(
+            `Dependente "${p.nome || p.parentesco || 'Familiar'}": ${profile.alertaElegibilidade || profile.resumoLegal}`,
+          );
+        } else if (profile.bracket === 'menor_18' && p.viajaComAmbosOsPais === false) {
+          alertas.push(
+            `Menor de 18 anos ("${p.nome || 'Filho(a)'}") sem ambos os pais viajando: será obrigatória Autorização de Viagem e Residência com firma reconhecida e Apostila de Haia.`,
+          );
+        }
+
+        const docList = [...depPlan.obrigatorios, ...depPlan.condicionais];
         diagnosticoPorPessoa.push({
-          nome: p.nome || (ehTitular ? answers.nome || 'Titular' : 'Dependente'),
-          papel: p.papel,
-          parentesco: p.parentesco || (ehTitular ? 'Titular' : 'Familiar'),
-          subcategoriaIndicada: ehTitular
-            ? `${recomendada.visa.codigo} – ${recomendada.visa.nomePortugues}`
-            : p.nacionalidadeBrasileira && recomendacaoPermiteIndependente(recomendada.visa.codigo)
-              ? 'DEP (Dependente do Titular) ou 15 – Mercosul próprio'
-              : 'DEP – Dependente vinculado ao Titular',
-          observacao: ehTitular
-            ? 'Responsável pelo protocolo principal e comprovação de vínculo familiar.'
-            : 'Vinculado ao dossiê do titular com certidão de parentesco apostilada e traduzida.',
-          documentosEspecificos: ehTitular
-            ? ['Passaporte vigente', 'Certidão Nascimento/Casamento', 'Antecedentes PF (60d)']
-            : ['Passaporte vigente', 'Certidão comprobatória do vínculo (2ª via apostilada)', 'Antecedentes PF (se maior de 18 anos)'],
+          nome: p.nome || 'Dependente',
+          papel: 'Dependente',
+          parentesco: p.parentesco || 'Familiar',
+          subcategoriaIndicada: subcatDep,
+          observacao: `${idadePrefix}${profile.resumoLegal}${alertaSuffix}`,
+          documentosEspecificos: docList.map((d) =>
+            d.validadeDias > 0 ? `${d.nomeDocumento} (${d.validadeDias}d)` : d.nomeDocumento,
+          ),
         });
       }
     } else {
@@ -2128,7 +2213,7 @@ export function runDiagnosticEngine(
           papel: 'Dependente',
           parentesco: answers.composicaoFamiliar === 'casal' && i === 1 ? 'Cônjuge' : 'Dependente familiar',
           subcategoriaIndicada: isBrasileiro ? 'DEP (Dependente) ou 15 – Mercosul próprio' : 'DEP – Dependente vinculado ao Titular',
-          observacao: 'Avaliar pedido conjunto vinculado ao titular com certidões apostiladas.',
+          observacao: 'Avaliar pedido conjunto vinculado ao titular com certidões apostiladas (informe a data de nascimento de cada dependente para regras etárias exatas).',
           documentosEspecificos: ['Passaporte vigente', 'Certidão de parentesco apostilada e traduzida'],
         });
       }
@@ -2145,6 +2230,16 @@ export function runDiagnosticEngine(
     } else {
       perguntasComplementares.push('Você já definiu a data aproximada de viagem ou mudança para alinharmos o cronograma de 60 dias dos Antecedentes da PF?');
     }
+  }
+  if (isYes(answers.morouOutroPaisUltimos5Anos)) {
+    perguntasComplementares.push(
+      'Você já possui ou consegue emitir os antecedentes criminais apostilados/legalizados de cada país onde morou nos últimos 5 anos?',
+    );
+  }
+  if (answers.reservaFinanceiraFaixa === 'ate_3000' && familiaSelecionada) {
+    perguntasComplementares.push(
+      'Considerando caução de aluguel + 1º mês e taxas iniciais no Chile para família, você planeja escalonar a chegada ou contará com renda mensal desde o primeiro mês?',
+    );
   }
   if (recomendada.visa.codigo === '02') {
     perguntasComplementares.push('A empresa contratante no Chile já possui RUT vigente e minuta do contrato pronta para assinatura em Notaría?');

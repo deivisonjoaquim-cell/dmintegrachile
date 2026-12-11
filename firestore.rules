@@ -891,9 +891,29 @@ service cloud.firestore {
 
     function isValidDependent(data) {
       return data.keys().hasAll(['clientId', 'nomeCompleto', 'parentesco'])
+        && data.keys().hasOnly([
+          'id', 'clientId', 'nomeCompleto', 'parentesco',
+          'dataNascimento', 'idade', 'estudante', 'nacionalidade',
+          'cpf', 'passaporteNumero', 'passaporteValidade',
+          'viajaComAmbosOsPais', 'possuiGuardaUnica', 'observacoes',
+          'createdAt', 'updatedAt'
+        ])
+        && isOptString(data, 'id', 128)
         && isReqString(data, 'clientId', 1, 128)
         && isReqString(data, 'nomeCompleto', 1, 200)
-        && isReqString(data, 'parentesco', 1, 80);
+        && isReqString(data, 'parentesco', 1, 80)
+        && isOptString(data, 'dataNascimento', 40)
+        && isOptNumber(data, 'idade')
+        && isOptBool(data, 'estudante')
+        && isOptString(data, 'nacionalidade', 80)
+        && isOptString(data, 'cpf', 20)
+        && isOptString(data, 'passaporteNumero', 60)
+        && isOptString(data, 'passaporteValidade', 40)
+        && isOptBool(data, 'viajaComAmbosOsPais')
+        && isOptBool(data, 'possuiGuardaUnica')
+        && isOptString(data, 'observacoes', 1000)
+        && isOptString(data, 'createdAt', 64)
+        && isOptString(data, 'updatedAt', 64);
     }
 
     function isValidCase(data) {
@@ -1777,14 +1797,26 @@ service cloud.firestore {
     match /dependents/{dependentId} {
       allow get: if isValidId(dependentId) && (isStaff() || ('clientId' in existing() && isAuthorizedClientFor(existing().clientId)));
       allow list: if isStaff() || isClientListingOwnPortal(existing().clientId);
-      allow create, update: if isValidId(dependentId) && (
+      allow create: if isValidId(dependentId) && (
         isBootstrappedAdmin() ||
         (isValidDependent(incoming()) && (
           isAdminOrConsultor() ||
           isAuthorizedClientFor(incoming().clientId)
         ))
       );
-      allow delete: if isAdminOrConsultor() && isValidId(dependentId);
+      allow update: if isValidId(dependentId) && (
+        isBootstrappedAdmin() ||
+        (isValidDependent(incoming())
+          && incoming().clientId == existing().clientId
+          && (
+            isAdminOrConsultor() ||
+            isAuthorizedClientFor(existing().clientId)
+          ))
+      );
+      allow delete: if isValidId(dependentId) && (
+        isAdminOrConsultor() ||
+        ('clientId' in existing() && isAuthorizedClientFor(existing().clientId))
+      );
     }
 
     match /cases/{caseId} {

@@ -49,9 +49,11 @@ import { ImmigrationJourneyStepper } from '../components/portal/ImmigrationJourn
 import { ProcessTimeline } from '../components/portal/ProcessTimeline';
 import { QuickConsultantChat } from '../components/portal/QuickConsultantChat';
 import { ChileFirst90DaysGuide } from '../components/portal/ChileFirst90DaysGuide';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { FamilyPortalSummaryCard } from '../components/portal/FamilyPortalSummaryCard';
 import { SecureDocumentUploadSection } from '../components/portal/SecureDocumentUploadSection';
 import { ClientBasicProfileForm } from '../components/portal/ClientBasicProfileForm';
+import { DependentManagerSection } from '../components/shared/DependentManagerSection';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
@@ -302,6 +304,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [npsComent, setNpsComent] = useState('');
   const [showPortalRadar, setShowPortalRadar] = useState(false);
   const [showEvolutionChart, setShowEvolutionChart] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const [overviewSection, setOverviewSection] = useState<'jornada' | 'chegada90' | 'familia' | 'prazos' | 'dossie'>('jornada');
   const [docsSection, setDocsSection] = useState<'checklist' | 'oficiais' | 'identidade'>('checklist');
   const [helpSection, setHelpSection] = useState<'suporte' | 'biblioteca' | 'parceiros' | 'simulador'>('suporte');
@@ -2225,7 +2228,23 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     }
   };
 
+  const mainTabGroupKey =
+    tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador' ? 'ajuda' : tab;
+  const mainTabMotionProps = {
+    initial: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 },
+    animate: { opacity: 1, y: 0 },
+    exit: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 },
+    transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] as const },
+  };
+  const subTabMotionProps = {
+    initial: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 },
+    animate: { opacity: 1, y: 0 },
+    exit: prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -3 },
+    transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] as const },
+  };
+
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12] overflow-x-hidden">
       {/* Header do Portal (Corporate Light/Dark) */}
       <header className="bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-xl border-b border-[#E5E7EB] dark:border-[#1E293B] sticky top-0 z-30">
@@ -2492,10 +2511,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 type="button"
                 onClick={item.onClick}
                 aria-current={item.active ? 'page' : undefined}
-                className={`px-3.5 py-3 text-[13px] font-medium border-b-2 whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
+                className={`relative px-3.5 py-3 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
                   item.active
-                    ? 'border-[#0F3D91] dark:border-[#3B82F6] text-[#0B1628] dark:text-white font-semibold'
-                    : 'border-transparent text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                    ? 'text-[#0B1628] dark:text-white font-semibold'
+                    : 'text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                 }`}
               >
                 <span>{item.label}</span>
@@ -2503,6 +2522,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   <span className="font-mono text-[11px] font-bold tabular-nums text-[#A61C2B] dark:text-[#C9A86A]">
                     ({item.count})
                   </span>
+                )}
+                {item.active && (
+                  <motion.span
+                    layoutId="portal-main-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                    className="absolute bottom-0 inset-x-0 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-t"
+                    aria-hidden="true"
+                  />
                 )}
               </button>
             ));
@@ -2613,7 +2640,12 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             Carregando informações do seu processo...
           </div>
         ) : (
-          <>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={mainTabGroupKey}
+              data-testid={`portal-tab-panel-${mainTabGroupKey}`}
+              {...mainTabMotionProps}
+            >
             {/* ABA 1: INÍCIO — VISÃO SIMPLIFICADA E CALMA */}
             {tab === 'processo' && (() => {
               const simpleSummary = buildClientPortalSimpleSummary({
@@ -2936,19 +2968,33 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           role="tab"
                           aria-selected={active}
                           onClick={() => setOverviewSection(sec.id)}
-                          className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                          className={`relative px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                             active
-                              ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
-                              : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                              ? 'text-[#0B1628] dark:text-white'
+                              : 'text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                           }`}
                         >
                           {sec.label}
                           {sec.count !== undefined && sec.count > 0 ? ` (${sec.count})` : ''}
+                          {active && (
+                            <motion.span
+                              layoutId="portal-overview-subtab-indicator"
+                              transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                              className="absolute bottom-0 inset-x-0 h-[2px] bg-[#0F3D91] dark:bg-[#60A5FA] rounded-t"
+                              aria-hidden="true"
+                            />
+                          )}
                         </button>
                       );
                     })}
                   </div>
 
+                  <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={overviewSection}
+                    data-testid={`portal-overview-panel-${overviewSection}`}
+                    {...subTabMotionProps}
+                  >
                   {/* SUB-ABA A: JORNADA & ETAPAS */}
                   {overviewSection === 'jornada' && (
                     <div className="space-y-4">
@@ -3025,18 +3071,36 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     />
                   )}
 
-                  {/* SUB-ABA A3: RESUMO FAMILIAR CONSOLIDADO */}
+                  {/* SUB-ABA A3: RESUMO FAMILIAR CONSOLIDADO + GESTÃO DE DEPENDENTES */}
                   {overviewSection === 'familia' && (
-                    <FamilyPortalSummaryCard
-                      client={client}
-                      activeCase={activeCase}
-                      dependents={dependents}
-                      docs={activeDocs}
-                      onGoToDocuments={() => {
-                        setDocsSection('checklist');
-                        setTab('documentos');
-                      }}
-                    />
+                    <div className="space-y-5">
+                      <FamilyPortalSummaryCard
+                        client={client}
+                        activeCase={activeCase}
+                        dependents={dependents}
+                        docs={activeDocs}
+                        onGoToDocuments={() => {
+                          setDocsSection('checklist');
+                          setTab('documentos');
+                        }}
+                      />
+                      {resolvedClient?.id && (
+                        <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6">
+                          <DependentManagerSection
+                            mode="client"
+                            clientId={resolvedClient.id}
+                            defaultNationality={resolvedClient.nacionalidade || 'Brasileira'}
+                            role={userProfile?.role || 'cliente'}
+                            dependents={dependents}
+                            activeCase={activeCase}
+                            caseDocuments={activeDocs}
+                            canEdit={Boolean(resolvedClient?.id)}
+                            onRefresh={loadPortal}
+                            onFeedback={(msg) => setFeedbackMsg(msg)}
+                          />
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {/* SUB-ABA B: PRAZOS & ALERTAS */}
@@ -3254,6 +3318,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       )}
                     </div>
                   )}
+                  </motion.div>
+                  </AnimatePresence>
                 </section>
 
                 {/* Pesquisa NPS após Protocolo (7) ou Aprovação */}
@@ -3338,19 +3404,33 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         role="tab"
                         aria-selected={active}
                         onClick={() => setDocsSection(sub.id)}
-                        className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors tabular-nums ${
+                        className={`relative px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                           active
-                            ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
-                            : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                            ? 'text-[#0B1628] dark:text-white'
+                            : 'text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                         }`}
                       >
                         {sub.label}
                         {sub.count !== undefined ? ` (${sub.count})` : ''}
+                        {active && (
+                          <motion.span
+                            layoutId="portal-docs-subtab-indicator"
+                            transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                            className="absolute bottom-0 inset-x-0 h-[2px] bg-[#0F3D91] dark:bg-[#60A5FA] rounded-t"
+                            aria-hidden="true"
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
 
+                <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={docsSection}
+                  data-testid={`portal-docs-panel-${docsSection}`}
+                  {...subTabMotionProps}
+                >
                 {docsSection === 'checklist' && (
                   <SecureDocumentUploadSection
                     client={client}
@@ -3552,6 +3632,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     subtitle="Passaporte, RG, CNH e outros documentos capturados pelo celular ou enviados para seu perfil."
                   />
                 )}
+                </motion.div>
+                </AnimatePresence>
               </div>
             )}
 
@@ -3829,18 +3911,32 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           else if (sec.id === 'simulador') setTab('simulador');
                           else setTab('suporte');
                         }}
-                        className={`px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors ${
+                        className={`relative px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                           active
-                            ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0B1628] dark:text-white'
-                            : 'border-transparent text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
+                            ? 'text-[#0B1628] dark:text-white'
+                            : 'text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
                         }`}
                       >
                         {sec.label}
+                        {active && (
+                          <motion.span
+                            layoutId="portal-help-subtab-indicator"
+                            transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                            className="absolute bottom-0 inset-x-0 h-[2px] bg-[#0F3D91] dark:bg-[#60A5FA] rounded-t"
+                            aria-hidden="true"
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
 
+                <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={helpSection}
+                  data-testid={`portal-help-panel-${helpSection}`}
+                  {...subTabMotionProps}
+                >
                 {helpSection === 'suporte' && (
                   <div className="space-y-5">
                     <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
@@ -4001,6 +4097,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     dependents={dependents}
                   />
                 )}
+                </motion.div>
+                </AnimatePresence>
               </div>
             )}
 
@@ -4153,17 +4251,24 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   )}
                 </section>
 
-                {dependents.length > 0 && (
-                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-2.5">
-                    <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Dependentes Vinculados</h3>
-                    <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-                      {dependents.map((dep) => (
-                        <p key={dep.id} className="py-2 text-sm text-[#070E1C] dark:text-white">
-                          <strong>{dep.nomeCompleto}</strong> <span className="text-[#475569] dark:text-slate-400">· {dep.parentesco}</span>
-                        </p>
-                      ))}
-                    </div>
-                  </div>
+                {resolvedClient?.id && (
+                  <section
+                    aria-label="Dependentes familiares e regras documentais"
+                    className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6"
+                  >
+                    <DependentManagerSection
+                      mode="client"
+                      clientId={resolvedClient.id}
+                      defaultNationality={resolvedClient.nacionalidade || 'Brasileira'}
+                      role={userProfile?.role || 'cliente'}
+                      dependents={dependents}
+                      activeCase={activeCase}
+                      caseDocuments={activeDocs}
+                      canEdit={Boolean(resolvedClient?.id)}
+                      onRefresh={loadPortal}
+                      onFeedback={(msg) => setFeedbackMsg(msg)}
+                    />
+                  </section>
                 )}
 
                 <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
@@ -4196,7 +4301,8 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                 </div>
               </div>
             )}
-          </>
+            </motion.div>
+          </AnimatePresence>
         )}
         </Suspense>
       </main>
@@ -4233,7 +4339,14 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   : 'text-[#64748B] dark:text-slate-400'
               }`}
             >
-              {item.active && <span className="absolute top-0 inset-x-2 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b" aria-hidden="true" />}
+              {item.active && (
+                <motion.span
+                  layoutId="portal-mobile-tab-indicator"
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                  className="absolute top-0 inset-x-2 h-[2.5px] bg-[#0F3D91] dark:bg-[#3B82F6] rounded-b"
+                  aria-hidden="true"
+                />
+              )}
               <span className="relative">
                 {item.icon}
                 {item.dot && <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#A61C2B] dark:bg-[#C9A86A]" aria-hidden="true" />}
@@ -4544,5 +4657,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         />
       )}
     </div>
+    </MotionConfig>
   );
 };

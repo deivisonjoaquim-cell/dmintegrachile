@@ -29,6 +29,12 @@ import {
 import { LiveDiagnosticRadarSidebar } from '../components/diagnostic/LiveDiagnosticRadarSidebar';
 import { SmartCaseIntakeBar } from '../components/diagnostic/SmartCaseIntakeBar';
 import { LegalBaseModal } from '../components/LegalBaseModal';
+import { SafeDateInput } from '../components/shared/SafeDateInput';
+import {
+  calculateDependentAge,
+  classifyDependentAgeProfile,
+  isChildRelationship,
+} from '../utils/dependentDocumentRules';
 import { useApp } from '../contexts/AppContext';
 import { useFirestore } from '../hooks/useFirestore';
 import {
@@ -1259,9 +1265,26 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               parentesco: 'Titular',
               nacionalidadeBrasileira: answers.nacionalidadeBrasileira !== false,
             },
-            { nome: '', papel: 'Dependente', parentesco: 'Cônjuge', nacionalidadeBrasileira: true },
+            {
+              nome: '',
+              papel: 'Dependente',
+              parentesco: 'Cônjuge',
+              nacionalidadeBrasileira: true,
+              dataNascimento: '',
+              viajaComAmbosOsPais: true,
+            },
           ]
-        : [...existing, { nome: '', papel: 'Dependente', parentesco: 'Filho(a)', nacionalidadeBrasileira: true }];
+        : [
+            ...existing,
+            {
+              nome: '',
+              papel: 'Dependente',
+              parentesco: 'Filho(a)',
+              nacionalidadeBrasileira: true,
+              dataNascimento: '',
+              viajaComAmbosOsPais: true,
+            },
+          ];
     updateAnswers({
       pessoasFamilia: next,
       quantidadeDependentes: Math.max(1, next.filter((p) => p.papel === 'Dependente').length),
@@ -2384,6 +2407,81 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     sourceLabel={legalSourceText('leg_dec_177_2022')}
                   />
                 )}
+
+                {/* Perfil complementar opcional para enriquecer o plano de ação */}
+                <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#0B1628] dark:text-white">
+                      Perfil complementar (opcional — refina recomendações práticas)
+                    </p>
+                    <p className="text-[11px] text-[#475569] dark:text-slate-400">
+                      Ajuda a personalizar orientações de trabalho remoto, revalidação de diploma e planejamento financeiro no Chile.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-modalidade-trabalho">
+                        Modalidade de trabalho / renda
+                      </label>
+                      <select
+                        id="diag-modalidade-trabalho"
+                        value={answers.modalidadeTrabalho || ''}
+                        onChange={(e) =>
+                          updateAnswers({
+                            modalidadeTrabalho: (e.target.value || undefined) as DiagnosticAnswers['modalidadeTrabalho'],
+                          })
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="">Prefiro não informar</option>
+                        <option value="remoto_exterior">Trabalho remoto (Brasil / exterior)</option>
+                        <option value="emprego_chile">Emprego formal em empresa chilena</option>
+                        <option value="autonomo_empresa">Autônomo / empresário / investidor</option>
+                        <option value="nao_trabalha">Estudante / aposentado / sem renda laboral</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-escolaridade">
+                        Escolaridade
+                      </label>
+                      <select
+                        id="diag-escolaridade"
+                        value={answers.escolaridadeNivel || ''}
+                        onChange={(e) =>
+                          updateAnswers({
+                            escolaridadeNivel: (e.target.value || undefined) as DiagnosticAnswers['escolaridadeNivel'],
+                          })
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="">Prefiro não informar</option>
+                        <option value="medio_tecnico">Ensino médio ou técnico</option>
+                        <option value="superior">Graduação / ensino superior</option>
+                        <option value="pos_mestrado_doutorado">Pós-graduação / mestrado / doutorado</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-reserva">
+                        Reserva inicial estimada (USD)
+                      </label>
+                      <select
+                        id="diag-reserva"
+                        value={answers.reservaFinanceiraFaixa || ''}
+                        onChange={(e) =>
+                          updateAnswers({
+                            reservaFinanceiraFaixa: (e.target.value || undefined) as DiagnosticAnswers['reservaFinanceiraFaixa'],
+                          })
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="">Prefiro não informar</option>
+                        <option value="ate_3000">Até USD 3.000</option>
+                        <option value="3000_10000">De USD 3.000 a USD 10.000</option>
+                        <option value="acima_10000">Acima de USD 10.000</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -2485,6 +2583,64 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     </div>
                   );
                 })}
+
+                {/* Residência em outros países nos últimos 5 anos (Decreto 177/2022 — antecedentes adicionais) */}
+                <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="text-sm font-medium text-[#0B1628] dark:text-white">
+                      Morou por mais de 1 ano em algum outro país (além do Brasil) nos últimos 5 anos?
+                    </p>
+                    <ContextualHelp
+                      title="Antecedentes de terceiros países (SERMIG)"
+                      text="Pelo Decreto Supremo Nº 177/2022, o SERMIG exige certidão de antecedentes criminais apostilada ou legalizada de TODOS os países onde o requerente maior de 18 anos residiu nos últimos 5 anos. Como a emissão internacional costuma demorar, identificamos isso logo no diagnóstico."
+                      sourceLabel={legalSourceText('leg_dec_177_2022')}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => updateAnswers({ morouOutroPaisUltimos5Anos: true })}
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                        answers.morouOutroPaisUltimos5Anos === true
+                          ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white border-[#0B1628] dark:border-[#3B82F6]'
+                          : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-[#D1D5DB] dark:border-[#24324A] hover:bg-slate-100 dark:hover:bg-[#192842]'
+                      }`}
+                    >
+                      Sim
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAnswers({
+                          morouOutroPaisUltimos5Anos: false,
+                          outrosPaisesResidencia: '',
+                        })
+                      }
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                        answers.morouOutroPaisUltimos5Anos === false
+                          ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white border-[#0B1628] dark:border-[#3B82F6]'
+                          : 'bg-white dark:bg-[#111C30] text-slate-700 dark:text-slate-200 border-[#D1D5DB] dark:border-[#24324A] hover:bg-slate-100 dark:hover:bg-[#192842]'
+                      }`}
+                    >
+                      Não
+                    </button>
+                  </div>
+                  {answers.morouOutroPaisUltimos5Anos === true && (
+                    <div className="pt-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-outros-paises">
+                        Quais países? (opcional)
+                      </label>
+                      <input
+                        id="diag-outros-paises"
+                        type="text"
+                        value={answers.outrosPaisesResidencia || ''}
+                        onChange={(e) => updateAnswers({ outrosPaisesResidencia: e.target.value })}
+                        placeholder="Ex.: Portugal, Estados Unidos, Argentina"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -2559,51 +2715,163 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           Adicionar familiar
                         </button>
                       </div>
-                      {(answers.pessoasFamilia || []).map((p, idx) => (
-                        <div
-                          key={idx}
-                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-[#0D1422] p-2.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs"
-                        >
-                          <input
-                            value={p.nome}
-                            onChange={(e) => updateFamilyMember(idx, { nome: e.target.value })}
-                            placeholder="Nome"
-                            className="sm:col-span-4 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
-                          />
-                          <select
-                            value={p.papel}
-                            onChange={(e) => updateFamilyMember(idx, { papel: e.target.value as 'Titular' | 'Dependente' })}
-                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                      {(answers.pessoasFamilia || []).map((p, idx) => {
+                        const isDep = p.papel === 'Dependente';
+                        const validParentescos = ['Cônjuge', 'Companheiro(a)', 'Filho(a)', 'Enteado(a)', 'Pai/Mãe', 'Outro'] as const;
+                        const normParentesco = validParentescos.includes(p.parentesco as (typeof validParentescos)[number])
+                          ? (p.parentesco as (typeof validParentescos)[number])
+                          : 'Outro';
+                        const depAge = isDep
+                          ? calculateDependentAge({ dataNascimento: p.dataNascimento, idade: p.idade })
+                          : null;
+                        const depProfile = isDep
+                          ? classifyDependentAgeProfile({
+                              nomeCompleto: p.nome || 'Dependente',
+                              parentesco: normParentesco,
+                              dataNascimento: p.dataNascimento,
+                              idade: p.idade,
+                              estudante: p.estudante,
+                              nacionalidade: p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira',
+                              viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+                            })
+                          : null;
+                        const showStudentToggle = isDep && isChildRelationship(p.parentesco) && depAge !== null && depAge >= 18 && depAge <= 24;
+                        const showMinorToggle = isDep && depAge !== null && depAge < 18;
+
+                        return (
+                          <div
+                            key={idx}
+                            className="bg-white dark:bg-[#0D1422] p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] space-y-2 text-xs"
                           >
-                            <option value="Titular">Titular</option>
-                            <option value="Dependente">Dependente</option>
-                          </select>
-                          <input
-                            value={p.parentesco}
-                            onChange={(e) => updateFamilyMember(idx, { parentesco: e.target.value })}
-                            placeholder="Parentesco (Cônjuge, Filho)"
-                            className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E]"
-                          />
-                          <div className="sm:col-span-2 flex items-center justify-end gap-2">
-                            <label className="flex items-center gap-1 text-[11px]">
-                              <input
-                                type="checkbox"
-                                checked={p.nacionalidadeBrasileira}
-                                onChange={(e) => updateFamilyMember(idx, { nacionalidadeBrasileira: e.target.checked })}
-                              />
-                              BR
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => removeFamilyMember(idx)}
-                              aria-label="Remover familiar"
-                              className="p-1 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 rounded"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                <input
+                                  value={p.nome}
+                                  onChange={(e) => updateFamilyMember(idx, { nome: e.target.value })}
+                                  placeholder="Nome completo"
+                                  aria-label={`Nome do familiar ${idx + 1}`}
+                                  className="sm:col-span-6 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
+                                />
+                                <select
+                                  value={p.papel}
+                                  onChange={(e) =>
+                                    updateFamilyMember(idx, {
+                                      papel: e.target.value as 'Titular' | 'Dependente',
+                                      parentesco: e.target.value === 'Titular' ? 'Titular' : p.parentesco === 'Titular' ? 'Cônjuge' : p.parentesco,
+                                    })
+                                  }
+                                  aria-label={`Papel do familiar ${idx + 1}`}
+                                  className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
+                                >
+                                  <option value="Titular">Titular</option>
+                                  <option value="Dependente">Dependente</option>
+                                </select>
+                                {isDep ? (
+                                  <select
+                                    value={p.parentesco || 'Cônjuge'}
+                                    onChange={(e) => updateFamilyMember(idx, { parentesco: e.target.value })}
+                                    aria-label={`Parentesco do familiar ${idx + 1}`}
+                                    className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
+                                  >
+                                    <option value="Cônjuge">Cônjuge</option>
+                                    <option value="Companheiro(a)">Companheiro(a)</option>
+                                    <option value="Filho(a)">Filho(a)</option>
+                                    <option value="Enteado(a)">Enteado(a)</option>
+                                    <option value="Pai/Mãe">Pai/Mãe</option>
+                                    <option value="Outro">Outro</option>
+                                  </select>
+                                ) : (
+                                  <input
+                                    value={p.parentesco}
+                                    onChange={(e) => updateFamilyMember(idx, { parentesco: e.target.value })}
+                                    placeholder="Titular"
+                                    className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
+                                  />
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                    Data de nascimento:
+                                  </span>
+                                  <SafeDateInput
+                                    aria-label={`Data de nascimento do familiar ${idx + 1}`}
+                                    value={p.dataNascimento || ''}
+                                    onChange={(val) => {
+                                      const nextAge = calculateDependentAge({ dataNascimento: val });
+                                      updateFamilyMember(idx, {
+                                        dataNascimento: val,
+                                        idade: nextAge ?? undefined,
+                                      });
+                                    }}
+                                    className="w-40 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                                    <input
+                                      type="checkbox"
+                                      checked={p.nacionalidadeBrasileira}
+                                      onChange={(e) => updateFamilyMember(idx, { nacionalidadeBrasileira: e.target.checked })}
+                                    />
+                                    Brasileiro(a)
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeFamilyMember(idx)}
+                                    aria-label="Remover familiar"
+                                    className="p-1 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 rounded"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {isDep && (depProfile || showStudentToggle || showMinorToggle) && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-[#1E2E47] text-[11px]">
+                                <span
+                                  className={
+                                    depProfile && !depProfile.elegivelComoDependente
+                                      ? 'font-semibold text-amber-800 dark:text-amber-300'
+                                      : 'text-slate-600 dark:text-slate-400'
+                                  }
+                                >
+                                  {depAge !== null ? `${depAge} anos · ` : 'Informe a data de nascimento para regras etárias · '}
+                                  {depProfile?.bracketLabel}
+                                  {depProfile?.bracket === 'menor_18'
+                                    ? ' — Isento de Antecedentes PF'
+                                    : depProfile && !depProfile.elegivelComoDependente
+                                      ? ' — Recomendado protocolo próprio (Mercosul 15)'
+                                      : ''}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-3">
+                                  {showStudentToggle && (
+                                    <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(p.estudante)}
+                                        onChange={(e) => updateFamilyMember(idx, { estudante: e.target.checked })}
+                                      />
+                                      Estudante 18–24 anos (Art. 74 Ley 21.325)
+                                    </label>
+                                  )}
+                                  {showMinorToggle && (
+                                    <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
+                                      <input
+                                        type="checkbox"
+                                        checked={p.viajaComAmbosOsPais !== false}
+                                        onChange={(e) => updateFamilyMember(idx, { viajaComAmbosOsPais: e.target.checked })}
+                                      />
+                                      Viaja com ambos os pais
+                                    </label>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}

@@ -1,16 +1,80 @@
 export function parseFlexibleDate(str: string): Date | null {
   if (!str) return null;
-  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str.trim());
+  const trimmed = str.trim();
+  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
   if (brMatch) {
     const [, dd, mm, yyyy] = brMatch;
-    return new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
+    const d = new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str.trim());
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
   if (isoDateOnly) {
-    return new Date(`${str.trim()}T12:00:00-03:00`);
+    const d = new Date(`${trimmed}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  const parsed = new Date(str);
+  const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Normaliza qualquer representação de data (YYYY-MM-DD, DD/MM/YYYY ou ISO timestamp)
+ * para o formato estrito YYYY-MM-DD aceito por `<input type="date">`.
+ * Evita que datas legadas ou timestamps ISO façam o campo ficar em branco.
+ */
+export function normalizeDateInputValue(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoDateOnly) {
+    return trimmed;
+  }
+
+  const isoPrefix = /^(\d{4})-(\d{2})-(\d{2})T/.exec(trimmed);
+  if (isoPrefix) {
+    return `${isoPrefix[1]}-${isoPrefix[2]}-${isoPrefix[3]}`;
+  }
+
+  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (brMatch) {
+    const [, dd, mm, yyyy] = brMatch;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return toIsoDate(parsed);
+}
+
+/**
+ * Calcula a idade exata em anos completos a partir de uma data de nascimento.
+ * Retorna `null` se a data estiver vazia, inválida ou no futuro.
+ */
+export function calculateAgeFromBirthDate(
+  birthDate?: string | null,
+  referenceDate: Date = new Date(),
+): number | null {
+  const iso = normalizeDateInputValue(birthDate);
+  if (!iso) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const refYear = referenceDate.getFullYear();
+  const refMonth = referenceDate.getMonth() + 1;
+  const refDay = referenceDate.getDate();
+
+  let age = refYear - year;
+  if (refMonth < month || (refMonth === month && refDay < day)) {
+    age -= 1;
+  }
+  if (age < 0 || age > 130) return null;
+  return age;
 }
 
 export function formatDateBR(input?: string | Date | null): string {
