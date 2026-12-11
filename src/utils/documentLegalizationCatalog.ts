@@ -749,6 +749,8 @@ export function evaluateDocumentLegalizationPlan(params: {
 
   // 1. Itens persistidos na ficha do cliente (ClientExtraDocumentPlanItem)
   for (const planItem of clientPlanItems) {
+    if (!planItem) continue;
+    const safeNome = typeof planItem.nomeDocumento === 'string' ? planItem.nomeDocumento.trim() : '';
     if (planItem.catalogId && DOCUMENT_CATALOG_BY_ID[planItem.catalogId]) {
       pushCatalogItem(DOCUMENT_CATALOG_BY_ID[planItem.catalogId], {
         id: planItem.id,
@@ -756,19 +758,27 @@ export function evaluateDocumentLegalizationPlan(params: {
         statusPreparo: planItem.statusPreparo,
         observacoes: planItem.observacoes,
       });
-    } else if (planItem.nomeDocumento.trim()) {
+    } else if (safeNome) {
       const pessoa = planItem.pessoa || 'Titular';
-      const dedupeKey = `custom::${planItem.nomeDocumento.trim().toLowerCase()}::${pessoa.toLowerCase()}`;
+      const dedupeKey = `custom::${safeNome.toLowerCase()}::${pessoa.toLowerCase()}`;
       if (seenKeys.has(dedupeKey)) continue;
       seenKeys.add(dedupeKey);
-      const inferred = inferCustomDocumentRules(planItem.nomeDocumento, isMercosulRoute);
+      const inferred = inferCustomDocumentRules(safeNome, isMercosulRoute);
+      const resolvedCat =
+        planItem.categoria && EXTRA_DOCUMENT_CATEGORY_LABELS[planItem.categoria]
+          ? planItem.categoria
+          : inferred.categoria;
+      const resolvedFin =
+        planItem.finalidade && DOCUMENT_PURPOSE_LABELS[planItem.finalidade]
+          ? planItem.finalidade
+          : inferred.finalidade;
       itens.push({
         id: planItem.id,
-        nome: planItem.nomeDocumento.trim(),
-        categoria: planItem.categoria || inferred.categoria,
-        categoriaLabel: EXTRA_DOCUMENT_CATEGORY_LABELS[planItem.categoria || inferred.categoria],
-        finalidade: planItem.finalidade || inferred.finalidade,
-        finalidadeLabel: DOCUMENT_PURPOSE_LABELS[planItem.finalidade || inferred.finalidade],
+        nome: safeNome,
+        categoria: resolvedCat,
+        categoriaLabel: EXTRA_DOCUMENT_CATEGORY_LABELS[resolvedCat],
+        finalidade: resolvedFin,
+        finalidadeLabel: DOCUMENT_PURPOSE_LABELS[resolvedFin],
         pessoa,
         exigeApostila: inferred.exigeApostila,
         apostilaLabel: APOSTILLE_LABELS[inferred.exigeApostila],
@@ -889,6 +899,19 @@ export function evaluateDocumentLegalizationPlan(params: {
     resumoLegalTraducao,
     sugestoesAutomaticasIds: answers ? getSuggestedExtraDocumentIds(answers) : [],
   };
+}
+
+/**
+ * Avalia diretamente a lista salva em Client.documentosExtrasPlanejados para relatórios, PDFs e painéis.
+ */
+export function evaluateClientExtraDocumentsPlan(
+  clientPlanItems: ClientExtraDocumentPlanItem[],
+  isMercosulRoute: boolean,
+): DocumentLegalizationPlanSummary {
+  return evaluateDocumentLegalizationPlan({
+    clientPlanItems,
+    isMercosulRoute,
+  });
 }
 
 /**

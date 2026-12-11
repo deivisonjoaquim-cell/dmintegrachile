@@ -51,6 +51,7 @@ const VALID_PROCESSOS_TABS = new Set<ProcessosSubTab>([
   'casos',
   'clientes',
   'checklist',
+  'dossies',
 ]);
 
 const VALID_FINANCEIRO_TABS = new Set<FinanceiroSubTab>([

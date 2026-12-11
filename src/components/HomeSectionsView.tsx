@@ -32,6 +32,7 @@ import {
 } from './home';
 import { ClientResultsGallery } from './about/ClientResultsGallery';
 import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
+import { HomeLegalizationGuideSection } from './home/HomeLegalizationGuideSection';
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
 const EASE_EXECUTIVE = [0.16, 1, 0.3, 1] as const;
@@ -822,12 +823,33 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
           .map(({ pergunta, resposta }) => ({ pergunta, resposta })),
       ];
       if (perguntas.length === 0) return null;
+      const legalFallbackFaqs: { pergunta: string; resposta: string }[] = [
+        {
+          pergunta: 'Preciso apostilar e traduzir diplomas, certificados, CNH e outros documentos brasileiros?',
+          resposta:
+            'Todos os documentos públicos brasileiros usados no Chile exigem Apostila de Haia em cartório credenciado pelo CNJ (Resolução CNJ Nº 228/2016 e CPC Chile Arts. 345 e 345 bis). No protocolo migratório do Visto Mercosul no SERMIG, o Decreto Nº 5.852/2006 dispensa tradução para documentos em português — porém diplomas e históricos universitários (revalidação na Universidad de Chile / MINEDUC), registros em conselhos de classe, certidões de terceiros países e rotas fora do Mercosul exigem tradução oficial ao espanhol. Já a troca da CNH (Canje) segue o Acordo Brasil–Chile (Decreto Nº 9.313/2018) com prontuário do DETRAN apostilado.',
+        },
+        {
+          pergunta: 'Como funciona a documentação de filhos, cônjuges e dependentes conforme a idade?',
+          resposta:
+            'Pela Ley Nº 21.325 (Art. 74) e Decreto Supremo Nº 177/2022, menores de 18 anos são isentos de Antecedentes Criminais da PF, mas precisam de Certidão de Nascimento atualizada e apostilada (60 dias) e, se viajarem com apenas um dos pais, de Autorização de Viagem e Residência apostilada ou sentença de guarda unilateral. Filhos entre 18 e 24 anos podem entrar como dependentes se comprovarem matrícula escolar/universitária (com Antecedentes da PF apostilados). A partir de 25 anos, brasileiros costumam protocolar visto próprio na Subcategoria 15 (Mercosul).',
+        },
+      ];
+      const mergedPerguntas = [...perguntas];
+      for (const lFaq of legalFallbackFaqs) {
+        const keyTerm = lFaq.pergunta.includes('diplomas') ? 'apostila' : 'dependentes';
+        const alreadyPresent = mergedPerguntas.some((p) =>
+          `${p.pergunta} ${p.resposta}`.toLowerCase().includes(keyTerm),
+        );
+        if (!alreadyPresent) mergedPerguntas.push(lFaq);
+      }
+
       const normalizedFaqQuery = faqQuery
         .trim()
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
-      const visiblePerguntas = perguntas
+      const visiblePerguntas = mergedPerguntas
         .map((item, originalIdx) => ({
           originalIdx,
           pergunta: translateText(item.pergunta),
@@ -852,6 +874,11 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
               onNavigate={navigateAction}
             />
           )}
+          <HomeLegalizationGuideSection
+            sectionPad={sectionPad}
+            onNavigateAction={navigateAction}
+            onOpenLawModal={onOpenLawModal}
+          />
           <section
             id="sec-faq"
             className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] scroll-mt-20`}
@@ -916,7 +943,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-2 text-xs text-[#6B7280] dark:text-slate-400">
                     <span className="font-mono tabular-nums">
-                      {visiblePerguntas.length}/{perguntas.length}{' '}
+                      {visiblePerguntas.length}/{mergedPerguntas.length}{' '}
                       {pickLocale({
                         'pt-BR': 'perguntas',
                         'es-CL': 'preguntas',

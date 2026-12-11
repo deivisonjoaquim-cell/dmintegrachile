@@ -26,6 +26,11 @@ import {
 } from '../../utils/formatters';
 import { getSignatureMethodLabel, resolveDirectorIdentity } from '../../utils/contractSignature';
 import { parseContractDocumentLayout } from '../../utils/contractDocumentLayout';
+import {
+  EXTRA_DOC_STATUS_LABELS,
+  evaluateClientExtraDocumentsPlan,
+} from '../../utils/documentLegalizationCatalog';
+import { classifyDependentAgeProfile } from '../../utils/dependentDocumentRules';
 
 export interface PdfAiDraftSummary {
   fallback?: boolean;
@@ -638,10 +643,21 @@ export const DiagnosticoPdfDocument: React.FC<DiagnosticoPdfInput> = ({
               <Text style={s.cellValue}>{safeStr(activeCase?.titulo, 'Diagnóstico Inicial')}</Text>
             </View>
             <View style={s.gridCell}>
-              <Text style={s.cellLabel}>Dependentes Vinculados</Text>
+              <Text style={s.cellLabel}>Dependentes Vinculados (Ley 21.325 Art. 74)</Text>
               <Text style={s.cellValue}>
                 {dependents.length > 0
-                  ? `${dependents.length} (${dependents.map((d) => d.nomeCompleto).join(', ')})`
+                  ? `${dependents.length} (${dependents
+                      .map((d) => {
+                        const prof = classifyDependentAgeProfile(d);
+                        const agePart =
+                          prof.idadeExata !== null
+                            ? `${prof.idadeExata}a`
+                            : d.dataNascimento
+                              ? formatDateBR(d.dataNascimento)
+                              : '';
+                        return `${d.nomeCompleto}${agePart ? ` · ${agePart}` : ''} — ${prof.bracketLabel}`;
+                      })
+                      .join('; ')})`
                   : 'Nenhum dependente cadastrado'}
               </Text>
             </View>
@@ -699,6 +715,53 @@ export const DiagnosticoPdfDocument: React.FC<DiagnosticoPdfInput> = ({
             </View>
           </View>
         )}
+
+        {/* Matriz de Diplomas & Outros Documentos (Apostila CNJ & Tradução) */}
+        {(() => {
+          const isMercosulCase =
+            !activeCase?.visaCategoryId ||
+            activeCase.visaCategoryId === 'visa_15_mercosul' ||
+            subcategoria.toLowerCase().includes('mercosul') ||
+            subcategoria.startsWith('15');
+          const extraPlan = evaluateClientExtraDocumentsPlan(
+            client?.documentosExtrasPlanejados || [],
+            isMercosulCase,
+          );
+          if (extraPlan.totalDocumentos === 0) return null;
+          return (
+            <View style={s.section}>
+              <Text style={s.sectionHeading} minPresenceAhead={40}>
+                Diplomas, Certificados &amp; Outros Documentos ({extraPlan.totalDocumentos} item(ns))
+              </Text>
+              <View style={s.cardBlock}>
+                <Text style={s.cardMeta}>{extraPlan.resumoLegalTraducao}</Text>
+              </View>
+              <View style={s.table}>
+                <View style={s.tableHeader}>
+                  <Text style={[s.tableHeaderCell, { width: '34%' }]}>Documento / Titular</Text>
+                  <Text style={[s.tableHeaderCell, { width: '22%' }]}>Apostila (CNJ)</Text>
+                  <Text style={[s.tableHeaderCell, { width: '28%' }]}>Tradução</Text>
+                  <Text style={[s.tableHeaderCell, { width: '16%' }]}>Preparo</Text>
+                </View>
+                {extraPlan.itens.map((item) => {
+                  const rawItem = (client?.documentosExtrasPlanejados || []).find((x) => x.id === item.id);
+                  const statusLbl = rawItem ? EXTRA_DOC_STATUS_LABELS[rawItem.statusPreparo] : 'Planejado';
+                  return (
+                    <View key={item.id} style={s.tableRow} wrap={false}>
+                      <Text style={[s.tableCell, { width: '34%', fontFamily: 'Helvetica-Bold' }]}>
+                        {rawItem?.pessoa ? `[${rawItem.pessoa}] ` : ''}
+                        {item.nome}
+                      </Text>
+                      <Text style={[s.tableCell, { width: '22%' }]}>{item.apostilaLabel}</Text>
+                      <Text style={[s.tableCell, { width: '28%' }]}>{item.traducaoLabel}</Text>
+                      <Text style={[s.tableCell, { width: '16%' }]}>{statusLbl}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })()}
 
         {/* Pareceres Técnicos Liberados */}
         <View style={s.section}>
@@ -1234,6 +1297,52 @@ export const DiagnosticoCompletoPdfDocument: React.FC<DiagnosticoCompletoPdfInpu
           </View>
         )}
 
+        {/* Matriz de Legalização: Diplomas, Certificados & Outros Documentos */}
+        {result.planoLegalizacaoDocumentos && result.planoLegalizacaoDocumentos.totalDocumentos > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionHeading} minPresenceAhead={40}>
+              Diplomas, Certificados &amp; Outros Documentos — Apostila de Haia &amp; Tradução ({result.planoLegalizacaoDocumentos.totalDocumentos})
+            </Text>
+            <View style={s.cardBlock}>
+              <Text style={s.cardTitle}>
+                Resumo Normativo: {result.planoLegalizacaoDocumentos.totalApostilaObrigatoria} apostila(s) obrigatória(s) ·{' '}
+                {result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria} tradução(ões) oficial(is)
+                {result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul > 0
+                  ? ` · ${result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul} dispensado(s) no SERMIG Mercosul`
+                  : ''}
+              </Text>
+              <Text style={s.paragraph}>{result.planoLegalizacaoDocumentos.resumoLegalTraducao}</Text>
+              {result.planoLegalizacaoDocumentos.alertasPraticos.map((alerta, idx) => (
+                <Text key={idx} style={s.cardMeta}>
+                  • {alerta}
+                </Text>
+              ))}
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeader}>
+                <Text style={[s.tableHeaderCell, { width: '32%' }]}>Documento / Órgão</Text>
+                <Text style={[s.tableHeaderCell, { width: '20%' }]}>Apostila (CNJ)</Text>
+                <Text style={[s.tableHeaderCell, { width: '24%' }]}>Tradução</Text>
+                <Text style={[s.tableHeaderCell, { width: '24%' }]}>Validade &amp; Base Legal</Text>
+              </View>
+              {result.planoLegalizacaoDocumentos.itens.map((docItem) => (
+                <View key={docItem.id} style={s.tableRow} wrap={false}>
+                  <View style={{ width: '32%', paddingRight: 4 }}>
+                    <Text style={[s.tableCell, { fontFamily: 'Helvetica-Bold' }]}>{docItem.nome}</Text>
+                    <Text style={[s.cardMeta, { marginBottom: 0, marginTop: 1 }]}>{docItem.orgaoEmissor}</Text>
+                  </View>
+                  <Text style={[s.tableCell, { width: '20%' }]}>{docItem.apostilaLabel}</Text>
+                  <Text style={[s.tableCell, { width: '24%' }]}>{docItem.traducaoLabel}</Text>
+                  <View style={{ width: '24%' }}>
+                    <Text style={s.tableCell}>{docItem.validadeResumo}</Text>
+                    <Text style={[s.cardMeta, { marginBottom: 0, marginTop: 1 }]}>{docItem.fundamentoLegal}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
         {/* Rascunho IA se gerado */}
         {aiDraft && aiDraft.resumoExecutivo && (
           <View style={s.section}>
@@ -1397,6 +1506,89 @@ export const DossieCasoPdfDocument: React.FC<DossieCasoPdfInput> = ({
             </View>
           )}
         </View>
+
+        {/* Grupo Familiar & Regras Etárias SERMIG */}
+        {dependents.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionHeading} minPresenceAhead={40}>
+              Dependentes Vinculados &amp; Enquadramento Etário (Ley Nº 21.325 Art. 74)
+            </Text>
+            <View style={s.table}>
+              <View style={s.tableHeader}>
+                <Text style={[s.tableHeaderCell, { width: '24%' }]}>Nome / Parentesco</Text>
+                <Text style={[s.tableHeaderCell, { width: '18%' }]}>Nasc. / Idade</Text>
+                <Text style={[s.tableHeaderCell, { width: '22%' }]}>Enquadramento</Text>
+                <Text style={[s.tableHeaderCell, { width: '36%' }]}>Regra Documental SERMIG</Text>
+              </View>
+              {dependents.map((dep) => {
+                const prof = classifyDependentAgeProfile(dep);
+                return (
+                  <View key={dep.id} style={s.tableRow} wrap={false}>
+                    <Text style={[s.tableCell, { width: '24%', fontFamily: 'Helvetica-Bold' }]}>
+                      {dep.nomeCompleto} ({dep.parentesco})
+                    </Text>
+                    <Text style={[s.tableCell, { width: '18%' }]}>
+                      {dep.dataNascimento ? formatDateBR(dep.dataNascimento) : '—'}
+                      {prof.idadeExata !== null ? ` (${prof.idadeExata}a)` : ''}
+                    </Text>
+                    <Text style={[s.tableCell, { width: '22%' }]}>{prof.bracketLabel}</Text>
+                    <Text style={[s.tableCell, { width: '36%' }]}>{prof.resumoLegal}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* Diplomas, Certificados & Outros Documentos Complementares */}
+        {(() => {
+          const isMercosulCase =
+            !activeCase.visaCategoryId ||
+            activeCase.visaCategoryId === 'visa_15_mercosul' ||
+            (activeCase.subcategoriaIa || '').toLowerCase().includes('mercosul') ||
+            (activeCase.titulo || '').toLowerCase().includes('mercosul');
+          const extraPlan = evaluateClientExtraDocumentsPlan(
+            client?.documentosExtrasPlanejados || [],
+            isMercosulCase,
+          );
+          if (extraPlan.totalDocumentos === 0) return null;
+          return (
+            <View style={s.section}>
+              <Text style={s.sectionHeading} minPresenceAhead={40}>
+                Diplomas, Certificados &amp; Outros Documentos ({extraPlan.totalDocumentos} item(ns))
+              </Text>
+              <View style={s.cardBlock}>
+                <Text style={s.cardMeta}>{extraPlan.resumoLegalTraducao}</Text>
+              </View>
+              <View style={s.table}>
+                <View style={s.tableHeader}>
+                  <Text style={[s.tableHeaderCell, { width: '32%' }]}>Documento / Pessoa</Text>
+                  <Text style={[s.tableHeaderCell, { width: '20%' }]}>Apostila (CNJ)</Text>
+                  <Text style={[s.tableHeaderCell, { width: '24%' }]}>Tradução</Text>
+                  <Text style={[s.tableHeaderCell, { width: '24%' }]}>Preparo &amp; Base Legal</Text>
+                </View>
+                {extraPlan.itens.map((docItem) => {
+                  const raw = (client?.documentosExtrasPlanejados || []).find((x) => x.id === docItem.id);
+                  const prepLabel = raw ? EXTRA_DOC_STATUS_LABELS[raw.statusPreparo] : 'Planejado';
+                  return (
+                    <View key={docItem.id} style={s.tableRow} wrap={false}>
+                      <Text style={[s.tableCell, { width: '32%', fontFamily: 'Helvetica-Bold' }]}>
+                        {raw?.pessoa ? `[${raw.pessoa}] ` : ''}
+                        {docItem.nome}
+                      </Text>
+                      <Text style={[s.tableCell, { width: '20%' }]}>{docItem.apostilaLabel}</Text>
+                      <Text style={[s.tableCell, { width: '24%' }]}>{docItem.traducaoLabel}</Text>
+                      <View style={{ width: '24%' }}>
+                        <Text style={[s.tableCell, { fontFamily: 'Helvetica-Bold' }]}>{prepLabel}</Text>
+                        <Text style={[s.cardMeta, { marginBottom: 0, marginTop: 1 }]}>{docItem.fundamentoLegal}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })()}
 
         {/* Prazos do Processo */}
         {deadlines.length > 0 && (

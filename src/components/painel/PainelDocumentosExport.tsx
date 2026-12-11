@@ -7,6 +7,10 @@ import type { Case, CaseDocument, Client, Deadline, Dependent, EmpresaConfig, Us
 import { calcularTermometroDocumentos } from '../../utils/caseMetrics';
 import { exportToCSV, formatDateBR, formatStandardDocFilename } from '../../utils/formatters';
 import { buildZipBlob, type ZipEntryInput } from '../../utils/zipBuilder';
+import {
+  EXTRA_DOC_STATUS_LABELS,
+  evaluateClientExtraDocumentsPlan,
+} from '../../utils/documentLegalizationCatalog';
 import { PdfPreviewModal } from '../pdf/PdfPreviewModal';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 
@@ -137,6 +141,26 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
           } catch {
             entries.push({ name: `${d.pessoa}/${stdName}.url.txt`, data: d.arquivoUrl });
           }
+        }
+      }
+      const clForZip = clientMap.get(c.clientId);
+      const isMercosulZip =
+        !c.visaCategoryId ||
+        c.visaCategoryId === 'visa_15_mercosul' ||
+        (c.subcategoriaIa || '').toLowerCase().includes('mercosul') ||
+        (c.titulo || '').toLowerCase().includes('mercosul');
+      const extraPlanZip = evaluateClientExtraDocumentsPlan(
+        clForZip?.documentosExtrasPlanejados || [],
+        isMercosulZip,
+      );
+      if (extraPlanZip.totalDocumentos > 0) {
+        manifestLines.push('', 'Diplomas, Certificados e Outros Documentos Complementares:');
+        const rawMapZip = new Map((clForZip?.documentosExtrasPlanejados || []).map((x) => [x.id, x]));
+        for (const item of extraPlanZip.itens) {
+          const raw = rawMapZip.get(item.id);
+          manifestLines.push(
+            `- [${raw?.pessoa || 'Titular'}] ${item.nome} | ${item.apostilaLabel} | ${item.traducaoLabel} | Preparo: ${raw ? EXTRA_DOC_STATUS_LABELS[raw.statusPreparo] : 'Planejado'} | Base: ${item.fundamentoLegal}`,
+          );
         }
       }
       entries.unshift({ name: '00_INDICE_DOSSIE.txt', data: manifestLines.join('\n') });
@@ -453,6 +477,8 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                                   </span>{' '}
                                   · Etapa: {d.etapaEsteira} · Emissão: {formatDateBR(d.dataEmissao)} · Validade:{' '}
                                   {formatDateBR(d.dataValidadeCalculada)}
+                                  {d.exigeApostila ? (d.apostilado ? ' · Apostila OK' : ' · Apostila CNJ') : ''}
+                                  {d.exigeTraducao ? (d.traduzido ? ' · Tradução OK' : ' · Tradução Oficial') : ''}
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-center gap-2 no-print">
@@ -501,6 +527,58 @@ export const PainelDocumentosExport: React.FC<PainelDocumentosExportProps> = ({
                         })}
                       </div>
                     )}
+                    {(() => {
+                      const isMercosulCase =
+                        !c.visaCategoryId ||
+                        c.visaCategoryId === 'visa_15_mercosul' ||
+                        (c.subcategoriaIa || '').toLowerCase().includes('mercosul') ||
+                        (c.titulo || '').toLowerCase().includes('mercosul');
+                      const extraPlan = evaluateClientExtraDocumentsPlan(
+                        cl?.documentosExtrasPlanejados || [],
+                        isMercosulCase,
+                      );
+                      if (extraPlan.totalDocumentos === 0) return null;
+                      const rawMap = new Map((cl?.documentosExtrasPlanejados || []).map((x) => [x.id, x]));
+                      return (
+                        <div className="pt-3 border-t border-slate-200 dark:border-[#1E2E47] space-y-2">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                              Diplomas, Certificados &amp; Outros Documentos Planejados ({extraPlan.totalDocumentos})
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {extraPlan.totalApostilaObrigatoria} apostila(s) CNJ · {extraPlan.totalTraducaoObrigatoria} tradução(ões) oficial(is)
+                              {extraPlan.totalDispensadosTraducaoMercosul > 0
+                                ? ` · ${extraPlan.totalDispensadosTraducaoMercosul} disp. Mercosul (Dec. 5.852/2006)`
+                                : ''}
+                            </p>
+                          </div>
+                          <div className="divide-y divide-slate-100 dark:divide-[#1E2E47] rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50/60 dark:bg-[#0B1220] px-3">
+                            {extraPlan.itens.map((item) => {
+                              const raw = rawMap.get(item.id);
+                              return (
+                                <div key={item.id} className="py-2.5 flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                                      [{raw?.pessoa || 'Titular'}] {item.nome}
+                                    </p>
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                      {item.apostilaLabel} · {item.traducaoLabel}
+                                      {item.validadeResumo ? ` · ${item.validadeResumo}` : ''}
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                      Base legal: {item.fundamentoLegal}
+                                    </p>
+                                  </div>
+                                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                                    {raw ? EXTRA_DOC_STATUS_LABELS[raw.statusPreparo] : 'Planejado'}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">{avisoLegal}</p>
                   </div>
                 )}

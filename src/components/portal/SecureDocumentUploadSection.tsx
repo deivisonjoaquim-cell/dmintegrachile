@@ -49,6 +49,10 @@ import {
 import { preValidateClientDocumentUpload } from '../../utils/strategicUpgradesEngine';
 import { buildCartorioPreparationGuide } from '../../utils/nextLevelUpgradesEngine';
 import {
+  EXTRA_DOC_STATUS_LABELS,
+  evaluateClientExtraDocumentsPlan,
+} from '../../utils/documentLegalizationCatalog';
+import {
   detectSermigDocumentProfile,
   getSermigProfileSpec,
   type SermigComplianceReport,
@@ -198,6 +202,24 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     () => buildCartorioPreparationGuide(sortedDocs),
     [sortedDocs],
   );
+
+  const isMercosulRoute = useMemo(() => {
+    if (!activeCase) return true;
+    const hay = `${activeCase.visaCategoryId || ''} ${activeCase.subcategoriaIa || ''} ${activeCase.titulo || ''}`.toLowerCase();
+    return !activeCase.visaCategoryId || hay.includes('mercosul') || hay.includes('15');
+  }, [activeCase]);
+
+  const extraLegalizationPlan = useMemo(
+    () => evaluateClientExtraDocumentsPlan(client?.documentosExtrasPlanejados || [], isMercosulRoute),
+    [client?.documentosExtrasPlanejados, isMercosulRoute],
+  );
+
+  const pendingExtraCartorioItems = useMemo(() => {
+    const rawMap = new Map((client?.documentosExtrasPlanejados || []).map((x) => [x.id, x]));
+    return extraLegalizationPlan.itens
+      .map((item) => ({ item, raw: rawMap.get(item.id) }))
+      .filter(({ raw }) => !raw || raw.statusPreparo !== 'pronto');
+  }, [client?.documentosExtrasPlanejados, extraLegalizationPlan]);
 
   const effectiveSelectedId =
     selectedDocId && sortedDocs.some((d) => d.id === selectedDocId)
@@ -498,7 +520,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
               className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-              Guia de Cartório ({cartorioGuide.items.length})
+              Guia de Cartório ({cartorioGuide.items.length + pendingExtraCartorioItems.length})
             </button>
             <button
               type="button"
@@ -1477,8 +1499,43 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                 </ol>
               )}
 
+              {pendingExtraCartorioItems.length > 0 && (
+                <div className="pt-4 border-t border-[#ECE6DA] dark:border-[#1E2E47] space-y-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D14] dark:text-[#E5C76B]">
+                      Diplomas, Certificados &amp; Outros Documentos ({pendingExtraCartorioItems.length})
+                    </p>
+                    <p className="text-xs text-[#4A5A6D] dark:text-slate-300 mt-0.5 leading-relaxed">
+                      {extraLegalizationPlan.resumoLegalTraducao}
+                    </p>
+                  </div>
+                  <ul className="divide-y divide-[#ECE6DA] dark:divide-[#1E2E47]">
+                    {pendingExtraCartorioItems.map(({ item, raw }) => (
+                      <li key={item.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                            {raw?.pessoa ? `[${raw.pessoa}] ` : ''}
+                            {item.nome}
+                          </p>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Preparo: {raw ? EXTRA_DOC_STATUS_LABELS[raw.statusPreparo] : 'Planejado'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-medium text-[#0B1F33] dark:text-slate-200">
+                          {item.apostilaLabel} · {item.traducaoLabel}
+                          {item.validadeResumo ? ` · Validade: ${item.validadeResumo}` : ''}
+                        </p>
+                        <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400 leading-relaxed">
+                          {item.orgaoEmissor} · Base legal: {item.fundamentoLegal}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="pt-3 border-t border-[#ECE6DA] dark:border-[#1E2E47] text-[11px] text-[#4A5A6D] dark:text-slate-400 leading-relaxed">
-                Dica de ouro: apresente esta folha ao cartório para solicitar todas as Apostilas de Haia de uma única vez e só emita certidões de antecedentes criminais (validade 60 dias) após o sinal verde da consultoria.
+                Dica de ouro: apresente esta folha ao cartório para solicitar todas as Apostilas de Haia (Res. CNJ 228/2016) de uma única vez. Na rota Mercosul (Decreto Nº 5.852/2006), documentos civis/administrativos em português para o SERMIG dispensam tradução, mas diplomas (revalidação) e conselhos profissionais exigem tradução oficial. Só emita Antecedentes da PF (validade 60 dias) após o sinal verde da consultoria.
               </div>
             </div>
           </div>

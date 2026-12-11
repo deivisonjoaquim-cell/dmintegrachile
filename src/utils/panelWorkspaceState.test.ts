@@ -97,6 +97,16 @@ test('sanitizePanelRouteForRole enforces RBAC for admin, consultor, and assisten
   );
   assert.equal(assistenteParceiros.configTab, 'ferramentas');
 
+  const dossiesRoute = sanitizePanelRouteForRole(
+    {
+      activeHub: 'processos',
+      processosTab: 'dossies',
+    },
+    'assistente',
+  );
+  assert.equal(dossiesRoute.activeHub, 'processos');
+  assert.equal(dossiesRoute.processosTab, 'dossies');
+
   assert.deepEqual(sanitizePanelRouteForRole(null, 'admin'), DEFAULT_PANEL_ROUTE);
 });
 

@@ -31,8 +31,8 @@ import { SmartCaseIntakeBar } from '../components/diagnostic/SmartCaseIntakeBar'
 import { LegalBaseModal } from '../components/LegalBaseModal';
 import { SafeDateInput } from '../components/shared/SafeDateInput';
 import {
+  buildDependentDocumentPlan,
   calculateDependentAge,
-  classifyDependentAgeProfile,
   isChildRelationship,
 } from '../utils/dependentDocumentRules';
 import {
@@ -2663,7 +2663,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 <BooleanChoice
                   label="Você vai fazer essa mudança acompanhado da família (cônjuge ou filhos)?"
                   value={answers.familiaAcompanhante}
-                  onChange={(val) =>
+                  onChange={(val) => {
+                    const existingFamily = answers.pessoasFamilia || [];
+                    const shouldSeedDep = val === true && existingFamily.length === 0;
                     updateAnswers({
                       familiaAcompanhante: val,
                       composicaoFamiliar: val
@@ -2671,8 +2673,23 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           ? 'casal'
                           : answers.composicaoFamiliar
                         : 'individual',
-                    })
-                  }
+                      ...(shouldSeedDep
+                        ? {
+                            pessoasFamilia: [
+                              {
+                                nome: '',
+                                papel: 'Dependente',
+                                parentesco: 'Cônjuge',
+                                nacionalidadeBrasileira: true,
+                                nacionalidade: 'Brasileira',
+                                dataNascimento: '',
+                                viajaComAmbosOsPais: true,
+                              },
+                            ],
+                          }
+                        : {}),
+                    });
+                  }}
                 />
 
                 {answers.familiaAcompanhante && (
@@ -2735,17 +2752,23 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                         const depAge = isDep
                           ? calculateDependentAge({ dataNascimento: p.dataNascimento, idade: p.idade })
                           : null;
-                        const depProfile = isDep
-                          ? classifyDependentAgeProfile({
-                              nomeCompleto: p.nome || 'Dependente',
-                              parentesco: normParentesco,
-                              dataNascimento: p.dataNascimento,
-                              idade: p.idade,
-                              estudante: p.estudante,
-                              nacionalidade: p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira',
-                              viajaComAmbosOsPais: p.viajaComAmbosOsPais,
-                            })
+                        const depPlan = isDep
+                          ? buildDependentDocumentPlan(
+                              {
+                                nomeCompleto: p.nome || 'Dependente',
+                                parentesco: normParentesco,
+                                dataNascimento: p.dataNascimento,
+                                idade: p.idade,
+                                estudante: p.estudante,
+                                nacionalidade:
+                                  p.nacionalidade?.trim() || (p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira'),
+                                viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+                                possuiGuardaUnica: p.possuiGuardaUnica,
+                              },
+                              { dispensaTraducaoMercosul: isMercosulEligibleNationality(answers) },
+                            )
                           : null;
+                        const depProfile = depPlan?.profile || null;
                         const showStudentToggle = isDep && isChildRelationship(p.parentesco) && depAge !== null && depAge >= 18 && depAge <= 24;
                         const showMinorToggle = isDep && depAge !== null && depAge < 18;
 
@@ -2910,6 +2933,19 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                     </>
                                   )}
                                 </div>
+                              </div>
+                            )}
+
+                            {isDep && depPlan && depPlan.obrigatorios.length > 0 && (
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-[#1E2E47] text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                <span className="font-semibold text-[#0B1628] dark:text-slate-100">
+                                  Documentos SERMIG atribuídos ({depPlan.obrigatorios.length}):{' '}
+                                </span>
+                                {depPlan.obrigatorios
+                                  .map((d) =>
+                                    `${d.nomeDocumento}${d.exigeApostila ? ' (Apostila CNJ)' : ''}${d.exigeTraducao ? ' + Tradução' : ''}`,
+                                  )
+                                  .join(' · ')}
                               </div>
                             )}
                           </div>
