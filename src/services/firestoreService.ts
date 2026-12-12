@@ -1547,12 +1547,26 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
 
   const matchedVisa = resolveVisaCategoryForLead(lead, visaCategories);
 
+  const isResidentLead = answers?.localizacao === 'No Chile com residência';
+  const residentSubcat = answers?.residenteSubcategoriaAtual || '';
+  const residentMonths = answers?.mesesResidenciaChile ?? 0;
+  const residentEligibleDefinitiva =
+    isResidentLead &&
+    !['03', '04', '05', '06', '10', '14'].includes(residentSubcat) &&
+    (residentMonths >= 24 ||
+      (residentMonths >= 12 &&
+        (residentSubcat === '01' || residentSubcat === '12' || answers?.vinculoFormalizado === true)));
+
   const caseId = makeId('case');
   const newCase: Case = {
     id: caseId,
     titulo: `${lead.nome} – ${matchedVisa?.nomePortugues || lead.interesse || 'Residência no Chile'}`,
     clientId,
-    tipoServico: 'Residência Temporal',
+    tipoServico: residentEligibleDefinitiva
+      ? 'Residência Definitiva'
+      : isResidentLead
+        ? 'Prorrogação'
+        : 'Residência Temporal',
     visaCategoryId: matchedVisa?.id || 'visa_15_mercosul',
     subcategoriaIa: lead.subcategoriaSugerida || '',
     etapaPipeline: 2,
@@ -1560,6 +1574,9 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
     portalLiberado: Boolean(existingClient?.portalLiberado),
     modalidadeConsultoria: chosenModality,
     relatorioViabilidadeLiberado: false,
+    ...(answers?.residenteDataVencimento
+      ? { dataVencimentoResidencia: answers.residenteDataVencimento }
+      : {}),
     prioridade: lead.prioridade || 'Alta',
     notaViabilidadeGeral: lead.notaViabilidade,
     createdAt: new Date().toISOString(),

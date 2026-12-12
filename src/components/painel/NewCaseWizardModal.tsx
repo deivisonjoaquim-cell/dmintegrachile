@@ -113,7 +113,7 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
     () =>
       clients
         .filter((c) => !c.arquivado)
-        .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt-BR')),
+        .sort((a, b) => (a.nomeCompleto || '').localeCompare(b.nomeCompleto || '', 'pt-BR')),
     [clients],
   );
 

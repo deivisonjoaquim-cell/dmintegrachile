@@ -1349,17 +1349,28 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     if (activeCase.dataLimiteEntrada) {
       await ensureDeadline('Data limite de entrada no Chile (90 dias do Estampado)', 'Entrada no Chile 90d', activeCase.dataLimiteEntrada);
     }
+    if (activeCase.dataEntradaChile) {
+      const entryDt = parseFlexibleDate(activeCase.dataEntradaChile);
+      if (entryDt) {
+        await ensureDeadline(
+          'Solicitar Cédula de Identidade / RUT no Registro Civil (30 dias após entrada — Art. 43 Ley 21.325)',
+          'Vencimento Cédula',
+          toIsoDate(new Date(entryDt.getTime() + 30 * 86400000)),
+        );
+      }
+    }
     if (activeCase.dataVencimentoResidencia) {
       const dt = parseFlexibleDate(activeCase.dataVencimentoResidencia);
       if (dt) {
-        await ensureDeadline('Início janela Prorrogação/Definitiva (90 dias antes)', 'Janela Prorrogação', toIsoDate(new Date(dt.getTime() - 90 * 86400000)));
-        await ensureDeadline('Fim janela Prorrogação/Definitiva (10 dias antes)', 'Janela Prorrogação', toIsoDate(new Date(dt.getTime() - 10 * 86400000)));
+        await ensureDeadline('Início janela Prorrogação/Definitiva (90 dias antes — D.S. 296/2022)', 'Janela Prorrogação', toIsoDate(new Date(dt.getTime() - 90 * 86400000)));
+        await ensureDeadline('Fim janela Prorrogação/Definitiva (10 dias antes — D.S. 296/2022)', 'Janela Prorrogação', toIsoDate(new Date(dt.getTime() - 10 * 86400000)));
+        await ensureDeadline('Vencimento da Residência / Visto SERMIG', 'Vencimento Cédula', activeCase.dataVencimentoResidencia);
       }
     }
     if (activeCase.dataProtocolo) {
       const dt = parseFlexibleDate(activeCase.dataProtocolo);
       if (dt) {
-        await ensureDeadline('Prazo legal 180 dias SERMIG (Ley 19.880)', 'Prazo Legal 6 Meses SERMIG', toIsoDate(new Date(dt.getTime() + 180 * 86400000)));
+        await ensureDeadline('Prazo legal 180 dias SERMIG (Ley 19.880 Art. 27)', 'Prazo Legal 6 Meses SERMIG', toIsoDate(new Date(dt.getTime() + 180 * 86400000)));
       }
     }
     if (activeCase.prazoRequerimento) {
@@ -2922,12 +2933,45 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
                 <div className="space-y-3">
                   <p className="text-xs font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-[#1E2E47] pb-1.5">
-                    2. Prazos Legais &amp; Janelas Críticas
+                    2. Prazos Legais &amp; Janelas Críticas (Ley Nº 21.325 / D.S. Nº 296/2022)
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          Aprovação / Estampado
+                        </label>
+                        {activeCase.dataAprovacao && !activeCase.dataLimiteEntrada && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const dt = parseFlexibleDate(activeCase.dataAprovacao || '');
+                              if (dt) {
+                                void handleSaveCaseField(
+                                  { dataLimiteEntrada: toIsoDate(new Date(dt.getTime() + 90 * 86400000)) },
+                                  'dataLimiteEntrada',
+                                );
+                              }
+                            }}
+                            className="text-[10px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                          >
+                            +90d entrada
+                          </button>
+                        )}
+                      </div>
+                      <SafeDateInput
+                        value={normalizeDateInputValue(activeCase.dataAprovacao)}
+                        onChange={(val) => {
+                          if (val !== normalizeDateInputValue(activeCase.dataAprovacao)) {
+                            void handleSaveCaseField({ dataAprovacao: val }, 'dataAprovacao');
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                      />
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Entrada (90d Estampado)
+                        Limite Entrada (90d Estampado)
                       </label>
                       <SafeDateInput
                         value={normalizeDateInputValue(activeCase.dataLimiteEntrada)}
@@ -2941,7 +2985,33 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Vencimento Residência
+                        Entrada no Chile (30d Cédula Art. 43)
+                      </label>
+                      <SafeDateInput
+                        value={normalizeDateInputValue(activeCase.dataEntradaChile)}
+                        onChange={(val) => {
+                          if (val !== normalizeDateInputValue(activeCase.dataEntradaChile)) {
+                            void handleSaveCaseField({ dataEntradaChile: val }, 'dataEntradaChile');
+                          }
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
+                      />
+                      {activeCase.dataEntradaChile && parseFlexibleDate(activeCase.dataEntradaChile) && (
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                          Prazo Cédula/RUT (Art. 43):{' '}
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            {formatDateBR(
+                              toIsoDate(
+                                new Date(parseFlexibleDate(activeCase.dataEntradaChile)!.getTime() + 30 * 86400000),
+                              ),
+                            )}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                        Vencimento Residência / Visto
                       </label>
                       <SafeDateInput
                         value={normalizeDateInputValue(activeCase.dataVencimentoResidencia)}
@@ -2952,10 +3022,24 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                         }}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0A111D] text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs"
                       />
+                      {activeCase.dataVencimentoResidencia && parseFlexibleDate(activeCase.dataVencimentoResidencia) && (
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                          Janela renovação (90d):{' '}
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            {formatDateBR(
+                              toIsoDate(
+                                new Date(
+                                  parseFlexibleDate(activeCase.dataVencimentoResidencia)!.getTime() - 90 * 86400000,
+                                ),
+                              ),
+                            )}
+                          </strong>
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                        Prazo Requerimento
+                        Prazo Requerimento SERMIG
                       </label>
                       <SafeDateInput
                         value={normalizeDateInputValue(activeCase.prazoRequerimento)}

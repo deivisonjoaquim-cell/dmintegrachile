@@ -68,6 +68,11 @@ import type { PanelStageCadenceSnapshot } from '../../utils/panelWorkflowCadence
 import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
+import { StaffDeadlineAlertsBanner } from './StaffDeadlineNotificationCenter';
+import type {
+  StaffDeadlineNotificationSummary,
+  StaffNotifPrefs,
+} from '../../utils/staffDeadlineNotifications';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
 import { findOrphanedConvertedLeads } from '../../utils/leadConversionHelpers';
 import {
@@ -143,6 +148,10 @@ interface PainelDashboardProps {
   stageCadence?: PanelStageCadenceSnapshot;
   onSelectWorkflowStage?: (stage: OperationalWorkflowStage) => void;
   onOpenPresenceMonitor?: () => void;
+  staffDeadlineSummary?: StaffDeadlineNotificationSummary;
+  staffUnreadDeadlineCount?: number;
+  staffNotifPrefs?: StaffNotifPrefs;
+  onOpenDeadlineNotifications?: () => void;
 }
 
 type DailyWorkTab = 'hoje' | 'documentos' | 'chat' | 'relatorio';
@@ -186,6 +195,10 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   stageCadence,
   onSelectWorkflowStage,
   onOpenPresenceMonitor,
+  staffDeadlineSummary,
+  staffUnreadDeadlineCount = 0,
+  staffNotifPrefs,
+  onOpenDeadlineNotifications,
 }) => {
   const [workTab, setWorkTab] = useState<DailyWorkTab>('hoje');
   const [scopeMode, setScopeMode] = useState<'all' | 'mine'>('all');
@@ -594,6 +607,16 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Monitor Automático de Prazos Críticos & Renovações de Vistos */}
+      {staffDeadlineSummary && staffNotifPrefs && onOpenDeadlineNotifications && (
+        <StaffDeadlineAlertsBanner
+          summary={staffDeadlineSummary}
+          unreadCount={staffUnreadDeadlineCount}
+          prefs={staffNotifPrefs}
+          onOpenCenter={onOpenDeadlineNotifications}
+        />
+      )}
 
       {/* Mapa Prático do Fluxo Operacional (Etapas 1 → 6 em 1 clique) */}
       {stageCadence && stageCadence.stages.length > 0 && (

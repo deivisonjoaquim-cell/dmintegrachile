@@ -58,7 +58,7 @@ export function validateDiagnosticStep(
     }
   }
 
-  if (step === 6) {
+  if (step === 3 || step === 4 || step === 6) {
     if (answers.familiaAcompanhante) {
       const members = (answers.pessoasFamilia || []).filter((p) => p.papel !== 'Titular');
       for (let i = 0; i < members.length; i += 1) {
@@ -69,6 +69,9 @@ export function validateDiagnosticStep(
         }
       }
     }
+  }
+
+  if (step === 4 || step === 6) {
     if (!answers.lgpdAceito) {
       return 'É obrigatório aceitar o Termo LGPD (Lei brasileira nº 13.709/2018) para gerar o diagnóstico e registrar seu atendimento.';
     }

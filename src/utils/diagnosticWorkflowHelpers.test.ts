@@ -76,11 +76,16 @@ test('validateDiagnosticStep enforces strict email in step 1 and valid birth dat
     ],
   });
   assert.match(
+    validateDiagnosticStep(3, futureDob, new Date('2026-12-12T00:00:00Z')) || '',
+    /inválida ou futura/i,
+  );
+  assert.match(
     validateDiagnosticStep(6, futureDob, new Date('2026-12-12T00:00:00Z')) || '',
     /inválida ou futura/i,
   );
 
   const noLgpd = makeBaseAnswers({ lgpdAceito: false });
+  assert.match(validateDiagnosticStep(4, noLgpd) || '', /LGPD/i);
   assert.match(validateDiagnosticStep(6, noLgpd) || '', /LGPD/i);
 });
 

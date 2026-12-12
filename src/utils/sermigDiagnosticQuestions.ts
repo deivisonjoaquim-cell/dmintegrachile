@@ -87,10 +87,12 @@ export function sanitizeDiagnosticAnswers(
   if (next.localizacao !== 'No Chile com residência') {
     next.residenteSubcategoriaAtual = undefined;
     next.residenteVenceEmDias = undefined;
+    next.residenteDataVencimento = undefined;
     next.residenteMesesForaUltimoAno = undefined;
   }
   if (next.localizacao !== 'No Chile como turista') {
     next.diasTuristaNoChile = undefined;
+    next.dataEntradaChileTurista = undefined;
     next.jaProrrogouTurismo = null;
   }
   if (next.vinculoFamiliarChile !== true) {

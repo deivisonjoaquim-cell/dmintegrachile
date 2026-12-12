@@ -241,15 +241,23 @@ export function buildDiagnosticNotesForClient(lead: Lead): string | undefined {
   if (ans?.localizacao) {
     parts.push(`Localização na triagem: ${ans.localizacao}`);
   }
-  if (ans?.diasTuristaNoChile) {
+  if (ans?.residenteDataVencimento) {
+    parts.push(`Vencimento informado da residência atual (D.S. 296/2022): ${ans.residenteDataVencimento}`);
+  }
+  if (ans?.diasTuristaNoChile || ans?.dataEntradaChileTurista) {
     const touristLabelMap: Record<string, string> = {
       ate_74: 'Até 74 dias',
       entre_75_90: '75 a 90 dias',
       entre_91_180: '91 a 180 dias',
       mais_180: 'Mais de 180 dias',
     };
-    const touristLabel = touristLabelMap[ans.diasTuristaNoChile] || ans.diasTuristaNoChile;
-    parts.push(`Tempo como turista no Chile (Art. 50): ${touristLabel}${ans.jaProrrogouTurismo ? ' (já prorrogou)' : ''}`);
+    const touristLabel = ans.diasTuristaNoChile
+      ? touristLabelMap[ans.diasTuristaNoChile] || ans.diasTuristaNoChile
+      : '';
+    const entryInfo = ans.dataEntradaChileTurista ? ` · entrada em ${ans.dataEntradaChileTurista}` : '';
+    parts.push(
+      `Tempo como turista no Chile (Art. 50): ${touristLabel || 'Data informada'}${entryInfo}${ans.jaProrrogouTurismo ? ' (já prorrogou)' : ''}`,
+    );
   }
   if (ans?.profissaoRegulamentada) {
     parts.push('Profissão regulamentada no Chile: Sim (planejar revalidação D.F.L. 3/2006 / EUNACOM / MINEDUC)');

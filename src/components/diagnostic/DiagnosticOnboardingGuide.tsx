@@ -45,7 +45,7 @@ const ONBOARDING_STEPS: readonly OnboardingStepConfig[] = [
   {
     id: 1,
     shortLabel: 'Etapas adaptativas',
-    title: '01. Questionário adaptativo em 6 etapas',
+    title: '01. Questionário adaptativo em 4 etapas',
     summary:
       'As perguntas se ajustam automaticamente à sua localização, nacionalidade e objetivo migratório pela Ley Nº 21.325 e pelo Acordo Mercosul.',
     targetSelectors: ['[data-onboarding-target="wizard-form"]'],
@@ -96,7 +96,7 @@ const ONBOARDING_STEPS: readonly OnboardingStepConfig[] = [
     shortLabel: 'Relatório & PDF',
     title: '03. Comparativo, simulador "E se..." e PDF',
     summary:
-      'Ao concluir a etapa 6, você libera seu relatório completo para comparar rotas, simular mudanças de cenário e baixar o Dossiê oficial.',
+      'Ao concluir a etapa 4, você libera seu relatório completo para comparar rotas, simular mudanças de cenário e baixar o Dossiê oficial.',
     targetSelectors: ['[data-onboarding-target="final-actions"]'],
     desktopDock: 'center',
     highlights: [
@@ -482,14 +482,14 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                       <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0A1828] p-4 space-y-2.5">
                         <div className="flex items-center justify-between gap-2 text-xs text-[#4A5A6D] dark:text-slate-300">
                           <span className="font-semibold text-[#0B1F33] dark:text-white">
-                            Jornada completa em ~3 minutos
+                            Jornada completa em ~2 minutos
                           </span>
                           <span className="font-mono tabular-nums text-[11px] text-[#8C6D14] dark:text-[#E5C76B]">
-                            6 etapas
+                            4 etapas
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                          {['Contato', 'Perfil', 'Vínculos', 'Objetivo', 'Histórico', 'Documentos'].map((label, i) => (
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {['Contato', 'Situação & Objetivo', 'Família & Histórico', 'Documentos & Plano'].map((label, i) => (
                             <div
                               key={label}
                               className={`px-2.5 py-2 rounded-lg border flex items-center gap-2 ${
@@ -499,7 +499,7 @@ export const DiagnosticOnboardingGuide: React.FC<DiagnosticOnboardingGuideProps>
                               }`}
                             >
                               <span className="font-mono text-[10px] opacity-75 tabular-nums shrink-0">0{i + 1}</span>
-                              <span className="whitespace-nowrap">{label}</span>
+                              <span className="truncate">{label}</span>
                             </div>
                           ))}
                         </div>

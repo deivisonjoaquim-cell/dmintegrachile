@@ -452,6 +452,13 @@
         "portalLiberado": { "type": "boolean" },
         "modalidadeConsultoria": { "type": "string", "enum": ["orientativa", "completa"] },
         "relatorioViabilidadeLiberado": { "type": "boolean" },
+        "numeroPedidoSermig": { "type": "string", "maxLength": 120 },
+        "dataProtocolo": { "type": "string", "maxLength": 40 },
+        "dataAprovacao": { "type": "string", "maxLength": 40 },
+        "dataLimiteEntrada": { "type": "string", "maxLength": 40 },
+        "dataEntradaChile": { "type": "string", "maxLength": 40 },
+        "dataVencimentoResidencia": { "type": "string", "maxLength": 40 },
+        "prazoRequerimento": { "type": "string", "maxLength": 40 },
         "comprovanteProtocoloUrl": { "type": "string", "maxLength": 1000 },
         "motivoEncerramento": { "type": "string", "maxLength": 1000 },
         "encerradoEm": { "type": "string", "format": "date-time" }

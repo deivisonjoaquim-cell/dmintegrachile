@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   Briefcase,
   Calculator,
@@ -124,9 +125,22 @@ import { calcularUrgencias } from '../utils/caseMetrics';
 import { normalizePartnerProposalStatus } from '../utils/partnerAdminMetrics';
 import { buildContractSignatureRows, computeContractSignatureMetrics } from '../utils/contractSignatureStatus';
 import { countUnreadChatForStaff, getPendingClientChatThreads } from '../utils/documentChat';
-import { daysUntilDate, formatDateBR } from '../utils/formatters';
+import { buildWhatsAppUrl, daysUntilDate, formatDateBR, openExternalSafe } from '../utils/formatters';
 import type { MacroFunnelStageId } from '../utils/funnelModel';
 import { countLegalReviewPending } from '../utils/legalSync';
+import {
+  notifyClientProcessUpdate,
+  showBrowserProcessNotification,
+} from '../services/notificationService';
+import {
+  collectStaffDeadlineNotifications,
+  getUnreadStaffNotifications,
+  loadStaffNotifPrefs,
+  saveStaffNotifPrefs,
+  type StaffAutoNotification,
+  type StaffNotifPrefs,
+} from '../utils/staffDeadlineNotifications';
+import { StaffDeadlineNotificationDrawer } from '../components/painel/StaffDeadlineNotificationCenter';
 import {
   buildCommandPaletteItems,
   formatSyncTimeBR,
@@ -293,7 +307,25 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [newCaseWizardOpen, setNewCaseWizardOpen] = useState(false);
   const [profileIdModalOpen, setProfileIdModalOpen] = useState(false);
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+  const [staffNotifPrefs, setStaffNotifPrefs] = useState<StaffNotifPrefs>(() =>
+    loadStaffNotifPrefs(userProfile?.uid || ''),
+  );
   const [recents, setRecents] = useState<RecentCaseRecord[]>(() => loadRecentCases());
+
+  useEffect(() => {
+    if (userProfile?.uid) {
+      setStaffNotifPrefs(loadStaffNotifPrefs(userProfile.uid));
+    }
+  }, [userProfile?.uid]);
+
+  const handleUpdateStaffNotifPrefs = useCallback(
+    (next: StaffNotifPrefs) => {
+      const saved = saveStaffNotifPrefs(userProfile?.uid || '', next);
+      setStaffNotifPrefs(saved);
+    },
+    [userProfile?.uid],
+  );
 
   const handleToggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -721,6 +753,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setMobileMenuOpen(false);
         setPanelDrawerClientId(null);
         setPanelDrawerCaseId(null);
+        setNotifDrawerOpen(false);
       }
     };
     const onMouseDown = (e: MouseEvent) => {
@@ -778,6 +811,65 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     );
     await handleRefreshAll();
   };
+
+  const handleNotifyClientFromAlert = useCallback(
+    async (item: StaffAutoNotification) => {
+      if (!userProfile || !item.clientId || !item.portalTitle || !item.portalMessage) return;
+      await notifyClientProcessUpdate({
+        clientId: item.clientId,
+        caseId: item.caseId,
+        titulo: item.portalTitle,
+        mensagem: item.portalMessage,
+        tipo: item.category === 'documento' ? 'documento' : 'prazo',
+        criadoPorUid: userProfile.uid,
+        criadoPorNome: userProfile.nome || userProfile.email,
+      });
+    },
+    [userProfile],
+  );
+
+  const handleSendWhatsAppFromAlert = useCallback(
+    async (item: StaffAutoNotification) => {
+      if (!item.clientWhatsapp || !item.whatsappMessage) return;
+      openExternalSafe(buildWhatsAppUrl(item.clientWhatsapp, item.whatsappMessage));
+      await handleLogWhatsApp(
+        item.clientId,
+        item.caseId,
+        `Alerta Automático: ${item.titulo}`,
+        item.whatsappMessage,
+      );
+    },
+    [handleLogWhatsApp],
+  );
+
+  const handleCreateDeadlineFromAlert = useCallback(
+    async (item: StaffAutoNotification) => {
+      if (!userProfile || !item.targetDateIso || !item.deadlineTypeSuggestion) return;
+      const id = makeId('dl');
+      const nowIso = new Date().toISOString();
+      await saveDocumentAudited(
+        'deadlines',
+        id,
+        {
+          id,
+          titulo: item.titulo.slice(0, 180),
+          tipo: item.deadlineTypeSuggestion,
+          dataLimite: item.targetDateIso,
+          clientId: item.clientId || '',
+          caseId: item.caseId || '',
+          concluido: false,
+          notas: `${item.descricao} (${item.legalBasis})`.slice(0, 800),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        true,
+        userProfile.role,
+        'criar_prazo_notificacao',
+      );
+      await handleRefreshAll();
+    },
+    [userProfile, handleRefreshAll],
+  );
 
   const handleEmailLogsCreated = useCallback((newLogs: CommunicationLog[]) => {
     if (!newLogs || newLogs.length === 0) return;
@@ -943,6 +1035,61 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
     );
     return threads.find((t) => t.caseId) || null;
   }, [effectiveWorkspace]);
+
+  const staffDeadlineNotifs = useMemo(
+    () =>
+      collectStaffDeadlineNotifications({
+        cases: effectiveWorkspace?.cases || [],
+        clients: effectiveWorkspace?.clients || [],
+        dependents: effectiveWorkspace?.dependents || [],
+        docs: effectiveWorkspace?.caseDocuments || [],
+        deadlines: effectiveWorkspace?.deadlines || [],
+        tasks: effectiveWorkspace?.tasks || [],
+        leads: effectiveWorkspace?.leads || [],
+        legalSources,
+        visaRequirements,
+        renewalWindowDays: staffNotifPrefs.renewalWindowDays,
+        legalReviewDays: empresa.diasAlertaRevisaoLegal || 60,
+      }),
+    [
+      effectiveWorkspace?.cases,
+      effectiveWorkspace?.clients,
+      effectiveWorkspace?.dependents,
+      effectiveWorkspace?.caseDocuments,
+      effectiveWorkspace?.deadlines,
+      effectiveWorkspace?.tasks,
+      effectiveWorkspace?.leads,
+      legalSources,
+      visaRequirements,
+      staffNotifPrefs.renewalWindowDays,
+      empresa.diasAlertaRevisaoLegal,
+    ],
+  );
+
+  const unreadStaffDeadlineNotifs = useMemo(
+    () => getUnreadStaffNotifications(staffDeadlineNotifs.items, staffNotifPrefs),
+    [staffDeadlineNotifs.items, staffNotifPrefs],
+  );
+
+  const hasCriticalUnreadDeadlineNotifs = useMemo(
+    () => unreadStaffDeadlineNotifs.some((item) => item.severity === 'critico'),
+    [unreadStaffDeadlineNotifs],
+  );
+
+  useEffect(() => {
+    if (!staffNotifPrefs.browserPushEnabled || !isStaff) return;
+    const criticalUnread = unreadStaffDeadlineNotifs
+      .filter((item) => item.severity === 'critico')
+      .slice(0, 3);
+    for (const alert of criticalUnread) {
+      void showBrowserProcessNotification({
+        id: `staff-alert-${alert.fingerprint}`,
+        title: `${alert.countdownLabel} — ${alert.titulo}`,
+        body: `${alert.clientName ? `${alert.clientName}: ` : ''}${alert.descricao}`,
+        url: '/painel',
+      });
+    }
+  }, [staffNotifPrefs.browserPushEnabled, isStaff, unreadStaffDeadlineNotifs]);
 
   const hubBadges = useMemo(() => {
     const legalAttention = countLegalReviewPending(legalSources, empresa.diasAlertaRevisaoLegal || 90).totalAttention;
@@ -1863,6 +2010,25 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
 
             <button
               type="button"
+              onClick={() => setNotifDrawerOpen(true)}
+              data-testid="panel-deadline-notifications-btn"
+              title="Central automática de notificações de prazos críticos e renovações de vistos"
+              aria-label={`Notificações de prazos e renovações (${unreadStaffDeadlineNotifs.length} não lidas)`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                hasCriticalUnreadDeadlineNotifs
+                  ? 'border-red-300 dark:border-red-800/80 bg-red-50 dark:bg-red-950/45 text-[#C82333] dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-950/70'
+                  : unreadStaffDeadlineNotifs.length > 0
+                    ? 'border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/65'
+                    : 'border-[#DDD6C7] dark:border-[#263652] bg-white dark:bg-[#111C30] text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16243A]'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Alertas</span>
+              <span className="font-mono tabular-nums">{unreadStaffDeadlineNotifs.length}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setGlobalSearchOpen(true)}
               className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#263652] bg-[#FAF9F6] dark:bg-[#111C30] text-xs text-[#4A5A6D] dark:text-slate-200 hover:bg-white dark:hover:bg-[#16243A] whitespace-nowrap transition-colors"
               aria-label="Paleta de comandos e busca rápida (pressione barra ou Ctrl+K)"
@@ -2594,6 +2760,10 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onOpenPresenceMonitor={
                     role === 'admin' || role === 'consultor' ? handleOpenPresenceMonitor : undefined
                   }
+                  staffDeadlineSummary={staffDeadlineNotifs}
+                  staffUnreadDeadlineCount={unreadStaffDeadlineNotifs.length}
+                  staffNotifPrefs={staffNotifPrefs}
+                  onOpenDeadlineNotifications={() => setNotifDrawerOpen(true)}
                 />
               )}
 
@@ -3289,6 +3459,24 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               setPanelDrawerCaseId(null);
               setPanelDrawerClientId(clientId);
             }}
+          />
+          <StaffDeadlineNotificationDrawer
+            open={notifDrawerOpen}
+            onClose={() => setNotifDrawerOpen(false)}
+            summary={staffDeadlineNotifs}
+            prefs={staffNotifPrefs}
+            onUpdatePrefs={handleUpdateStaffNotifPrefs}
+            onOpenCase={handleOpenCase}
+            onOpenLeads={() => handleSelectHub('leads')}
+            onOpenAgenda={() => handleSelectHub('agenda')}
+            onOpenLegalBase={() => {
+              setActiveHub('config');
+              setConfigTab('legal');
+              setSelectedCaseId(null);
+            }}
+            onNotifyClientPortal={handleNotifyClientFromAlert}
+            onSendWhatsApp={handleSendWhatsAppFromAlert}
+            onCreateDeadline={handleCreateDeadlineFromAlert}
           />
         </>
       )}

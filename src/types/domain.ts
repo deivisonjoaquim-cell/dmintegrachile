@@ -572,10 +572,12 @@ export interface DiagnosticAnswers {
   estadoCivilTitular?: 'Solteiro(a)' | 'Casado(a)' | 'União Estável' | 'Divorciado(a)' | 'Viúvo(a)' | '';
   faixaEtaria?: 'maior_18' | 'menor_18_com_pais' | 'menor_18_desacompanhado';
   diasTuristaNoChile?: 'ate_74' | 'entre_75_90' | 'entre_91_180' | 'mais_180' | '';
+  dataEntradaChileTurista?: string;
   jaProrrogouTurismo?: boolean | null;
   mesesResidenciaChile?: number;
   residenteSubcategoriaAtual?: string;
   residenteVenceEmDias?: 'mais_90' | 'entre_90_e_10' | 'menos_10' | 'vencida';
+  residenteDataVencimento?: string;
   residenteMesesForaUltimoAno?: number;
   entradaRecenteChileTurista?: boolean | null;
   nacionalidadeBrasileira: boolean | null;
@@ -853,6 +855,7 @@ export interface Case {
   dataProtocolo?: string;
   dataAprovacao?: string;
   dataLimiteEntrada?: string; // 90d para Estampado
+  dataEntradaChile?: string; // Entrada efetiva no Chile -> 30d para Cédula/RUT (Art. 43 Ley 21.325)
   dataVencimentoResidencia?: string;
   prazoRequerimento?: string;
   numeroPedidoSermig?: string;

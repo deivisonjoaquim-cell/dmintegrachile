@@ -52,7 +52,30 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
 }) => {
   const score = Math.round(liveResult.viabilidade?.total || 0);
   const allDimensions = liveResult.viabilidade?.dimensoes || [];
-  const stepRecommendation = getStepLiveRecommendation(step, answers, liveResult, livePreview);
+  const totalSteps = steps.length || 4;
+  const semanticRecStep =
+    totalSteps === 4
+      ? step === 4
+        ? 6
+        : step === 3
+          ? liveResult.flagsRisco.length > 0 || liveResult.flagsRevisaoConsultor.length > 0
+            ? 5
+            : 3
+          : step
+      : step;
+  const rawStepRecommendation = getStepLiveRecommendation(semanticRecStep, answers, liveResult, livePreview);
+  const stepRecommendation =
+    totalSteps === 4 && step === 2
+      ? {
+          ...rawStepRecommendation,
+          acaoPratica: 'Avance para a etapa 3 para informar acompanhantes, família no Chile e histórico.',
+        }
+      : totalSteps === 4 && step === 3
+        ? {
+            ...rawStepRecommendation,
+            acaoPratica: 'Avance para a etapa 4 para marcar seus documentos e gerar seu Plano de Mudança.',
+          }
+        : rawStepRecommendation;
 
   const protocolRuleText =
     answers.localizacao === 'No Chile como turista'
@@ -83,7 +106,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
               </p>
             </div>
             <span className="font-mono text-[11px] font-bold text-slate-300 tabular-nums shrink-0">
-              {step}/6
+              {step}/{totalSteps}
             </span>
           </div>
 
@@ -336,7 +359,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
           }`}
         >
           <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-            Recomendação da etapa 0{stepRecommendation.etapa}
+            Orientação da etapa 0{step}
           </p>
           <p className="text-xs font-bold text-[#0B1628] dark:text-white leading-snug">{stepRecommendation.titulo}</p>
           <p className="text-[11px] text-[#475569] dark:text-slate-300 leading-relaxed">{stepRecommendation.orientacao}</p>
@@ -382,7 +405,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
 
         <div className="pt-3.5 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-1.5">
           <p className="text-xs font-semibold text-[#0B1628] dark:text-white mb-2">
-            Progresso das 6 etapas
+            Progresso das {totalSteps} etapas
           </p>
           {steps.map((item) => {
             const done = item.num < step;
@@ -418,7 +441,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
         </div>
 
         <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-[#64748B] dark:text-slate-400 leading-relaxed">
-          Ao concluir a etapa 6, você libera imediatamente o <strong className="text-[#0B1628] dark:text-white">Gráfico Radar</strong>, o{' '}
+          Ao concluir a etapa {totalSteps}, você libera imediatamente o <strong className="text-[#0B1628] dark:text-white">Gráfico Radar</strong>, o{' '}
           <strong className="text-[#0B1628] dark:text-white">Simulador &ldquo;E se...&rdquo;</strong> e o{' '}
           <strong className="text-[#0B1628] dark:text-white">Dossiê PDF de 2 páginas</strong>.
           {isAdmin && (
