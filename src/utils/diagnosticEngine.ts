@@ -284,9 +284,12 @@ export function getAdaptiveWizardMeta(answers: DiagnosticAnswers): AdaptiveWizar
   const step1 = ['nome', 'whatsapp', 'email', 'cidadeUf', 'origem'];
 
   const step2 = ['localizacao', 'faixaEtaria'];
+  if (answers.localizacao === 'No Chile como turista') {
+    step2.push('diasTuristaNoChile', 'jaProrrogouTurismo');
+  }
   if (answers.localizacao === 'No Chile com residência') {
     step2.push('mesesResidenciaChile', 'residenteSubcategoriaAtual', 'residenteVenceEmDias');
-    if ((answers.mesesResidenciaChile ?? 0) >= 24) {
+    if ((answers.mesesResidenciaChile ?? 0) >= 12) {
       step2.push('residenteMesesForaUltimoAno');
     }
   }
@@ -309,7 +312,7 @@ export function getAdaptiveWizardMeta(answers: DiagnosticAnswers): AdaptiveWizar
 
   const step4 = ['objetivo'];
   if (answers.objetivo === 'trabalho_formal' || answers.objetivo === 'servicos_90d') {
-    step4.push('possuiOfertaTrabalhoFormal');
+    step4.push('possuiOfertaTrabalhoFormal', 'profissaoRegulamentada');
     if (isYes(answers.possuiOfertaTrabalhoFormal)) {
       step4.push('contratoNotariadoEmpresaChilena');
     }
@@ -332,9 +335,22 @@ export function getAdaptiveWizardMeta(answers: DiagnosticAnswers): AdaptiveWizar
     step4.push('possuiContratoSazonal');
   } else if (answers.objetivo === 'humanitario') {
     step4.push('motivoHumanitarioTipo');
+  } else if (answers.objetivo === 'ex_titular_definitiva') {
+    step4.push('jaTeveResidenciaDefinitiva');
+  } else if (answers.objetivo === 'negocios_multipla_entrada') {
+    step4.push('possuiCartaConviteNegocios');
+  } else if (answers.objetivo === 'acordo_internacional') {
+    step4.push('acordoInternacionalTipo');
   }
 
-  const step5 = ['overstay', 'ordenAbandono', 'rejeicaoAnterior', 'antecedentesCriminais'];
+  const step5 = [
+    'overstay',
+    'ordenAbandono',
+    'rejeicaoAnterior',
+    'antecedentesCriminais',
+    'ingressoPassoNaoHabilitado',
+    'expulsaoProibicaoIngresso',
+  ];
 
   const step6 = ['familiaAcompanhante'];
   if (isYes(answers.familiaAcompanhante)) {
@@ -359,7 +375,9 @@ export function getAdaptiveWizardMeta(answers: DiagnosticAnswers): AdaptiveWizar
       (field === 'overstay' ||
         field === 'ordenAbandono' ||
         field === 'rejeicaoAnterior' ||
-        field === 'antecedentesCriminais') &&
+        field === 'antecedentesCriminais' ||
+        field === 'ingressoPassoNaoHabilitado' ||
+        field === 'expulsaoProibicaoIngresso') &&
       consultaSet.has(field as RiskFieldKey)
     ) {
       return true;
@@ -471,6 +489,23 @@ export function detectDiagnosticContradictions(answers: DiagnosticAnswers): Cont
     });
   }
 
+  if (
+    answers.localizacao === 'No Chile como turista' &&
+    answers.overstay === false &&
+    (answers.diasTuristaNoChile === 'mais_180' ||
+      (answers.diasTuristaNoChile === 'entre_91_180' && answers.jaProrrogouTurismo === false))
+  ) {
+    list.push({
+      codigo: 'CONT-TUR-OVERSTAY',
+      titulo: 'Tempo de permanência como turista excede o limite de 90 dias (Art. 50 Ley 21.325)',
+      descricao:
+        'A Permanência Transitória (turismo) no Chile dura até 90 dias, prorrogável uma única vez por mais 90 dias mediante taxa (USD 100). Acima desse limite há irregularidade migratória sujeita a multa (Art. 107).',
+      perguntaEsclarecimento: 'Você protocolou a Prórroga de Permanencia Transitoria no SERMIG antes do 90º dia ou há dias em excesso?',
+      fixLabel: 'Sinalizar excesso de prazo (overstay) para regularização',
+      fixPatch: { overstay: true },
+    });
+  }
+
   return list;
 }
 
@@ -498,10 +533,13 @@ export function runDiagnosticEngine(
   const estudanteVisa = findVisa('03');
   const temporadaVisa = findVisa('04');
   const humanitarioVisa = findVisa('07');
+  const acordoIntVisa = findVisa('08');
   const religiosoVisa = findVisa('09');
   const medicoVisa = findVisa('10');
   const aposentadoVisa = findVisa('11');
+  const exTitularDefVisa = findVisa('12');
   const investidorVisa = findVisa('13');
+  const negociosMultiplaVisa = findVisa('14');
   const dependenteVisa = findVisa('DEP');
 
   const ruleMetadata = {
@@ -649,6 +687,8 @@ export function runDiagnosticEngine(
     ordenAbandono: 'Notificação ou Orden de Abandono vigente/anterior',
     rejeicaoAnterior: 'Rejeição anterior de visto ou residência pelo SERMIG',
     antecedentesCriminais: 'Ocorrências em antecedentes criminais no Brasil, Chile ou outro país',
+    ingressoPassoNaoHabilitado: 'Ingresso no Chile por passo fronteiriço não habilitado ou eludindo controle PDI',
+    expulsaoProibicaoIngresso: 'Ordem de expulsão ou proibição de ingresso vigente no Chile',
   };
 
   if (isYes(answers.overstay)) {
@@ -656,7 +696,7 @@ export function runDiagnosticEngine(
       campo: 'overstay',
       pergunta: riskLabels.overstay,
       severidade: 'Alta',
-      orientacao: 'Necessária regularização prévia ou cálculo de multa migratória junto ao SERMIG antes do novo protocolo.',
+      orientacao: 'Necessária regularização prévia ou cálculo de multa migratória (Art. 107 Ley 21.325) junto ao SERMIG antes do novo protocolo.',
     });
   }
   if (isYes(answers.ordenAbandono)) {
@@ -664,7 +704,7 @@ export function runDiagnosticEngine(
       campo: 'ordenAbandono',
       pergunta: riskLabels.ordenAbandono,
       severidade: 'Alta',
-      orientacao: 'Exige análise jurídica individualizada para verificar vigência, recurso administrativo ou proibição de ingresso.',
+      orientacao: 'Exige análise jurídica individualizada para verificar vigência, recurso administrativo (Ley 19.880) ou proibição de ingresso.',
     });
   }
   if (isYes(answers.rejeicaoAnterior)) {
@@ -680,14 +720,32 @@ export function runDiagnosticEngine(
       campo: 'antecedentesCriminais',
       pergunta: riskLabels.antecedentesCriminais,
       severidade: 'Alta',
-      orientacao: 'O Acordo Mercosul e a Ley 21.325 exigem idoneidade e certidões negativas; verificar certidão explicativa/reabilitação.',
+      orientacao: 'O Acordo Mercosul e a Ley 21.325 (Art. 32) exigem idoneidade e certidões negativas; verificar certidão explicativa/reabilitação.',
+    });
+  }
+  if (isYes(answers.ingressoPassoNaoHabilitado)) {
+    flagsRisco.push({
+      campo: 'ingressoPassoNaoHabilitado',
+      pergunta: riskLabels.ingressoPassoNaoHabilitado,
+      severidade: 'Alta',
+      orientacao:
+        'Causal de proibição imperativa de ingresso (Art. 32 nº 3 e Art. 127 Ley 21.325; reforma Ley 21.655/2024): inviabiliza protocolo ordinário dentro do Chile e exige parecer jurídico especializado antes de qualquer ato no SERMIG/PDI.',
+    });
+  }
+  if (isYes(answers.expulsaoProibicaoIngresso)) {
+    flagsRisco.push({
+      campo: 'expulsaoProibicaoIngresso',
+      pergunta: riskLabels.expulsaoProibicaoIngresso,
+      severidade: 'Alta',
+      orientacao:
+        'Proibição de ingresso / expulsão vigente (Arts. 32, 127 e 136 Ley 21.325): exige consulta formal de vigência/prazo e eventual pedido de levantamento administrativo antes de solicitar residência.',
     });
   }
 
   // Flags neutras de "Prefiro falar com o consultor" (NÃO acionam Risco Alto)
   const flagsRevisaoConsultor: { campo: RiskFieldKey; label: string }[] = (answers.riscoConsultaConsultor || []).map((campo) => ({
     campo,
-    label: `Revisar com o consultor: ${riskLabels[campo]}`,
+    label: `Revisar com o consultor: ${riskLabels[campo] || campo}`,
   }));
 
   if (flagsRevisaoConsultor.length > 0) {
@@ -750,71 +808,120 @@ export function runDiagnosticEngine(
     informacoesQueMudariamResultado.push('Passaporte com 12+ meses de validade aumenta a pontuação de prontidão.');
   }
 
-  // Situação para quem já é residente no Chile (Perfis 24 e 25)
+  // Situação para quem já é residente no Chile (Perfis 24 e 25 — Art. 79 Ley 21.325 e D.S. 296/2022)
   let situacaoResidenciaAtual: DiagnosticResult['situacaoResidenciaAtual'] = null;
   if (isResidenteChile) {
     const meses = answers.mesesResidenciaChile ?? 0;
-    if (meses >= 24) {
+    const subAtual = answers.residenteSubcategoriaAtual || '';
+    const subcatsSemDefinitivaDireta = new Set(['03', '04', '05', '06', '10', '14']);
+    const qualificaPrazoReduzido12m =
+      !subcatsSemDefinitivaDireta.has(subAtual) &&
+      (subAtual === '01' || subAtual === '12' || vinculoFormalizado);
+    const prazoMinimoDefinitivaMeses = qualificaPrazoReduzido12m ? 12 : 24;
+
+    if (meses >= prazoMinimoDefinitivaMeses && !subcatsSemDefinitivaDireta.has(subAtual)) {
       situacaoResidenciaAtual = 'Residência Definitiva em análise';
       const ruleDef = findRule(rulesList, 'residente_definitiva');
       alertas.push(
-        'Residência Definitiva em análise: você informou 24+ meses de residência no Chile — verificar histórico de ausências e subcategoria atual.',
+        qualificaPrazoReduzido12m && meses < 24
+          ? `Residência Definitiva em análise (prazo reduzido de 12 meses — Art. 79 Ley 21.325): aplicável por vínculo familiar formalizado ou Subcategoria ${subAtual || '01/12'}. Verificar continuidade de permanência e ausência máxima permitida.`
+          : 'Residência Definitiva em análise: você informou 24+ meses de residência no Chile — verificar histórico de ausências (Art. 79 Ley 21.325) e subcategoria atual.',
       );
       regrasAcionadas.push(
-        ruleDef?.explicacaoTecnica ||
-          'Residente com 24+ meses no Chile habilitado à análise de transição para Residência Definitiva.',
+        qualificaPrazoReduzido12m && meses < 24
+          ? 'Art. 79 Ley Nº 21.325: redução do prazo de Residência Definitiva para 12 meses (Reunificação Familiar Cód. 01, Ex-titular Cód. 12 ou vínculo familiar formalizado).'
+          : ruleDef?.explicacaoTecnica ||
+              'Residente com 24+ meses no Chile habilitado à análise de transição para Residência Definitiva (Art. 79 Ley 21.325).',
       );
       explicacaoCliente.push(
-        ruleDef?.explicacaoCliente ||
-          'Com 24 meses ou mais de residência no Chile, avaliamos diretamente seu pedido de Residência Definitiva.',
+        qualificaPrazoReduzido12m && meses < 24
+          ? 'Pelo seu vínculo familiar/subcategoria qualificada (Art. 79 da Ley 21.325), você já pode avaliar o pedido de Residência Definitiva a partir de 12 meses de residência.'
+          : ruleDef?.explicacaoCliente ||
+              'Com 24 meses ou mais de residência no Chile, avaliamos diretamente seu pedido de Residência Definitiva.',
       );
     } else {
       situacaoResidenciaAtual = 'Prorrogação';
       const rulePror = findRule(rulesList, 'residente_prorrogacao');
       alertas.push(
-        'Residente atual (< 24 meses): avaliamos Prorrogação de Residência Temporal (janela de 90 a 10 dias antes do vencimento) ou mudança de subcategoria.',
+        `Residente atual (< ${prazoMinimoDefinitivaMeses} meses ou subcategoria temporária): avaliamos Prorrogação de Residência Temporal (janela de 90 a 10 dias antes do vencimento — D.S. 296/2022) ou Mudança de Subcategoria.`,
       );
       regrasAcionadas.push(
-        rulePror?.explicacaoTecnica || 'Residente no Chile com < 24 meses direcionado para análise de Prorrogação ou mudança de subcategoria.',
+        rulePror?.explicacaoTecnica ||
+          `Residente no Chile com < ${prazoMinimoDefinitivaMeses} meses direcionado para análise de Prorrogação ou mudança de subcategoria.`,
       );
       explicacaoCliente.push(
         rulePror?.explicacaoCliente ||
-          'Como você já reside no Chile há menos de 2 anos, estruturamos sua Prorrogação dentro da janela legal.',
+          'Como você ainda não completou o prazo para a Residência Definitiva, estruturamos sua Prorrogação ou Mudança de Subcategoria dentro da janela legal.',
       );
     }
 
-    // Regras SERMIG adicionais para residentes no Chile (subcategoria atual, janela de 90 a 10 dias e ausências)
-    if (answers.residenteSubcategoriaAtual === '03' || answers.residenteSubcategoriaAtual === '04') {
-      const subAtualObj = findVisa(answers.residenteSubcategoriaAtual);
+    // Regras SERMIG adicionais para residentes no Chile (todas as subcategorias sem transição direta no D.S. 177/2022)
+    if (subcatsSemDefinitivaDireta.has(subAtual)) {
+      const subAtualObj = findVisa(subAtual);
       alertas.push(
-        `Atenção à subcategoria atual (${subAtualObj.codigo} – ${subAtualObj.nomePortugues}): segundo o Decreto 177/2022, essa subcategoria não concede transição direta automática para Residência Definitiva — avalie Mudança de Subcategoria (MUD) antes do vencimento.`,
+        `Atenção à subcategoria atual (${subAtualObj.codigo} – ${subAtualObj.nomePortugues}): segundo o Decreto Supremo Nº 177/2022, essa subcategoria não concede transição direta automática para Residência Definitiva — avalie Mudança de Subcategoria (MUD) antes do vencimento.`,
       );
       regrasAcionadas.push(
-        `Residente atual na Subcategoria ${subAtualObj.codigo} (levaDefinitiva=false no SERMIG): sinalizada necessidade de Mudança de Subcategoria antes da Definitiva.`,
+        `Residente atual na Subcategoria ${subAtualObj.codigo} (levaDefinitiva=false no D.S. 177/2022): sinalizada necessidade de Mudança de Subcategoria antes da Definitiva.`,
       );
     }
 
     if (answers.residenteVenceEmDias === 'vencida') {
       alertas.push(
-        'Residência atual vencida: exige regularização urgente junto ao SERMIG (verificar cálculo de multa ou pedido extemporâneo conforme Ley 21.325 / Decreto 296).',
+        'Residência atual vencida: exige regularização urgente junto ao SERMIG (verificar cálculo de multa ou pedido extemporâneo conforme Ley 21.325 / D.S. 296/2022).',
       );
       regrasAcionadas.push('Residência vencida informada por residente no Chile: prioridade alta de regularização.');
     } else if (answers.residenteVenceEmDias === 'menos_10') {
       alertas.push(
         'Vencimento em menos de 10 dias: a janela ordinária do SERMIG para Prorrogação ou Definitiva é entre 90 e 10 dias antes do vencimento — protocolo imediato recomendado.',
       );
-      regrasAcionadas.push('Janela crítica (< 10 dias do vencimento): fora da margem preventiva de 90 a 10 dias (Decreto 296).');
+      regrasAcionadas.push('Janela crítica (< 10 dias do vencimento): fora da margem preventiva de 90 a 10 dias (D.S. 296/2022).');
     } else if (answers.residenteVenceEmDias === 'entre_90_e_10') {
-      regrasAcionadas.push('Residente dentro da janela legal ideal do SERMIG (90 a 10 dias antes do vencimento — Decreto 296).');
+      regrasAcionadas.push('Residente dentro da janela legal ideal do SERMIG (90 a 10 dias antes do vencimento — D.S. 296/2022).');
       explicacaoCliente.push('Você está exatamente dentro da janela legal do SERMIG (90 a 10 dias antes do vencimento) para protocolar sua renovação ou Definitiva.');
     }
 
-    if (meses >= 24 && (answers.residenteMesesForaUltimoAno ?? 0) >= 6) {
+    const limiteAusenciaAlerta = qualificaPrazoReduzido12m && meses < 24 ? 2 : 6;
+    if (meses >= prazoMinimoDefinitivaMeses && (answers.residenteMesesForaUltimoAno ?? 0) >= limiteAusenciaAlerta) {
       alertas.push(
-        `Ausência prolongada informada (${answers.residenteMesesForaUltimoAno} meses fora do Chile no último ano): o SERMIG avalia a continuidade de residência para conceder a Residência Definitiva (Art. 79 Ley 21.325).`,
+        `Ausência prolongada informada (${answers.residenteMesesForaUltimoAno} meses fora do Chile no último ano): o SERMIG avalia a continuidade de residência para conceder a Residência Definitiva (Art. 79 Ley 21.325 — limite de referência para rota de ${prazoMinimoDefinitivaMeses} meses).`,
       );
-      regrasAcionadas.push('Ausências elevadas no último ano: risco na continuidade exigida para Residência Definitiva.');
+      regrasAcionadas.push('Ausências elevadas no último ano: risco na continuidade exigida para Residência Definitiva (Art. 79 Ley 21.325).');
     }
+  }
+
+  // Controle de permanência transitória (Turista — Art. 50 e Art. 107 Ley 21.325)
+  if (isTuristaChile && answers.diasTuristaNoChile) {
+    if (answers.diasTuristaNoChile === 'mais_180') {
+      alertas.push(
+        'Permanência como turista acima de 180 dias: excede o limite legal máximo de Permanência Transitória (90d + 1 prorrogação de 90d — Art. 50 Ley 21.325). Regularize eventual multa migratória (Art. 107) antes ou na saída.',
+      );
+      regrasAcionadas.push('Art. 50 e Art. 107 Ley 21.325: permanência como turista > 180 dias gera irregularidade sujeita a multa.');
+    } else if (answers.diasTuristaNoChile === 'entre_91_180') {
+      if (answers.jaProrrogouTurismo === true) {
+        regrasAcionadas.push('Art. 50 Ley 21.325: turista dentro da prorrogação única de +90 dias; planejar saída/protocolo antes do 180º dia.');
+        explicacaoCliente.push('Como você já utilizou a prorrogação única de turismo (+90 dias), planeje sua saída e protocolo antes de completar 180 dias no Chile.');
+      } else {
+        alertas.push(
+          'Turista entre 91 e 180 dias sem prorrogação confirmada: o prazo padrão de turismo no Chile é de 90 dias (Art. 50 Ley 21.325). Verifique se houve prorrogação formal ou pendência de multa (Art. 107).',
+        );
+        regrasAcionadas.push('Art. 50 Ley 21.325: turista acima de 90 dias sem prorrogação formal confirmada.');
+      }
+    } else if (answers.diasTuristaNoChile === 'entre_75_90') {
+      alertas.push(
+        'Permanência como turista próxima do 90º dia: caso precise permanecer no Chile antes de sair para protocolar, solicite a Prórroga de Permanencia Transitoria (+90 dias, taxa USD 100 — Art. 50 Ley 21.325) antes do vencimento.',
+      );
+      regrasAcionadas.push('Art. 50 Ley 21.325: turista próximo ao limite de 90 dias alertado sobre janela de prorrogação.');
+    }
+  }
+
+  // Profissão regulamentada no Chile (D.F.L. Nº 3/2006 / EUNACOM / MINEDUC)
+  if (isYes(answers.profissaoRegulamentada)) {
+    alertas.push(
+      'Profissão regulamentada no Chile (Medicina, Direito, Engenharia, Odontologia, Psicologia etc.): o visto SERMIG autoriza residência e trabalho geral, mas o exercício profissional legal exige revalidação/reconhecimento do diploma (Universidad de Chile — D.F.L. 3/2006, EUNACOM para Medicina ou convênio MINEDUC).',
+    );
+    regrasAcionadas.push('D.F.L. Nº 3/2006 / EUNACOM: profissão regulamentada sinalizada — exigirá revalidação de diploma apostilado e traduzido.');
+    explicacaoCliente.push('Para exercer sua profissão regulamentada no Chile, além do visto SERMIG será necessário planejar a revalidação do diploma com apostila de Haia e tradução juramentada.');
   }
 
   // Menor de idade acompanhado dos pais (Perfil 16)
@@ -1382,6 +1489,128 @@ export function runDiagnosticEngine(
     });
   }
 
+  // 13B. Ex-titulares de Residência Definitiva (cód. 12 — Art. 70 nº 10 e Art. 83 Ley 21.325 + D.S. 177/2022)
+  const ruleExDef = findRule(rulesList, 'ex_titular_definitiva');
+  if (answers.objetivo === 'ex_titular_definitiva' || isYes(answers.jaTeveResidenciaDefinitiva)) {
+    const base12 = ruleExDef?.notaBase ?? 90;
+    let nota12 = base12;
+    const ajustes12: DiagnosticCandidate['ajustesAplicados'] = [];
+    if (answers.motivoPerdaDefinitiva === 'revogacao') {
+      nota12 -= 20;
+      ajustes12.push({ regraCodigo: 'REG-12-REV', motivo: 'Perda anterior por revogação exige análise jurídica', delta: -20 });
+      alertas.push(
+        'Ex-titular de Residência Definitiva com perda por revogação: a Subcategoria 12 aplica-se principalmente a casos de revogação tácita por ausência > 2 anos (Art. 83 Ley 21.325). Casos de revogação sancionatória exigem revisão jurídica.',
+      );
+    }
+    if (passaporteVencido && !isResidenteChile) {
+      nota12 -= 18;
+      ajustes12.push({ regraCodigo: 'REG-PAS-0', motivo: 'Passaporte vencido/ausente', delta: -18 });
+    } else if (passaporteCurto) {
+      nota12 -= 10;
+      ajustes12.push({ regraCodigo: 'REG-PAS-12', motivo: 'Passaporte < 12m', delta: -10 });
+    }
+    if (flagsRisco.length > 0) {
+      nota12 -= 15;
+      ajustes12.push({ regraCodigo: 'REG-RISK', motivo: 'Risco explícito', delta: -15 });
+    }
+    regrasAcionadas.push(
+      ruleExDef?.explicacaoTecnica ||
+        'Ex-titular de Residência Definitiva (Subcat. 12 — Art. 70 nº 10 / Art. 83 Ley 21.325): permite nova Residência Temporal e retorno à Definitiva em 12 meses (Art. 79).',
+    );
+    candidatos.push({
+      visa: exTitularDefVisa,
+      nota: Math.max(30, Math.min(100, nota12)),
+      notaBase: base12,
+      ajustesAplicados: ajustes12,
+      motivo: 'Permite retomar residência no Chile para quem perdeu a Definitiva por ausência (> 2 anos), com acesso à nova Definitiva em 12 meses (Art. 79).',
+      caminho: 'Protocolo do exterior com comprovação da Residência Definitiva anterior (certificado de vigência histórico / resolução SERMIG).',
+      alertas: exigeSaidaTurista ? [TURISTA_EXIT_ALERT] : [],
+    });
+  } else {
+    discarded.push({
+      codigo: '12',
+      nomePortugues: exTitularDefVisa.nomePortugues,
+      motivo: 'Solicitante não informou histórico prévio de Residência Definitiva chilena.',
+    });
+  }
+
+  // 13C. Negócios de Múltipla Entrada (cód. 14 — D.S. 177/2022)
+  const ruleNeg = findRule(rulesList, 'negocios_multipla_entrada');
+  if (answers.objetivo === 'negocios_multipla_entrada') {
+    const base14 = ruleNeg?.notaBase ?? 84;
+    let nota14 = base14;
+    const ajustes14: DiagnosticCandidate['ajustesAplicados'] = [];
+    if (answers.possuiCartaConviteNegocios === false) {
+      nota14 -= 12;
+      ajustes14.push({ regraCodigo: 'REG-14-CARTA', motivo: 'Sem carta-convite / respaldo corporativo no Chile', delta: -12 });
+      alertas.push(
+        'Subcategoria 14 (Negócios de Múltipla Entrada — D.S. 177/2022) exige respaldo empresarial/carta-convite de gestões executivas recorrentes e NÃO leva diretamente à Residência Definitiva.',
+      );
+    }
+    if (passaporteVencido && !isResidenteChile) {
+      nota14 -= 18;
+      ajustes14.push({ regraCodigo: 'REG-PAS-0', motivo: 'Passaporte vencido/ausente', delta: -18 });
+    }
+    if (flagsRisco.length > 0) {
+      nota14 -= 15;
+      ajustes14.push({ regraCodigo: 'REG-RISK', motivo: 'Risco explícito', delta: -15 });
+    }
+    regrasAcionadas.push(
+      ruleNeg?.explicacaoTecnica ||
+        'Negócios de Múltipla Entrada (Subcat. 14 — D.S. 177/2022) acionada: sem transição direta para Definitiva.',
+    );
+    candidatos.push({
+      visa: negociosMultiplaVisa,
+      nota: Math.max(30, Math.min(100, nota14)),
+      notaBase: base14,
+      ajustesAplicados: ajustes14,
+      motivo: 'Para executivos e diretores com viagens frequentes de negócios ao Chile sem vínculo empregatício local.',
+      caminho: 'Protocolo do exterior com carta corporativa e comprovação de atividade empresarial.',
+      alertas: exigeSaidaTurista ? [TURISTA_EXIT_ALERT] : [],
+    });
+  } else {
+    discarded.push({
+      codigo: '14',
+      nomePortugues: negociosMultiplaVisa.nomePortugues,
+      motivo: 'Objetivo informado não corresponde a viagens executivas recorrentes de negócios.',
+    });
+  }
+
+  // 13D. Acordos Internacionais (cód. 08 — D.S. 177/2022)
+  const ruleAcordo = findRule(rulesList, 'acordo_internacional');
+  if (answers.objetivo === 'acordo_internacional') {
+    const base08 = ruleAcordo?.notaBase ?? 83;
+    let nota08 = base08;
+    const ajustes08: DiagnosticCandidate['ajustesAplicados'] = [];
+    if (passaporteVencido && !isResidenteChile) {
+      nota08 -= 18;
+      ajustes08.push({ regraCodigo: 'REG-PAS-0', motivo: 'Passaporte vencido/ausente', delta: -18 });
+    }
+    if (flagsRisco.length > 0) {
+      nota08 -= 15;
+      ajustes08.push({ regraCodigo: 'REG-RISK', motivo: 'Risco explícito', delta: -15 });
+    }
+    regrasAcionadas.push(
+      ruleAcordo?.explicacaoTecnica ||
+        'Acordos Internacionais (Subcat. 08 — D.S. 177/2022) acionada: validar vigência e requisitos do tratado bilateral (ex.: Working Holiday).',
+    );
+    candidatos.push({
+      visa: acordoIntVisa,
+      nota: Math.max(30, Math.min(100, nota08)),
+      notaBase: base08,
+      ajustesAplicados: ajustes08,
+      motivo: 'Regida por tratados bilaterais específicos ratificados pelo Chile (ex.: Working Holiday, cooperação técnica/acadêmica).',
+      caminho: 'Protocolo conforme regras do acordo internacional vigente (geralmente do exterior).',
+      alertas: exigeSaidaTurista ? [TURISTA_EXIT_ALERT] : [],
+    });
+  } else {
+    discarded.push({
+      codigo: '08',
+      nomePortugues: acordoIntVisa.nomePortugues,
+      motivo: 'Objetivo informado não envolve tratado bilateral específico (Working Holiday / cooperação).',
+    });
+  }
+
   // Ordenação inteligente
   const objectivePriorityBonus: Record<string, string[]> = {
     trabalho_formal: ['15', '02'],
@@ -1395,6 +1624,9 @@ export function runDiagnosticEngine(
     humanitario: ['07'],
     temporada: ['04', '15'],
     dependente_titular: ['DEP', '01', '15'],
+    ex_titular_definitiva: ['12', '15'],
+    negocios_multipla_entrada: ['14', '15'],
+    acordo_internacional: ['08', '15'],
     explorar: ['15'],
   };
 
@@ -1686,9 +1918,13 @@ export function runDiagnosticEngine(
   const contradicoes = detectDiagnosticContradictions(answers);
   const fatoresConfianca: string[] = [];
 
-  const nullRiskCount = (['overstay', 'ordenAbandono', 'rejeicaoAnterior', 'antecedentesCriminais'] as RiskFieldKey[]).filter(
+  const coreNullRiskCount = (['overstay', 'ordenAbandono', 'rejeicaoAnterior', 'antecedentesCriminais'] as RiskFieldKey[]).filter(
     (k) => answers[k] === null || answers[k] === undefined,
   ).length;
+  const extendedNullRiskCount = (['ingressoPassoNaoHabilitado', 'expulsaoProibicaoIngresso'] as RiskFieldKey[]).filter(
+    (k) => answers[k] === null,
+  ).length;
+  const nullRiskCount = coreNullRiskCount + extendedNullRiskCount;
 
   let confianca: DiagnosticConfidence = 'Alta';
   if (contradicoes.length > 0) {
@@ -1939,8 +2175,27 @@ export function runDiagnosticEngine(
   em30Dias.sort(sortAction);
   antesProtocolo.sort(sortAction);
 
-  // 17. Taxas Oficiais e Terceiros (BRL <-> CLP) + Honorários A Consultar
+  // 17. Taxas Oficiais e Terceiros (BRL <-> CLP) + Isenção legal de taxa SERMIG para menores < 18 anos (D.S. 181/2023)
   const numPessoas = isYes(answers.familiaAcompanhante) ? 1 + Math.max(1, answers.quantidadeDependentes || 1) : 1;
+  const menoresDependentesCount = isYes(answers.familiaAcompanhante)
+    ? (answers.pessoasFamilia || []).filter((p) => {
+        if (p.papel === 'Titular') return false;
+        if (typeof p.idade === 'number') return p.idade < 18;
+        if (p.dataNascimento && /^\d{4}-\d{2}-\d{2}$/.test(p.dataNascimento)) {
+          const [y, m, d] = p.dataNascimento.split('-').map(Number);
+          const today = new Date();
+          let age = today.getUTCFullYear() - y;
+          const mDiff = today.getUTCMonth() + 1 - m;
+          if (mDiff < 0 || (mDiff === 0 && today.getUTCDate() < d)) age -= 1;
+          return age >= 0 && age < 18;
+        }
+        return false;
+      }).length
+    : 0;
+  const titularMenorIsento = isMenorAcompanhado || isMenorDesacompanhado ? 1 : 0;
+  const menoresIsentosSermig = Math.min(numPessoas, titularMenorIsento + menoresDependentesCount);
+  const adultosPagantesSermig = Math.max(0, numPessoas - menoresIsentosSermig);
+
   const brlToClp = (brl: number) => Math.round(brl * custosConfig.taxaCambioBrlClp);
   const clpToBrl = (clp: number) => Math.round(clp / Math.max(1, custosConfig.taxaCambioBrlClp));
 
@@ -1950,7 +2205,7 @@ export function runDiagnosticEngine(
       : situacaoResidenciaAtual === 'Residência Definitiva em análise'
         ? custosPadrao.taxaSermigDefinitivaUsd ?? 100
         : custosPadrao.taxaSermigTemporalUsd ?? 90;
-  const taxaSermigBrl = Math.round(taxaSermigUsd * custosConfig.taxaCambioUsdBrl * numPessoas);
+  const taxaSermigBrl = Math.round(taxaSermigUsd * custosConfig.taxaCambioUsdBrl * adultosPagantesSermig);
   const taxaSermigClp = brlToClp(taxaSermigBrl);
 
   const qtdApostilas = checklistItems.filter((i) => i.exigeApostila).length || 2;
@@ -1988,8 +2243,14 @@ export function runDiagnosticEngine(
 
   const itensDetalhadosCustos: { label: string; valorTexto: string }[] = [
     {
-      label: `Taxa governamental SERMIG (~USD ${taxaSermigUsd}/pessoa × ${numPessoas})`,
-      valorTexto: `~R$ ${taxaSermigBrl.toLocaleString('pt-BR')} (≈ CLP ${taxaSermigClp.toLocaleString('es-CL')})`,
+      label:
+        menoresIsentosSermig > 0
+          ? `Taxa governamental SERMIG (~USD ${taxaSermigUsd} × ${adultosPagantesSermig} adulto(s); ${menoresIsentosSermig} menor(es) <18 isento(s))`
+          : `Taxa governamental SERMIG (~USD ${taxaSermigUsd}/pessoa × ${numPessoas})`,
+      valorTexto:
+        adultosPagantesSermig === 0
+          ? 'R$ 0 — isento de taxa SERMIG para menores de 18 anos (D.S. 181/2023)'
+          : `~R$ ${taxaSermigBrl.toLocaleString('pt-BR')} (≈ CLP ${taxaSermigClp.toLocaleString('es-CL')})`,
     },
     {
       label: `Apostilas de Haia SERMIG (${qtdApostilas} doc./pessoa × ${numPessoas})`,
@@ -2224,6 +2485,7 @@ export function runDiagnosticEngine(
             nacionalidade:
               p.nacionalidade?.trim() || (p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira'),
             estudante: p.estudante,
+            possuiDeficiencia: p.possuiDeficiencia,
             viajaComAmbosOsPais: p.viajaComAmbosOsPais,
             possuiGuardaUnica: p.possuiGuardaUnica,
           },
@@ -2338,9 +2600,22 @@ export function runDiagnosticEngine(
   ];
 
   const relevantSourceIds = new Set(recomendada.visa.legalSourceIds || ['leg_ley_21325', 'leg_acordo_mercosul', 'leg_dec_177_2022']);
+  relevantSourceIds.add('leg_ley_19880');
+  if (isResidenteChile) {
+    relevantSourceIds.add('leg_dec_296');
+  }
+  if (isYes(answers.ingressoPassoNaoHabilitado) || isYes(answers.expulsaoProibicaoIngresso)) {
+    relevantSourceIds.add('leg_ley_21655');
+  }
+  if (isYes(answers.profissaoRegulamentada)) {
+    relevantSourceIds.add('leg_revalidacao_diplomas');
+  }
+  if (menoresIsentosSermig > 0) {
+    relevantSourceIds.add('leg_taxas_sermig');
+  }
   if (planoLegalizacaoDocumentos.totalDocumentos > 0) {
     relevantSourceIds.add('leg_cnj_apostila');
-    if (isMercosulRoute) relevantSourceIds.add('leg_dec_5852_2006');
+    if (isMercosulRoute) relevantSourceIds.add('leg_dec_5852');
     const selectedIds = new Set(planoLegalizacaoDocumentos.itens.map((i) => i.catalogId || ''));
     if (
       selectedIds.has('doc_diploma_universitario') ||

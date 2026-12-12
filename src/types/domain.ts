@@ -491,9 +491,18 @@ export type DiagnosticObjective =
   | 'humanitario'
   | 'temporada'
   | 'dependente_titular'
+  | 'ex_titular_definitiva'
+  | 'negocios_multipla_entrada'
+  | 'acordo_internacional'
   | 'explorar';
 
-export type RiskFieldKey = 'overstay' | 'ordenAbandono' | 'rejeicaoAnterior' | 'antecedentesCriminais';
+export type RiskFieldKey =
+  | 'overstay'
+  | 'ordenAbandono'
+  | 'rejeicaoAnterior'
+  | 'antecedentesCriminais'
+  | 'ingressoPassoNaoHabilitado'
+  | 'expulsaoProibicaoIngresso';
 
 export type ExtraDocumentCategory =
   | 'academicos'
@@ -544,6 +553,7 @@ export interface DiagnosticFamilyMemberInput {
   dataNascimento?: string;
   idade?: number;
   estudante?: boolean;
+  possuiDeficiencia?: boolean;
   viajaComAmbosOsPais?: boolean;
   possuiGuardaUnica?: boolean;
   documentosExtras?: string[];
@@ -558,7 +568,11 @@ export interface DiagnosticAnswers {
   origem: 'Instagram' | 'Indicação' | 'Site' | 'Parceiro' | 'Outro';
   // Etapa 2
   localizacao: DiagnosticLocation;
+  dataNascimentoTitular?: string;
+  estadoCivilTitular?: 'Solteiro(a)' | 'Casado(a)' | 'União Estável' | 'Divorciado(a)' | 'Viúvo(a)' | '';
   faixaEtaria?: 'maior_18' | 'menor_18_com_pais' | 'menor_18_desacompanhado';
+  diasTuristaNoChile?: 'ate_74' | 'entre_75_90' | 'entre_91_180' | 'mais_180' | '';
+  jaProrrogouTurismo?: boolean | null;
   mesesResidenciaChile?: number;
   residenteSubcategoriaAtual?: string;
   residenteVenceEmDias?: 'mais_90' | 'entre_90_e_10' | 'menos_10' | 'vencida';
@@ -580,6 +594,7 @@ export interface DiagnosticAnswers {
   objetivo: DiagnosticObjective | '';
   possuiOfertaTrabalhoFormal: boolean | null;
   contratoNotariadoEmpresaChilena?: boolean | null;
+  profissaoRegulamentada?: boolean | null;
   possuiMatriculaReconhecida: boolean | null;
   possuiRendaPassiva: boolean | null;
   faixaRendaMensalUsd?: 'abaixo_1000' | '1000_2500' | 'acima_2500';
@@ -588,6 +603,10 @@ export interface DiagnosticAnswers {
   possuiCertificadoMedicoChile?: boolean | null;
   possuiRespaldoEntidadeReligiosa?: boolean | null;
   possuiContratoSazonal?: boolean | null;
+  jaTeveResidenciaDefinitiva?: boolean | null;
+  motivoPerdaDefinitiva?: 'ausencia_mais_2_anos' | 'renuncia' | 'revogacao' | 'outro' | '';
+  possuiCartaConviteNegocios?: boolean | null;
+  acordoInternacionalTipo?: 'working_holiday' | 'alianza_pacifico' | 'bilateral_outro' | '';
   motivoHumanitarioTipo?:
     | 'gestante'
     | 'violencia_domestica'
@@ -598,11 +617,13 @@ export interface DiagnosticAnswers {
   modalidadeTrabalho?: 'remoto_exterior' | 'emprego_chile' | 'autonomo_empresa' | 'nao_trabalha' | '';
   escolaridadeNivel?: 'medio_tecnico' | 'superior' | 'pos_mestrado_doutorado' | '';
   reservaFinanceiraFaixa?: 'ate_3000' | '3000_10000' | 'acima_10000' | '';
-  // Etapa 5 (Riscos independentes)
+  // Etapa 5 (Riscos independentes — Ley 21.325 Arts. 32, 107, 127 e 136)
   overstay: boolean | null;
   ordenAbandono: boolean | null;
   rejeicaoAnterior: boolean | null;
   antecedentesCriminais: boolean | null;
+  ingressoPassoNaoHabilitado?: boolean | null;
+  expulsaoProibicaoIngresso?: boolean | null;
   morouOutroPaisUltimos5Anos?: boolean | null;
   outrosPaisesResidencia?: string;
   riscoConsultaConsultor?: RiskFieldKey[];
@@ -639,6 +660,10 @@ export interface DiagnosticRuleItem {
     | 'religioso'
     | 'temporada'
     | 'dependente_titular'
+    | 'ex_titular_definitiva'
+    | 'negocios_multipla_entrada'
+    | 'acordo_internacional'
+    | 'ingresso_passo_nao_habilitado'
     | 'passaporte_curto'
     | 'passaporte_vencido'
     | 'residente_prorrogacao'
@@ -786,6 +811,7 @@ export interface Dependent {
   dataNascimento?: string;
   idade?: number;
   estudante?: boolean;
+  possuiDeficiencia?: boolean;
   nacionalidade?: string;
   cpf?: string;
   passaporteNumero?: string;

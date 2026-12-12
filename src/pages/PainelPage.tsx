@@ -1186,6 +1186,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               <p className="text-sm text-[#4A5A6D] dark:text-slate-400 leading-relaxed">
                 Acesso exclusivo para consultores e administradores ativos da {empresa.nome_empresa}.
               </p>
+              {userProfile && (
+                <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/50 rounded-lg px-3 py-2">
+                  Sessão atual: <strong>{userProfile.email}</strong> · Perfil: <strong>{ROLE_DISPLAY[userProfile.role] || userProfile.role}</strong> · Status: <strong>{userProfile.status}</strong>.
+                </p>
+              )}
             </div>
             <div className="flex flex-col sm:flex-row justify-center gap-2.5 pt-2">
               <button
@@ -1196,6 +1201,15 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               >
                 Entrar como Equipe
               </button>
+              {userProfile && (
+                <button
+                  type="button"
+                  onClick={() => void logout().then(() => onNavigate('/entrar-equipe'))}
+                  className="px-5 py-2.5 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-slate-800 transition-colors"
+                >
+                  Trocar conta
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onNavigate('/')}

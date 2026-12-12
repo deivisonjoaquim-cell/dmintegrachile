@@ -73,6 +73,9 @@ const OBJECTIVE_TO_VISA_CODE: Record<DiagnosticObjective, string> = {
   humanitario: '07',
   temporada: '04',
   dependente_titular: 'DEP',
+  ex_titular_definitiva: '12',
+  negocios_multipla_entrada: '14',
+  acordo_internacional: '08',
   explorar: '15',
 };
 
@@ -85,6 +88,10 @@ export function sanitizeDiagnosticAnswers(
     next.residenteSubcategoriaAtual = undefined;
     next.residenteVenceEmDias = undefined;
     next.residenteMesesForaUltimoAno = undefined;
+  }
+  if (next.localizacao !== 'No Chile como turista') {
+    next.diasTuristaNoChile = undefined;
+    next.jaProrrogouTurismo = null;
   }
   if (next.vinculoFamiliarChile !== true) {
     next.familiarStatusChile = undefined;
@@ -230,8 +237,8 @@ export function getLiveSermigPreview(
 
   const isResident = answers.localizacao === 'No Chile com residência';
   const situacaoResidenciaAtual = isResident
-    ? (answers.mesesResidenciaChile ?? 0) >= 24
-      ? 'Elegível a análise de Residência Definitiva'
+    ? result.situacaoResidenciaAtual === 'Residência Definitiva em análise'
+      ? 'Elegível a análise de Residência Definitiva (Art. 79 Ley 21.325)'
       : 'Fluxo de Prorrogação / Mudança de Subcategoria'
     : undefined;
 

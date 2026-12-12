@@ -323,6 +323,7 @@ export function normalizeCollectionWritePayload(
       'dataNascimento',
       'idade',
       'estudante',
+      'possuiDeficiencia',
       'nacionalidade',
       'cpf',
       'passaporteNumero',

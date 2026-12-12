@@ -231,7 +231,7 @@ export async function verifyAndEnsureAdminAccess(
   const userRef = doc(db, 'users', fbUser.uid);
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await safeGetDoc(userRef);
+    const snap = await safeGetDoc(userRef, { bypassCooldown: true });
     existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
   } catch (err) {
     if (!isPrimary) {
@@ -356,7 +356,7 @@ export async function verifyStaffRoleAccess(
 
   let existingData: Partial<UserProfile> | null = null;
   try {
-    const snap = await safeGetDoc(doc(db, 'users', fbUser.uid));
+    const snap = await safeGetDoc(doc(db, 'users', fbUser.uid), { bypassCooldown: true });
     existingData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);

@@ -9,6 +9,7 @@ import { calculateAgeFromBirthDate, normalizeDateInputValue } from './dateUtils'
 export type DependentAgeBracket =
   | 'menor_18'
   | 'jovem_18_24_estudante'
+  | 'adulto_com_deficiencia'
   | 'adulto_18_mais'
   | 'maior_inelegivel_dependente'
   | 'idade_nao_informada';
@@ -64,6 +65,7 @@ export type DependentLike = Pick<
   | 'dataNascimento'
   | 'idade'
   | 'estudante'
+  | 'possuiDeficiencia'
   | 'nacionalidade'
   | 'viajaComAmbosOsPais'
   | 'possuiGuardaUnica'
@@ -194,6 +196,27 @@ export function classifyDependentAgeProfile(
 
   // 2. Filho(a) ou Enteado(a) com 18+ anos -> Art. 74 Ley 21.325
   if (isChild) {
+    if (dep.possuiDeficiencia === true) {
+      return {
+        idadeExata,
+        dataNascimentoIso,
+        bracket: 'adulto_com_deficiencia',
+        bracketLabel: `Filho(a) com deficiência — elegível sem limite etário (${idadeExata} anos)`,
+        elegivelComoDependente: true,
+        isentoAntecedentes: false,
+        exigeAutorizacaoViagem: false,
+        exigeComprovacaoEstudos: false,
+        exigeSustentoEconomico: true,
+        resumoLegal:
+          'Pelo Art. 74 da Ley Nº 21.325, filhos com deficiência devidamente certificada podem ser enquadrados como dependentes sem limite de idade. Exige laudo/certificado oficial de deficiência apostilado, certidão de nascimento apostilada e Antecedentes Criminais PF (60 dias).',
+        fundamentosLegais: [
+          'Ley Nº 21.325 (Art. 74 — Dependentes com deficiência sem limite etário)',
+          'Decreto Supremo Nº 177/2022 (Antecedentes válidos 60 dias)',
+          'Convenção da Haia / Resolução CNJ Nº 228',
+        ],
+      };
+    }
+
     if (idadeExata <= 24 && dep.estudante === true) {
       return {
         idadeExata,
@@ -206,7 +229,7 @@ export function classifyDependentAgeProfile(
         exigeComprovacaoEstudos: true,
         exigeSustentoEconomico: true,
         resumoLegal:
-          'Pelo Art. 74 da Ley Nº 21.325, filhos solteiros entre 18 e 24 anos podem ser enquadrados como dependentes desde que comprovem vínculo estudantil em instituição reconhecida e dependência econômica. Exige Antecedentes Criminais PF apostilados (validade 60 dias).',
+          'Pelo Art. 74 da Ley Nº 21.325, filhos solteiros entre 18 e 24 anos podem ser enquadrados como dependentes desde que comprovem vínculo estudantil em instituição reconhecida e dependência econômica (habilitados a trabalhar conforme Art. 74). Exige Antecedentes Criminais PF apostilados (validade 60 dias).',
         fundamentosLegais: [
           'Ley Nº 21.325 (Art. 74 — Filhos estudantes até 24 anos)',
           'Decreto Supremo Nº 177/2022 (Antecedentes válidos 60 dias)',
@@ -217,8 +240,8 @@ export function classifyDependentAgeProfile(
 
     const alertaMotivo =
       idadeExata >= 25
-        ? `Com ${idadeExata} anos, pela Ley Nº 21.325 (Art. 74), filhos maiores de 24 anos não se enquadram como dependentes no SERMIG.${mercosul ? ' Por possuir nacionalidade Mercosul, recomenda-se protocolo próprio como Titular na Subcategoria 15 (Acordo Mercosul).' : ' Recomenda-se protocolo próprio em subcategoria autônoma.'}`
-        : `Filho(a) com ${idadeExata} anos (18–24) marcado como não estudante: o Art. 74 da Ley Nº 21.325 só autoriza dependência nessa faixa para filhos solteiros estudantes.${mercosul ? ' Se não estiver matriculado, indique protocolo próprio como Titular na Subcategoria 15 (Acordo Mercosul).' : ' Avalie protocolo autônomo.'}`;
+        ? `Com ${idadeExata} anos, pela Ley Nº 21.325 (Art. 74), filhos maiores de 24 anos só se enquadram como dependentes no SERMIG em caso de deficiência certificada.${mercosul ? ' Caso contrário, recomenda-se protocolo próprio como Titular na Subcategoria 15 (Acordo Mercosul).' : ' Recomenda-se protocolo próprio em subcategoria autônoma.'}`
+        : `Filho(a) com ${idadeExata} anos (18–24) marcado como não estudante: o Art. 74 da Ley Nº 21.325 só autoriza dependência nessa faixa para filhos solteiros estudantes (ou com deficiência certificada).${mercosul ? ' Se não estiver matriculado, indique protocolo próprio como Titular na Subcategoria 15 (Acordo Mercosul).' : ' Avalie protocolo autônomo.'}`;
 
     return {
       idadeExata,
@@ -236,7 +259,7 @@ export function classifyDependentAgeProfile(
       resumoLegal: alertaMotivo,
       alertaElegibilidade: alertaMotivo,
       fundamentosLegais: [
-        'Ley Nº 21.325 (Art. 74 — Limite etário e estudantil para dependentes)',
+        'Ley Nº 21.325 (Art. 74 — Limite etário, estudantil e deficiência para dependentes)',
         ...(mercosul ? ['Acordo de Residência Mercosul (Subcategoria 15)'] : []),
         'Decreto Supremo Nº 177/2022',
       ],
@@ -495,6 +518,25 @@ export function buildDependentDocumentPlan(
       fundamentoLegal: 'Ley Nº 21.325 Art. 74 (filhos solteiros estudantes até 24 anos)',
       comoObterInstrucoes:
         'Comprovante de matrícula vigente em instituição educacional reconhecida pelo Estado, acompanhado de declaração de estado civil solteiro e dependência econômica.',
+    });
+  }
+
+  // 5b. Dependente com deficiência certificada (Art. 74 Ley 21.325)
+  if (dep.possuiDeficiencia === true) {
+    obrigatorios.push({
+      codigo: 'DEP_LAUDO_DEFICIENCIA',
+      nomeDocumento: 'Laudo / Certificado Oficial de Deficiência (Apostilado)',
+      categoriaDoc: 'Familiares',
+      obrigatorio: true,
+      peso: 5,
+      validadeDias: 0,
+      exigeApostila: true,
+      exigeTraducao: exigeTraducaoCertidoes,
+      ordemPrioridadeEmissao: 6,
+      orgaoEmissor: 'Órgão Médico Oficial / Cartório + Apostila CNJ',
+      fundamentoLegal: 'Ley Nº 21.325 Art. 74 (enquadramento de dependente com deficiência sem limite etário)',
+      comoObterInstrucoes:
+        'Apresentar laudo médico oficial ou certificado de deficiência reconhecido, devidamente apostilado (e traduzido se fora da dispensa Mercosul).',
     });
   }
 

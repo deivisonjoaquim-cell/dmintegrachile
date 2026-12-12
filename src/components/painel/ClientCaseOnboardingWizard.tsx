@@ -76,6 +76,7 @@ interface DraftDependent {
   dataNascimento?: string;
   idade?: number;
   estudante?: boolean;
+  possuiDeficiencia?: boolean;
   nacionalidade: string;
   passaporteNumero: string;
   viajaComAmbosOsPais?: boolean;
@@ -115,9 +116,10 @@ function buildInitialDraft(
     email: initialLead?.email || '',
     whatsapp: initialLead?.whatsapp || '',
     cpf: '',
+    dataNascimento: ans?.dataNascimentoTitular || '',
     cidadeUf: initialLead?.cidadeUf || '',
     nacionalidade,
-    estadoCivil: '',
+    estadoCivil: ans?.estadoCivilTitular || '',
     profissao: '',
     escolaridade,
     origemRenda: '',
@@ -187,6 +189,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
       dataNascimento: p.dataNascimento || undefined,
       idade: p.idade,
       estudante: p.estudante,
+      possuiDeficiencia: p.possuiDeficiencia,
       nacionalidade: p.nacionalidade || 'Brasileira',
       passaporteNumero: '',
       viajaComAmbosOsPais: p.viajaComAmbosOsPais,
@@ -339,6 +342,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
         cpf: draft.cpf.trim() || matchedExisting?.cpf || '',
         email: normalizedEmail,
         whatsapp: draft.whatsapp.trim(),
+        dataNascimento: draft.dataNascimento?.trim() || matchedExisting?.dataNascimento || undefined,
         nacionalidade: draft.nacionalidade.trim() || matchedExisting?.nacionalidade || 'Brasileira',
         estadoCivil: draft.estadoCivil.trim() || matchedExisting?.estadoCivil || undefined,
         profissao: draft.profissao.trim() || matchedExisting?.profissao || undefined,
@@ -407,6 +411,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
           dataNascimento: dep.dataNascimento || undefined,
           idade: dep.idade,
           estudante: dep.estudante,
+          possuiDeficiencia: dep.possuiDeficiencia,
           nacionalidade: dep.nacionalidade,
           passaporteNumero: dep.passaporteNumero || undefined,
           viajaComAmbosOsPais: dep.viajaComAmbosOsPais,
@@ -754,13 +759,27 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                   />
                 </div>
 
-                <SmartCombobox
-                  label="Nacionalidade"
-                  value={draft.nacionalidade}
-                  onChange={(v) => patchDraft({ nacionalidade: v })}
-                  options={NACIONALIDADES_OPTIONS}
-                  placeholder="Selecionar nacionalidade..."
-                />
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                    Data de nascimento (opcional)
+                  </label>
+                  <SafeDateInput
+                    aria-label="Data de nascimento do titular"
+                    value={draft.dataNascimento || ''}
+                    onChange={(val) => patchDraft({ dataNascimento: val })}
+                    className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <SmartCombobox
+                    label="Nacionalidade"
+                    value={draft.nacionalidade}
+                    onChange={(v) => patchDraft({ nacionalidade: v })}
+                    options={NACIONALIDADES_OPTIONS}
+                    placeholder="Selecionar nacionalidade..."
+                  />
+                </div>
 
                 <div className="sm:col-span-2">
                   <SmartCombobox
@@ -915,6 +934,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                         dataNascimento: d.dataNascimento,
                         idade: d.idade,
                         estudante: d.estudante,
+                        possuiDeficiencia: d.possuiDeficiencia,
                         nacionalidade: d.nacionalidade,
                         viajaComAmbosOsPais: d.viajaComAmbosOsPais,
                         possuiGuardaUnica: d.possuiGuardaUnica,
@@ -931,6 +951,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                               <span className="text-slate-500 dark:text-slate-400 font-normal">
                                 · {d.parentesco}
                                 {depAge !== null ? ` · ${depAge} anos` : ''}
+                                {d.possuiDeficiencia ? ' · Deficiência (Art. 74)' : ''}
                                 {d.passaporteNumero ? ` · Passaporte ${d.passaporteNumero}` : ''}
                               </span>
                             </span>
@@ -960,12 +981,30 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                               </button>
                             </div>
                           </div>
-                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400">
-                            {depPlan.profile.bracketLabel} · {depPlan.obrigatorios.length} doc(s) SERMIG atribuído(s)
-                            {!depPlan.profile.elegivelComoDependente
-                              ? ' — Atenção: avaliar protocolo próprio (Mercosul 15)'
-                              : ''}
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4A5A6D] dark:text-slate-400">
+                            <span>
+                              {depPlan.profile.bracketLabel} · {depPlan.obrigatorios.length} doc(s) SERMIG atribuído(s)
+                              {!depPlan.profile.elegivelComoDependente
+                                ? ' — Atenção: avaliar protocolo próprio (Mercosul 15)'
+                                : ''}
+                            </span>
+                            {(d.parentesco === 'Filho(a)' || d.parentesco === 'Enteado(a)') && (
+                              <label className="inline-flex items-center gap-1.5 text-[#0B1F33] dark:text-slate-200 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(d.possuiDeficiencia)}
+                                  onChange={(e) =>
+                                    setDependents((prev) =>
+                                      prev.map((item) =>
+                                        item.id === d.id ? { ...item, possuiDeficiencia: e.target.checked } : item,
+                                      ),
+                                    )
+                                  }
+                                />
+                                Deficiência (Art. 74)
+                              </label>
+                            )}
+                          </div>
                         </li>
                       );
                     })}

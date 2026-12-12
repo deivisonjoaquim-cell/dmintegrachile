@@ -406,3 +406,136 @@ test('Minor dependent with unilateral judicial custody swaps travel authorizatio
     'Minor under 18 must remain exempt from criminal record certificate',
   );
 });
+
+test('Art. 79 Ley 21.325 allows Definitiva at 12 months for Subcat 01/12 and blocks direct Definitiva on Subcat 06/14', () => {
+  const fam12m = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      localizacao: 'No Chile com residência',
+      residenteSubcategoriaAtual: '01',
+      mesesResidenciaChile: 12,
+      residenteVenceEmDias: 'entre_90_e_10',
+      residenteMesesForaUltimoAno: 1,
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.equal(fam12m.situacaoResidenciaAtual, 'Residência Definitiva em análise');
+  assert.ok(fam12m.alertas.some((a) => a.includes('12 meses') && a.includes('Art. 79')));
+
+  const temp06 = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      localizacao: 'No Chile com residência',
+      residenteSubcategoriaAtual: '06',
+      mesesResidenciaChile: 24,
+      residenteVenceEmDias: 'entre_90_e_10',
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.equal(temp06.situacaoResidenciaAtual, 'Prorrogação');
+  assert.ok(temp06.alertas.some((a) => a.includes('Mudança de Subcategoria')));
+});
+
+test('Art. 50/107 tourist stay > 90 days without extension raises overstay alert and contradiction', async () => {
+  const { detectDiagnosticContradictions } = await import('./diagnosticEngine');
+  const touristOver90: DiagnosticAnswers = {
+    ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+    localizacao: 'No Chile como turista',
+    diasTuristaNoChile: 'entre_91_180',
+    jaProrrogouTurismo: false,
+    overstay: false,
+  };
+  const contradictions = detectDiagnosticContradictions(touristOver90);
+  assert.ok(contradictions.some((c) => c.codigo === 'CONT-TUR-OVERSTAY'));
+
+  const result = runDiagnosticEngine(touristOver90, SEED_VISA_CATEGORIES, SEED_VISA_REQUIREMENTS, SEED_LEGAL_SOURCES);
+  assert.ok(result.alertas.some((a) => a.includes('Art. 50') || a.includes('Art. 107') || a.includes('90 dias')));
+});
+
+test('Subcategories 12 (Ex-titular Definitiva), 14 (Negócios Múltipla Entrada) and 08 (Acordo Internacional) are scored and recommended', () => {
+  const exDef = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      nacionalidadeBrasileira: false,
+      objetivo: 'ex_titular_definitiva',
+      jaTeveResidenciaDefinitiva: true,
+      motivoPerdaDefinitiva: 'ausencia_mais_2_anos',
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.equal(exDef.recomendada?.visa.codigo, '12');
+
+  const negocios = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      nacionalidadeBrasileira: false,
+      objetivo: 'negocios_multipla_entrada',
+      possuiCartaConviteNegocios: true,
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.equal(negocios.recomendada?.visa.codigo, '14');
+
+  const acordo = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      nacionalidadeBrasileira: false,
+      objetivo: 'acordo_internacional',
+      acordoInternacionalTipo: 'working_holiday',
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.equal(acordo.recomendada?.visa.codigo, '08');
+});
+
+test('Ley 21.655 / Arts. 32/127/136 risk flags, regulated profession, minor SERMIG fee exemption and leg_dec_5852 source resolution', () => {
+  const highRisk = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      ingressoPassoNaoHabilitado: true,
+      expulsaoProibicaoIngresso: true,
+      profissaoRegulamentada: true,
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  assert.ok(highRisk.flagsRisco.some((f) => f.campo === 'ingressoPassoNaoHabilitado' && f.severidade === 'Alta'));
+  assert.ok(highRisk.flagsRisco.some((f) => f.campo === 'expulsaoProibicaoIngresso' && f.severidade === 'Alta'));
+  assert.ok(highRisk.fontesLegais.some((s) => s.id === 'leg_ley_21655'));
+  assert.ok(highRisk.fontesLegais.some((s) => s.id === 'leg_revalidacao_diplomas'));
+  assert.ok(highRisk.fontesLegais.some((s) => s.id === 'leg_dec_5852'));
+
+  // Minor fee exemption (D.S. 181/2023): 1 adult + 2 minors must pay only 1 SERMIG fee
+  const familyWithMinors = runDiagnosticEngine(
+    {
+      ...DIAGNOSTIC_TEST_PROFILES[0].answers,
+      familiaAcompanhante: true,
+      composicaoFamiliar: 'familia_com_filhos',
+      quantidadeDependentes: 2,
+      pessoasFamilia: [
+        { nome: 'Pai Titular', papel: 'Titular', parentesco: 'Titular', nacionalidadeBrasileira: true },
+        { nome: 'Filho 1', papel: 'Dependente', parentesco: 'Filho(a)', nacionalidadeBrasileira: true, idade: 8 },
+        { nome: 'Filho 2', papel: 'Dependente', parentesco: 'Filho(a)', nacionalidadeBrasileira: true, idade: 14 },
+      ],
+    },
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  const sermigItem = familyWithMinors.custosEstimados.itensDetalhados.find((i) => i.label.includes('Taxa governamental SERMIG'));
+  assert.ok(sermigItem);
+  assert.match(sermigItem.label, /1 adulto/i);
+  assert.match(sermigItem.label, /2 menor.*isento/i);
+});
+

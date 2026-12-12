@@ -332,7 +332,54 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
               <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
                 Localização: <strong className="text-[#0B1F33] dark:text-slate-100">{diagIntel.localizacaoLabel}</strong>
                 {' · '}Objetivo: <strong className="text-[#0B1F33] dark:text-slate-100">{diagIntel.objetivoLabel}</strong>
+                {lead.respostasTriagem?.estadoCivilTitular ? (
+                  <>
+                    {' · '}Estado civil:{' '}
+                    <strong className="text-[#0B1F33] dark:text-slate-100">
+                      {lead.respostasTriagem.estadoCivilTitular}
+                    </strong>
+                  </>
+                ) : null}
+                {lead.respostasTriagem?.dataNascimentoTitular ? (
+                  <>
+                    {' · '}Nasc.:{' '}
+                    <strong className="font-mono tabular-nums text-[#0B1F33] dark:text-slate-100">
+                      {formatDateBR(lead.respostasTriagem.dataNascimentoTitular)}
+                    </strong>
+                  </>
+                ) : null}
               </p>
+
+              {(Boolean(lead.respostasTriagem?.diasTuristaNoChile) ||
+                lead.respostasTriagem?.profissaoRegulamentada === true) && (
+                <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed pt-1 border-t border-[#ECE6DA] dark:border-[#1C324B] tabular-nums">
+                  {lead.respostasTriagem?.diasTuristaNoChile && (
+                    <>
+                      Turista no Chile:{' '}
+                      <strong className="text-[#0B1F33] dark:text-slate-100">
+                        {lead.respostasTriagem.diasTuristaNoChile === 'ate_74'
+                          ? 'Até 74 dias'
+                          : lead.respostasTriagem.diasTuristaNoChile === 'entre_75_90'
+                            ? '75 a 90 dias'
+                            : lead.respostasTriagem.diasTuristaNoChile === 'entre_91_180'
+                              ? '91 a 180 dias'
+                              : lead.respostasTriagem.diasTuristaNoChile === 'mais_180'
+                                ? 'Mais de 180 dias'
+                                : lead.respostasTriagem.diasTuristaNoChile}
+                        {lead.respostasTriagem.jaProrrogouTurismo ? ' (já prorrogou)' : ''}
+                      </strong>
+                    </>
+                  )}
+                  {Boolean(lead.respostasTriagem?.diasTuristaNoChile) &&
+                    lead.respostasTriagem?.profissaoRegulamentada === true &&
+                    ' · '}
+                  {lead.respostasTriagem?.profissaoRegulamentada === true && (
+                    <strong className="text-amber-800 dark:text-amber-300">
+                      Profissão regulamentada (revalidação D.F.L. 3/2006 / EUNACOM)
+                    </strong>
+                  )}
+                </p>
+              )}
 
               {diagIntel.dependentsCount > 0 && (
                 <div className="pt-1.5 border-t border-[#ECE6DA] dark:border-[#1C324B] space-y-1">

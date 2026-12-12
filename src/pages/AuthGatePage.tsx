@@ -59,6 +59,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     visaRequirements,
     legalSources,
     loginWithGoogle,
+    loginWithGoogleRedirect,
     registerClientWithEmail,
     loginWithEmail,
     sendClientPasswordReset,
@@ -66,11 +67,24 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     checkEmailVerification,
     clearAuthError,
     logout,
+    refreshUserProfile,
     refreshClientPortalAccess,
   } = useApp();
   const { isDark } = useTheme();
   const [signingIn, setSigningIn] = useState(false);
+  const [staffEmailOpen, setStaffEmailOpen] = useState(false);
+  const [staffResetMode, setStaffResetMode] = useState(false);
+  const [recheckingStaff, setRecheckingStaff] = useState(false);
   const [manualChecking, setManualChecking] = useState(false);
+  const isEmbeddedIframe =
+    typeof window !== 'undefined' &&
+    (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
   const [checkMsg, setCheckMsg] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
 
@@ -136,6 +150,32 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
       }
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleSwitchGoogleAccount = async () => {
+    setSigningIn(true);
+    setCheckMsg(null);
+    setEmailFormError(null);
+    setEmailFormSuccess(null);
+    try {
+      await logout();
+      const profile = await loginWithGoogle();
+      if (profile && (profile.role === 'admin' || profile.role === 'consultor' || profile.role === 'assistente') && profile.status === 'ativo') {
+        onNavigate('/painel');
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleRecheckStaffProfile = async () => {
+    setRecheckingStaff(true);
+    setCheckMsg(null);
+    try {
+      await refreshUserProfile();
+    } finally {
+      setRecheckingStaff(false);
     }
   };
 
@@ -673,6 +713,196 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                         {signingIn ? 'Conectando...' : 'Continuar com Google'}
                       </button>
 
+                      {mode === 'equipe' && !isEmbeddedIframe && (
+                        <button
+                          type="button"
+                          disabled={signingIn || emailFormBusy}
+                          data-testid="auth-google-redirect-btn"
+                          onClick={() => void loginWithGoogleRedirect()}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] hover:bg-slate-50 dark:hover:bg-[#1A2842] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50 transition-colors"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          Pop-up bloqueado? Entrar por redirecionamento Google
+                        </button>
+                      )}
+
+                      {mode === 'equipe' && isEmbeddedIframe && authError && authError.toLowerCase().includes('pop-up') && (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/50 rounded-lg p-3 leading-relaxed">
+                          Dica: como o sistema está em janela incorporada, libere pop-ups para este endereço ou abra a aplicação em uma nova aba do navegador para concluir o login Google.
+                        </p>
+                      )}
+
+                      {mode === 'equipe' && firebaseUser && !userProfile && (
+                        <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 space-y-2.5 text-xs text-amber-950 dark:text-amber-100">
+                          <p className="font-semibold">
+                            Sessão Google detectada ({firebaseUser.email || 'conta autenticada'}), mas o perfil da equipe ainda não foi sincronizado.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={recheckingStaff}
+                              onClick={() => void handleRecheckStaffProfile()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0B1628] text-white dark:bg-[#E5C77B] dark:text-[#070E1C] font-semibold disabled:opacity-50"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${recheckingStaff ? 'animate-spin' : ''}`} />
+                              {recheckingStaff ? 'Sincronizando...' : 'Sincronizar sessão agora'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void logout()}
+                              className="px-3 py-1.5 rounded-md border border-amber-300 dark:border-amber-700 font-semibold"
+                            >
+                              Sair desta conta
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {mode === 'equipe' && (
+                        <div className="pt-1 space-y-3">
+                          <button
+                            type="button"
+                            data-testid="staff-email-toggle-btn"
+                            onClick={() => {
+                              setStaffEmailOpen((prev) => !prev);
+                              setStaffResetMode(false);
+                              setEmailFormError(null);
+                              setEmailFormSuccess(null);
+                              clearAuthError();
+                            }}
+                            className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                          >
+                            {staffEmailOpen
+                              ? 'Ocultar entrada com e-mail e senha'
+                              : 'Entrar com e-mail e senha corporativo'}
+                          </button>
+
+                          {staffEmailOpen && !staffResetMode && (
+                            <form
+                              onSubmit={handleEmailLoginSubmit}
+                              className="space-y-3 pt-1 border-t border-[#E5E7EB] dark:border-[#1E293B]"
+                              data-testid="staff-email-login-form"
+                              noValidate
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="staff-login-email"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  E-mail corporativo
+                                </label>
+                                <input
+                                  id="staff-login-email"
+                                  data-testid="staff-login-email"
+                                  type="email"
+                                  required
+                                  autoComplete="email"
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="nome@empresa.com"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label
+                                    htmlFor="staff-login-password"
+                                    className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                  >
+                                    Senha
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStaffResetMode(true);
+                                      setEmailFormError(null);
+                                      setEmailFormSuccess(null);
+                                    }}
+                                    className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                                  >
+                                    Esqueci minha senha
+                                  </button>
+                                </div>
+                                <div className="relative">
+                                  <input
+                                    id="staff-login-password"
+                                    data-testid="staff-login-password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    required
+                                    autoComplete="current-password"
+                                    value={passwordInput}
+                                    onChange={(e) => setPasswordInput(e.target.value)}
+                                    placeholder="Digite sua senha"
+                                    className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                  >
+                                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <button
+                                type="submit"
+                                disabled={emailFormBusy || signingIn}
+                                data-testid="staff-login-submit-btn"
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                              >
+                                <LogIn className="w-4 h-4" />
+                                {emailFormBusy ? 'Entrando...' : 'Entrar no Painel da Equipe'}
+                              </button>
+                            </form>
+                          )}
+
+                          {staffEmailOpen && staffResetMode && (
+                            <form
+                              onSubmit={handlePasswordResetSubmit}
+                              className="space-y-3 pt-1 border-t border-[#E5E7EB] dark:border-[#1E293B]"
+                              noValidate
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor="staff-reset-email"
+                                  className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+                                >
+                                  E-mail da conta corporativa
+                                </label>
+                                <input
+                                  id="staff-reset-email"
+                                  type="email"
+                                  required
+                                  autoComplete="email"
+                                  value={emailInput}
+                                  onChange={(e) => setEmailInput(e.target.value)}
+                                  placeholder="nome@empresa.com"
+                                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={emailFormBusy}
+                                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
+                              >
+                                <KeyRound className="w-4 h-4" />
+                                {emailFormBusy ? 'Enviando link...' : 'Enviar link de redefinição'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setStaffResetMode(false)}
+                                className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                              >
+                                Voltar para login com senha
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
+
                       {mode === 'cliente' && (
                         <div className="space-y-4 pt-1">
                           <div className="relative flex items-center">
@@ -1099,34 +1329,104 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               </button>
             </div>
           ) : mode === 'equipe' ? (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-amber-950 dark:text-amber-100 text-sm flex items-start gap-2.5 text-left">
-                <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold">Conta sem permissão de equipe</p>
-                  <p className="text-xs mt-1 leading-relaxed">
-                    A conta <strong>{userProfile.email}</strong> está cadastrada como cliente. Se você faz parte da equipe, entre com seu e-mail corporativo autorizado ou solicite ao administrador a alteração de perfil.
-                  </p>
+            (userProfile.role === 'admin' || userProfile.role === 'consultor' || userProfile.role === 'assistente') &&
+            userProfile.status === 'ativo' ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-950 dark:text-emerald-100 text-sm flex items-start gap-2.5 text-left">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">Acesso de equipe validado</p>
+                    <p className="text-xs mt-1 leading-relaxed">
+                      Conectado como <strong>{userProfile.email}</strong> ({userProfile.role}). Redirecionando para o Painel da Equipe...
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/painel')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]"
+                  >
+                    Abrir Painel da Equipe
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSwitchGoogleAccount()}
+                    disabled={signingIn}
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D] disabled:opacity-50"
+                  >
+                    Trocar conta Google
+                  </button>
                 </div>
               </div>
-              <div className="flex flex-wrap justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/acompanhar')}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white dark:text-[#0B1523]"
-                  style={{ backgroundColor: isDark ? 'var(--color-accent)' : 'var(--color-primary)' }}
-                >
-                  Ir para Portal do Cliente
-                </button>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
-                >
-                  Trocar conta
-                </button>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-amber-950 dark:text-amber-100 text-sm flex items-start gap-2.5 text-left">
+                  <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      {userProfile.role === 'cliente'
+                        ? 'Conta sem permissão de equipe'
+                        : 'Conta de equipe aguardando ativação'}
+                    </p>
+                    <p className="text-xs leading-relaxed">
+                      {userProfile.role === 'cliente' ? (
+                        <>
+                          A conta <strong>{userProfile.email}</strong> está cadastrada com perfil <strong>cliente</strong>. Entre com o e-mail Google autorizado da equipe ou peça ao administrador para promover seu acesso em Configurações &gt; Equipe.
+                        </>
+                      ) : (
+                        <>
+                          A conta <strong>{userProfile.email}</strong> possui perfil <strong>{userProfile.role}</strong>, mas está com status <strong>{userProfile.status}</strong>. Solicite a ativação ou clique em reverificar abaixo.
+                        </>
+                      )}
+                    </p>
+                    {firebaseUser && firebaseUser.emailVerified !== true && (
+                      <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200 pt-1">
+                        Atenção: o e-mail desta conta ainda não foi verificado no Firebase Auth. Contas da equipe exigem e-mail verificado (use Login com Google ou confirme o link de verificação).
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={signingIn}
+                    onClick={() => void handleSwitchGoogleAccount()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:text-[#0B1628] disabled:opacity-50"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    {signingIn ? 'Abrindo contas...' : 'Entrar com outra conta Google'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={recheckingStaff}
+                    onClick={() => void handleRecheckStaffProfile()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${recheckingStaff ? 'animate-spin' : ''}`} />
+                    {recheckingStaff ? 'Verificando...' : 'Reverificar permissões'}
+                  </button>
+                  {userProfile.role === 'cliente' && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/acompanhar')}
+                      className="px-4 py-2 rounded-lg text-xs font-semibold text-white dark:text-[#0B1523]"
+                      style={{ backgroundColor: isDark ? 'var(--color-accent)' : 'var(--color-primary)' }}
+                    >
+                      Ir para Portal do Cliente
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
+                  >
+                    Sair
+                  </button>
+                </div>
               </div>
-            </div>
+            )
           ) : checkingAccess ? (
             <div className="py-6 text-sm text-slate-600 dark:text-slate-300 flex items-center justify-center gap-2">
               <RefreshCw className="w-4 h-4 animate-spin" />

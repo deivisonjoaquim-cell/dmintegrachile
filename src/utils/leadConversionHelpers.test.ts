@@ -225,3 +225,63 @@ test('extractDependentsFromDiagnosticAnswers preserva dependentes sem nome com d
   assert.equal(deps[0].possuiGuardaUnica, true);
   assert.equal(deps[1].nome, 'Filho(a) 2');
 });
+
+test('lead conversion preserves titular dataNascimento, estadoCivil, tourist days, regulated profession, and dependent possuiDeficiencia', () => {
+  const lead = makeLead({
+    respostasTriagem: {
+      nome: 'Dra. Carla',
+      whatsapp: '11988887777',
+      email: 'carla@example.com',
+      cidadeUf: 'SP',
+      origem: 'Site',
+      localizacao: 'No Chile como turista',
+      dataNascimentoTitular: '1988-03-14',
+      estadoCivilTitular: 'Casado(a)',
+      diasTuristaNoChile: 'ate_74',
+      jaProrrogouTurismo: false,
+      profissaoRegulamentada: true,
+      nacionalidadeBrasileira: true,
+      possuiSegundaNacionalidade: false,
+      passaporteValidadeMeses: 24,
+      vinculoFamiliarChile: false,
+      vinculoFormalizado: false,
+      objetivo: 'trabalho_formal',
+      possuiOfertaTrabalhoFormal: true,
+      possuiMatriculaReconhecida: false,
+      possuiRendaPassiva: false,
+      possuiCapitalComprovadoOrigem: false,
+      titularTemResidenciaChile: false,
+      overstay: false,
+      ordenAbandono: false,
+      rejeicaoAnterior: false,
+      antecedentesCriminais: false,
+      familiaAcompanhante: true,
+      quantidadeDependentes: 1,
+      pessoasFamilia: [
+        {
+          papel: 'Dependente',
+          nome: 'Lucas Filho',
+          parentesco: 'Filho(a)',
+          nacionalidadeBrasileira: true,
+          dataNascimento: '1997-01-10',
+          possuiDeficiencia: true,
+        },
+      ],
+      prazoPretendido: '1 a 3 meses',
+      documentosJaPossui: [],
+      lgpdAceito: true,
+      lgpdVersao: '1.0',
+    },
+  });
+
+  const payload = buildClientPayloadFromLead({ clientId: 'cli_leg', lead, modality: 'completa' });
+  assert.equal(payload.dataNascimento, '1988-03-14');
+  assert.equal(payload.estadoCivil, 'Casado(a)');
+  assert.ok((payload.observacoes || '').includes('Até 74 dias'));
+  assert.ok((payload.observacoes || '').includes('regulamentada'));
+
+  const deps = extractDependentsFromDiagnosticAnswers(lead.respostasTriagem, new Date('2026-12-12T00:00:00Z'));
+  assert.equal(deps.length, 1);
+  assert.equal(deps[0].possuiDeficiencia, true);
+});
+

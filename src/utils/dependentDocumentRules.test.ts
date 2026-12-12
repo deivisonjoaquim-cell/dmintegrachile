@@ -227,4 +227,25 @@ describe('dependentDocumentRules — classificação etária e documentos SERMIG
     assert.equal(missing.some((d) => /nascimento/i.test(d.nomeDocumento)), true);
     assert.equal(missing.some((d) => /autoriza/i.test(d.nomeDocumento)), true);
   });
+
+  it('filho adulto com deficiência (Art. 74 Ley 21.325) permanece elegível sem limite de idade e inclui laudo apostilado', () => {
+    const plan = buildDependentDocumentPlan(
+      {
+        nomeCompleto: 'Gabriel Rocha',
+        parentesco: 'Filho(a)',
+        dataNascimento: '1998-02-10',
+        possuiDeficiencia: true,
+        nacionalidade: 'Brasileira',
+      },
+      { referenceDate: REF_DATE },
+    );
+
+    assert.equal(plan.profile.idadeExata, 28);
+    assert.equal(plan.profile.bracket, 'adulto_com_deficiencia');
+    assert.equal(plan.profile.elegivelComoDependente, true);
+    assert.equal(
+      plan.obrigatorios.some((d) => d.codigo === 'DEP_LAUDO_DEFICIENCIA' && d.exigeApostila),
+      true,
+    );
+  });
 });

@@ -400,6 +400,7 @@ export interface OnboardingWizardDraft {
   email: string;
   whatsapp: string;
   cpf: string;
+  dataNascimento?: string;
   cidadeUf: string;
   nacionalidade: string;
   estadoCivil: string;

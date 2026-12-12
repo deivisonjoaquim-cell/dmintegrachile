@@ -214,22 +214,28 @@ export function resetCompletedSeedVersion(): void {
 /**
  * Quota-safe `getDoc`: serves directly from IndexedDB local cache during quota cooldown,
  * and falls back seamlessly to local cache if a live read hits `resource-exhausted` or offline.
+ * Critical auth/session reads can pass `bypassCooldown: true` so a stale local cooldown never locks login.
  */
 export async function safeGetDoc<T = DocumentData>(
   ref: DocumentReference<T>,
-  options?: { preferCache?: boolean },
+  options?: { preferCache?: boolean; bypassCooldown?: boolean },
 ): Promise<DocumentSnapshot<T>> {
-  if (options?.preferCache || isQuotaCooldownActive()) {
+  const shouldUseCooldownCache = !options?.bypassCooldown && isQuotaCooldownActive();
+  if (options?.preferCache || shouldUseCooldownCache) {
     try {
       return await getDocFromCache(ref);
     } catch {
-      if (isQuotaCooldownActive()) {
+      if (shouldUseCooldownCache) {
         throw new Error('resource-exhausted: Firestore em modo de proteção de cota (cache local indisponível para este item).');
       }
     }
   }
   try {
-    return await getDoc(ref);
+    const snap = await getDoc(ref);
+    if (options?.bypassCooldown && isQuotaCooldownActive()) {
+      clearQuotaCooldown();
+    }
+    return snap;
   } catch (err) {
     if (isQuotaExceededError(err)) {
       markQuotaExceeded(err instanceof Error ? err.message : String(err));

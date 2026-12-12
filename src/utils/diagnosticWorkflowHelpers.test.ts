@@ -213,3 +213,41 @@ test('summarizeLeadDiagnosticIntelligence and isLeadSlaBreached surface triage s
   assert.ok(intel.compactSignals.includes('2 alertas'));
   assert.deepEqual(intel.consultantReviewItems, ['Antecedentes criminais']);
 });
+
+test('validateDiagnosticStep rejects future titular birth date and pre-submit / lead intel surface tourist >90d, regulated profession & Ley 21.655 risks', () => {
+  const futureTitular = makeBaseAnswers({ dataNascimentoTitular: '2099-01-01' });
+  assert.match(validateDiagnosticStep(2, futureTitular, new Date('2026-12-12T00:00:00Z')) || '', /data de nascimento/i);
+
+  const enriched = makeBaseAnswers({
+    localizacao: 'No Chile como turista',
+    diasTuristaNoChile: 'entre_91_180',
+    jaProrrogouTurismo: false,
+    profissaoRegulamentada: true,
+    riscoConsultaConsultor: ['ingressoPassoNaoHabilitado', 'expulsaoProibicaoIngresso'],
+  });
+  const preSubmit = buildDiagnosticPreSubmitSummary(enriched, new Date('2026-12-12T00:00:00Z'));
+  assert.ok(preSubmit.alertas.some((a) => a.step === 2 && a.message.includes('acima de 90 dias')));
+  assert.ok(preSubmit.alertas.some((a) => a.step === 4 && a.message.includes('regulamentada')));
+
+  const lead: Lead = {
+    id: 'lead_leg',
+    nome: 'Dr. Bruno',
+    whatsapp: '11988887777',
+    email: 'bruno@example.com',
+    cidadeUf: 'SP',
+    origem: 'Site',
+    interesse: 'Mercosul',
+    statusFunil: 'Novo',
+    prioridade: 'Alta',
+    lgpdAceito: true,
+    lgpdVersao: '1.0',
+    lgpdData: '2026-12-12T00:00:00.000Z',
+    createdAt: '2026-12-12T00:00:00.000Z',
+    respostasTriagem: enriched,
+  };
+  const intel = summarizeLeadDiagnosticIntelligence(lead, new Date('2026-12-12T00:00:00Z'));
+  assert.ok(intel.compactSignals.includes('Prof. regulamentada'));
+  assert.ok(intel.consultantReviewItems.some((i) => /passo fronteiriço não habilitado/i.test(i)));
+  assert.ok(intel.consultantReviewItems.some((i) => /expulsão/i.test(i)));
+});
+

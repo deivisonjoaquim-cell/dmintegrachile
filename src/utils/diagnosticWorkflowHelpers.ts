@@ -47,9 +47,14 @@ export function validateDiagnosticStep(
     }
   }
 
-  if (step === 2 && answers.passaporteStatus !== 'nao_possui') {
-    if (answers.passaporteValidadeMeses < 0 || Number.isNaN(answers.passaporteValidadeMeses)) {
-      return 'Informe os meses aproximados de validade do passaporte (0 se vencido).';
+  if (step === 2) {
+    if (answers.dataNascimentoTitular && !isValidIsoPastOrTodayDate(answers.dataNascimentoTitular, referenceDate)) {
+      return 'A data de nascimento do titular informada é inválida ou futura.';
+    }
+    if (answers.passaporteStatus !== 'nao_possui') {
+      if (answers.passaporteValidadeMeses < 0 || Number.isNaN(answers.passaporteValidadeMeses)) {
+        return 'Informe os meses aproximados de validade do passaporte (0 se vencido).';
+      }
     }
   }
 
@@ -226,6 +231,9 @@ const OBJETIVO_LABELS: Record<DiagnosticObjective, string> = {
   humanitario: 'Acolhimento humanitário / Refúgio',
   temporada: 'Trabalho sazonal / Temporada',
   dependente_titular: 'Acompanhar familiar titular',
+  ex_titular_definitiva: 'Ex-titular de Residência Definitiva (Cód. 12)',
+  negocios_multipla_entrada: 'Negócios de Múltipla Entrada (Cód. 14)',
+  acordo_internacional: 'Acordo Internacional / Working Holiday (Cód. 08)',
 };
 
 export interface DiagnosticPreSubmitAlert {
@@ -308,6 +316,24 @@ export function buildDiagnosticPreSubmitSummary(
       step: 5,
       tone: 'warning',
       message: `Residência em 3º país nos últimos 5 anos${thirdCountryNames ? ` (${thirdCountryNames})` : ''}: pode exigir antecedentes criminais apostilados desse país.`,
+    });
+  }
+  if (answers.profissaoRegulamentada === true) {
+    alertas.push({
+      step: 4,
+      tone: 'info',
+      message: 'Profissão regulamentada sinalizada: incluiremos orientação de revalidação de diploma (D.F.L. 3/2006 / Universidad de Chile / EUNACOM).',
+    });
+  }
+  if (
+    answers.localizacao === 'No Chile como turista' &&
+    (answers.diasTuristaNoChile === 'mais_180' ||
+      (answers.diasTuristaNoChile === 'entre_91_180' && answers.jaProrrogouTurismo !== true))
+  ) {
+    alertas.push({
+      step: 2,
+      tone: 'warning',
+      message: 'Tempo de turista acima de 90 dias (Art. 50 Ley 21.325): revisar prorrogação única ou eventual regularização de multa (Art. 107).',
     });
   }
   if (
@@ -458,7 +484,12 @@ export function summarizeLeadDiagnosticIntelligence(
   }
 
   const CONSULTANT_RISK_LABELS: Record<string, string> = {
+    overstay: 'Excesso de prazo / estadia irregular (Overstay)',
+    ordenAbandono: 'Notificação ou Orden de Abandono',
+    rejeicaoAnterior: 'Rejeição anterior de visto no SERMIG',
     antecedentesCriminais: 'Antecedentes criminais',
+    ingressoPassoNaoHabilitado: 'Ingresso por passo fronteiriço não habilitado (Art. 32/127)',
+    expulsaoProibicaoIngresso: 'Ordem de expulsão ou proibição de ingresso',
     estadiaIrregular: 'Estadia irregular / multa PDI',
     entradaNaoHabilitada: 'Entrada fora de passo habilitado',
     ordemExpulsao: 'Ordem de expulsão / restrição',
@@ -481,6 +512,9 @@ export function summarizeLeadDiagnosticIntelligence(
         ? `${dependentsCount} dep. (${minorsCount} menor)`
         : `${dependentsCount} dep.`,
     );
+  }
+  if (answers?.profissaoRegulamentada) {
+    compactSignals.push('Prof. regulamentada');
   }
   if (extraDocsCount > 0) {
     compactSignals.push(`${extraDocsCount} ${extraDocsCount > 1 ? 'docs extras' : 'doc extra'}`);

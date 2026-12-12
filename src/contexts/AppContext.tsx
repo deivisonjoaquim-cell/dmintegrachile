@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -151,6 +153,7 @@ interface AppContextValue {
   syncingOffline: boolean;
   lastSyncFeedback: string | null;
   loginWithGoogle: () => Promise<UserProfile | null>;
+  loginWithGoogleRedirect: () => Promise<void>;
   registerClientWithEmail: (input: {
     nome: string;
     email: string;
@@ -185,15 +188,20 @@ function mapFirebaseAuthErrorPT(err: unknown): string {
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code || '')
       : '';
-  const msg = `${code} ${err instanceof Error ? err.message : String(err)}`;
+  const rawMessage = err instanceof Error ? err.message : String(err || '');
+  const msg = `${code} ${rawMessage}`.toLowerCase();
   if (msg.includes('popup-closed-by-user') || msg.includes('cancelled-popup-request')) {
-    return 'Login cancelado antes da conclusão. Clique novamente para escolher sua conta Google.';
+    return 'A janela de login do Google foi fechada antes de concluir. Clique novamente para escolher sua conta Google.';
   }
   if (msg.includes('popup-blocked')) {
-    return 'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site e tente novamente.';
+    return 'O navegador bloqueou a janela de login do Google. Libere pop-ups para este site (ícone na barra de endereço) ou use a opção de entrada alternativa abaixo.';
   }
   if (msg.includes('unauthorized-domain')) {
-    return 'Este domínio ainda não está autorizado no Firebase Authentication. Verifique a lista de domínios autorizados.';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    return `O domínio atual${host ? ` (${host})` : ''} não está autorizado no Firebase Authentication. Adicione este domínio em Firebase Console > Authentication > Settings > Authorized domains.`;
+  }
+  if (msg.includes('operation-not-supported-in-this-environment')) {
+    return 'Este ambiente bloqueou o armazenamento exigido pelo login Google (cookies/pop-up). Abra o site em uma aba normal do navegador ou habilite cookies de terceiros.';
   }
   if (msg.includes('user-disabled')) {
     return 'Esta conta Google foi desativada no Firebase Authentication. Entre em contato com o administrador.';
@@ -204,10 +212,17 @@ function mapFirebaseAuthErrorPT(err: unknown): string {
   if (msg.includes('operation-not-allowed')) {
     return 'O provedor Google Sign-In não está habilitado no projeto Firebase. Ative-o no console do Firebase Authentication.';
   }
-  if (msg.includes('network-request-failed')) {
-    return 'Falha de conexão ao autenticar. Verifique sua internet e tente novamente.';
+  if (msg.includes('network-request-failed') || msg.includes('unavailable') || msg.includes('client is offline')) {
+    return 'Falha de conexão ao autenticar com o Firebase. Verifique sua internet e tente novamente.';
   }
-  return 'Não foi possível concluir o login com Google. Tente novamente.';
+  if (msg.includes('resource-exhausted') || msg.includes('quota')) {
+    return 'Limite temporário de leituras do banco atingido. Aguarde alguns instantes e clique em tentar novamente.';
+  }
+  if (msg.includes('permission-denied') || msg.includes('insufficient permissions')) {
+    return 'Permissão recusada ao sincronizar seu perfil no Firestore. Confirme se o e-mail Google está ativo na equipe e tente novamente.';
+  }
+  const shortCode = code ? ` (${code})` : '';
+  return `Não foi possível concluir o login com Google${shortCode}. Tente novamente ou use o acesso alternativo.`;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -541,12 +556,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const inFlightSyncRef = React.useRef<Map<string, Promise<UserProfile>>>(new Map());
   const authSyncSeqRef = React.useRef(0);
 
+  const triggerBackgroundAdminSeeds = useCallback(() => {
+    void runIdempotentSeedsIfAdmin('admin')
+      .then((seededChanges) => {
+        if (seededChanges) {
+          void refreshPublicDataWithStatus({ force: true }).catch(() => undefined);
+        }
+      })
+      .catch(() => undefined);
+  }, [refreshPublicDataWithStatus]);
+
   const runUserDocumentSync = useCallback(async (fbUser: User): Promise<UserProfile> => {
     const normalizedEmail = (fbUser.email || '').trim().toLowerCase();
 
     // Garante token JWT atualizado no SDK antes de qualquer leitura/gravação no Firestore,
-    // eliminando erros de permissão pós-login e a necessidade de "Sincronizar permissões".
-    await fbUser.getIdToken(true).catch(() => undefined);
+    // com limite de tempo para nunca travar a tela de login em redes instáveis.
+    await Promise.race([
+      fbUser.getIdToken(true).catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 8000)),
+    ]);
 
     const isEmailVerified = fbUser.emailVerified === true;
     let isAdminEmail = isEmailVerified && isPrimaryAdminEmail(normalizedEmail);
@@ -555,10 +583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clearAdminVerificationCache();
       const adminCheck = await verifyAndEnsureAdminAccess(fbUser, { force: true });
       if (adminCheck.authorized && adminCheck.profile) {
-        const seededChanges = await runIdempotentSeedsIfAdmin('admin');
-        if (seededChanges) {
-          await refreshPublicDataWithStatus({ force: true });
-        }
+        triggerBackgroundAdminSeeds();
         return adminCheck.profile;
       }
     }
@@ -566,14 +591,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!isAdminEmail && isEmailVerified) {
       try {
         const token = await fbUser.getIdToken();
-        const resp = await fetch('/api/auth/check-admin', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const contentType = resp.headers.get('content-type') || '';
-        if (resp.ok && contentType.includes('application/json')) {
-          const json = (await resp.json()) as { isAdminEmail?: boolean };
-          isAdminEmail = Boolean(json.isAdminEmail);
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
+        try {
+          const resp = await fetch('/api/auth/check-admin', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller?.signal,
+          });
+          const contentType = resp.headers.get('content-type') || '';
+          if (resp.ok && contentType.includes('application/json')) {
+            const json = (await resp.json()) as { isAdminEmail?: boolean };
+            isAdminEmail = Boolean(json.isAdminEmail);
+          }
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       } catch {
         // ignore if offline or static hosting without /api proxy
@@ -581,7 +613,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const userRef = doc(db, 'users', fbUser.uid);
-    const snap = await safeGetDoc(userRef);
+    let existingUserData: Partial<UserProfile> | null = null;
+    try {
+      const snap = await safeGetDoc(userRef, { bypassCooldown: true });
+      existingUserData = snap.exists() ? (snap.data() as Partial<UserProfile>) : null;
+    } catch (err) {
+      if (!isAdminEmail) {
+        throw err;
+      }
+      existingUserData = null;
+    }
     const now = new Date().toISOString();
 
     const resolved = resolveUserProfileFromFirestoreData({
@@ -591,29 +632,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       photoURL: fbUser.photoURL,
       authProvider: resolveAuthProviderFromFirebaseUser(fbUser),
       isAdminEmail,
-      existingData: snap.exists() ? (snap.data() as Partial<UserProfile>) : null,
+      existingData: existingUserData,
       nowIso: now,
     });
 
     let profile = resolved.profile;
     if (resolved.needsCreate) {
-      await setDoc(userRef, sanitizeFirestoreData(profile));
+      try {
+        await setDoc(userRef, sanitizeFirestoreData(profile));
+      } catch (err) {
+        if (!isAdminEmail) throw err;
+      }
     } else if (resolved.needsAdminRepair) {
-      await setDoc(userRef, sanitizeFirestoreData(profile), { merge: true });
+      try {
+        await setDoc(userRef, sanitizeFirestoreData(profile), { merge: true });
+      } catch (err) {
+        if (!isAdminEmail) throw err;
+      }
     }
 
     if (profile.role === 'admin' && profile.status === 'ativo') {
-      const seededChanges = await runIdempotentSeedsIfAdmin('admin');
-      if (seededChanges) {
-        await refreshPublicDataWithStatus({ force: true });
-      }
+      triggerBackgroundAdminSeeds();
     } else if (profile.role === 'cliente') {
       // Força sincronização completa de users/{uid}.clientId, status='ativo' e clients/{id}.userId
       // durante o próprio login antes de liberar o Portal do Cliente.
       profile = await linkGoogleUserToClientOrLead(profile, { force: true });
     }
     return profile;
-  }, [refreshPublicDataWithStatus]);
+  }, [triggerBackgroundAdminSeeds]);
 
   const syncUserDocument = useCallback(
     (fbUser: User): Promise<UserProfile> => {
@@ -1083,6 +1129,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         void refreshPublicData();
       });
     }
+    // Processa eventual retorno de signInWithRedirect (usado como fallback sem pop-up)
+    void getRedirectResult(auth).catch((err) => {
+      const msg = mapFirebaseAuthErrorPT(err);
+      setAuthError(msg);
+      reportAppError(err, { source: 'auth-google-redirect-result' });
+    });
+
     const unsub = onAuthStateChanged(auth, async (user) => {
       const seq = ++authSyncSeqRef.current;
       setFirebaseUser(user);
@@ -1102,24 +1155,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       setNeedsEmailVerification(false);
-      setAuthLoading(true);
+      // Evita recolocar a tela inteira em loading quando o mesmo usuário já está sincronizado em memória
+      if (userProfileRef.current?.uid !== user.uid) {
+        setAuthLoading(true);
+      }
       try {
         const p = await syncUserDocument(user);
-        if (seq !== authSyncSeqRef.current) return;
+        if (auth.currentUser?.uid !== user.uid) return;
         setUserProfile(p);
         if (p.role === 'cliente') {
           await syncClientPortalState(p);
         }
-        if (seq === authSyncSeqRef.current) {
-          setAuthError(null);
-        }
+        setAuthError(null);
       } catch (err) {
         if (seq !== authSyncSeqRef.current) return;
         const msg = mapFirebaseAuthErrorPT(err);
         setAuthError(msg);
         reportAppError(err, { source: 'auth-state-sync', path: `users/${user.uid}` });
       } finally {
-        if (seq === authSyncSeqRef.current) {
+        if (seq === authSyncSeqRef.current || auth.currentUser?.uid === user.uid) {
           setAuthLoading(false);
         }
       }
@@ -1134,25 +1188,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(createDevE2eFirebaseUser() as unknown as User);
       setUserProfile(profile);
       setNeedsEmailVerification(false);
+      setAuthLoading(false);
       return profile;
     }
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      const seq = ++authSyncSeqRef.current;
+      authSyncSeqRef.current += 1;
       attemptedClientLinkKeysRef.current.clear();
       setPortalLinkAttemptExhausted(false);
       setNeedsEmailVerification(false);
+      setFirebaseUser(result.user);
       setAuthLoading(true);
       const profile = await syncUserDocument(result.user);
-      if (seq === authSyncSeqRef.current) {
+      if (auth.currentUser?.uid === result.user.uid) {
         setUserProfile(profile);
+        setAuthError(null);
       }
       if (profile.role === 'cliente') {
         await syncClientPortalState(profile);
       }
-      if (seq === authSyncSeqRef.current) {
-        setAuthLoading(false);
-      }
+      setAuthLoading(false);
       return profile;
     } catch (err) {
       setAuthLoading(false);
@@ -1162,6 +1217,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return null;
     }
   }, [syncUserDocument, syncClientPortalState]);
+
+  const loginWithGoogleRedirect = useCallback(async (): Promise<void> => {
+    setAuthError(null);
+    if (import.meta.env.DEV && isDevE2eActive()) {
+      const profile = getDevE2eAuthProfile();
+      setFirebaseUser(createDevE2eFirebaseUser() as unknown as User);
+      setUserProfile(profile);
+      setNeedsEmailVerification(false);
+      setAuthLoading(false);
+      return;
+    }
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const msg = mapFirebaseAuthErrorPT(err);
+      setAuthError(msg);
+      reportAppError(err, { source: 'auth-google-redirect' });
+    }
+  }, []);
 
   const registerClientWithEmail = useCallback(
     async (input: {
@@ -1230,17 +1304,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setPortalLinkAttemptExhausted(false);
 
         setNeedsEmailVerification(false);
+        setFirebaseUser(result.user);
         setAuthLoading(true);
         const profile = await syncUserDocument(result.user);
-        if (seq === authSyncSeqRef.current) {
+        if (auth.currentUser?.uid === result.user.uid) {
           setUserProfile(profile);
+          setAuthError(null);
         }
         if (profile.role === 'cliente') {
           await syncClientPortalState(profile);
         }
-        if (seq === authSyncSeqRef.current) {
-          setAuthLoading(false);
-        }
+        setAuthLoading(false);
         return { ok: true, needsVerification: false, profile };
       } catch (err) {
         setAuthLoading(false);
@@ -1420,6 +1494,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncingOffline,
         lastSyncFeedback,
         loginWithGoogle,
+        loginWithGoogleRedirect,
         registerClientWithEmail,
         loginWithEmail,
         sendClientPasswordReset,

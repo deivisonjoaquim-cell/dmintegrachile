@@ -424,6 +424,7 @@
         "dataNascimento": { "type": "string", "maxLength": 40 },
         "idade": { "type": "number" },
         "estudante": { "type": "boolean" },
+        "possuiDeficiencia": { "type": "boolean" },
         "nacionalidade": { "type": "string", "maxLength": 80 },
         "cpf": { "type": "string", "maxLength": 20 },
         "passaporteNumero": { "type": "string", "maxLength": 60 },

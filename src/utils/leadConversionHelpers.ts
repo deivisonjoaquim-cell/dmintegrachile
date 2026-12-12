@@ -174,6 +174,7 @@ export interface ExtractedDiagnosticDependent {
   dataNascimento?: string;
   idade?: number;
   estudante?: boolean;
+  possuiDeficiencia?: boolean;
   nacionalidade: string;
   viajaComAmbosOsPais?: boolean;
   possuiGuardaUnica?: boolean;
@@ -206,6 +207,7 @@ export function extractDependentsFromDiagnosticAnswers(
       ...(p.dataNascimento ? { dataNascimento: p.dataNascimento } : {}),
       ...(computedAge !== null ? { idade: computedAge } : {}),
       ...(p.estudante !== undefined ? { estudante: p.estudante } : {}),
+      ...(p.possuiDeficiencia !== undefined ? { possuiDeficiencia: p.possuiDeficiencia } : {}),
       nacionalidade,
       ...(p.viajaComAmbosOsPais !== undefined ? { viajaComAmbosOsPais: p.viajaComAmbosOsPais } : {}),
       ...(p.possuiGuardaUnica !== undefined ? { possuiGuardaUnica: p.possuiGuardaUnica } : {}),
@@ -238,6 +240,19 @@ export function buildDiagnosticNotesForClient(lead: Lead): string | undefined {
   const ans = lead.respostasTriagem;
   if (ans?.localizacao) {
     parts.push(`Localização na triagem: ${ans.localizacao}`);
+  }
+  if (ans?.diasTuristaNoChile) {
+    const touristLabelMap: Record<string, string> = {
+      ate_74: 'Até 74 dias',
+      entre_75_90: '75 a 90 dias',
+      entre_91_180: '91 a 180 dias',
+      mais_180: 'Mais de 180 dias',
+    };
+    const touristLabel = touristLabelMap[ans.diasTuristaNoChile] || ans.diasTuristaNoChile;
+    parts.push(`Tempo como turista no Chile (Art. 50): ${touristLabel}${ans.jaProrrogouTurismo ? ' (já prorrogou)' : ''}`);
+  }
+  if (ans?.profissaoRegulamentada) {
+    parts.push('Profissão regulamentada no Chile: Sim (planejar revalidação D.F.L. 3/2006 / EUNACOM / MINEDUC)');
   }
   if (ans?.morouOutroPaisUltimos5Anos) {
     parts.push(
@@ -296,6 +311,8 @@ export function buildClientPayloadFromLead(params: {
       : undefined;
 
   const safeObservacoes = buildDiagnosticNotesForClient(lead);
+  const safeDataNascimento = ans?.dataNascimentoTitular?.trim().slice(0, 30) || undefined;
+  const safeEstadoCivil = ans?.estadoCivilTitular?.trim().slice(0, 60) || undefined;
 
   const payload: Client = {
     id: clientId,
@@ -303,6 +320,8 @@ export function buildClientPayloadFromLead(params: {
     cpf: '',
     email: safeEmail,
     whatsapp: safeWhatsapp,
+    ...(safeDataNascimento ? { dataNascimento: safeDataNascimento } : {}),
+    ...(safeEstadoCivil ? { estadoCivil: safeEstadoCivil } : {}),
     nacionalidade: safeNacionalidade,
     ...(safeEscolaridade ? { escolaridade: safeEscolaridade } : {}),
     ...(safeEndereco ? { enderecoCompleto: safeEndereco } : {}),

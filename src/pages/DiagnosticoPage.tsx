@@ -183,6 +183,8 @@ const INITIAL_ANSWERS: DiagnosticAnswers = {
   ordenAbandono: null,
   rejeicaoAnterior: null,
   antecedentesCriminais: null,
+  ingressoPassoNaoHabilitado: null,
+  expulsaoProibicaoIngresso: null,
   riscoConsultaConsultor: [],
   familiaAcompanhante: false,
   quantidadeDependentes: 0,
@@ -1098,6 +1100,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
       const sanitizedAnswersForAi = {
         localizacao: answers.localizacao,
         faixaEtaria: answers.faixaEtaria,
+        dataNascimentoTitular: answers.dataNascimentoTitular,
+        estadoCivilTitular: answers.estadoCivilTitular,
+        diasTuristaNoChile: answers.diasTuristaNoChile,
+        jaProrrogouTurismo: answers.jaProrrogouTurismo,
         mesesResidenciaChile: answers.mesesResidenciaChile,
         residenteSubcategoriaAtual: answers.residenteSubcategoriaAtual,
         residenteVenceEmDias: answers.residenteVenceEmDias,
@@ -1121,10 +1127,17 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
         faixaRendaMensalUsd: answers.faixaRendaMensalUsd,
         possuiCapitalComprovadoOrigem: answers.possuiCapitalComprovadoOrigem,
         investimentoAcima500kUsd: answers.investimentoAcima500kUsd,
+        profissaoRegulamentada: answers.profissaoRegulamentada,
+        jaTeveResidenciaDefinitiva: answers.jaTeveResidenciaDefinitiva,
+        motivoPerdaDefinitiva: answers.motivoPerdaDefinitiva,
+        possuiCartaConviteNegocios: answers.possuiCartaConviteNegocios,
+        acordoInternacionalTipo: answers.acordoInternacionalTipo,
         overstay: answers.overstay,
         ordenAbandono: answers.ordenAbandono,
         rejeicaoAnterior: answers.rejeicaoAnterior,
         antecedentesCriminais: answers.antecedentesCriminais,
+        ingressoPassoNaoHabilitado: answers.ingressoPassoNaoHabilitado,
+        expulsaoProibicaoIngresso: answers.expulsaoProibicaoIngresso,
         riscoConsultaConsultor: answers.riscoConsultaConsultor,
         familiaAcompanhante: answers.familiaAcompanhante,
         quantidadeDependentes: answers.quantidadeDependentes,
@@ -1933,7 +1946,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                         />
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                          Menos de 24 meses: Prorrogação · 24 meses ou mais: análise de Residência Definitiva.
+                          12 meses (Subcats. 01/12 ou vínculo chileno — Art. 79) ou 24 meses (regra geral): análise de Residência Definitiva.
                         </p>
                       </div>
 
@@ -1959,7 +1972,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                         </select>
                       </div>
 
-                      {(answers.mesesResidenciaChile ?? 0) >= 24 && (
+                      {(answers.mesesResidenciaChile ?? 0) >= 12 && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-fora">
                             Meses fora do Chile nos últimos 12 meses
@@ -1974,10 +1987,81 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                             className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                           />
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                            Art. 79 da Ley chilena Nº 21.325: ausências longas podem exigir mais tempo de residência antes da Definitiva.
+                            Art. 79 da Ley chilena Nº 21.325: ausências acima de 2 meses (regra 12m) ou 6 meses (regra 24m) podem exigir prazo maior.
                           </p>
                         </div>
                       )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Controle de Permanência Transitória (Turista no Chile — Art. 50 / Art. 107 Ley 21.325) */}
+                {answers.localizacao === 'No Chile como turista' && (
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30] space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Controle de Permanência Transitória (Art. 50 / Art. 107 Ley Nº 21.325)
+                      </p>
+                      <ContextualHelp
+                        title="Regra dos 90 dias + prorrogação"
+                        text="Turistas têm até 90 dias corridos no Chile. Antes do vencimento, é possível solicitar prorrogação única de +90 dias no SERMIG (taxa aproximada USD 100). Ultrapassar o prazo sem prorrogação gera multa administrativa (Art. 107)."
+                        sourceLabel={legalSourceText('leg_ley_21325')}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-dias-turista">
+                          Há quantos dias está no Chile nesta entrada?
+                        </label>
+                        <select
+                          id="diag-dias-turista"
+                          value={answers.diasTuristaNoChile || ''}
+                          onChange={(e) =>
+                            updateAnswers({
+                              diasTuristaNoChile: (e.target.value || undefined) as DiagnosticAnswers['diasTuristaNoChile'],
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                        >
+                          <option value="">Selecione a faixa de dias...</option>
+                          <option value="ate_74">Até 74 dias (dentro do prazo regular)</option>
+                          <option value="entre_75_90">75 a 90 dias (janela de prorrogação Art. 50)</option>
+                          <option value="entre_91_180">91 a 180 dias (exige prorrogação ou atenção a multa)</option>
+                          <option value="mais_180">Mais de 180 dias (irregularidade / Art. 107)</option>
+                        </select>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          Prazo inicial de Permanência Transitória: 90 dias (máximo 180 dias com prorrogação).
+                        </p>
+                      </div>
+                      <div className="flex flex-col justify-between">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-prorrog-tur">
+                          Já solicitou prorrogação de turismo (+90 dias)?
+                        </label>
+                        <select
+                          id="diag-prorrog-tur"
+                          value={
+                            answers.jaProrrogouTurismo === true
+                              ? 'sim'
+                              : answers.jaProrrogouTurismo === false
+                                ? 'nao'
+                                : ''
+                          }
+                          onChange={(e) =>
+                            updateAnswers({
+                              jaProrrogouTurismo:
+                                e.target.value === 'sim' ? true : e.target.value === 'nao' ? false : null,
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                        >
+                          <option value="">Selecione...</option>
+                          <option value="nao">Não solicitei prorrogação</option>
+                          <option value="sim">Sim, já prorroguei (+90 dias)</option>
+                        </select>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          Identifica urgência de saída, prorrogação ou cálculo de multa.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1993,20 +2077,71 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   />
                 )}
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-faixa-etaria">
-                    Faixa etária do solicitante
-                  </label>
-                  <select
-                    id="diag-faixa-etaria"
-                    value={answers.faixaEtaria || 'maior_18'}
-                    onChange={(e) => updateAnswers({ faixaEtaria: e.target.value as DiagnosticAnswers['faixaEtaria'] })}
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
-                  >
-                    <option value="maior_18">Maior de 18 anos</option>
-                    <option value="menor_18_com_pais">Menor de 18 anos acompanhado dos pais</option>
-                    <option value="menor_18_desacompanhado">Menor de 18 anos desacompanhado</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-nasc-titular">
+                      Data de nascimento (opcional)
+                    </label>
+                    <SafeDateInput
+                      id="diag-nasc-titular"
+                      value={answers.dataNascimentoTitular || ''}
+                      onChange={(val) => {
+                        const calcAge = calculateDependentAge({ dataNascimento: val });
+                        const nextPatch: Partial<DiagnosticAnswers> = { dataNascimentoTitular: val || undefined };
+                        if (calcAge !== null) {
+                          if (calcAge < 18 && answers.faixaEtaria === 'maior_18') {
+                            nextPatch.faixaEtaria = 'menor_18_com_pais';
+                          } else if (calcAge >= 18 && answers.faixaEtaria !== 'maior_18') {
+                            nextPatch.faixaEtaria = 'maior_18';
+                          }
+                        }
+                        updateAnswers(nextPatch);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm font-mono tabular-nums bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                    />
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      Define isenção de taxa SERMIG (&lt;18 anos) e antecedentes.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-faixa-etaria">
+                      Faixa etária do solicitante
+                    </label>
+                    <select
+                      id="diag-faixa-etaria"
+                      value={answers.faixaEtaria || 'maior_18'}
+                      onChange={(e) => updateAnswers({ faixaEtaria: e.target.value as DiagnosticAnswers['faixaEtaria'] })}
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                    >
+                      <option value="maior_18">Maior de 18 anos</option>
+                      <option value="menor_18_com_pais">Menor de 18 anos acompanhado dos pais</option>
+                      <option value="menor_18_desacompanhado">Menor de 18 anos desacompanhado</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-estado-civil">
+                      Estado civil (opcional)
+                    </label>
+                    <select
+                      id="diag-estado-civil"
+                      value={answers.estadoCivilTitular || ''}
+                      onChange={(e) =>
+                        updateAnswers({
+                          estadoCivilTitular: (e.target.value || undefined) as DiagnosticAnswers['estadoCivilTitular'],
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                    >
+                      <option value="">Prefiro não informar</option>
+                      <option value="Solteiro(a)">Solteiro(a)</option>
+                      <option value="Casado(a)">Casado(a)</option>
+                      <option value="União Estável / AUC">União Estável / AUC</option>
+                      <option value="Divorciado(a)">Divorciado(a)</option>
+                      <option value="Viúvo(a)">Viúvo(a)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <BooleanChoice
@@ -2206,6 +2341,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     <option value="humanitario">Preciso de acolhimento por razões humanitárias</option>
                     <option value="temporada">Trabalhar em temporada específica no Chile</option>
                     <option value="dependente_titular">Vou acompanhar um familiar que já tem visto ou residência</option>
+                    <option value="ex_titular_definitiva">Já tive Residência Definitiva no Chile e quero recuperar (Cód. 12)</option>
+                    <option value="negocios_multipla_entrada">Viagens frequentes de negócios ao Chile — Múltipla Entrada (Cód. 14)</option>
+                    <option value="acordo_internacional">Acordo Internacional específico — Working Holiday / Aliança do Pacífico (Cód. 08)</option>
                   </select>
                 </div>
 
@@ -2390,17 +2528,92 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   />
                 )}
 
+                {answers.objetivo === 'ex_titular_definitiva' && (
+                  <div className="space-y-3">
+                    <BooleanChoice
+                      label="Você possui registro ou certificado da antiga Residência Definitiva chilena (ou Cédula/RUT anterior)?"
+                      value={answers.jaTeveResidenciaDefinitiva ?? null}
+                      onChange={(val) => updateAnswers({ jaTeveResidenciaDefinitiva: val })}
+                      helpTitle="Subcategoria 12 — Ex-titulares de Definitiva (D.S. Nº 177/2022)"
+                      helpText="Destinada a estrangeiros que já possuíram Residência Definitiva no Chile (revogada tacitamente por ausência superior a 2 anos fora do país, Art. 83 Ley 21.325) e retornam com possibilidade de Definitiva em 12 meses (Art. 79)."
+                      sourceLabel={legalSourceText('leg_dec_177_2022')}
+                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-motivo-perda">
+                        Motivo da perda da Residência Definitiva anterior
+                      </label>
+                      <select
+                        id="diag-motivo-perda"
+                        value={answers.motivoPerdaDefinitiva || ''}
+                        onChange={(e) =>
+                          updateAnswers({
+                            motivoPerdaDefinitiva: (e.target.value || undefined) as DiagnosticAnswers['motivoPerdaDefinitiva'],
+                          })
+                        }
+                        className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                      >
+                        <option value="">Selecione o motivo...</option>
+                        <option value="ausencia_mais_2_anos">Ausência superior a 2 anos fora do Chile (revogação tácita Art. 83)</option>
+                        <option value="renuncia">Renúncia voluntária</option>
+                        <option value="revogacao">Revogação administrativa pelo SERMIG</option>
+                        <option value="outro">Outro / não tenho certeza</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {answers.objetivo === 'negocios_multipla_entrada' && (
+                  <BooleanChoice
+                    label="Possui carta-convite de empresa chilena ou vínculo corporativo para viagens frequentes de negócios?"
+                    value={answers.possuiCartaConviteNegocios ?? null}
+                    onChange={(val) => updateAnswers({ possuiCartaConviteNegocios: val })}
+                    helpTitle="Subcategoria 14 — Negócios de Múltipla Entrada (D.S. Nº 177/2022)"
+                    helpText="Permite múltiplas entradas de curta duração (até 90 dias por viagem) para executivos e diretores sem fixar domicílio no Chile. Atenção: esta subcategoria não conduz à Residência Definitiva."
+                    sourceLabel={legalSourceText('leg_dec_177_2022')}
+                  />
+                )}
+
+                {answers.objetivo === 'acordo_internacional' && (
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/70 dark:bg-[#111C30]/70 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="diag-acordo-tipo">
+                        Qual acordo internacional se aplica ao seu caso?
+                      </label>
+                      <ContextualHelp
+                        title="Subcategoria 08 — Acordos Internacionais"
+                        text="Para brasileiros, o Acordo Mercosul usa a Subcategoria 15 própria. A Subcategoria 08 atende acordos bilaterais específicos (como Working Holiday ou Aliança do Pacífico para segunda nacionalidade elegível)."
+                        sourceLabel={legalSourceText('leg_dec_177_2022')}
+                      />
+                    </div>
+                    <select
+                      id="diag-acordo-tipo"
+                      value={answers.acordoInternacionalTipo || ''}
+                      onChange={(e) =>
+                        updateAnswers({
+                          acordoInternacionalTipo: (e.target.value || undefined) as DiagnosticAnswers['acordoInternacionalTipo'],
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
+                    >
+                      <option value="">Selecione o acordo...</option>
+                      <option value="working_holiday">Working Holiday (jovens 18–30/35 anos conforme tratado)</option>
+                      <option value="alianca_pacifico">Aliança do Pacífico (Colômbia, México, Peru)</option>
+                      <option value="outro_bilateral">Outro acordo bilateral ou de reciprocidade</option>
+                    </select>
+                  </div>
+                )}
+
                 {/* Perfil complementar opcional para enriquecer o plano de ação */}
                 <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
                   <div>
                     <p className="text-xs font-bold text-[#0B1628] dark:text-white">
-                      Perfil complementar (opcional — refina recomendações práticas)
+                      Perfil complementar (opcional — refina recomendações práticas e revalidação)
                     </p>
                     <p className="text-[11px] text-[#475569] dark:text-slate-400">
-                      Ajuda a personalizar orientações de trabalho remoto, revalidação de diploma e planejamento financeiro no Chile.
+                      Ajuda a personalizar orientações de trabalho remoto, revalidação de diploma (D.F.L. Nº 3/2006 / EUNACOM) e planejamento financeiro no Chile.
                     </p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-modalidade-trabalho">
                         Modalidade de trabalho / renda
@@ -2443,6 +2656,32 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       </select>
                     </div>
                     <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-prof-reg">
+                        Profissão regulamentada?
+                      </label>
+                      <select
+                        id="diag-prof-reg"
+                        value={
+                          answers.profissaoRegulamentada === true
+                            ? 'sim'
+                            : answers.profissaoRegulamentada === false
+                              ? 'nao'
+                              : ''
+                        }
+                        onChange={(e) =>
+                          updateAnswers({
+                            profissaoRegulamentada:
+                              e.target.value === 'sim' ? true : e.target.value === 'nao' ? false : null,
+                          })
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="">Não informado</option>
+                        <option value="nao">Não / área livre</option>
+                        <option value="sim">Sim (Saúde, Direito, Eng., Arq.)</option>
+                      </select>
+                    </div>
+                    <div>
                       <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-reserva">
                         Reserva inicial estimada (USD)
                       </label>
@@ -2463,6 +2702,11 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       </select>
                     </div>
                   </div>
+                  {answers.profissaoRegulamentada === true && (
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-2 leading-relaxed">
+                      <strong>Revalidação de título no Chile (D.F.L. Nº 3/2006 · Univ. de Chile / MINEDUC):</strong> o visto autoriza residir e trabalhar, mas profissões regulamentadas (como Medicina via EUNACOM, Direito, Odontologia, Psicologia e Engenharia) exigem apostilamento de diploma, histórico e ementas ainda no Brasil.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -2512,6 +2756,20 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       helpTitle: 'Exigência legal de antecedentes',
                       helpText:
                         'O Acordo Internacional Mercosul e a legislação chilena (Ley Nº 21.325) exigem apresentação de antecedentes criminais da Polícia Federal brasileira apostilados sem anotações impeditivas.',
+                    },
+                    {
+                      key: 'ingressoPassoNaoHabilitado' as RiskFieldKey,
+                      label: 'Já entrou no Chile por passo fronteiriço não habilitado ou sem registro oficial da PDI?',
+                      helpTitle: 'Art. 32 nº 3 / Art. 127 / Ley Nº 21.655',
+                      helpText:
+                        'O ingresso clandestino ou sem controle migratório da PDI constitui proibição imperativa de ingresso e causal de expulsão sob a Ley Nº 21.325 e Ley Nº 21.655/2024, exigindo análise jurídica individual antes de qualquer protocolo.',
+                    },
+                    {
+                      key: 'expulsaoProibicaoIngresso' as RiskFieldKey,
+                      label: 'Já sofreu decreto de expulsão ou possui proibição vigente de ingresso no Chile?',
+                      helpTitle: 'Arts. 32, 127 e 136 da Ley Nº 21.325',
+                      helpText:
+                        'Medidas de expulsão administrativa ou judicial geram bloqueio temporário de ingresso (de 3 a 25 anos conforme o caso) e impedem concessão automática de residência até regularização ou revogação formal.',
                     },
                   ] as const
                 ).map((item) => {
@@ -2709,6 +2967,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                 dataNascimento: p.dataNascimento,
                                 idade: p.idade,
                                 estudante: p.estudante,
+                                possuiDeficiencia: p.possuiDeficiencia,
                                 nacionalidade:
                                   p.nacionalidade?.trim() || (p.nacionalidadeBrasileira ? 'Brasileira' : 'Estrangeira'),
                                 viajaComAmbosOsPais: p.viajaComAmbosOsPais,
@@ -2720,6 +2979,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                         const depProfile = depPlan?.profile || null;
                         const showStudentToggle = isDep && isChildRelationship(p.parentesco) && depAge !== null && depAge >= 18 && depAge <= 24;
                         const showMinorToggle = isDep && depAge !== null && depAge < 18;
+                        const showDisabilityToggle = isDep && isChildRelationship(p.parentesco);
 
                         return (
                           <div
@@ -2826,7 +3086,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                               </div>
                             </div>
 
-                            {isDep && (depProfile || showStudentToggle || showMinorToggle) && (
+                            {isDep && (depProfile || showStudentToggle || showMinorToggle || showDisabilityToggle) && (
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-[#1E2E47] text-[11px]">
                                 <span
                                   className={
@@ -2838,10 +3098,12 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                   {depAge !== null ? `${depAge} anos · ` : 'Informe a data de nascimento para regras etárias · '}
                                   {depProfile?.bracketLabel}
                                   {depProfile?.bracket === 'menor_18'
-                                    ? ' — Isento de Antecedentes PF · incluir histórico escolar e vacinação se aplicável'
-                                    : depProfile && !depProfile.elegivelComoDependente
-                                      ? ' — Recomendado protocolo próprio (Mercosul 15)'
-                                      : ''}
+                                    ? ' — Isento de taxa SERMIG (D.S. 181/2023) e de Antecedentes PF'
+                                    : depProfile?.bracket === 'adulto_com_deficiencia'
+                                      ? ' — Elegível sem limite de idade (Art. 74 Ley 21.325 · incluir laudo apostilado)'
+                                      : depProfile && !depProfile.elegivelComoDependente
+                                        ? ' — Recomendado protocolo próprio (Mercosul 15)'
+                                        : ''}
                                 </span>
                                 <div className="flex flex-wrap items-center gap-3">
                                   {showStudentToggle && (
@@ -2852,6 +3114,16 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                                         onChange={(e) => updateFamilyMember(idx, { estudante: e.target.checked })}
                                       />
                                       Estudante 18–24 anos (Art. 74 Ley 21.325)
+                                    </label>
+                                  )}
+                                  {showDisabilityToggle && (
+                                    <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(p.possuiDeficiencia)}
+                                        onChange={(e) => updateFamilyMember(idx, { possuiDeficiencia: e.target.checked })}
+                                      />
+                                      Pessoa com deficiência (Art. 74 — sem limite de idade)
                                     </label>
                                   )}
                                   {showMinorToggle && (
@@ -3346,11 +3618,15 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
               {step < 6 ? (
                 <motion.button
+                  key="diag-next-step-btn"
                   type="button"
                   data-testid="diag-next-step-btn"
                   whileHover={{ y: -1, scale: 1.01 }}
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => void handleNext()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void handleNext();
+                  }}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-sm font-semibold text-white shadow-[0_6px_16px_rgba(7,14,28,0.16)] transition-colors"
                 >
                   Avançar para Etapa {step + 1}
@@ -3358,6 +3634,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 </motion.button>
               ) : (
                 <motion.button
+                  key="diag-submit-btn"
                   type="submit"
                   data-testid="diag-submit-btn"
                   whileHover={{ y: -1, scale: 1.01 }}

@@ -69,6 +69,7 @@ interface DependentDraft {
   passaporteNumero: string;
   passaporteValidade: string;
   estudante: boolean;
+  possuiDeficiencia: boolean;
   viajaComAmbosOsPais: boolean;
   possuiGuardaUnica: boolean;
   observacoes: string;
@@ -83,6 +84,7 @@ function createEmptyDraft(defaultNationality = 'Brasileira'): DependentDraft {
     passaporteNumero: '',
     passaporteValidade: '',
     estudante: false,
+    possuiDeficiencia: false,
     viajaComAmbosOsPais: true,
     possuiGuardaUnica: false,
     observacoes: '',
@@ -99,6 +101,7 @@ function draftFromDependent(dep: Dependent, defaultNationality = 'Brasileira'): 
     passaporteNumero: dep.passaporteNumero || '',
     passaporteValidade: normalizeDateInputValue(dep.passaporteValidade),
     estudante: Boolean(dep.estudante),
+    possuiDeficiencia: Boolean(dep.possuiDeficiencia),
     viajaComAmbosOsPais: dep.viajaComAmbosOsPais ?? true,
     possuiGuardaUnica: Boolean(dep.possuiGuardaUnica),
     observacoes: dep.observacoes || '',
@@ -140,6 +143,7 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
         parentesco: draft.parentesco,
         dataNascimento: draft.dataNascimento || undefined,
         estudante: draft.estudante,
+        possuiDeficiencia: draft.possuiDeficiencia,
         nacionalidade: draft.nacionalidade,
         viajaComAmbosOsPais: draft.viajaComAmbosOsPais,
         possuiGuardaUnica: draft.possuiGuardaUnica,
@@ -152,6 +156,7 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
   const draftIsChild = isChildRelationship(draft.parentesco);
   const showMinorOptions = draftAge !== null && draftAge < 18;
   const showStudentOption = draftIsChild && (draftAge === null || (draftAge >= 18 && draftAge <= 24));
+  const showDisabilityOption = draftIsChild;
 
   const notify = (kind: 'success' | 'error', text: string) => {
     setLocalNotice({ kind, text });
@@ -226,6 +231,7 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
         dataNascimento: isoBirth || undefined,
         idade: computedAge !== null ? computedAge : existingDep?.idade,
         estudante: showStudentOption ? Boolean(draft.estudante) : false,
+        possuiDeficiencia: showDisabilityOption ? Boolean(draft.possuiDeficiencia) : false,
         nacionalidade: draft.nacionalidade.trim() || defaultNationality || 'Brasileira',
         passaporteNumero: draft.passaporteNumero.trim().toUpperCase() || undefined,
         passaporteValidade: normalizeDateInputValue(draft.passaporteValidade) || undefined,
@@ -510,7 +516,7 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
           </div>
 
           {/* Condições legais dinâmicas conforme idade */}
-          {(showMinorOptions || showStudentOption) && (
+          {(showMinorOptions || showStudentOption || showDisabilityOption) && (
             <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1 text-xs text-[#0B1628] dark:text-slate-200">
               {showMinorOptions && (
                 <>
@@ -556,6 +562,18 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
                     className="rounded border-slate-300 dark:border-slate-600"
                   />
                   <span>Filho(a) solteiro(a) estudante (18–24 anos · Art. 74 Ley 21.325)</span>
+                </label>
+              )}
+              {showDisabilityOption && (
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="dep-input-deficiencia"
+                    checked={draft.possuiDeficiencia}
+                    onChange={(e) => setDraft((p) => ({ ...p, possuiDeficiencia: e.target.checked }))}
+                    className="rounded border-slate-300 dark:border-slate-600"
+                  />
+                  <span>Pessoa com deficiência (Art. 74 Ley 21.325 — sem limite de idade)</span>
                 </label>
               )}
             </div>
@@ -699,13 +717,14 @@ export const DependentManagerSection: React.FC<DependentManagerSectionProps> = (
                     <p className="text-xs text-[#334155] dark:text-slate-300">
                       {plan.profile.isentoAntecedentes ? (
                         <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                          Isento de Antecedentes Criminais (&lt; 18 anos)
+                          Isento de taxa SERMIG (D.S. 181/2023) e de Antecedentes (&lt; 18 anos)
                         </span>
                       ) : (
                         <span className="font-medium">
                           Exige Antecedentes PF apostilados (validade 60 dias)
                         </span>
                       )}
+                      {dep.possuiDeficiencia ? ' · Deficiência (Art. 74 sem limite etário)' : ''}
                       {' · '}
                       <span className="font-mono tabular-nums">
                         {plan.obrigatorios.length} doc(s) obrigatório(s)
