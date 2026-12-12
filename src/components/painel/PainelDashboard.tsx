@@ -69,6 +69,7 @@ import { ChatQuickSnippetsBar } from './ChatQuickSnippetsBar';
 import { PainelFunnelPerformanceSummary } from './PainelFunnelPerformanceSummary';
 import { PainelLembretesVencimento } from './PainelLembretesVencimento';
 import { computeLeadSlaAlerts } from '../../utils/strategicUpgradesEngine';
+import { findOrphanedConvertedLeads } from '../../utils/leadConversionHelpers';
 import {
   buildConsolidatedDashboardSignals,
   buildTeamDailyFocusItems,
@@ -389,11 +390,17 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
     [leads],
   );
 
+  const orphanedClosedLeadsCount = useMemo(
+    () => findOrphanedConvertedLeads(leads, clients).length,
+    [leads, clients],
+  );
+
   const dailyFocusItems = useMemo(
     () =>
       buildTeamDailyFocusItems({
         isAssistente,
         criticalUrgenciesCount: dailySummary.criticalUrgenciesCount,
+        orphanedClosedLeadsCount,
         unreadChatCount: unreadChatTotal,
         docsToReviewCount: pendingDocsReview.length,
         slaBreachedLeadsCount: leadSlaBreachedCount,
@@ -405,6 +412,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
     [
       isAssistente,
       dailySummary.criticalUrgenciesCount,
+      orphanedClosedLeadsCount,
       unreadChatTotal,
       pendingDocsReview.length,
       leadSlaBreachedCount,

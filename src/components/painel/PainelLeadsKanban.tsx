@@ -25,6 +25,7 @@ import {
 import type { Client, Lead, UserRole } from '../../types/domain';
 import { formatDateBR } from '../../utils/formatters';
 import { hasActiveLinkedClient } from '../../utils/leadConversionHelpers';
+import { summarizeLeadDiagnosticIntelligence } from '../../utils/diagnosticWorkflowHelpers';
 import {
   FUNIL_STAGES,
   computeLeadUrgency,
@@ -466,6 +467,14 @@ export const PainelLeadsKanban: React.FC<PainelLeadsKanbanProps> = ({
           <p className="text-slate-600 dark:text-slate-300 leading-snug line-clamp-2 break-words" title={l.subcategoriaSugerida || l.interesse}>
             {l.subcategoriaSugerida || l.interesse || 'Enquadramento em análise'}
           </p>
+          {(() => {
+            const intel = summarizeLeadDiagnosticIntelligence(l);
+            return intel.compactSignals.length > 0 ? (
+              <p className="text-[11px] font-medium text-[#0F3D91] dark:text-[#60A5FA] tabular-nums leading-snug truncate">
+                {intel.compactSignals.join(' · ')}
+              </p>
+            ) : null;
+          })()}
 
           {(urgency.slaOverdue || urgency.hasConsultantRisk) && (
             <p className="inline-flex items-start gap-1 font-semibold text-[#C82333] dark:text-red-400 tabular-nums max-w-full leading-snug">
@@ -710,17 +719,17 @@ export const PainelLeadsKanban: React.FC<PainelLeadsKanbanProps> = ({
 
       {/* Ponte para o Funil Unificado de 5 Marcos */}
       <div className="px-4 py-2 bg-slate-50/80 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-slate-300">
+        <div className="flex flex-wrap items-center gap-2 text-slate-600 dark:text-slate-300 tabular-nums">
           <span className="font-bold text-slate-800 dark:text-slate-100">Marcos de Conversão:</span>
-          <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold tabular-nums">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
             1. Diagnóstico ({stageCounts.Novo + stageCounts.Contatado + stageCounts['Diagnóstico Agendado']})
           </span>
-          <span className="text-slate-400">→</span>
-          <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold tabular-nums">
+          <span className="text-slate-400" aria-hidden="true">→</span>
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
             2. Proposta ({stageCounts['Orçamento Enviado']})
           </span>
-          <span className="text-slate-400">→</span>
-          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold tabular-nums">
+          <span className="text-slate-400" aria-hidden="true">→</span>
+          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
             3–5. Documentação / Trâmite / Finalização ({stageCounts.Fechado} convertido(s))
           </span>
         </div>

@@ -306,7 +306,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   const [rulesLoaded, setRulesLoaded] = useState(false);
   const [draftRules, setDraftRules] = useState<DiagnosticRuleVersion>(() => ({
     ...activeDiagnosticRules,
-    versao: `${activeDiagnosticRules.versao}-edicao`,
+    versao: `${activeDiagnosticRules.versao.replace(/(?:-edicao)+$/i, '')}-edicao`,
     resumoMudanca: '',
     regras: activeDiagnosticRules.regras.map((r) => ({ ...r })),
   }));
@@ -343,7 +343,7 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
   useEffect(() => {
     setDraftRules({
       ...activeDiagnosticRules,
-      versao: `${activeDiagnosticRules.versao}-edicao`,
+      versao: `${activeDiagnosticRules.versao.replace(/(?:-edicao)+$/i, '')}-edicao`,
       resumoMudanca: '',
       regras: activeDiagnosticRules.regras.map((r) => ({ ...r })),
     });

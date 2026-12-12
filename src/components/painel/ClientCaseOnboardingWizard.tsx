@@ -44,6 +44,17 @@ import {
   type OnboardingWizardDraft,
 } from '../../utils/panelFieldCatalog';
 import { SelectableChipsField, SmartCombobox } from './SmartFieldControls';
+import { SafeDateInput } from '../shared/SafeDateInput';
+import {
+  buildDependentDocumentPlan,
+  calculateDependentAge,
+} from '../../utils/dependentDocumentRules';
+import {
+  buildDiagnosticNotesForClient,
+  extractDependentsFromDiagnosticAnswers,
+  resolveVisaCategoryForLead,
+} from '../../utils/leadConversionHelpers';
+import { summarizeLeadDiagnosticIntelligence } from '../../utils/diagnosticWorkflowHelpers';
 
 export interface ClientCaseOnboardingWizardProps {
   open: boolean;
@@ -76,18 +87,28 @@ function buildInitialDraft(
   userProfile: UserProfile,
   initialLead?: Lead | null,
 ): OnboardingWizardDraft {
-  const defaultVisa =
-    visaCategories.find(
-      (v) =>
-        initialLead?.subcategoriaSugerida &&
-        (v.nomePortugues.toLowerCase().includes(initialLead.subcategoriaSugerida.toLowerCase()) ||
-          v.codigo.toLowerCase().includes(initialLead.subcategoriaSugerida.toLowerCase())),
-    ) ||
-    visaCategories.find((v) => v.codigo.toLowerCase().includes('mercosur') || v.nomePortugues.toLowerCase().includes('mercosul')) ||
-    visaCategories[0];
+  const defaultVisa = initialLead
+    ? resolveVisaCategoryForLead(initialLead, visaCategories)
+    : visaCategories.find(
+        (v) => v.codigo === '15' || v.nomePortugues.toLowerCase().includes('mercosul'),
+      ) || visaCategories[0];
 
   const nome = initialLead?.nome || '';
   const tipoServico: Case['tipoServico'] = 'Residência Temporal';
+  const ans = initialLead?.respostasTriagem;
+  const nacionalidade =
+    ans?.nacionalidadeBrasileira === false
+      ? ans.segundaNacionalidadeQual?.trim() || 'Estrangeira'
+      : 'Brasileira';
+  const escolaridadeMap: Record<string, string> = {
+    medio_tecnico: 'Ensino Médio / Técnico',
+    superior: 'Ensino Superior Completo',
+    pos_mestrado_doutorado: 'Pós-graduação / Mestrado / Doutorado',
+  };
+  const escolaridade =
+    ans?.escolaridadeNivel && escolaridadeMap[ans.escolaridadeNivel]
+      ? escolaridadeMap[ans.escolaridadeNivel]
+      : '';
 
   return {
     nomeCompleto: nome,
@@ -95,10 +116,10 @@ function buildInitialDraft(
     whatsapp: initialLead?.whatsapp || '',
     cpf: '',
     cidadeUf: initialLead?.cidadeUf || '',
-    nacionalidade: 'Brasileira',
+    nacionalidade,
     estadoCivil: '',
     profissao: '',
-    escolaridade: '',
+    escolaridade,
     origemRenda: '',
     objetivoChile: initialLead?.interesse || 'Morar e trabalhar no Chile (Acordo Mercosul)',
     preferenciaContato: 'WhatsApp',
@@ -136,6 +157,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
   const [dependents, setDependents] = useState<DraftDependent[]>([]);
   const [depName, setDepName] = useState('');
   const [depParentesco, setDepParentesco] = useState<Dependent['parentesco']>('Cônjuge');
+  const [depBirthDate, setDepBirthDate] = useState('');
   const [depNac, setDepNac] = useState('Brasileira');
   const [depPassport, setDepPassport] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -156,34 +178,24 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
     setDraft(buildInitialDraft(visaCategories, userProfile, initialLead));
     setManualTitleEdited(false);
 
-    const familyDeps: DraftDependent[] = (initialLead?.respostasTriagem?.pessoasFamilia || [])
-      .filter((p) => p.papel === 'Dependente' && (p.nome || '').trim())
-      .map((p) => ({
-        id: makeId('dep'),
-        nomeCompleto: p.nome.trim(),
-        parentesco:
-          (p.parentesco || '').includes('Cônjuge')
-            ? 'Cônjuge'
-            : (p.parentesco || '').includes('Companheir')
-              ? 'Companheiro(a)'
-              : (p.parentesco || '').includes('Filho')
-                ? 'Filho(a)'
-                : (p.parentesco || '').includes('Entead')
-                  ? 'Enteado(a)'
-                  : (p.parentesco || '').includes('Pai') || (p.parentesco || '').includes('Mãe')
-                    ? 'Pai/Mãe'
-                    : 'Outro',
-        dataNascimento: p.dataNascimento || undefined,
-        idade: p.idade,
-        estudante: p.estudante,
-        nacionalidade: p.nacionalidade?.trim() || (p.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira'),
-        passaporteNumero: '',
-        viajaComAmbosOsPais: p.viajaComAmbosOsPais,
-        possuiGuardaUnica: p.possuiGuardaUnica,
-      }));
+    const familyDeps: DraftDependent[] = extractDependentsFromDiagnosticAnswers(
+      initialLead?.respostasTriagem,
+    ).map((p) => ({
+      id: makeId('dep'),
+      nomeCompleto: p.nome,
+      parentesco: p.parentesco,
+      dataNascimento: p.dataNascimento || undefined,
+      idade: p.idade,
+      estudante: p.estudante,
+      nacionalidade: p.nacionalidade || 'Brasileira',
+      passaporteNumero: '',
+      viajaComAmbosOsPais: p.viajaComAmbosOsPais,
+      possuiGuardaUnica: p.possuiGuardaUnica,
+    }));
     setDependents(familyDeps);
     setDepName('');
     setDepParentesco('Cônjuge');
+    setDepBirthDate('');
     setDepNac('Brasileira');
     setDepPassport('');
     setErrors({});
@@ -249,6 +261,11 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
     });
   };
 
+  const leadDiagIntel = useMemo(
+    () => (initialLead ? summarizeLeadDiagnosticIntelligence(initialLead) : null),
+    [initialLead],
+  );
+
   if (!open) return null;
 
   const canReleasePortal = role === 'admin' || role === 'consultor';
@@ -262,17 +279,21 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
 
   const handleAddDependent = () => {
     if (!depName.trim()) return;
+    const computedAge = calculateDependentAge({ dataNascimento: depBirthDate });
     setDependents((prev) => [
       ...prev,
       {
         id: makeId('dep'),
         nomeCompleto: depName.trim(),
         parentesco: depParentesco,
+        dataNascimento: depBirthDate || undefined,
+        idade: computedAge ?? undefined,
         nacionalidade: depNac.trim() || 'Brasileira',
         passaporteNumero: depPassport.trim(),
       },
     ]);
     setDepName('');
+    setDepBirthDate('');
     setDepPassport('');
   };
 
@@ -341,6 +362,9 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
         lgpdAceito: initialLead?.lgpdAceito ?? matchedExisting?.lgpdAceito,
         lgpdAceitoEm: initialLead?.lgpdData ?? matchedExisting?.lgpdAceitoEm,
         lgpdVersao: initialLead?.lgpdVersao ?? matchedExisting?.lgpdVersao,
+        observacoes:
+          matchedExisting?.observacoes ||
+          (initialLead ? buildDiagnosticNotesForClient(initialLead) : undefined),
         documentosExtrasPlanejados:
           matchedExisting?.documentosExtrasPlanejados && matchedExisting.documentosExtrasPlanejados.length > 0
             ? matchedExisting.documentosExtrasPlanejados
@@ -604,6 +628,41 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
             </div>
           )}
 
+          {initialLead && leadDiagIntel?.hasDiagnostic && (
+            <div
+              data-testid="wizard-diagnostic-carryover"
+              className="px-3.5 py-2.5 rounded-xl border border-[#DDD6C7] dark:border-[#243B56] bg-[#FAF9F6] dark:bg-[#0B192B] text-xs space-y-1"
+            >
+              <p className="font-semibold text-[#0B1F33] dark:text-slate-100">
+                Dados importados do Diagnóstico
+                {typeof initialLead.notaViabilidade === 'number' ? (
+                  <span className="font-mono tabular-nums text-[#0F3D91] dark:text-[#60A5FA]">
+                    {' '}· Viabilidade {Math.round(initialLead.notaViabilidade)}/100
+                  </span>
+                ) : null}
+              </p>
+              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed tabular-nums">
+                Rota sugerida: <strong>{initialLead.subcategoriaSugerida || selectedVisa?.nomePortugues || 'A definir'}</strong>
+                {' · '}Dependentes importados: <strong>{dependents.length}</strong>
+                {leadDiagIntel.extraDocsCount > 0 ? (
+                  <>
+                    {' · '}Plano de legalização: <strong>{leadDiagIntel.extraDocsCount} doc(s) extra(s)</strong>
+                  </>
+                ) : null}
+                {leadDiagIntel.thirdCountryResidency ? (
+                  <>
+                    {' · '}3º país (5 anos): <strong>{leadDiagIntel.thirdCountryNames || 'Sim'}</strong>
+                  </>
+                ) : null}
+              </p>
+              {leadDiagIntel.riskFlags.length > 0 && (
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  Alertas da triagem: {leadDiagIntel.riskFlags.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+
           {step === 1 && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -785,22 +844,24 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                   <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
                     Validade do Passaporte
                   </label>
-                  <input
-                    type="date"
+                  <SafeDateInput
+                    aria-label="Validade do Passaporte"
                     value={draft.passaporteValidade}
-                    onChange={(e) => patchDraft({ passaporteValidade: e.target.value })}
+                    onChange={(val) => patchDraft({ passaporteValidade: val })}
                     className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                   />
                 </div>
               </div>
 
-              {/* Dependentes rápidos */}
+              {/* Dependentes rápidos com Data de Nascimento e Regras Etárias SERMIG */}
               <div className="pt-3 border-t border-[#ECE6DA] dark:border-[#1C324B] space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">
                     Dependentes / Família ({dependents.length})
                   </p>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Opcional</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Data de nascimento define automaticamente o checklist SERMIG (Art. 74 Ley 21.325)
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -809,7 +870,7 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                     value={depName}
                     onChange={(e) => setDepName(e.target.value)}
                     placeholder="Nome do dependente..."
-                    className="sm:col-span-5 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100"
+                    className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100"
                   />
                   <select
                     aria-label="Parentesco do dependente"
@@ -823,12 +884,12 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="text"
-                    value={depPassport}
-                    onChange={(e) => setDepPassport(e.target.value)}
-                    placeholder="Passaporte (opc.)"
-                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 font-mono"
+                  <SafeDateInput
+                    aria-label="Data de nascimento do dependente"
+                    title="Data de nascimento do dependente"
+                    value={depBirthDate}
+                    onChange={(val) => setDepBirthDate(val)}
+                    className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] text-xs bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                   />
                   <button
                     type="button"
@@ -843,28 +904,71 @@ export const ClientCaseOnboardingWizard: React.FC<ClientCaseOnboardingWizardProp
 
                 {dependents.length > 0 && (
                   <ul className="divide-y divide-[#ECE6DA] dark:divide-[#1C324B] border border-[#E5DFD2] dark:border-[#1C324B] rounded-xl overflow-hidden">
-                    {dependents.map((d) => (
-                      <li
-                        key={d.id}
-                        className="px-3 py-2 flex items-center justify-between gap-2 text-xs bg-[#FAF9F6] dark:bg-[#0B192B]"
-                      >
-                        <span className="truncate text-[#0B1F33] dark:text-slate-100 font-medium">
-                          {d.nomeCompleto}{' '}
-                          <span className="text-slate-500 dark:text-slate-400 font-normal">
-                            · {d.parentesco}
-                            {d.passaporteNumero ? ` · Passaporte ${d.passaporteNumero}` : ''}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setDependents((prev) => prev.filter((item) => item.id !== d.id))}
-                          aria-label={`Remover ${d.nomeCompleto}`}
-                          className="p-1 text-slate-400 hover:text-red-600"
+                    {dependents.map((d) => {
+                      const depAge = calculateDependentAge({
+                        dataNascimento: d.dataNascimento,
+                        idade: d.idade,
+                      });
+                      const depPlan = buildDependentDocumentPlan({
+                        nomeCompleto: d.nomeCompleto,
+                        parentesco: d.parentesco,
+                        dataNascimento: d.dataNascimento,
+                        idade: d.idade,
+                        estudante: d.estudante,
+                        nacionalidade: d.nacionalidade,
+                        viajaComAmbosOsPais: d.viajaComAmbosOsPais,
+                        possuiGuardaUnica: d.possuiGuardaUnica,
+                      });
+
+                      return (
+                        <li
+                          key={d.id}
+                          className="px-3 py-2.5 space-y-1.5 text-xs bg-[#FAF9F6] dark:bg-[#0B192B]"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </li>
-                    ))}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="truncate text-[#0B1F33] dark:text-slate-100 font-medium">
+                              {d.nomeCompleto}{' '}
+                              <span className="text-slate-500 dark:text-slate-400 font-normal">
+                                · {d.parentesco}
+                                {depAge !== null ? ` · ${depAge} anos` : ''}
+                                {d.passaporteNumero ? ` · Passaporte ${d.passaporteNumero}` : ''}
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <SafeDateInput
+                                aria-label={`Data de nascimento de ${d.nomeCompleto}`}
+                                value={d.dataNascimento || ''}
+                                onChange={(val) => {
+                                  const nextAge = calculateDependentAge({ dataNascimento: val });
+                                  setDependents((prev) =>
+                                    prev.map((item) =>
+                                      item.id === d.id
+                                        ? { ...item, dataNascimento: val || undefined, idade: nextAge ?? undefined }
+                                        : item,
+                                    ),
+                                  );
+                                }}
+                                className="w-36 px-2 py-1 rounded-md border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0D1422] text-[11px] text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setDependents((prev) => prev.filter((item) => item.id !== d.id))}
+                                aria-label={`Remover ${d.nomeCompleto}`}
+                                className="p-1 text-slate-400 hover:text-red-600"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400">
+                            {depPlan.profile.bracketLabel} · {depPlan.obrigatorios.length} doc(s) SERMIG atribuído(s)
+                            {!depPlan.profile.elegivelComoDependente
+                              ? ' — Atenção: avaliar protocolo próprio (Mercosul 15)'
+                              : ''}
+                          </p>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

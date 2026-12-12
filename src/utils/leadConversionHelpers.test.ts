@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Client, Lead } from '../types/domain';
+import type { Client, Lead, VisaCategory } from '../types/domain';
 import {
   buildClientPayloadFromLead,
+  extractDependentsFromDiagnosticAnswers,
   findMatchingClientForLead,
   findOrphanedConvertedLeads,
   hasActiveLinkedClient,
+  resolveVisaCategoryForLead,
   shouldAutoConvertOnStageChange,
 } from './leadConversionHelpers';
 
@@ -92,7 +94,7 @@ test('prioriza cliente ativo sobre arquivado e encontra match por telefone norma
   assert.equal(findMatchingClientForLead(lead, [archived, active])?.id, 'cli_active');
 });
 
-test('buildClientPayloadFromLead garante limites estritos do firestore.rules', () => {
+test('buildClientPayloadFromLead garante limites estritos do firestore.rules e preserva dados do diagnóstico', () => {
   const longText = 'X'.repeat(500);
   const lead = makeLead({
     nome: 'A',
@@ -100,6 +102,42 @@ test('buildClientPayloadFromLead garante limites estritos do firestore.rules', (
     interesse: longText,
     cidadeUf: longText,
     lgpdVersao: 'v'.repeat(80),
+    notaViabilidade: 88,
+    subcategoriaSugerida: '15 - Acordo Mercosul',
+    flagsRisco: ['Passaporte com validade curta'],
+    respostasTriagem: {
+      nome: 'Maria',
+      whatsapp: '11988887777',
+      email: 'maria@example.com',
+      cidadeUf: 'SP',
+      origem: 'Site',
+      localizacao: 'No Brasil',
+      nacionalidadeBrasileira: false,
+      possuiSegundaNacionalidade: true,
+      segundaNacionalidadeQual: 'Portuguesa',
+      passaporteValidadeMeses: 24,
+      vinculoFamiliarChile: false,
+      vinculoFormalizado: false,
+      objetivo: 'explorar',
+      possuiOfertaTrabalhoFormal: false,
+      possuiMatriculaReconhecida: false,
+      possuiRendaPassiva: false,
+      possuiCapitalComprovadoOrigem: false,
+      titularTemResidenciaChile: false,
+      escolaridadeNivel: 'pos_mestrado_doutorado',
+      overstay: false,
+      ordenAbandono: false,
+      rejeicaoAnterior: false,
+      antecedentesCriminais: false,
+      morouOutroPaisUltimos5Anos: true,
+      outrosPaisesResidencia: 'Espanha',
+      familiaAcompanhante: false,
+      quantidadeDependentes: 0,
+      prazoPretendido: '1 a 3 meses',
+      documentosJaPossui: [],
+      lgpdAceito: true,
+      lgpdVersao: '1.0',
+    },
   });
   const payload = buildClientPayloadFromLead({
     clientId: 'cli_test',
@@ -108,8 +146,82 @@ test('buildClientPayloadFromLead garante limites estritos do firestore.rules', (
   });
   assert.ok(payload.nomeCompleto.length >= 2 && payload.nomeCompleto.length <= 200);
   assert.equal(payload.email, 'maria@example.com');
+  assert.equal(payload.nacionalidade, 'Portuguesa');
+  assert.equal(payload.escolaridade, 'Pós-graduação / Mestrado / Doutorado');
+  assert.ok((payload.observacoes || '').includes('Espanha'));
+  assert.ok((payload.observacoes || '').includes('Passaporte com validade curta'));
   assert.ok((payload.objetivoChile || '').length <= 200);
   assert.ok((payload.enderecoCompleto || '').length <= 300);
   assert.ok((payload.lgpdVersao || '').length <= 30);
   assert.equal(payload.arquivado, false);
+});
+
+test('resolveVisaCategoryForLead encontra categoria por código prefixo, texto "Subcategoria XX" ou nome', () => {
+  const categories = [
+    { id: 'v1', codigo: '02', nomePortugues: 'Atividades Lícitas Remuneradas', nomeEspanhol: 'Actividades Lícitas Remuneradas' },
+    { id: 'v2', codigo: '15', nomePortugues: 'Acordo Mercosul', nomeEspanhol: 'Acuerdo Mercosur' },
+  ] as VisaCategory[];
+
+  assert.equal(
+    resolveVisaCategoryForLead(makeLead({ subcategoriaSugerida: 'Subcategoria 02 — Trabalho' }), categories)?.id,
+    'v1',
+  );
+  assert.equal(
+    resolveVisaCategoryForLead(makeLead({ subcategoriaSugerida: 'Acordo Mercosul (Brasileiros)' }), categories)?.id,
+    'v2',
+  );
+});
+
+test('extractDependentsFromDiagnosticAnswers preserva dependentes sem nome com data de nascimento e faixa etária', () => {
+  const deps = extractDependentsFromDiagnosticAnswers(
+    {
+      nome: 'Titular',
+      whatsapp: '11988887777',
+      email: 't@example.com',
+      cidadeUf: 'SP',
+      origem: 'Site',
+      localizacao: 'No Brasil',
+      nacionalidadeBrasileira: true,
+      possuiSegundaNacionalidade: false,
+      passaporteValidadeMeses: 24,
+      vinculoFamiliarChile: false,
+      vinculoFormalizado: false,
+      objetivo: 'explorar',
+      possuiOfertaTrabalhoFormal: false,
+      possuiMatriculaReconhecida: false,
+      possuiRendaPassiva: false,
+      possuiCapitalComprovadoOrigem: false,
+      titularTemResidenciaChile: false,
+      overstay: false,
+      ordenAbandono: false,
+      rejeicaoAnterior: false,
+      antecedentesCriminais: false,
+      familiaAcompanhante: true,
+      quantidadeDependentes: 2,
+      pessoasFamilia: [
+        {
+          papel: 'Dependente',
+          nome: '',
+          parentesco: 'Filho(a)',
+          nacionalidadeBrasileira: true,
+          dataNascimento: '2016-05-10',
+          viajaComAmbosOsPais: false,
+          possuiGuardaUnica: true,
+        },
+      ],
+      prazoPretendido: '1 a 3 meses',
+      documentosJaPossui: [],
+      lgpdAceito: true,
+      lgpdVersao: '1.0',
+    },
+    new Date('2026-12-12T00:00:00Z'),
+  );
+
+  assert.equal(deps.length, 2);
+  assert.equal(deps[0].nome, 'Filho(a) 1');
+  assert.equal(deps[0].dataNascimento, '2016-05-10');
+  assert.equal(deps[0].idade, 10);
+  assert.equal(deps[0].viajaComAmbosOsPais, false);
+  assert.equal(deps[0].possuiGuardaUnica, true);
+  assert.equal(deps[1].nome, 'Filho(a) 2');
 });

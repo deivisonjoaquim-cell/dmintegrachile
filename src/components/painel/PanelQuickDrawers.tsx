@@ -86,6 +86,7 @@ import {
   SmartCombobox,
 } from './SmartFieldControls';
 import { SafeDateInput } from '../shared/SafeDateInput';
+import { summarizeLeadDiagnosticIntelligence } from '../../utils/diagnosticWorkflowHelpers';
 import { DependentManagerSection } from '../shared/DependentManagerSection';
 import { ExtraDocumentsLegalizationSection } from '../shared/ExtraDocumentsLegalizationSection';
 import { normalizeDateInputValue } from '../../utils/dateUtils';
@@ -104,6 +105,7 @@ export interface LeadQuickDrawerProps {
   onRefresh: () => Promise<void>;
   onOpenConvertWizard?: (lead: Lead) => void;
   onConvertLead?: (lead: Lead) => Promise<void>;
+  onInspectLead?: (lead: Lead) => void;
   companyName?: string;
   onSendCadenceScript?: (lead: Lead, script: LeadFollowUpScript) => Promise<void>;
 }
@@ -117,6 +119,7 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
   onRefresh,
   onOpenConvertWizard,
   onConvertLead,
+  onInspectLead,
   companyName,
   onSendCadenceScript,
 }) => {
@@ -142,6 +145,11 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
   const activeCadenceScript = useMemo(
     () => cadenceScripts.find((s) => s.id === selectedCadenceId) || cadenceScripts[0] || null,
     [cadenceScripts, selectedCadenceId],
+  );
+
+  const diagIntel = useMemo(
+    () => (lead ? summarizeLeadDiagnosticIntelligence(lead) : null),
+    [lead],
   );
 
   const initializedLeadIdRef = useRef<string | null>(null);
@@ -298,6 +306,80 @@ export const LeadQuickDrawer: React.FC<LeadQuickDrawerProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Raio-X do Diagnóstico (Triagem, Dependentes, Docs Extras & Riscos) */}
+          {diagIntel?.hasDiagnostic && (
+            <div
+              data-testid="lead-drawer-diagnostic-xray"
+              className="rounded-xl border border-[#DDD6C7] dark:border-[#1E3652] bg-[#FAF9F6] dark:bg-[#0B192B] p-3.5 space-y-2 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-[#0B1F33] dark:text-slate-100">
+                  Raio-X do Diagnóstico
+                </p>
+                {onInspectLead && lead.respostasTriagem && (
+                  <button
+                    type="button"
+                    data-testid="lead-drawer-open-diagnostic-btn"
+                    onClick={() => onInspectLead(lead)}
+                    className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Abrir diagnóstico completo
+                  </button>
+                )}
+              </div>
+
+              <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
+                Localização: <strong className="text-[#0B1F33] dark:text-slate-100">{diagIntel.localizacaoLabel}</strong>
+                {' · '}Objetivo: <strong className="text-[#0B1F33] dark:text-slate-100">{diagIntel.objetivoLabel}</strong>
+              </p>
+
+              {diagIntel.dependentsCount > 0 && (
+                <div className="pt-1.5 border-t border-[#ECE6DA] dark:border-[#1C324B] space-y-1">
+                  <p className="text-[11px] font-semibold text-[#0B1F33] dark:text-slate-200 tabular-nums">
+                    Família / Dependentes ({diagIntel.dependentsCount})
+                    {diagIntel.minorsCount > 0 ? ` · ${diagIntel.minorsCount} menor(es) < 18` : ''}
+                    {diagIntel.youngAdults18to24Count > 0 ? ` · ${diagIntel.youngAdults18to24Count} entre 18–24a` : ''}
+                  </p>
+                  {diagIntel.dependentsDetail.length > 0 && (
+                    <p className="text-[11px] text-[#4A5A6D] dark:text-slate-400">
+                      {diagIntel.dependentsDetail
+                        .map((d) => `${d.nome} (${d.parentesco}${d.idade !== null ? `, ${d.idade}a` : ', sem data nasc.'})`)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {diagIntel.extraDocsCount > 0 && (
+                <div className="pt-1.5 border-t border-[#ECE6DA] dark:border-[#1C324B]">
+                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 tabular-nums">
+                    <strong className="text-[#0B1F33] dark:text-slate-100">
+                      {diagIntel.extraDocsCount} documento(s) extra(s)
+                    </strong>
+                    {diagIntel.extraDocsApostilaCount > 0
+                      ? ` (${diagIntel.extraDocsApostilaCount} com Apostila obrigatória)`
+                      : ''}
+                    {diagIntel.extraDocsNames.length > 0
+                      ? `: ${diagIntel.extraDocsNames.slice(0, 4).join(', ')}${diagIntel.extraDocsNames.length > 4 ? '…' : ''}`
+                      : ''}
+                  </p>
+                </div>
+              )}
+
+              {diagIntel.thirdCountryResidency && (
+                <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 pt-1 border-t border-[#ECE6DA] dark:border-[#1C324B]">
+                  Morou em 3º país nos últimos 5 anos: {diagIntel.thirdCountryNames || 'Confirmar país (antecedentes)'}
+                </p>
+              )}
+
+              {(diagIntel.riskFlags.length > 0 || diagIntel.consultantReviewItems.length > 0) && (
+                <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 pt-1 border-t border-[#ECE6DA] dark:border-[#1C324B]">
+                  Atenção consultor: {[...diagIntel.riskFlags, ...diagIntel.consultantReviewItems].slice(0, 3).join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
 
           <SelectableChipsField
             label="Estágio no Funil"

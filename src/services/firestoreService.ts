@@ -1500,7 +1500,12 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
   const chosenModality: PaidConsultancyModality = modalidadeConsultoria || lead.modalidadeInteresse || 'completa';
   const answers: DiagnosticAnswers | undefined = lead.respostasTriagem;
 
-  const { findMatchingClientForLead, buildClientPayloadFromLead } = await import('../utils/leadConversionHelpers');
+  const {
+    findMatchingClientForLead,
+    buildClientPayloadFromLead,
+    resolveVisaCategoryForLead,
+    extractDependentsFromDiagnosticAnswers,
+  } = await import('../utils/leadConversionHelpers');
   const { buildClientExtraDocumentsFromDiagnostic } = await import('../utils/documentLegalizationCatalog');
 
   const plannedExtraDocs = answers ? buildClientExtraDocumentsFromDiagnostic(answers) : [];
@@ -1540,10 +1545,7 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
     }
   }
 
-  const matchedVisa =
-    visaCategories.find((v) => (lead.subcategoriaSugerida || '').startsWith(v.codigo)) ||
-    visaCategories.find((v) => v.codigo === '15') ||
-    visaCategories[0];
+  const matchedVisa = resolveVisaCategoryForLead(lead, visaCategories);
 
   const caseId = makeId('case');
   const newCase: Case = {
@@ -1592,15 +1594,38 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
       honorariosMaxBrl: activeRules.honorariosMaxBrl ?? empresa.honorariosPadraoMaxBrl,
     });
 
-    // Dependentes e checklist por pessoa (com regras etárias SERMIG)
+    // Dependentes e checklist por pessoa (com regras etárias SERMIG preservando datas de nascimento)
     const createdDeps: Dependent[] = [];
-    if (diag.diagnosticoPorPessoa.length > 0) {
-      const familyInputs = answers.pessoasFamilia || [];
+    const extractedDeps = extractDependentsFromDiagnosticAnswers(answers);
+    if (extractedDeps.length > 0) {
+      for (const dep of extractedDeps) {
+        const depId = makeId('dep');
+        const depRecord: Dependent = {
+          id: depId,
+          clientId,
+          nomeCompleto: dep.nome,
+          parentesco: dep.parentesco,
+          dataNascimento: dep.dataNascimento || undefined,
+          idade: dep.idade,
+          estudante: dep.estudante,
+          nacionalidade: dep.nacionalidade || 'Brasileira',
+          viajaComAmbosOsPais: dep.viajaComAmbosOsPais,
+          possuiGuardaUnica: dep.possuiGuardaUnica,
+        };
+        try {
+          await saveDocumentAudited('dependents', depId, depRecord as unknown as Record<string, unknown>, true, role, 'dependente_lead');
+          createdDeps.push(depRecord);
+        } catch (depErr) {
+          reportAppError(depErr, {
+            source: 'convert-lead-dependent',
+            operation: OperationType.CREATE,
+            path: `dependents/${depId}`,
+          });
+        }
+      }
+    } else if (diag.diagnosticoPorPessoa.length > 0) {
       for (const p of diag.diagnosticoPorPessoa) {
         if (p.papel === 'Dependente') {
-          const matchedInput = familyInputs.find(
-            (fi) => fi.papel === 'Dependente' && (fi.nome || '').trim().toLowerCase() === p.nome.trim().toLowerCase(),
-          );
           const depId = makeId('dep');
           const depRecord: Dependent = {
             id: depId,
@@ -1618,14 +1643,7 @@ export async function convertLeadToClientAndCaseEnhanced(params: {
                       : p.parentesco.includes('Pai') || p.parentesco.includes('Mãe')
                         ? 'Pai/Mãe'
                         : 'Outro',
-            dataNascimento: matchedInput?.dataNascimento || undefined,
-            idade: matchedInput?.idade,
-            estudante: matchedInput?.estudante,
-            nacionalidade:
-              matchedInput?.nacionalidade?.trim() ||
-              (matchedInput?.nacionalidadeBrasileira === false ? 'Estrangeira' : 'Brasileira'),
-            viajaComAmbosOsPais: matchedInput?.viajaComAmbosOsPais,
-            possuiGuardaUnica: matchedInput?.possuiGuardaUnica,
+            nacionalidade: 'Brasileira',
           };
           try {
             await saveDocumentAudited('dependents', depId, depRecord as unknown as Record<string, unknown>, true, role, 'dependente_lead');

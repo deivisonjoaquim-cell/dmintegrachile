@@ -28,6 +28,7 @@ import type {
 import { CASE_TEMPLATES, PIPELINE_STAGES } from '../../data/seeds';
 import { makeId, saveDocumentAudited } from '../../services/firestoreService';
 import { translateAppError } from '../../services/errorService';
+import { SafeDateInput } from '../shared/SafeDateInput';
 import { formatDateBR } from '../../utils/formatters';
 import {
   addDaysToIsoDate,
@@ -988,11 +989,10 @@ export const NewCaseWizardModal: React.FC<NewCaseWizardModalProps> = ({
                     })}
                   </div>
                 </div>
-                <input
+                <SafeDateInput
                   id="wizard-target-protocol-date"
-                  type="date"
                   value={draft.dataAlvoProtocolo}
-                  onChange={(e) => updateDraft({ dataAlvoProtocolo: e.target.value })}
+                  onChange={(val) => updateDraft({ dataAlvoProtocolo: val })}
                   className="w-full sm:w-64 px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                 />
                 {errors.dataAlvoProtocolo && (

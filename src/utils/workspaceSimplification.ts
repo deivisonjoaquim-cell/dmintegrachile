@@ -406,6 +406,7 @@ export interface TeamDailyFocusItem {
 export function buildTeamDailyFocusItems(input: {
   isAssistente: boolean;
   criticalUrgenciesCount: number;
+  orphanedClosedLeadsCount?: number;
   unreadChatCount: number;
   docsToReviewCount: number;
   slaBreachedLeadsCount: number;
@@ -426,6 +427,19 @@ export function buildTeamDailyFocusItems(input: {
       ctaLabel: 'Ver urgências',
       targetType: 'workTab',
       targetWorkTab: 'hoje',
+    });
+  }
+
+  if (!input.isAssistente && (input.orphanedClosedLeadsCount || 0) > 0) {
+    items.push({
+      id: 'focus_orphaned_leads',
+      priority: 'alta',
+      category: 'lead',
+      title: `${input.orphanedClosedLeadsCount} lead(s) fechado(s) sem ficha de cliente`,
+      detail: 'Converta em Cliente e Processo para liberar o Portal e o checklist.',
+      ctaLabel: 'Regularizar',
+      targetType: 'section',
+      targetSection: 'leads',
     });
   }
 

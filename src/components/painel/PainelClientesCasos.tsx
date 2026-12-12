@@ -3480,12 +3480,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="date"
+                    <SafeDateInput
                       value={dataAlvoProtocolo}
-                      onChange={(e) => setDataAlvoProtocolo(e.target.value)}
+                      onChange={(val) => setDataAlvoProtocolo(val)}
                       aria-label="Data alvo do protocolo"
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs font-mono tabular-nums"
                     />
                     <button
                       type="button"
@@ -3900,12 +3899,12 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                               </option>
                             ))}
                           </select>
-                          <input
-                            type="date"
+                          <SafeDateInput
                             value={d.dataEmissao || ''}
-                            onChange={(e) => void handleUpdateDoc(d, { dataEmissao: e.target.value })}
+                            onChange={(val) => void handleUpdateDoc(d, { dataEmissao: val })}
                             title="Data de emissão"
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                            aria-label={`Data de emissão de ${d.nomeDocumento}`}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 font-mono tabular-nums"
                           />
                           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1E2E47] bg-slate-50 dark:bg-[#111C30]">
                             <input
@@ -4254,11 +4253,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
                   />
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="date"
+                    <SafeDateInput
                       value={newTaskPrazo}
-                      onChange={(e) => setNewTaskPrazo(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+                      onChange={(val) => setNewTaskPrazo(val)}
+                      aria-label="Prazo da tarefa"
+                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs font-mono tabular-nums"
                     />
                     <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
                       Criar
@@ -4333,11 +4332,11 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
                     <option value="Vencimento Cédula">Vencimento Cédula</option>
                   </select>
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="date"
+                    <SafeDateInput
                       value={newDeadlineDate}
-                      onChange={(e) => setNewDeadlineDate(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+                      onChange={(val) => setNewDeadlineDate(val)}
+                      aria-label="Data limite do prazo legal"
+                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs font-mono tabular-nums"
                     />
                     <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
                       Criar

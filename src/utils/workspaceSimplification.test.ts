@@ -94,10 +94,11 @@ test('buildTeamDailyFocusItems prioritizes critical urgencies, chat, docs, and c
   assert.equal(items[3].id, 'focus_leads');
 });
 
-test('buildTeamDailyFocusItems hides commercial contracts for assistente role', () => {
+test('buildTeamDailyFocusItems hides commercial contracts and orphaned leads for assistente role', () => {
   const items = buildTeamDailyFocusItems({
     isAssistente: true,
     criticalUrgenciesCount: 0,
+    orphanedClosedLeadsCount: 2,
     unreadChatCount: 0,
     docsToReviewCount: 1,
     slaBreachedLeadsCount: 0,
@@ -108,7 +109,21 @@ test('buildTeamDailyFocusItems hides commercial contracts for assistente role', 
   });
 
   assert.equal(items.some((i) => i.id === 'focus_signatures'), false);
+  assert.equal(items.some((i) => i.id === 'focus_orphaned_leads'), false);
   assert.equal(items.some((i) => i.id === 'focus_ready_to_file'), true);
+
+  const staffItems = buildTeamDailyFocusItems({
+    isAssistente: false,
+    criticalUrgenciesCount: 0,
+    orphanedClosedLeadsCount: 2,
+    unreadChatCount: 0,
+    docsToReviewCount: 0,
+    slaBreachedLeadsCount: 0,
+    newLeadsCount: 0,
+    pendingSignaturesCount: 0,
+    readyToFileCount: 0,
+  });
+  assert.equal(staffItems[0]?.id, 'focus_orphaned_leads');
 });
 
 test('workspaceSimplification secondary helpers stay consistent', () => {

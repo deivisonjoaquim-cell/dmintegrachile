@@ -70,6 +70,10 @@ import {
   hasActiveLinkedClient,
   shouldAutoConvertOnStageChange,
 } from '../../utils/leadConversionHelpers';
+import {
+  isLeadSlaBreached,
+  summarizeLeadDiagnosticIntelligence,
+} from '../../utils/diagnosticWorkflowHelpers';
 import { translateAppError } from '../../services/errorService';
 type PanelTheme = 'light' | 'dark';
 
@@ -126,7 +130,15 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [smartFilter, setSmartFilter] = useState<
-    'todos' | 'alta_urgente' | 'confianca_baixa' | 'abandonados' | 'revisar_consultor' | 'quente'
+    | 'todos'
+    | 'sla_estourado'
+    | 'alta_urgente'
+    | 'confianca_baixa'
+    | 'abandonados'
+    | 'revisar_consultor'
+    | 'quente'
+    | 'com_familia'
+    | 'com_docs_extras'
   >('todos');
   const [periodDays, setPeriodDays] = useState<number>(0);
 
@@ -189,6 +201,7 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
     return effectiveLeads
       .filter((l) => {
         if (view !== 'kanban' && statusFilter !== 'Todos' && l.statusFunil !== statusFilter) return false;
+        if (smartFilter === 'sla_estourado' && !isLeadSlaBreached(l, 2)) return false;
         if (smartFilter === 'alta_urgente' && l.prioridade !== 'Alta' && l.prioridade !== 'Urgente') return false;
         if (smartFilter === 'confianca_baixa' && l.confianca !== 'Baixa') return false;
         if (smartFilter === 'abandonados' && l.statusConclusao !== 'Abandonado' && l.statusConclusao !== 'Em andamento') {
@@ -196,6 +209,25 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         }
         if (smartFilter === 'revisar_consultor' && !(l.respostasTriagem?.riscoConsultaConsultor?.length)) return false;
         if (smartFilter === 'quente' && l.temperatura !== 'Quente') return false;
+        if (
+          smartFilter === 'com_familia' &&
+          !(
+            l.respostasTriagem?.familiaAcompanhante &&
+            ((l.respostasTriagem.quantidadeDependentes || 0) > 0 ||
+              (l.respostasTriagem.pessoasFamilia || []).some((p) => p.papel !== 'Titular'))
+          )
+        ) {
+          return false;
+        }
+        if (
+          smartFilter === 'com_docs_extras' &&
+          !(
+            (l.respostasTriagem?.documentosComplementares?.length || 0) > 0 ||
+            Boolean(l.respostasTriagem?.outrosDocumentosDescricao?.trim())
+          )
+        ) {
+          return false;
+        }
         if (search.trim()) {
           const q = search.toLowerCase();
           return (
@@ -283,11 +315,18 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         ordenAbandono: rawAnswers.ordenAbandono,
         rejeicaoAnterior: rawAnswers.rejeicaoAnterior,
         antecedentesCriminais: rawAnswers.antecedentesCriminais,
+        morouOutroPaisUltimos5Anos: rawAnswers.morouOutroPaisUltimos5Anos,
+        outrosPaisesResidencia: rawAnswers.outrosPaisesResidencia,
         riscoConsultaConsultor: rawAnswers.riscoConsultaConsultor,
+        modalidadeTrabalho: rawAnswers.modalidadeTrabalho,
+        escolaridadeNivel: rawAnswers.escolaridadeNivel,
+        reservaFinanceiraFaixa: rawAnswers.reservaFinanceiraFaixa,
         familiaAcompanhante: rawAnswers.familiaAcompanhante,
         quantidadeDependentes: rawAnswers.quantidadeDependentes,
         prazoPretendido: rawAnswers.prazoPretendido,
         documentosJaPossui: rawAnswers.documentosJaPossui,
+        documentosComplementares: rawAnswers.documentosComplementares,
+        outrosDocumentosDescricao: rawAnswers.outrosDocumentosDescricao,
       };
 
       const draft = await callAiEndpoint<AiDiagnosticDraft>(
@@ -1179,10 +1218,11 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
 
             <button
               type="button"
+              data-testid="leads-kpi-sla-btn"
               onClick={() => {
                 setView('lista');
                 setStatusFilter('Novo');
-                setSmartFilter('todos');
+                setSmartFilter('sla_estourado');
               }}
               className="text-left rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-3.5 hover:border-[#C9A86A]/75 transition-colors"
             >
@@ -1237,8 +1277,11 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                 className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#263652] text-xs bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100 shrink-0"
               >
                 <option value="todos">Perfil: Todos</option>
+                <option value="sla_estourado">SLA estourado (&gt; 2h sem 1º contato)</option>
                 <option value="alta_urgente">Prioridade Alta / Urgente</option>
                 <option value="quente">Temperatura Quente</option>
+                <option value="com_familia">Com família / dependentes</option>
+                <option value="com_docs_extras">Com docs extras (Apostila/Tradução)</option>
                 <option value="confianca_baixa">Confiança Baixa</option>
                 <option value="revisar_consultor">Solicitou consultor</option>
                 <option value="abandonados">Abandonados / Em andamento</option>
@@ -1380,6 +1423,14 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
                         </td>
                         <td className="py-3 px-3 text-xs text-slate-700 dark:text-slate-300">
                           <p>{l.subcategoriaSugerida || l.interesse || '—'}</p>
+                          {(() => {
+                            const intel = summarizeLeadDiagnosticIntelligence(l);
+                            return intel.compactSignals.length > 0 ? (
+                              <p className="text-[11px] font-medium text-[#0F3D91] dark:text-[#60A5FA] mt-0.5 tabular-nums">
+                                {intel.compactSignals.join(' · ')}
+                              </p>
+                            ) : null;
+                          })()}
                           {l.versaoRegras && <p className="text-[11px] text-slate-400 dark:text-slate-500">Regras {l.versaoRegras}</p>}
                         </td>
                         <td className="py-3 px-3">
@@ -1559,7 +1610,13 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
               onEditLead={setEditingLead}
               onDeleteLead={canDeleteLead ? requestDeleteLead : undefined}
               onSendWhatsApp={handleSendTemplate}
-              onConvertLead={handleConvert}
+              onConvertLead={async (targetLead) => {
+                if (onOpenConvertWizard) {
+                  onOpenConvertWizard(targetLead);
+                  return;
+                }
+                await handleConvert(targetLead);
+              }}
               onOpenCase={onOpenCase}
             />
           )}
@@ -1646,6 +1703,10 @@ export const PainelLeads: React.FC<PainelLeadsProps> = ({
         companyName={empresa.nome_empresa}
         onSendCadenceScript={handleSendCadenceScript}
         onConvertLead={handleConvert}
+        onInspectLead={(targetLead) => {
+          setEditingLead(null);
+          openInspectModal(targetLead);
+        }}
         onOpenConvertWizard={(targetLead) => {
           setEditingLead(null);
           if (onOpenConvertWizard) {
