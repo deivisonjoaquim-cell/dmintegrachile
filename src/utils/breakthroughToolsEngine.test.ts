@@ -75,3 +75,46 @@ test('buildChileMapCityNodes maps all 16 Chilean cities from North to South with
   assert.ok(iquique.svgY < puntaArenas.svgY, 'Iquique must appear north of Punta Arenas');
   assert.ok(nodes.every((n) => n.monthlyBrl > 0 && n.rentBrl > 0));
 });
+
+test('calculateTotalMoveCapital supports unified family health/education options without double-counting', () => {
+  const fonasa = calculateTotalMoveCapital({
+    cityId: 'santiago_providencia',
+    household: 'familia',
+    adults: 2,
+    dependents: 2,
+    lifestyleTier: 'equilibrado',
+    healthPlan: 'fonasa',
+    educationTier: 'publica_gratuita',
+    reserveMonths: 3,
+    airfarePerPersonBrl: 1800,
+    currentSavingsBrl: 40000,
+    monthlySavingsCapacityBrl: 5000,
+    exchangeRateBrlClp: 185,
+    ufRateClp: 39500,
+    usdToClpRate: 960,
+  });
+
+  const isaprePrivate = calculateTotalMoveCapital({
+    cityId: 'santiago_providencia',
+    household: 'familia',
+    adults: 2,
+    dependents: 2,
+    lifestyleTier: 'equilibrado',
+    healthPlan: 'isapre',
+    educationTier: 'particular_pagada',
+    reserveMonths: 3,
+    airfarePerPersonBrl: 1800,
+    currentSavingsBrl: 40000,
+    monthlySavingsCapacityBrl: 5000,
+    exchangeRateBrlClp: 185,
+    ufRateClp: 39500,
+    usdToClpRate: 960,
+  });
+
+  assert.equal(fonasa.peopleCount, 4);
+  assert.equal(isaprePrivate.peopleCount, 4);
+  assert.ok(isaprePrivate.monthlyHealthBrl > fonasa.monthlyHealthBrl);
+  assert.ok(isaprePrivate.monthlySchoolBrl > fonasa.monthlySchoolBrl);
+  assert.ok(isaprePrivate.totalCapitalBrl > fonasa.totalCapitalBrl);
+});
+

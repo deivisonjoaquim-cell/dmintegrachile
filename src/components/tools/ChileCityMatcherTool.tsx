@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Building2,
   Check,
   Compass,
   Download,
+  Landmark,
+  Map,
   MapPin,
   MessageCircle,
   Mountain,
@@ -13,7 +15,10 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
-import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
+import type {
+  ExtendedToolId,
+  LeadMagnetDossierPayload,
+} from '../../utils/breakthroughToolsEngine';
 import { formatBrl, formatClpCompact, formatUf } from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
@@ -22,25 +27,59 @@ import {
   matchIdealChileCities,
   type SimpleHouseholdProfile,
 } from '../../utils/relocationToolsEngine';
+import type { ToolsSharedProfile } from '../../utils/toolsSharedProfile';
 
 interface ChileCityMatcherToolProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
   onRequestPdf?: (payload: LeadMagnetDossierPayload) => void;
+  sharedProfile?: ToolsSharedProfile;
+  onUpdateProfile?: (patch: Partial<ToolsSharedProfile>) => void;
+  onSelectTool?: (toolId: ExtendedToolId) => void;
 }
 
 export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
   whatsapp,
   onNavigate,
   onRequestPdf,
+  sharedProfile,
+  onUpdateProfile,
+  onSelectTool,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
-  const [monthlyBudgetBrl, setMonthlyBudgetBrl] = useState<number>(9500);
-  const [household, setHousehold] = useState<SimpleHouseholdProfile>('casal');
+  const [monthlyBudgetBrl, setMonthlyBudgetBrl] = useState<number>(
+    Math.min(22000, Math.max(4500, sharedProfile?.monthlyIncomeBrl ?? 9500)),
+  );
+  const [household, setHousehold] = useState<SimpleHouseholdProfile>(
+    sharedProfile?.household ?? 'casal',
+  );
   const [lifestyle, setLifestyle] = useState<CityLifestylePreference>('metropole');
   const [priority, setPriority] = useState<CityPriorityPreference>('seguranca');
+
+  useEffect(() => {
+    if (sharedProfile?.household && sharedProfile.household !== household) {
+      setHousehold(sharedProfile.household);
+    }
+    if (sharedProfile?.monthlyIncomeBrl) {
+      const clamped = Math.min(22000, Math.max(4500, sharedProfile.monthlyIncomeBrl));
+      if (clamped !== monthlyBudgetBrl) {
+        setMonthlyBudgetBrl(clamped);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedProfile?.household, sharedProfile?.monthlyIncomeBrl]);
+
+  const handleBudgetChange = (value: number) => {
+    setMonthlyBudgetBrl(value);
+    onUpdateProfile?.({ monthlyIncomeBrl: value });
+  };
+
+  const handleHouseholdChange = (nextHousehold: SimpleHouseholdProfile) => {
+    setHousehold(nextHousehold);
+    onUpdateProfile?.({ household: nextHousehold });
+  };
 
   const rankedCities = useMemo(
     () =>
@@ -59,7 +98,9 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
   const runnerUps = rankedCities.slice(3, 6);
 
   const whatsappText = useMemo(() => {
-    const names = top3.map((m, i) => `${i + 1}. ${m.city.shortName} (${formatBrl(m.monthlyBrl)}/mês)`).join('\n');
+    const names = top3
+      .map((m, i) => `${i + 1}. ${m.city.shortName} (${formatBrl(m.monthlyBrl)}/mês)`)
+      .join('\n');
     return [
       'Olá, equipe D&M Integra Chile! Fiz o Descobridor de Cidade Ideal no site:',
       `• Orçamento mensal: ${formatBrl(monthlyBudgetBrl)}`,
@@ -98,7 +139,7 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
       <div className="lg:col-span-5 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 sm:p-7 space-y-6">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
-            {isEsCL ? '02. Descubridor de Ciudad Ideal' : '02. Descobridor de Cidade Ideal'}
+            {isEsCL ? '06. Descubridor de Ciudad Ideal' : '06. Descobridor de Cidade Ideal'}
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-tight">
             {isEsCL
@@ -108,7 +149,7 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
           <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
             {isEsCL
               ? 'Comparamos 16 localidades chilenas con alquiler, salud y cambio CLP/BRL en tiempo real.'
-              : 'Cruzamos 16 cidades chilenas reais com aluguel, rotina e câmbio CLP/BRL ao vivo para indicar onde seu dinheiro rende melhor.'}
+              : 'Cruzamos 16 cidades chilenas reais com aluguel, rotina e câmbio CLP/BRL ao vivo para indicar onde seu orçamento rende melhor.'}
           </p>
         </div>
 
@@ -132,7 +173,7 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
             max={22000}
             step={500}
             value={monthlyBudgetBrl}
-            onChange={(e) => setMonthlyBudgetBrl(Number(e.target.value))}
+            onChange={(e) => handleBudgetChange(Number(e.target.value))}
             className="w-full accent-[#0F3D91] dark:accent-[#E5C77B] cursor-pointer"
           />
           <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#64748B] dark:text-slate-400">
@@ -160,7 +201,7 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setHousehold(opt.id)}
+                  onClick={() => handleHouseholdChange(opt.id)}
                   className={`px-3 py-2.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
                       ? 'border-[#070E1C] dark:border-[#E5C77B] bg-[#070E1C] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
@@ -331,6 +372,39 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
                     </li>
                   ))}
                 </ul>
+
+                {onSelectTool && (
+                  <div className="pt-4 mt-4 border-t border-current/10 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateProfile?.({ cityId: match.city.id, household });
+                        onSelectTool('capital_total');
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                        isPrimary
+                          ? 'bg-[#E5C77B] text-[#070E1C] hover:bg-[#F0D692]'
+                          : 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] hover:opacity-90'
+                      }`}
+                    >
+                      <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+                      Simular Capital
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateProfile?.({ cityId: match.city.id, household });
+                        onSelectTool('mapa_chile');
+                      }}
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold hover:underline whitespace-nowrap ${
+                        isPrimary ? 'text-[#60A5FA]' : 'text-[#0F3D91] dark:text-[#60A5FA]'
+                      }`}
+                    >
+                      <Map className="w-3.5 h-3.5" aria-hidden="true" />
+                      Ver no Mapa
+                    </button>
+                  </div>
+                )}
               </article>
             );
           })}
@@ -351,16 +425,34 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
             {runnerUps.map((m) => (
               <div key={m.city.id} className="py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold text-[#0B1628] dark:text-white truncate">{m.city.shortName}</p>
+                  <p className="font-semibold text-[#0B1628] dark:text-white truncate">
+                    {m.city.shortName}
+                  </p>
                   <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
                     {m.city.region} · {m.city.shortTag}
                   </p>
                 </div>
-                <div className="text-right font-mono tabular-nums shrink-0">
-                  <p className="font-semibold text-[#0B1628] dark:text-white">{formatBrl(m.monthlyBrl)}/mês</p>
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                    ≈ {formatClpCompact(m.monthlyClp)}
-                  </p>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right font-mono tabular-nums">
+                    <p className="font-semibold text-[#0B1628] dark:text-white">
+                      {formatBrl(m.monthlyBrl)}/mês
+                    </p>
+                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                      ≈ {formatClpCompact(m.monthlyClp)}
+                    </p>
+                  </div>
+                  {onSelectTool && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateProfile?.({ cityId: m.city.id, household });
+                        onSelectTool('capital_total');
+                      }}
+                      className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                    >
+                      Simular
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,18 +10,25 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
-import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
+import type {
+  ExtendedToolId,
+  LeadMagnetDossierPayload,
+} from '../../utils/breakthroughToolsEngine';
 import { formatBrl, formatClpCompact } from '../../utils/chileCostOfLiving';
-import { buildWhatsAppUrl, openExternalSafe } from '../../utils/formatters';
+import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   evaluateBrazilChileTaxResidency,
   type TaxIncomeSource,
 } from '../../utils/nextLevelUpgradesEngine';
+import type { ToolsSharedProfile } from '../../utils/toolsSharedProfile';
 
 interface BrazilChileTaxResidencyToolProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
   onRequestPdf: (payload: LeadMagnetDossierPayload) => void;
+  sharedProfile?: ToolsSharedProfile;
+  onUpdateProfile?: (patch: Partial<ToolsSharedProfile>) => void;
+  onSelectTool?: (toolId: ExtendedToolId) => void;
 }
 
 const INCOME_SOURCE_OPTIONS: Array<{ id: TaxIncomeSource; label: string; hint: string }> = [
@@ -36,14 +43,34 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
   whatsapp,
   onNavigate,
   onRequestPdf,
+  sharedProfile,
+  onUpdateProfile,
+  onSelectTool,
 }) => {
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [daysInChilePerYear, setDaysInChilePerYear] = useState(280);
   const [yearsLivingInChile, setYearsLivingInChile] = useState(1);
-  const [monthlyIncomeBrl, setMonthlyIncomeBrl] = useState(14000);
+  const [monthlyIncomeBrl, setMonthlyIncomeBrl] = useState(
+    sharedProfile?.monthlyIncomeBrl ?? 14000,
+  );
   const [incomeSource, setIncomeSource] = useState<TaxIncomeSource>('remoto_brasil');
   const [filedSaidaDefinitivaBr, setFiledSaidaDefinitivaBr] = useState(false);
   const [hasAssetsInBrazil, setHasAssetsInBrazil] = useState(true);
+
+  useEffect(() => {
+    if (sharedProfile?.monthlyIncomeBrl && sharedProfile.monthlyIncomeBrl !== monthlyIncomeBrl) {
+      setMonthlyIncomeBrl(sharedProfile.monthlyIncomeBrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedProfile?.monthlyIncomeBrl]);
+
+  const handleIncomeChange = (val: number) => {
+    const safeVal = Math.max(0, val);
+    setMonthlyIncomeBrl(safeVal);
+    if (safeVal >= 1500) {
+      onUpdateProfile?.({ monthlyIncomeBrl: safeVal });
+    }
+  };
 
   const result = useMemo(
     () =>
@@ -67,6 +94,11 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
     ],
   );
 
+  const waUrl = buildWhatsAppUrl(
+    whatsapp,
+    `Olá! Simulei minha Residência Fiscal Brasil–Chile (${daysInChilePerYear} dias/ano · ${result.residencyTriggerLabel} · ${result.doubleTaxRiskLabel}) e gostaria de conversar sobre meu visto e indicação de contador parceiro.`,
+  );
+
   const handleExportPdf = () => {
     onRequestPdf({
       toolId: 'residencia_fiscal',
@@ -86,7 +118,7 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
       kpis: [
         {
           label: 'Residência Fiscal SII',
-          value: result.isChileTaxResident ? 'Sim (>183d)' : 'Não (<183d)',
+          value: result.residencyTriggerLabel,
           sublabel: `${daysInChilePerYear} dias/ano no Chile`,
         },
         {
@@ -114,26 +146,32 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
           bullets: result.keyLegalBasis,
         },
       ],
-      consultantNotesSummary: `Simulador Fiscal BR-CL: ${daysInChilePerYear}d/ano, ${yearsLivingInChile} ano(s), fonte ${incomeSource}, renda ${formatBrl(monthlyIncomeBrl)}/mês, Saída Definitiva: ${filedSaidaDefinitivaBr ? 'Sim' : 'Não'}. Risco: ${result.doubleTaxRiskLevel}.`,
+      consultantNotesSummary: `Simulador Fiscal BR-CL: ${daysInChilePerYear}d/ano, ${yearsLivingInChile} ano(s), gatilho=${result.residencyTriggerReason}, fonte ${incomeSource}, renda ${formatBrl(monthlyIncomeBrl)}/mês, Saída Definitiva: ${filedSaidaDefinitivaBr ? 'Sim' : 'Não'}. Risco: ${result.doubleTaxRiskLevel}.`,
       whatsappSummary: `Olá! Fiz a simulação de Residência Fiscal Brasil–Chile (${daysInChilePerYear} dias/ano, renda ${formatBrl(monthlyIncomeBrl)}/mês) e deu "${result.doubleTaxRiskLabel}". Gostaria de alinhar minha imigração e indicação contábil Brasil–Chile.`,
       exchangeRateBrlClp: rate.brlToClp,
       ufRateClp: rate.ufClp,
     });
   };
 
+  const in3YearWindow = yearsLivingInChile < 3;
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div
+      data-testid="tool-tax-residency"
+      className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+    >
       {/* Left: Inputs */}
       <div className="lg:col-span-5 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 space-y-5">
         <div className="space-y-1">
           <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
-            Planejamento Tributário Preventivo · DL 824 &amp; Decreto 4.852/2003
+            09. Planejamento Tributário Preventivo · DL 824 &amp; Decreto 4.852/2003
           </p>
           <h2 className="font-display text-xl font-bold text-[#0B1628] dark:text-white leading-snug">
             Residência Fiscal &amp; Saída Definitiva (Brasil ↔ Chile)
           </h2>
           <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-            Descubra em segundos se você ativa residência fiscal no Chile (regra dos 183 dias), se tem direito à isenção dos 3 primeiros anos para renda externa e qual o risco de bitributação.
+            Avalie o gatilho do SII (183 dias ou domicílio no Chile), a isenção legal dos 3
+            primeiros anos para renda externa (Art. 3º DL 824) e o risco de bitributação.
           </p>
         </div>
 
@@ -156,7 +194,9 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
                       : 'border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#101A2B] hover:border-slate-300 dark:hover:border-[#2C3F5E]'
                   }`}
                 >
-                  <p className="text-xs font-bold text-[#0B1628] dark:text-slate-100">{opt.label}</p>
+                  <p className="text-xs font-bold text-[#0B1628] dark:text-slate-100">
+                    {opt.label}
+                  </p>
                   <p className="text-[11px] text-[#64748B] dark:text-slate-400">{opt.hint}</p>
                 </button>
               );
@@ -167,7 +207,10 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
         {/* 2. Dias no Chile por ano */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <label htmlFor="tax-days-slider" className="font-semibold text-[#0B1628] dark:text-slate-200">
+            <label
+              htmlFor="tax-days-slider"
+              className="font-semibold text-[#0B1628] dark:text-slate-200"
+            >
               2. Dias previstos no Chile por ano
             </label>
             <span className="font-mono font-bold text-[#0F3D91] dark:text-[#60A5FA] tabular-nums">
@@ -182,7 +225,7 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
             step={5}
             value={daysInChilePerYear}
             onChange={(e) => setDaysInChilePerYear(Number(e.target.value))}
-            className="w-full accent-[#0F3D91]"
+            className="w-full accent-[#0F3D91] dark:accent-[#E5C77B]"
           />
           <div className="flex justify-between text-[11px] text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
             <span>30d</span>
@@ -194,7 +237,10 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
         {/* 3. Ano de permanência & Renda */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label htmlFor="tax-years-select" className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200">
+            <label
+              htmlFor="tax-years-select"
+              className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+            >
               3. Tempo morando no Chile
             </label>
             <select
@@ -212,7 +258,10 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="tax-income-input" className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200">
+            <label
+              htmlFor="tax-income-input"
+              className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
+            >
               4. Renda mensal (R$)
             </label>
             <input
@@ -222,7 +271,7 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
               max={200000}
               step={1000}
               value={monthlyIncomeBrl}
-              onChange={(e) => setMonthlyIncomeBrl(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) => handleIncomeChange(Number(e.target.value) || 0)}
               className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24344D] bg-white dark:bg-[#101A2B] text-xs font-mono font-bold text-[#0B1628] dark:text-slate-100 tabular-nums"
             />
           </div>
@@ -258,7 +307,8 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-[#E5C77B]">
-                Diagnóstico Tributário Preventivo · {result.isChileTaxResident ? 'Residente Fiscal SII' : 'Não Residente SII'}
+                Diagnóstico Tributário Preventivo ·{' '}
+                {result.isChileTaxResident ? 'Residente Fiscal SII' : 'Não Residente SII'}
               </p>
               <h3 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug">
                 {result.doubleTaxRiskLabel}
@@ -278,11 +328,14 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-white/10">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/10">
             <div className="space-y-0.5">
-              <p className="text-[11px] text-slate-400">Gatilho 183 dias (SII)</p>
-              <p className="text-sm font-bold text-white">
-                {result.isChileTaxResident ? 'Ativado (Residente)' : 'Não atingido'}
+              <p className="text-[11px] text-slate-400">Vínculo Fiscal SII (Art. 8º CT)</p>
+              <p
+                className="text-sm font-bold text-white font-mono tabular-nums"
+                data-testid="tax-residency-trigger-label"
+              >
+                {result.residencyTriggerLabel}
               </p>
             </div>
             <div className="space-y-0.5">
@@ -292,7 +345,9 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
                   result.qualifiesFor3YearForeignExemption ? 'text-emerald-400' : 'text-amber-300'
                 }`}
               >
-                {result.qualifiesFor3YearForeignExemption ? 'Elegível p/ renda externa' : 'Tributação global / local'}
+                {result.qualifiesFor3YearForeignExemption
+                  ? 'Elegível p/ renda externa'
+                  : 'Tributação global / local'}
               </p>
             </div>
             <div className="space-y-0.5">
@@ -314,12 +369,51 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
               </p>
             </div>
           </div>
+
+          {/* Visual 2-Stage Timeline: Years 1-3 vs Year 4+ */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-white/10 text-xs">
+            <div
+              className={`border-t-2 pt-2.5 ${
+                in3YearWindow ? 'border-[#E5C77B]' : 'border-white/15 opacity-60'
+              }`}
+            >
+              <p className="font-mono text-[11px] font-semibold text-[#E5C77B]">
+                ANOS 1 A 3 NO CHILE {in3YearWindow ? '· FASE ATUAL' : ''}
+              </p>
+              <p className="text-slate-200 font-semibold mt-0.5">
+                Isenção de renda externa (Art. 3º DL 824)
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                Estrangeiros pagam imposto no Chile apenas sobre renda de fonte chilena nos 3
+                primeiros anos (mediante documentação de origem).
+              </p>
+            </div>
+            <div
+              className={`border-t-2 pt-2.5 ${
+                !in3YearWindow ? 'border-[#60A5FA]' : 'border-white/15 opacity-60'
+              }`}
+            >
+              <p className="font-mono text-[11px] font-semibold text-[#60A5FA]">
+                ANO 4+ NO CHILE {!in3YearWindow ? '· FASE ATUAL' : ''}
+              </p>
+              <p className="text-slate-200 font-semibold mt-0.5">
+                Renda Mundial + Acordo BR–CL (Decreto 4.852/03)
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                Rendas mundiais entram na Operación Renta (SII em abril), usando créditos fiscais do
+                tratado Brasil–Chile para evitar bitributação.
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* Faixa estimada + Ações práticas */}
         <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 space-y-5">
           <div className="flex items-start gap-3 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
-            <Landmark className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" aria-hidden="true" />
+            <Landmark
+              className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[#64748B] dark:text-slate-400">
                 Faixa tributária chilena estimada
@@ -332,13 +426,22 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
 
           <div className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wide text-[#0B1628] dark:text-slate-200 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <ShieldCheck
+                className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
               Plano de ação recomendado
             </h4>
             <ul className="space-y-2.5">
               {result.recommendedActions.map((act, idx) => (
-                <li key={idx} className="flex items-start gap-2.5 text-xs text-[#334155] dark:text-slate-300 leading-relaxed">
-                  <CheckCircle2 className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" aria-hidden="true" />
+                <li
+                  key={idx}
+                  className="flex items-start gap-2.5 text-xs text-[#334155] dark:text-slate-300 leading-relaxed"
+                >
+                  <CheckCircle2
+                    className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
                   <span>{act}</span>
                 </li>
               ))}
@@ -358,9 +461,14 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
           </div>
 
           <p className="text-[11px] text-[#64748B] dark:text-slate-400 flex items-start gap-1.5 pt-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertTriangle
+              className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
             <span>
-              Simulação orientativa de planejamento. A D&amp;M Integra Chile atua na assessoria de imigração e conecta você a contadores parceiros Brasil–Chile homologados para parecer fiscal individual.
+              Simulação orientativa de planejamento. A D&amp;M Integra Chile atua na assessoria de
+              imigração e conecta você a contadores parceiros Brasil–Chile homologados para parecer
+              fiscal individual.
             </span>
           </p>
 
@@ -368,34 +476,40 @@ export const BrazilChileTaxResidencyTool: React.FC<BrazilChileTaxResidencyToolPr
             <button
               type="button"
               onClick={handleExportPdf}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#E5C77B] hover:bg-[#F0D692] text-[#070E1C] text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Baixar Resumo Fiscal em PDF
+              Baixar Resumo Fiscal PDF Grátis
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                openExternalSafe(
-                  buildWhatsAppUrl(
-                    whatsapp,
-                    `Olá! Simulei minha Residência Fiscal Brasil–Chile (${daysInChilePerYear} dias/ano · ${result.doubleTaxRiskLabel}) e gostaria de conversar sobre meu visto e indicação de contador parceiro.`,
-                  ),
-                )
-              }
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-semibold transition-colors"
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24344D] bg-[#F8FAFC] dark:bg-[#131D30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1B2A44] transition-colors whitespace-nowrap"
             >
-              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <MessageCircle
+                className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]"
+                aria-hidden="true"
+              />
               Validar no WhatsApp
-            </button>
+            </a>
             <button
               type="button"
               onClick={() => onNavigate('/parceiros')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24344D] text-xs font-semibold text-[#0B1628] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132038] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
             >
               Ver contadores parceiros
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
+            {onSelectTool && (
+              <button
+                type="button"
+                onClick={() => onSelectTool('quiz_visto')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white whitespace-nowrap"
+              >
+                Rever visto ideal
+              </button>
+            )}
           </div>
         </div>
       </div>

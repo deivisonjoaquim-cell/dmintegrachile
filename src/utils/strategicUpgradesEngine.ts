@@ -25,6 +25,8 @@ export interface VisaQuizAnswers {
   monthlyPassiveOrRemoteBrl: number;
   currentLocation: 'brasil' | 'chile_turista';
   bringingFamily: boolean;
+  /** Optional Art. 69 Ley 21.325 exception: spouse/partner/parent/child who is Chilean or Definitive Resident */
+  hasChileanFamilyTie?: boolean;
 }
 
 export interface VisaQuizComparisonOption {
@@ -50,7 +52,10 @@ export function evaluateVisaQuizComparison(
 ): VisaQuizComparisonOption[] {
   const safeBrlToClp = rates.brlToClp > 50 ? rates.brlToClp : 186;
   const safeUsdBrl = rates.usdBrl > 2 ? rates.usdBrl : 5.55;
-  const familyMultiplier = answers.bringingFamily ? 1.55 : 1;
+  const familyMultiplier = answers.bringingFamily ? 1.45 : 1;
+  const hasFamilyException = Boolean(answers.hasChileanFamilyTie);
+  // Reciprocidade Brasil-Chile (Art. 40 Ley 21.325): US$ 90/adulto para brasileiros (menores de 18 isentos)
+  const reciprocityFeeUsd = answers.isMercosulCitizen ? 90 : 250;
 
   const buildOption = (
     id: VisaQuizRouteId,
@@ -86,29 +91,36 @@ export function evaluateVisaQuizComparison(
     };
   };
 
-  // Mercosul (Acuerdo Residencia Mercosur — Art. 70 / Ley 21.325)
+  // Mercosul (Acuerdo Residencia Mercosur — Art. 70 / D.S. 177/2022 Subcat. 15)
   let mercosulScore = answers.isMercosulCitizen ? 88 : 15;
   if (answers.isMercosulCitizen && answers.currentLocation === 'brasil') mercosulScore += 8;
-  if (answers.isMercosulCitizen && answers.currentLocation === 'chile_turista') mercosulScore -= 18;
+  if (answers.isMercosulCitizen && answers.currentLocation === 'chile_turista') {
+    mercosulScore += hasFamilyException ? 2 : -18;
+  }
   if (answers.mainGoal === 'morar_trabalhar' || answers.mainGoal === 'empreender') mercosulScore += 4;
 
-  // Trabalho (Actividades Lícitas Remuneradas)
+  // Trabalho (Actividades Lícitas Remuneradas — D.S. 177/2022 Subcat. 02)
   let trabalhoScore = answers.hasChileJobOffer ? 86 : 38;
   if (answers.mainGoal === 'morar_trabalhar') trabalhoScore += 8;
   if (answers.currentLocation === 'brasil') trabalhoScore += 4;
 
-  // Rentista / Jubilado
+  // Rentista / Jubilado (D.S. 177/2022 Subcat. 11)
   let rentistaScore = answers.mainGoal === 'aposentadoria_renda' ? 84 : 42;
   if (answers.monthlyPassiveOrRemoteBrl >= 7500) rentistaScore += 12;
   else if (answers.monthlyPassiveOrRemoteBrl < 4500) rentistaScore -= 20;
 
-  // Nômade Digital / Prestação de Serviços & Trabalho Remoto (visto compatível / Mercosul ou Atividade Lícita)
+  // Trabalho Remoto / Mercosul Digital
   let nomadeScore = answers.mainGoal === 'trabalho_remoto' ? 80 : 40;
   if (answers.monthlyPassiveOrRemoteBrl >= 6500) nomadeScore += 10;
   if (answers.isMercosulCitizen) nomadeScore += 4;
 
-  // Estudante
-  let estudanteScore = answers.mainGoal === 'estudar' ? 92 : 25;
+  // Estudante (D.S. 177/2022 Subcat. 03)
+  const estudanteScore = answers.mainGoal === 'estudar' ? 92 : 25;
+
+  const insideChileFamilyNote =
+    answers.currentLocation === 'chile_turista' && hasFamilyException
+      ? 'Exceção Art. 69 Ley 21.325: vínculo familiar direto com chileno/residente definitivo permite protocolar de dentro do Chile (Reunificação Familiar).'
+      : 'Protocolo obrigatório fora do Chile (do Brasil) na 1ª solicitação (Art. 69 Ley 21.325)';
 
   const options: VisaQuizComparisonOption[] = [
     buildOption(
@@ -117,19 +129,23 @@ export function evaluateVisaQuizComparison(
       'Mais versátil para brasileiros',
       mercosulScore,
       '3 a 6 meses',
-      250,
-      980,
+      reciprocityFeeUsd,
+      450,
       'Sim — trabalho formal, autônomo ou empresa própria',
-      'Protocolo obrigatório fora do Chile (do Brasil) na 1ª solicitação',
+      insideChileFamilyNote,
       [
         'Dispensa contrato prévio de trabalho ou comprovação de renda fixa elevada',
-        'Permite trabalhar com carteira, empreender ou atuar remotamente',
-        'Caminho direto para Residência Definitiva após 24 meses',
+        'Dispensa tradução juramentada de certidões brasileiras no SERMIG (Decreto Nº 5.852/2006)',
+        'Caminho direto para Residência Definitiva após 24 meses (ou 12 meses com vínculo chileno)',
       ],
       answers.currentLocation === 'chile_turista'
-        ? ['Regra Ley 21.325 Art. 69 exige protocolar estando fora do Chile (sem exceção familiar)']
-        : ['Antecedentes criminais PF vencem em 60 dias — emitir na ordem certa'],
-      'Rota padrão ouro para cidadãos brasileiros pela flexibilidade profissional e documental.',
+        ? hasFamilyException
+          ? [
+              'Com vínculo familiar chileno, avalie Reunificação Familiar (Subcat. 01) para protocolar legalmente de dentro do Chile',
+            ]
+          : ['Regra Ley 21.325 Art. 69 exige protocolar estando fora do Chile (sem exceção familiar)']
+        : ['Antecedentes criminais PF vencem em 60 dias — emitir e apostilar na ordem certa'],
+      'Rota padrão ouro para cidadãos brasileiros pela flexibilidade profissional e dispensa de tradução no SERMIG.',
     ),
     buildOption(
       'trabalho',
@@ -137,16 +153,16 @@ export function evaluateVisaQuizComparison(
       'Vínculo com empregador chileno',
       trabalhoScore,
       '3 a 5 meses',
-      280,
-      1150,
+      reciprocityFeeUsd,
+      620,
       'Sim — vínculo inicial com contrato chileno registrado',
-      'Protocolo do exterior com carta/contrato assinado em cartório chileno',
+      insideChileFamilyNote,
       [
         'Ideal para quem já possui proposta formal de empresa no Chile',
         'Permite incluir cônjuge e filhos como dependentes no mesmo processo',
       ],
       [
-        'Exige contrato redigido com cláusulas migratórias oficiais (Ley 21.325)',
+        'Exige contrato redigido com cláusulas migratórias oficiais (D.S. Nº 177/2022)',
         'Empresa contratante precisa estar regularizada no SII chileno',
       ],
       'Indicado para profissionais relocados ou contratados por empresas estabelecidas no Chile.',
@@ -157,16 +173,16 @@ export function evaluateVisaQuizComparison(
       'Renda passiva ou aposentadoria',
       rentistaScore,
       '4 a 6 meses',
-      280,
-      1350,
+      reciprocityFeeUsd,
+      920,
       'Sim — após emissão do RUT, além da renda comprovada',
-      'Protocolo do Brasil com comprovação contínua de rendimentos',
+      'Protocolo do Brasil com comprovação contínua de rendimentos apostilados e traduzidos',
       [
         'Excelente para aposentados, investidores e titulares de renda de imóveis/dividendos',
-        'Estabilidade migratória para famílias e planejamento patrimonial',
+        'Estabilidade migratória para famílias e planejamento patrimonial (Subcat. 11)',
       ],
       [
-        'Requer extratos, declarações de IR e comprovantes apostilados/traduzidos',
+        'Requer extratos, declarações de IR e comprovantes apostilados e traduzidos ao espanhol',
         'Renda mensal precisa cobrir titular + dependentes conforme critério SERMIG',
       ],
       'Rota estruturada para quem tem renda passiva previsível ou benefício previdenciário.',
@@ -177,16 +193,16 @@ export function evaluateVisaQuizComparison(
       'Renda em R$ ou USD',
       nomadeScore,
       '3 a 6 meses',
-      250,
-      1050,
+      reciprocityFeeUsd,
+      480,
       'Sim — prestação de serviços internacionais e trabalho local',
-      'Protocolo online do Brasil antes do embarque definitivo',
+      insideChileFamilyNote,
       [
         'Para brasileiros, o Acordo Mercosul substitui com vantagem um visto nômade restrito',
-        'Mantém renda em Real/Dólar enquanto constrói tempo para Residência Definitiva',
+        'Mantém renda em Real/Dólar e aproveita isenção de 3 anos sobre renda estrangeira (Art. 3º DL 824)',
       ],
       [
-        'Planejar residência fiscal (Saída Definitiva / acordo Brasil-Chile contra bitributação)',
+        'Planejar residência fiscal (Saída Definitiva / Acordo Brasil–Chile Decreto Nº 4.852/2003)',
       ],
       'Combina a facilidade do Acordo Mercosul com renda remota mantendo total segurança jurídica.',
     ),
@@ -196,17 +212,17 @@ export function evaluateVisaQuizComparison(
       'Graduação, pós ou intercâmbio',
       estudanteScore,
       '2 a 4 meses',
-      150,
-      900,
+      answers.isMercosulCitizen ? 90 : 150,
+      540,
       'Parcial — até 30h/semana com autorização compatível',
       'Protocolo do exterior mediante carta de matrícula reconhecida pelo Estado chileno',
       [
-        'Taxa oficial reduzida e análise focada na instituição de ensino',
+        'Análise focada na instituição de ensino reconhecida pelo MINEDUC',
         'Possibilidade de migrar para categoria laboral/Mercosul após conclusão',
       ],
       [
         'Exige comprovação de sustento financeiro durante o período acadêmico',
-        'Tempo como estudante conta de forma diferenciada para Definitiva',
+        'Tempo como estudante não habilita diretamente à Definitiva (D.S. Nº 296/2022)',
       ],
       'Voltado para quem ingressará em universidade, mestrado, doutorado ou curso reconhecido.',
     ),

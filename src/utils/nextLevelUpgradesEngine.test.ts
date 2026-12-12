@@ -39,8 +39,23 @@ test('evaluateBrazilChileTaxResidency flags high double-tax risk when working in
   });
 
   assert.equal(res.isChileTaxResident, true);
+  assert.equal(res.residencyTriggerReason, 'dias_183');
   assert.equal(res.qualifiesFor3YearForeignExemption, false);
   assert.equal(res.doubleTaxRiskLevel, 'alto');
+
+  const domicileOnly = evaluateBrazilChileTaxResidency({
+    daysInChilePerYear: 90,
+    yearsLivingInChile: 1,
+    monthlyIncomeBrl: 15000,
+    incomeSource: 'remoto_brasil',
+    filedSaidaDefinitivaBr: true,
+    hasAssetsInBrazil: false,
+    brlToClp: 185,
+  });
+  assert.equal(domicileOnly.isChileTaxResident, true);
+  assert.equal(domicileOnly.residencyTriggerReason, 'domicilio_chile');
+  assert.ok(domicileOnly.residencyTriggerLabel.includes('Domicílio'));
+  assert.ok(!domicileOnly.residencyTriggerLabel.includes('>183d'));
 });
 
 test('evaluateDefinitivaEligibility computes 12m vs 24m window and flags excessive absences', () => {

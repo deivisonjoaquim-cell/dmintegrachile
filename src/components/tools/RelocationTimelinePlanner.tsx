@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,23 +8,28 @@ import {
   Clock,
   Copy,
   Download,
+  FileCheck2,
   MessageCircle,
   Users,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
-import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
+import type { ExtendedToolId, LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   calculateReverseRelocationPlan,
   type DocumentReadinessLevel,
   type PlannerVisaRoute,
 } from '../../utils/relocationToolsEngine';
+import type { ToolsSharedProfile } from '../../utils/toolsSharedProfile';
 
 interface RelocationTimelinePlannerProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
   onRequestPdf?: (payload: LeadMagnetDossierPayload) => void;
+  sharedProfile?: ToolsSharedProfile;
+  onUpdateProfile?: (patch: Partial<ToolsSharedProfile>) => void;
+  onSelectTool?: (toolId: ExtendedToolId) => void;
 }
 
 const MONTH_OPTIONS = [
@@ -42,10 +47,15 @@ const MONTH_OPTIONS = [
   { value: 12, pt: 'Dezembro', es: 'Diciembre' },
 ];
 
+const PHASE_COLORS = ['#0F3D91', '#2563EB', '#C9A86A', '#0EA5E9', '#10B981'];
+
 export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps> = ({
   whatsapp,
   onNavigate,
   onRequestPdf,
+  sharedProfile,
+  onUpdateProfile,
+  onSelectTool,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
@@ -57,10 +67,18 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
 
   const [targetYear, setTargetYear] = useState<number>(defaultTarget.year);
   const [targetMonth, setTargetMonth] = useState<number>(defaultTarget.month);
-  const [route, setRoute] = useState<PlannerVisaRoute>('mercosul');
+  const [route, setRoute] = useState<PlannerVisaRoute>(sharedProfile?.route ?? 'mercosul');
   const [readiness, setReadiness] = useState<DocumentReadinessLevel>('passaporte_ok');
-  const [hasFamily, setHasFamily] = useState<boolean>(false);
+  const [hasFamily, setHasFamily] = useState<boolean>(
+    sharedProfile ? sharedProfile.adults > 1 || sharedProfile.dependents > 0 : false,
+  );
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!sharedProfile) return;
+    setRoute(sharedProfile.route);
+    setHasFamily(sharedProfile.adults > 1 || sharedProfile.dependents > 0);
+  }, [sharedProfile]);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = [currentYear, currentYear + 1, currentYear + 2];
@@ -82,6 +100,11 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
         hasFamily,
       }),
     [targetYear, targetMonth, route, readiness, hasFamily],
+  );
+
+  const totalWeeks = useMemo(
+    () => Math.max(1, plan.milestones.reduce((acc, m) => acc + m.durationWeeks, 0)),
+    [plan.milestones],
   );
 
   const handleCopySummary = async () => {
@@ -144,7 +167,7 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
       <div className="lg:col-span-5 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 sm:p-7 space-y-6">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
-            {isEsCL ? '01. Planificador Inverso de Viaje' : '01. Planejador Reverso de Embarque'}
+            {isEsCL ? '03. Planificador Inverso de Viaje' : '03. Planejador Reverso de Embarque'}
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-tight">
             {isEsCL ? '¿Cuándo debes empezar tu visa?' : 'Quando você precisa começar seu visto?'}
@@ -213,7 +236,10 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setRoute(opt.id)}
+                  onClick={() => {
+                    setRoute(opt.id);
+                    onUpdateProfile?.({ route: opt.id });
+                  }}
                   className={`px-3 py-2.5 rounded-lg border text-left text-xs font-medium transition-colors flex items-center justify-between gap-2 ${
                     active
                       ? 'border-[#0F3D91] dark:border-[#60A5FA] bg-[#EFF6FF] dark:bg-[#13223D] text-[#0B1628] dark:text-white font-semibold'
@@ -271,7 +297,10 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
           <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F8FAFC] dark:bg-[#131D30] p-0.5 text-xs shrink-0">
             <button
               type="button"
-              onClick={() => setHasFamily(false)}
+              onClick={() => {
+                setHasFamily(false);
+                onUpdateProfile?.({ household: 'solo' });
+              }}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
                 !hasFamily
                   ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
@@ -282,7 +311,10 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
             </button>
             <button
               type="button"
-              onClick={() => setHasFamily(true)}
+              onClick={() => {
+                setHasFamily(true);
+                onUpdateProfile?.({ household: 'familia' });
+              }}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
                 hasFamily
                   ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
@@ -313,12 +345,37 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
                 <strong className="text-white">{plan.targetMonthLabel}</strong> ·{' '}
                 {isEsCL ? 'Ciclo total estimado:' : 'Ciclo total estimado:'}{' '}
                 <span className="font-mono tabular-nums text-[#E5C77B]">
-                  {plan.totalEstimatedMonthsMin}–{plan.totalEstimatedMonthsMax}{' '}
-                  {isEsCL ? 'meses' : 'meses'}
+                  {plan.totalEstimatedMonthsMin}–{plan.totalEstimatedMonthsMax} meses
                 </span>
               </p>
             </div>
             <Calendar className="w-6 h-6 text-[#E5C77B] shrink-0 hidden sm:block" aria-hidden="true" />
+          </div>
+
+          {/* Visual 5-Phase Proportional Bar */}
+          <div className="space-y-2">
+            <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-white/10">
+              {plan.milestones.map((m, idx) => (
+                <div
+                  key={m.phaseNumber}
+                  style={{
+                    width: `${Math.max(8, Math.round((m.durationWeeks / totalWeeks) * 100))}%`,
+                    backgroundColor: PHASE_COLORS[idx % PHASE_COLORS.length],
+                  }}
+                  title={`${m.phaseNumber}. ${m.title} (${m.durationWeeks} sem.)`}
+                />
+              ))}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+              <div className="rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2">
+                <span className="text-slate-400">Janela ideal Antecedentes PF (60d): </span>
+                <strong className="font-mono text-[#E5C77B]">{plan.pfAntecedentesWindowLabel}</strong>
+              </div>
+              <div className="rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2">
+                <span className="text-slate-400">Pós-chegada Art. 43 Ley 21.325: </span>
+                <strong className="text-emerald-300">PDI + RUT em até 30 dias</strong>
+              </div>
+            </div>
           </div>
 
           <div className={`rounded-xl border p-4 flex items-start gap-3 ${statusVisual.toneClass}`}>
@@ -331,7 +388,7 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {onRequestPdf && (
               <button
                 type="button"
@@ -350,9 +407,9 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
                         sublabel: statusVisual.label,
                       },
                       {
-                        label: 'Meta de Chegada',
-                        value: plan.targetMonthLabel,
-                        sublabel: hasFamily ? 'Mudança em família' : 'Mudança individual',
+                        label: 'Antecedentes PF (60d)',
+                        value: plan.pfAntecedentesWindowLabel,
+                        sublabel: 'Janela segura de emissão',
                       },
                       {
                         label: 'Ciclo Estimado',
@@ -363,65 +420,69 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
                     sections: [
                       {
                         title: 'Diagnóstico da Janela de Prazo',
-                        bullets: [plan.urgencyHeadline, plan.urgencyGuidance],
+                        bullets: [plan.urgencyHeadline, plan.urgencyGuidance, plan.pdiDeadlineNote],
                       },
                       {
                         title: 'Cronograma em 5 Fases (Brasil -> Chile)',
                         bullets: plan.milestones.map(
-                          (m) => `${m.phaseNumber}. ${m.title} (${m.dateWindowLabel} · ${m.locationLabel}): ${m.summary}`,
+                          (m) =>
+                            `${m.phaseNumber}. ${m.title} (${m.dateWindowLabel} · ${m.locationLabel}): ${m.summary}`,
                         ),
                       },
                     ],
-                    consultantNotesSummary: `Cronograma reverso: meta ${plan.targetMonthLabel}, início ${plan.recommendedStartLabel}, rota ${plan.routeLabel}, família=${hasFamily}.`,
+                    consultantNotesSummary: `Cronograma reverso: meta ${plan.targetMonthLabel}, início ${plan.recommendedStartLabel}, janela PF ${plan.pfAntecedentesWindowLabel}, rota ${plan.routeLabel}, família=${hasFamily}.`,
                     whatsappSummary: plan.whatsappSummary,
                     exchangeRateBrlClp: rate.brlToClp,
                     ufRateClp: rate.ufClp,
                   })
                 }
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
               >
-                <Download className="w-4 h-4" aria-hidden="true" />
-                {isEsCL ? 'Descargar Cronograma PDF Gratis' : 'Baixar Cronograma PDF Grátis'}
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                {isEsCL ? 'Descargar Cronograma PDF' : 'Baixar Cronograma PDF'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigate('/diagnostico')}
-              className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
-                onRequestPdf
-                  ? 'border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white'
-                  : 'text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]'
-              }`}
-            >
-              {isEsCL ? 'Validar en el Diagnóstico' : 'Validar no Diagnóstico'}
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
+            {onSelectTool && (
+              <button
+                type="button"
+                onClick={() => onSelectTool('checklist')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-xs font-semibold border border-white/20 bg-white/[0.06] hover:bg-white/12 text-white transition-colors whitespace-nowrap"
+              >
+                <FileCheck2 className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+                Abrir Checklist & Taxas
+              </button>
+            )}
             <a
               href={buildWhatsAppUrl(whatsapp, plan.whatsappSummary)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-lg text-xs sm:text-sm font-medium border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-xs font-medium border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white transition-colors whitespace-nowrap"
             >
-              <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />
-              {isEsCL ? 'Enviar cronograma por WhatsApp' : 'Enviar cronograma no WhatsApp'}
+              <MessageCircle className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+              WhatsApp
             </a>
             <button
               type="button"
               onClick={handleCopySummary}
-              className="inline-flex items-center gap-1.5 px-3.5 py-3 rounded-lg text-xs font-medium text-slate-300 hover:text-white border border-white/15 hover:border-white/30 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white border border-white/15 hover:border-white/30 transition-colors whitespace-nowrap"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              {copied ? (isEsCL ? 'Copiado' : 'Copiado!') : isEsCL ? 'Copiar resumen' : 'Copiar resumo'}
+              {copied ? 'Copiado' : 'Copiar'}
             </button>
           </div>
         </div>
 
         {/* 5-Phase Calendar Milestones */}
         <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] divide-y divide-[#E5E7EB] dark:divide-[#1E2E47]">
-          {plan.milestones.map((m) => (
+          {plan.milestones.map((m, idx) => (
             <div key={m.phaseNumber} className="p-5 sm:p-6 space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: PHASE_COLORS[idx % PHASE_COLORS.length] }}
+                    aria-hidden="true"
+                  />
                   <span className="font-mono text-xs font-bold text-[#8C6D14] dark:text-[#E5C77B] tabular-nums">
                     {m.phaseNumber}.
                   </span>
@@ -449,6 +510,17 @@ export const RelocationTimelinePlanner: React.FC<RelocationTimelinePlannerProps>
               </ul>
             </div>
           ))}
+        </div>
+
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={() => onNavigate('/diagnostico')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
+          >
+            Validar cronograma no Diagnóstico Completo
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </div>

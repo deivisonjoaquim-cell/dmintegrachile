@@ -17,6 +17,8 @@ export interface TaxResidencyInput {
 
 export interface TaxResidencyResult {
   isChileTaxResident: boolean;
+  residencyTriggerReason: 'dias_183' | 'domicilio_chile' | 'nao_residente';
+  residencyTriggerLabel: string;
   qualifiesFor3YearForeignExemption: boolean;
   doubleTaxRiskLevel: 'baixo' | 'moderado' | 'alto';
   doubleTaxRiskLabel: string;
@@ -34,8 +36,16 @@ export function evaluateBrazilChileTaxResidency(input: TaxResidencyInput): TaxRe
   const safeIncomeBrl = Math.max(0, Number(input.monthlyIncomeBrl) || 0);
   const safeRate = input.brlToClp > 50 ? input.brlToClp : 186;
 
-  // Regra chilena (Art. 8º Nº 8 Código Tributário): > 183 dias em qualquer período de 12 meses
-  const isChileTaxResident = safeDays > 183 || safeYears >= 1;
+  // Regra chilena (Art. 8º Nº 8 Código Tributário): > 183 dias em 12 meses OU domicílio estabelecido no Chile
+  const residencyTriggerReason: TaxResidencyResult['residencyTriggerReason'] =
+    safeDays > 183 ? 'dias_183' : safeYears >= 1 ? 'domicilio_chile' : 'nao_residente';
+  const isChileTaxResident = residencyTriggerReason !== 'nao_residente';
+  const residencyTriggerLabel =
+    residencyTriggerReason === 'dias_183'
+      ? `Sim (${safeDays}d/ano · >183d)`
+      : residencyTriggerReason === 'domicilio_chile'
+        ? `Sim (Domicílio · ${safeYears} ano(s))`
+        : `Não (${safeDays}d/ano · <183d)`;
 
   // Art. 3º da Ley sobre Impuesto a la Renta (DL 824): estrangeiros têm 3 anos pagando imposto no Chile
   // apenas sobre rendas de fonte chilena (rendas de fonte estrangeira ficam isentas nos 3 primeiros anos)
@@ -81,7 +91,7 @@ export function evaluateBrazilChileTaxResidency(input: TaxResidencyInput): TaxRe
   }
 
   const keyLegalBasis: string[] = [
-    'Código Tributário do Chile (Art. 8º Nº 8): residência fiscal a partir de 183 dias em 12 meses.',
+    'Código Tributário do Chile (Art. 8º Nº 8): residência fiscal a partir de 183 dias em 12 meses ou constituição de domicílio no país.',
     'Convenção Brasil–Chile para Evitar a Dupla Tributação (Decreto nº 4.852/2003).',
   ];
   if (qualifiesFor3YearForeignExemption) {
@@ -121,12 +131,16 @@ export function evaluateBrazilChileTaxResidency(input: TaxResidencyInput): TaxRe
 
   const summaryText = qualifiesFor3YearForeignExemption
     ? `Com ${safeDays} dias/ano e ${safeYears} ano(s) no Chile, você pode enquadrar rendas externas na isenção legal dos 3 primeiros anos (Art. 3º DL 824), exigindo alinhamento de Saída Definitiva no Brasil.`
-    : isChileTaxResident
-      ? `Com ${safeDays} dias/ano no Chile, configura-se residência fiscal chilena (SII). Alinhar o Acordo Brasil–Chile e a Saída Definitiva reduz risco de bitributação.`
-      : `Com até ${safeDays} dias/ano no Chile, você ainda não atinge o gatilho automático de 183 dias de residência fiscal chilena.`;
+    : residencyTriggerReason === 'dias_183'
+      ? `Com ${safeDays} dias/ano no Chile (>183 dias), configura-se residência fiscal chilena (SII). Alinhar o Acordo Brasil–Chile e a Saída Definitiva reduz risco de bitributação.`
+      : residencyTriggerReason === 'domicilio_chile'
+        ? `Mesmo com ${safeDays} dias/ano, a manutenção de domicílio no Chile (${safeYears} ano(s)) configura vínculo fiscal no SII (Art. 8º CT). Alinhe a Saída Definitiva e o Acordo Brasil–Chile.`
+        : `Com até ${safeDays} dias/ano e menos de 1 ano de domicílio no Chile, você ainda não atinge o gatilho automático de residência fiscal chilena.`;
 
   return {
     isChileTaxResident,
+    residencyTriggerReason,
+    residencyTriggerLabel,
     qualifiesFor3YearForeignExemption,
     doubleTaxRiskLevel,
     doubleTaxRiskLabel,

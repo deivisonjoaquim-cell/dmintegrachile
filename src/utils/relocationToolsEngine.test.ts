@@ -107,3 +107,48 @@ test('estimateDocumentChecklistAndFees adjusts docs, passport fee, and minor SER
   assert.ok(familyResult.feeLines.some((f) => f.id === 'passaporte_pf'));
   assert.equal(familyResult.totalBrl, familyResult.totalChileGovBrl + familyResult.totalBrazilDocsBrl);
 });
+
+test('calculatePurchasingPower supports USD income and evaluates the 3x Chilean rent rule', () => {
+  const usdRes = calculatePurchasingPower({
+    mode: 'usd',
+    amount: 3200,
+    cityId: 'santiago_providencia',
+    household: 'solo',
+    exchangeRateBrlClp: 185,
+    ufRateClp: 39500,
+    usdToBrlRate: 5.5,
+  });
+
+  assert.equal(usdRes.incomeBrl, 3200 * 5.5);
+  assert.equal(usdRes.incomeUsd, 3200);
+  assert.equal(usdRes.meets3xRentRule, usdRes.incomeBrl >= usdRes.required3xRentBrl);
+});
+
+test('estimateDocumentChecklistAndFees includes extra catalog documents and official translation fees', () => {
+  const base = estimateDocumentChecklistAndFees({
+    route: 'mercosul',
+    adults: 1,
+    dependents: 0,
+    maritalStatus: 'solteiro',
+    hasValidPassport: true,
+    checkedIds: [],
+    exchangeRateBrlClp: 185,
+  });
+
+  const withDiploma = estimateDocumentChecklistAndFees({
+    route: 'mercosul',
+    adults: 1,
+    dependents: 0,
+    maritalStatus: 'solteiro',
+    hasValidPassport: true,
+    checkedIds: [],
+    extraDocumentIds: ['doc_diploma_universitario', 'doc_cnh_canje'],
+    exchangeRateBrlClp: 185,
+  });
+
+  assert.equal(withDiploma.documents.length, base.documents.length + 2);
+  assert.ok(withDiploma.feeLines.some((f) => f.id === 'traducoes_oficiais'));
+  assert.ok(withDiploma.totalBrl > base.totalBrl);
+  assert.equal(withDiploma.extraDocsPlan.totalDocumentos, 2);
+});
+

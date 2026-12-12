@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   AlertTriangle,
   ArrowRight,
+  Calendar,
   CheckCircle2,
   CheckSquare,
   Download,
@@ -15,6 +16,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import {
   evaluateSermigRejectionRisk,
+  type ExtendedToolId,
   type LeadMagnetDossierPayload,
   SERMIG_RISK_FACTORS,
   type SermigRiskFactorId,
@@ -25,12 +27,37 @@ interface SermigRiskScannerToolProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
   onRequestPdf: (payload: LeadMagnetDossierPayload) => void;
+  onSelectTool?: (toolId: ExtendedToolId) => void;
 }
+
+const SCENARIO_PRESETS: Array<{
+  id: string;
+  label: string;
+  factors: SermigRiskFactorId[];
+}> = [
+  { id: 'limpo', label: 'Protocolo Limpo', factors: [] },
+  {
+    id: 'turista',
+    label: 'Turista no Chile',
+    factors: ['turista_no_chile', 'sem_apostila_haia', 'sem_revisao_tecnica'],
+  },
+  {
+    id: 'familia_filhos',
+    label: 'Mudança c/ Filhos',
+    factors: ['menor_sem_um_genitor', 'antecedentes_vencendo', 'sem_plano_cedula_30d'],
+  },
+  {
+    id: 'terceiro_pais',
+    label: 'Morou em 3º País',
+    factors: ['terceiro_pais_sem_antecedentes', 'sem_apostila_haia'],
+  },
+];
 
 export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
   whatsapp,
   onNavigate,
   onRequestPdf,
+  onSelectTool,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
@@ -63,20 +90,17 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
       ? {
           label: isEsCL ? 'Riesgo Crítico de Rechazo' : 'Risco Crítico de Inadmissibilidade',
           textClass: 'text-rose-400',
-          boxClass: 'border-rose-500/40 bg-rose-950/45 text-rose-100',
           icon: AlertOctagon,
         }
       : evaluation.riskLevel === 'moderado'
         ? {
-            label: isEsCL ? 'Riesgo Moderado de Subsanación' : 'Risco Moderado de Exigência',
+            label: isEsCL ? 'Riesgo Moderado de Subsanación' : 'Risco Moderado de Exigência (5d úteis)',
             textClass: 'text-amber-300',
-            boxClass: 'border-amber-500/40 bg-amber-950/40 text-amber-100',
             icon: AlertTriangle,
           }
         : {
             label: isEsCL ? 'Bajo Riesgo · Escenario Limpio' : 'Baixo Risco · Protocolo Limpo',
             textClass: 'text-emerald-400',
-            boxClass: 'border-emerald-500/35 bg-emerald-950/35 text-emerald-100',
             icon: ShieldCheck,
           };
 
@@ -86,7 +110,7 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
     toolId: 'radar_risco',
     toolTitle: 'Radar Anti-Rejeição SERMIG (Ley Nº 21.325)',
     headline: evaluation.headline,
-    subtitle: 'Auditoria preventiva de inadmissibilidade, subsanación e prazos SERMIG.',
+    subtitle: 'Auditoria preventiva de inadmissibilidade, subsanación (5 dias úteis · Ley 19.880) e prazos SERMIG.',
     recommendedRoute: 'Análise Preventiva · Residência Temporária SERMIG',
     viabilityScore: evaluation.safetyScore,
     leadTemperature: evaluation.leadTemperature,
@@ -99,7 +123,7 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
       },
       {
         label: 'Pontos Detectados',
-        value: `${evaluation.triggeredFactors.length} de 8`,
+        value: `${evaluation.triggeredFactors.length} de ${SERMIG_RISK_FACTORS.length}`,
         sublabel: `${evaluation.criticalCount} crítico(s) · ${evaluation.highCount} alto(s)`,
       },
       {
@@ -129,11 +153,12 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
             : [
                 'Conferir validade de 60 dias dos Antecedentes PF na data exata do protocolo.',
                 'Validar Apostila de Haia em todas as certidões civis antes do upload no SERMIG.',
-                'Monitorar semanalmente notificações do portal SERMIG após o protocolo.',
+                'Monitorar notificações do portal SERMIG (prazo peremptório de 5 dias úteis pela Ley Nº 19.880 Art. 31).',
+                'Planejar o registro na PDI e solicitação da Cédula (RUT) dentro de 30 dias após chegar (Art. 43 Ley 21.325).',
               ],
       },
     ],
-    consultantNotesSummary: `Riscos marcados (${evaluation.triggeredFactors.length}): ${
+    consultantNotesSummary: `Riscos marcados (${evaluation.triggeredFactors.length}/${SERMIG_RISK_FACTORS.length}): ${
       evaluation.triggeredFactors.map((f) => f.titlePt).join(' | ') || 'Nenhum bloqueio marcado'
     }. Atraso evitável estimado: ${evaluation.estimatedDaysDelayRisk} dias.`,
     whatsappSummary: evaluation.whatsappSummary,
@@ -146,13 +171,13 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
       data-testid="tool-sermig-risk-radar"
       className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
     >
-      {/* Left 6 Columns: 8 Interactive Ley 21.325 Risk Checkboxes */}
+      {/* Left 6 Columns: 10 Interactive Ley 21.325 Risk Checkboxes + Quick Presets */}
       <div className="lg:col-span-6 rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 sm:p-7 space-y-5">
         <div className="space-y-1.5">
           <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
             {isEsCL
-              ? 'Auditoría Preventiva · Ley Nº 21.325'
-              : 'Auditoria Preventiva · Ley Nº 21.325'}
+              ? '02. Auditoría Preventiva · Ley Nº 21.325'
+              : '02. Auditoria Preventiva · Ley Nº 21.325'}
           </p>
           <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-tight">
             {isEsCL
@@ -161,9 +186,27 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
           </h2>
           <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
             {isEsCL
-              ? 'Marca las situaciones que aplican a tu caso hoy. Detectamos al instante causas reales de inadmisibilidad y atrasos de hasta 120 días.'
-              : 'Marque as situações que se aplicam ao seu cenário hoje. Identificamos na hora causas reais de inadmissibilidade, exigências e atrasos no SERMIG.'}
+              ? 'Marca las situaciones que aplican a tu caso o prueba un escenario rápido abajo.'
+              : 'Marque as situações do seu cenário ou teste um perfil rápido abaixo. Detectamos causas reais de inadmissibilidade e exigências de 5 dias úteis.'}
           </p>
+        </div>
+
+        {/* 1-Click Scenario Presets */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 mr-1">
+            Simular cenário:
+          </span>
+          {SCENARIO_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-testid={`risk-preset-${preset.id}`}
+              onClick={() => setSelectedIds(preset.factors)}
+              className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F8FAFC] dark:bg-[#131D30] hover:border-[#0F3D91] dark:hover:border-[#E5C77B] text-[11px] font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap"
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
 
         <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E2E47] border-y border-[#E5E7EB] dark:border-[#1E2E47]">
@@ -189,7 +232,7 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
                 data-testid={`risk-factor-${factor.id}`}
                 aria-pressed={active}
                 onClick={() => toggleFactor(factor.id)}
-                className={`w-full py-3.5 px-2.5 -mx-2.5 rounded-lg text-left flex items-start gap-3 transition-colors ${
+                className={`w-full py-3 px-2.5 -mx-2.5 rounded-lg text-left flex items-start gap-3 transition-colors ${
                   active
                     ? 'bg-rose-50/70 dark:bg-rose-950/25'
                     : 'hover:bg-[#F8FAFC] dark:hover:bg-[#131D30]/70'
@@ -208,7 +251,7 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
                       {isEsCL ? factor.titleEs : factor.titlePt}
                     </p>
                     <span className={`font-mono text-[11px] font-bold ${sevColor} whitespace-nowrap`}>
-                      {sevLabel} · +{factor.estimatedDelayDays}d risco
+                      {sevLabel} · +{factor.estimatedDelayDays}d
                     </span>
                   </div>
                   <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
@@ -226,7 +269,7 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
               ? isEsCL
                 ? 'Ningún factor de riesgo marcado'
                 : 'Nenhum fator de risco marcado'
-              : `${selectedIds.length} ${selectedIds.length === 1 ? 'fator marcado' : 'fatores marcados'}`}
+              : `${selectedIds.length} de ${SERMIG_RISK_FACTORS.length} ${selectedIds.length === 1 ? 'fator marcado' : 'fatores marcados'}`}
           </span>
           {selectedIds.length > 0 && (
             <button
@@ -336,14 +379,25 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
                 <MessageCircle className="w-3.5 h-3.5 text-[#E5C77B]" />
                 {isEsCL ? 'Corregir por WhatsApp' : 'Corrigir no WhatsApp'}
               </a>
-              <button
-                type="button"
-                onClick={() => onNavigate('/diagnostico')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white transition-colors"
-              >
-                {isEsCL ? 'Hacer Diagnóstico Completo' : 'Fazer Diagnóstico Completo'}
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              {onSelectTool ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectTool('embarque')}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white transition-colors"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-[#E5C77B]" />
+                  Montar Cronograma Seguro
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/diagnostico')}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold border border-white/20 bg-white/[0.05] hover:bg-white/10 text-white transition-colors"
+                >
+                  Fazer Diagnóstico Completo
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -397,13 +451,13 @@ export const SermigRiskScannerTool: React.FC<SermigRiskScannerToolProps> = ({
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  Emita os Antecedentes Criminais PF apenas na semana do apostilamento e protocolo no SERMIG.
+                  Emita os Antecedentes Criminais PF apenas na semana do apostilamento e protocolo no SERMIG (validade de 60 dias).
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  Realize o Diagnóstico Gratuito para confirmar a subcategoria exata (Mercosul, Trabalho, Família ou Renda).
+                  Acompanhe semanalmente as notificações (prazo de 5 dias úteis pela Ley Nº 19.880 Art. 31) e agende PDI + RUT para os primeiros 30 dias no Chile.
                 </span>
               </li>
             </ul>

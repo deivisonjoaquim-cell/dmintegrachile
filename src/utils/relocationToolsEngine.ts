@@ -14,6 +14,10 @@ import {
   sanitizePositiveRate,
   sanitizeUfRate,
 } from './chileCostOfLiving';
+import {
+  type DocumentLegalizationPlanSummary,
+  evaluateDocumentLegalizationPlan,
+} from './documentLegalizationCatalog';
 
 export type AttractionToolId = 'embarque' | 'cidades' | 'renda' | 'checklist';
 
@@ -55,6 +59,8 @@ export interface ReverseTimelineResult {
   urgencyStatus: 'ideal' | 'apertado' | 'urgente';
   urgencyHeadline: string;
   urgencyGuidance: string;
+  pfAntecedentesWindowLabel: string;
+  pdiDeadlineNote: string;
   milestones: TimelineMilestone[];
   whatsappSummary: string;
 }
@@ -309,6 +315,11 @@ export function calculateReverseRelocationPlan(input: ReverseTimelineInput): Rev
     'Gostaria de validar esse cronograma para o meu caso.',
   ].join('\n');
 
+  const pfSweetSpotStart = addWeeks(phase1End, -3);
+  const pfAntecedentesWindowLabel = formatDateRangeShort(pfSweetSpotStart, phase1End);
+  const pdiDeadlineNote =
+    'Art. 43, Ley Nº 21.325: você tem até 30 dias corridos após a entrada no Chile para registrar o visto na PDI e solicitar sua Cédula (RUT) no Registro Civil.';
+
   return {
     routeLabel: meta.label,
     legalBasis: meta.legalBasis,
@@ -320,6 +331,8 @@ export function calculateReverseRelocationPlan(input: ReverseTimelineInput): Rev
     urgencyStatus,
     urgencyHeadline,
     urgencyGuidance,
+    pfAntecedentesWindowLabel,
+    pdiDeadlineNote,
     milestones,
     whatsappSummary,
   };
@@ -610,7 +623,7 @@ export function matchIdealChileCities(input: CityMatcherInput): CityMatchRecomme
  * 3. CALCULADORA DE PODER DE COMPRA: BRASIL → CHILE (R$ ↔ CLP ↔ UF)
  * ========================================================================== */
 
-export type IncomeCurrencyMode = 'brl' | 'clp';
+export type IncomeCurrencyMode = 'brl' | 'usd' | 'clp';
 
 export interface PurchasingPowerInput {
   mode: IncomeCurrencyMode;
@@ -619,6 +632,7 @@ export interface PurchasingPowerInput {
   household: SimpleHouseholdProfile;
   exchangeRateBrlClp?: number;
   ufRateClp?: number;
+  usdToBrlRate?: number;
 }
 
 export interface TierCoverageItem {
@@ -635,8 +649,13 @@ export interface TierCoverageItem {
 export interface PurchasingPowerResult {
   city: ChileCityProfile;
   incomeBrl: number;
+  incomeUsd: number;
   incomeClp: number;
   incomeUf: number;
+  monthlyRentBrl: number;
+  monthlyRentClp: number;
+  required3xRentBrl: number;
+  meets3xRentRule: boolean;
   tiers: TierCoverageItem[];
   recommendedTier: 'confortavel' | 'equilibrado' | 'economico' | 'insuficiente';
   verdictHeadline: string;
@@ -650,13 +669,30 @@ export interface PurchasingPowerResult {
 export function calculatePurchasingPower(input: PurchasingPowerInput): PurchasingPowerResult {
   const rate = sanitizePositiveRate(input.exchangeRateBrlClp ?? DEFAULT_BRL_TO_CLP_RATE);
   const uf = sanitizeUfRate(input.ufRateClp ?? DEFAULT_UF_CLP_RATE);
-  const safeAmount = Math.max(1000, Number(input.amount) || 1000);
+  const usdBrl =
+    typeof input.usdToBrlRate === 'number' && Number.isFinite(input.usdToBrlRate) && input.usdToBrlRate > 2
+      ? input.usdToBrlRate
+      : 5.55;
+  const minFloor = input.mode === 'usd' ? 200 : 1000;
+  const safeAmount = Math.max(minFloor, Number(input.amount) || minFloor);
   const city = getCityProfile(input.cityId);
   const hh = householdToSimulatorParams(input.household);
 
-  const incomeBrl = input.mode === 'brl' ? Math.round(safeAmount) : Math.round(clpToBrl(safeAmount, rate));
-  const incomeClp = input.mode === 'clp' ? Math.round(safeAmount) : Math.round(brlToClp(safeAmount, rate));
+  const incomeBrl =
+    input.mode === 'brl'
+      ? Math.round(safeAmount)
+      : input.mode === 'usd'
+        ? Math.round(safeAmount * usdBrl)
+        : Math.round(clpToBrl(safeAmount, rate));
+  const incomeClp =
+    input.mode === 'clp' ? Math.round(safeAmount) : Math.round(brlToClp(incomeBrl, rate));
+  const incomeUsd = Math.round(incomeBrl / usdBrl);
   const incomeUf = Number(clpToUf(incomeClp, uf).toFixed(1));
+
+  const monthlyRentClp = city.rentByHousingClp[hh.housingProfile];
+  const monthlyRentBrl = Math.round(clpToBrl(monthlyRentClp, rate));
+  const required3xRentBrl = Math.round(monthlyRentBrl * 3);
+  const meets3xRentRule = incomeBrl >= required3xRentBrl;
 
   const tierConfigs: Array<{ id: 'economico' | 'equilibrado' | 'confortavel'; label: string }> = [
     { id: 'economico', label: 'Padrão Econômico' },
@@ -734,14 +770,15 @@ export function calculatePurchasingPower(input: PurchasingPowerInput): Purchasin
   const suggestedVisaRoute =
     input.mode === 'clp'
       ? 'Residência Temporária Mercosul (para brasileiros) ou Subcategoria Trabalho com contrato chileno.'
-      : incomeBrl >= 10000
-        ? 'Residência Temporária Mercosul (mais ágil para brasileiros) ou Rentista/Aposentado se a renda for passiva comprovável.'
+      : input.mode === 'usd' || incomeBrl >= 10000
+        ? 'Residência Temporária Mercosul (mais ágil para brasileiros com renda remota em R$/USD) ou Rentista se a renda for passiva comprovável.'
         : 'Residência Temporária Mercosul — permite morar e trabalhar legalmente no Chile (inclusive remoto ou local).';
 
   const whatsappSummary = [
     'Olá, equipe D&M Integra Chile! Usei a Calculadora de Poder de Compra no site:',
-    `• Renda simulada: ${formatBrl(incomeBrl)}/mês (≈ ${formatClp(incomeClp)} · ${incomeUf} UF)`,
+    `• Renda simulada: ${formatBrl(incomeBrl)}/mês (≈ US$ ${incomeUsd.toLocaleString('pt-BR')} · ${formatClp(incomeClp)} · ${incomeUf} UF)`,
     `• Cidade avaliada: ${city.shortName} (${input.household === 'solo' ? '1 pessoa' : input.household === 'casal' ? 'Casal' : 'Família'})`,
+    `• Regra 3x aluguel chileno: ${meets3xRentRule ? 'Atendida' : `Abaixo (ref. ${formatBrl(required3xRentBrl)}/mês)`}`,
     `• Resultado: ${verdictHeadline}`,
     'Quero entender qual visto faz mais sentido para o meu perfil.',
   ].join('\n');
@@ -749,8 +786,13 @@ export function calculatePurchasingPower(input: PurchasingPowerInput): Purchasin
   return {
     city,
     incomeBrl,
+    incomeUsd,
     incomeClp,
     incomeUf,
+    monthlyRentBrl,
+    monthlyRentClp,
+    required3xRentBrl,
+    meets3xRentRule,
     tiers,
     recommendedTier,
     verdictHeadline,
@@ -773,6 +815,8 @@ export interface DocumentChecklistInput {
   maritalStatus: 'solteiro' | 'casado';
   hasValidPassport: boolean;
   checkedIds: string[];
+  /** Optional extra document catalog IDs (diplomas, CNH, certificados, etc.) */
+  extraDocumentIds?: string[];
   exchangeRateBrlClp?: number;
   usdToClpRate?: number;
 }
@@ -782,9 +826,11 @@ export interface ChecklistDocItem {
   title: string;
   ownerLabel: string;
   requiresApostille: boolean;
+  requiresTranslation?: boolean;
   validityNote: string;
   tip: string;
   checked: boolean;
+  isExtra?: boolean;
 }
 
 export interface OfficialFeeLine {
@@ -807,6 +853,7 @@ export interface DocumentChecklistResult {
   totalClp: number;
   totalChileGovBrl: number;
   totalBrazilDocsBrl: number;
+  extraDocsPlan: DocumentLegalizationPlanSummary;
   whatsappSummary: string;
 }
 
@@ -814,6 +861,7 @@ const DEFAULT_USD_TO_CLP = 945;
 const SERMIG_VISA_FEE_USD_ADULT = 90; // Reciprocidade / arancel de referência brasileiros (menores de 18 isentos pela Ley 21.325)
 const REGISTRO_CIVIL_RUT_CLP = 4270;
 const BRAZIL_APOSTILLE_AVG_BRL = 135; // Média cartório Brasil (certidão atualizada + Apostila de Haia)
+const OFFICIAL_TRANSLATION_AVG_BRL = 210; // Média tradução oficial / juramentada (por documento)
 const BRAZIL_PASSPORT_PF_BRL = 257.25;
 
 export function estimateDocumentChecklistAndFees(
@@ -917,6 +965,26 @@ export function estimateDocumentChecklistAndFees(
     });
   }
 
+  const isMercosulRoute = input.route === 'mercosul';
+  const extraDocsPlan = evaluateDocumentLegalizationPlan({
+    selectedDocIds: input.extraDocumentIds ?? [],
+    isMercosulRoute,
+  });
+
+  // Append selected extra documents (diplomas, certificados, CNH, etc.) cleanly to the checklist
+  for (const extra of extraDocsPlan.itens) {
+    rawDocs.push({
+      id: `extra_${extra.id}`,
+      title: extra.nome,
+      ownerLabel: `${extra.categoriaLabel} · ${extra.finalidadeLabel}`,
+      requiresApostille: extra.exigeApostila === 'obrigatoria',
+      requiresTranslation: extra.exigeTraducao === 'obrigatoria_oficial',
+      validityNote: `${extra.validadeResumo} · ${extra.traducaoLabel}`,
+      tip: extra.observacaoPratica,
+      isExtra: true,
+    });
+  }
+
   const documents: ChecklistDocItem[] = rawDocs.map((d) => ({
     ...d,
     checked: checkedSet.has(d.id),
@@ -926,7 +994,7 @@ export function estimateDocumentChecklistAndFees(
   const totalCount = documents.length;
   const readinessPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  // Calculate official reference fees (Gov Chile + Brazil Notary/PF)
+  // Calculate official reference fees (Gov Chile + Brazil Notary/PF + Extra Legalizations)
   const sermigClp = Math.round(adults * SERMIG_VISA_FEE_USD_ADULT * usdToClp);
   const sermigBrl = Math.round(clpToBrl(sermigClp, rate));
 
@@ -938,8 +1006,10 @@ export function estimateDocumentChecklistAndFees(
   if (input.maritalStatus === 'casado' || input.route === 'familia') apostilleUnits += 1;
   apostilleUnits += dependents; // birth certificates
   if (input.route === 'renda') apostilleUnits += 2; // pension/income proof docs
+  const extraApostilleUnits = extraDocsPlan.totalApostilaObrigatoria;
+  const totalApostilleUnits = apostilleUnits + extraApostilleUnits;
 
-  const apostilleBrl = Math.round(apostilleUnits * BRAZIL_APOSTILLE_AVG_BRL);
+  const apostilleBrl = Math.round(totalApostilleUnits * BRAZIL_APOSTILLE_AVG_BRL);
   const apostilleClp = Math.round(brlToClp(apostilleBrl, rate));
 
   const feeLines: OfficialFeeLine[] = [
@@ -964,13 +1034,31 @@ export function estimateDocumentChecklistAndFees(
     },
     {
       id: 'apostilas_brasil',
-      label: `Cartório & Apostilamento de Haia (${apostilleUnits} doc${apostilleUnits > 1 ? 's' : ''})`,
-      detail: `Estimativa média Brasil (~R$ ${BRAZIL_APOSTILLE_AVG_BRL}/doc entre 2ª via e apostila; varia por estado)`,
+      label: `Cartório & Apostilamento de Haia (${totalApostilleUnits} doc${totalApostilleUnits > 1 ? 's' : ''})`,
+      detail:
+        extraApostilleUnits > 0
+          ? `Inclui ${apostilleUnits} certidão(ões) do visto + ${extraApostilleUnits} documento(s) extra(s) (~R$ ${BRAZIL_APOSTILLE_AVG_BRL}/doc)`
+          : `Estimativa média Brasil (~R$ ${BRAZIL_APOSTILLE_AVG_BRL}/doc entre 2ª via e apostila; varia por estado)`,
       amountBrl: apostilleBrl,
       amountClp: apostilleClp,
       origin: 'brasil_cartorio',
     },
   ];
+
+  // Official translations required for non-Mercosul SERMIG docs or extra docs (diplomas, conselhos, etc.)
+  const baseTranslationUnits = isMercosulRoute ? 0 : input.route === 'renda' ? 2 : 0;
+  const totalTranslationUnits = baseTranslationUnits + extraDocsPlan.totalTraducaoObrigatoria;
+  if (totalTranslationUnits > 0) {
+    const translationBrl = Math.round(totalTranslationUnits * OFFICIAL_TRANSLATION_AVG_BRL);
+    feeLines.push({
+      id: 'traducoes_oficiais',
+      label: `Tradução Oficial / Juramentada (${totalTranslationUnits} doc${totalTranslationUnits > 1 ? 's' : ''})`,
+      detail: `Estimativa média (~R$ ${OFFICIAL_TRANSLATION_AVG_BRL}/doc para diplomas/documentos com tradução obrigatória ao espanhol)`,
+      amountBrl: translationBrl,
+      amountClp: Math.round(brlToClp(translationBrl, rate)),
+      origin: 'brasil_cartorio',
+    });
+  }
 
   if (!input.hasValidPassport) {
     const passportBrl = Math.round(totalPeople * BRAZIL_PASSPORT_PF_BRL);
@@ -997,10 +1085,15 @@ export function estimateDocumentChecklistAndFees(
     'Olá, equipe D&M Integra Chile! Simulei meu Checklist & Taxas Oficiais no site:',
     `• Subcategoria: ${meta.label}`,
     `• Grupo: ${adults} adulto(s)${dependents > 0 ? ` + ${dependents} dependente(s)` : ''}`,
+    extraDocsPlan.totalDocumentos > 0
+      ? `• Documentos extras incluídos: ${extraDocsPlan.totalDocumentos} (${extraDocsPlan.totalApostilaObrigatoria} apostila(s), ${extraDocsPlan.totalTraducaoObrigatoria} tradução(ões))`
+      : null,
     `• Prontidão atual: ${completedCount}/${totalCount} documentos marcados (${readinessPercent}%)`,
     `• Estimativa de taxas oficiais/cartório: ${formatBrl(totalBrl)}`,
     'Gostaria de receber o orçamento da assessoria completa e validar meu dossiê.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return {
     routeLabel: meta.label,
@@ -1013,6 +1106,7 @@ export function estimateDocumentChecklistAndFees(
     totalClp,
     totalChileGovBrl,
     totalBrazilDocsBrl,
+    extraDocsPlan,
     whatsappSummary,
   };
 }

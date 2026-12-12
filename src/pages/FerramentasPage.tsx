@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -11,6 +11,7 @@ import {
   Map,
   MessageCircle,
   RefreshCw,
+  RotateCcw,
   Scale,
   Share2,
   ShieldAlert,
@@ -25,12 +26,12 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../hooks/useLiveExchangeRate';
 import {
   formatBrlToClpLabel,
-  formatClp1000ToBrlLabel,
   formatExchangeRateUpdatedLabel,
 } from '../services/exchangeRateService';
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../utils/breakthroughToolsEngine';
-import { formatClp } from '../utils/chileCostOfLiving';
+import { formatBrl, formatClp, getCityProfile } from '../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../utils/formatters';
+import { PLANNER_ROUTE_META } from '../utils/relocationToolsEngine';
 import {
   TOOLS_ACCESS_STORAGE_KEY,
   clearToolRegisteredProfile,
@@ -47,6 +48,13 @@ import {
   getToolsByPillar,
   type ToolPillarId,
 } from '../utils/toolsCatalog';
+import {
+  DEFAULT_TOOLS_SHARED_PROFILE,
+  normalizeToolsSharedProfile,
+  readStoredToolsSharedProfile,
+  saveStoredToolsSharedProfile,
+  type ToolsSharedProfile,
+} from '../utils/toolsSharedProfile';
 import {
   BrazilChileTaxResidencyTool,
   ChileCityMatcherTool,
@@ -84,11 +92,14 @@ const PILLAR_ICON_MAP: Record<ToolPillarId, React.ComponentType<{ className?: st
 };
 
 function readInitialToolFromUrl(): ExtendedToolId {
-  if (typeof window === 'undefined') return 'radar_risco';
-  const params = new URLSearchParams(window.location.search);
-  const raw = params.get('tool') as ExtendedToolId | null;
+  if (typeof window === 'undefined') return 'quiz_visto';
+  const hashQuery = window.location.hash.includes('?')
+    ? window.location.hash.slice(window.location.hash.indexOf('?'))
+    : '';
+  const searchParams = new URLSearchParams(hashQuery || window.location.search);
+  const raw = searchParams.get('tool') as ExtendedToolId | null;
   if (raw && VALID_TOOL_IDS.includes(raw)) return raw;
-  return 'radar_risco';
+  return 'quiz_visto';
 }
 
 export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) => {
@@ -102,6 +113,23 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const [storedRegistrant, setStoredRegistrant] = useState<ToolRegisteredProfile | null>(() =>
     readToolRegisteredProfile(),
   );
+  const [sharedProfile, setSharedProfile] = useState<ToolsSharedProfile>(() =>
+    readStoredToolsSharedProfile(),
+  );
+
+  const handleUpdateSharedProfile = useCallback((patch: Partial<ToolsSharedProfile>) => {
+    setSharedProfile((prev) => {
+      const next = normalizeToolsSharedProfile(patch, prev);
+      saveStoredToolsSharedProfile(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetSharedProfile = useCallback(() => {
+    const fresh = { ...DEFAULT_TOOLS_SHARED_PROFILE };
+    setSharedProfile(fresh);
+    saveStoredToolsSharedProfile(fresh);
+  }, []);
 
   useEffect(() => {
     const syncTool = () => {
@@ -113,9 +141,11 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       }
     };
     window.addEventListener('popstate', syncTool);
+    window.addEventListener('hashchange', syncTool);
     window.addEventListener('storage', syncStorage);
     return () => {
       window.removeEventListener('popstate', syncTool);
+      window.removeEventListener('hashchange', syncTool);
       window.removeEventListener('storage', syncStorage);
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -146,13 +176,16 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
     setStoredRegistrant(null);
   };
 
-  const handleSelectTool = (toolId: ExtendedToolId) => {
+  const handleSelectTool = useCallback((toolId: ExtendedToolId) => {
     setActiveTool(toolId);
     setCopiedToolLink(false);
     if (typeof window !== 'undefined') {
-      window.history.replaceState({}, '', `/ferramentas?tool=${toolId}`);
+      const nextUrl = window.location.hash.startsWith('#/')
+        ? `${window.location.pathname}#/ferramentas?tool=${toolId}`
+        : `/ferramentas?tool=${toolId}`;
+      window.history.replaceState({}, '', nextUrl);
     }
-  };
+  }, []);
 
   const activeEntry = getToolEntry(activeTool);
   const activeEntryText = getLocalizedToolText(activeEntry, locale);
@@ -161,6 +194,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const nextSuggestedEntry = getToolEntry(activeEntry.nextSuggestedToolId);
   const nextSuggestedText = getLocalizedToolText(nextSuggestedEntry, locale);
   const NextToolIcon = TOOL_ICON_MAP[nextSuggestedEntry.id];
+  const syncedCity = getCityProfile(sharedProfile.cityId);
 
   useSeoMetadata({
     title: `${activeEntryText.label} | ${empresa.nome_empresa}`,
@@ -168,7 +202,10 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
     orgName: empresa.nome_empresa,
     email: empresa.email,
     whatsapp: empresa.whatsapp,
-    url: typeof window !== 'undefined' ? `${window.location.origin}/ferramentas?tool=${activeEntry.id}` : undefined,
+    url:
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/ferramentas?tool=${activeEntry.id}`
+        : undefined,
   });
 
   const handleCopyToolShareLink = () => {
@@ -199,88 +236,83 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const waGeneral = buildWhatsAppUrl(
     empresa.whatsapp,
     pickLocale({
-      'pt-BR': 'Olá! Usei a central de ferramentas interativas no site da D&M Integra Chile e gostaria de validar minha rota de visto e mudança.',
-      'es-CL': 'Hola, utilicé la central de herramientas interactivas de D&M Integra Chile y quiero validar mi ruta de visa y mudanza.',
-      'en-US': 'Hello! I used the interactive planning tools on D&M Integra Chile and would like to validate my visa and relocation route.',
-      'fr-FR': 'Bonjour ! J’ai utilisé les outils interactifs de D&M Integra Chile et je souhaite valider mon parcours visa et expatriation.',
-      'it-IT': 'Ciao! Ho utilizzato gli strumenti interattivi di D&M Integra Chile e vorrei validare il mio percorso visto e trasferimento.',
+      'pt-BR':
+        'Olá! Usei a central de ferramentas interativas no site da D&M Integra Chile e gostaria de validar minha rota de visto e mudança.',
+      'es-CL':
+        'Hola, utilicé la central de herramientas interactivas de D&M Integra Chile y quiero validar mi ruta de visa y mudanza.',
+      'en-US':
+        'Hello! I used the interactive planning tools on D&M Integra Chile and would like to validate my visa and relocation route.',
+      'fr-FR':
+        'Bonjour ! J’ai utilisé les outils interactifs de D&M Integra Chile et je souhaite valider mon parcours visa et expatriation.',
+      'it-IT':
+        'Ciao! Ho utilizzato gli strumenti interattivi di D&M Integra Chile e vorrei validare il mio percorso visto e trasferimento.',
     }),
   );
 
+  const isCustomProfile =
+    sharedProfile.cityId !== DEFAULT_TOOLS_SHARED_PROFILE.cityId ||
+    sharedProfile.adults !== DEFAULT_TOOLS_SHARED_PROFILE.adults ||
+    sharedProfile.dependents !== DEFAULT_TOOLS_SHARED_PROFILE.dependents ||
+    sharedProfile.route !== DEFAULT_TOOLS_SHARED_PROFILE.route ||
+    sharedProfile.monthlyIncomeBrl !== DEFAULT_TOOLS_SHARED_PROFILE.monthlyIncomeBrl;
+
   return (
     <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#070B12] text-[#0B1628] dark:text-white">
-      {/* Executive Dark Hero Header */}
-      <section className="relative bg-[#070E1C] text-white border-b border-white/10 overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 right-1/4 w-[520px] h-[320px] rounded-full opacity-20 blur-3xl"
-          style={{
-            background: 'radial-gradient(circle, rgba(201,168,106,0.45) 0%, rgba(7,14,28,0) 70%)',
-          }}
-        />
-        <div className="relative max-w-7xl mx-auto px-5 sm:px-8 py-12 lg:py-14 space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-            <div className="lg:col-span-8 space-y-3">
-              <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-8 bg-[#C9A86A]" />
-                <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
-                  {pickLocale({
-                    'pt-BR': 'Suíte Exclusiva · 3 Pilares · 9 Ferramentas · Cadastro Gratuito',
-                    'es-CL': 'Suite Exclusiva · 3 Pilares · 9 Simuladores · Registro Gratuito',
-                    'en-US': 'Exclusive Suite · 3 Pillars · 9 Simulators · Free Registration',
-                    'fr-FR': 'Suite Exclusive · 3 Piliers · 9 Simulateurs · Inscription Gratuite',
-                    'it-IT': 'Suite Esclusiva · 3 Pilastri · 9 Simulatori · Registrazione Gratuita',
-                  })}
-                </p>
-              </div>
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-white leading-[1.08] text-balance">
+      {/* Compact Executive Header — keeps active tool workspace cleanly above the fold */}
+      <section className="relative bg-[#070E1C] text-white border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-6 pb-5 space-y-4">
+          {/* Top Row: Title + Compact Live Exchange Ticker */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <p className="text-[11px] font-semibold tracking-[0.08em] uppercase text-[#E5C77B]">
                 {pickLocale({
-                  'pt-BR': 'Audite riscos no SERMIG, explore 16 cidades no mapa e calcule sua mudança com dossiê PDF',
-                  'es-CL': 'Audita riesgos SERMIG, explora 16 ciudades y calcula tu mudanza con dossier PDF',
-                  'en-US': 'Audit SERMIG risks, explore 16 cities on the map, and calculate your move with a PDF dossier',
-                  'fr-FR': 'Auditez les risques SERMIG, explorez 16 villes et calculez votre départ avec un dossier PDF',
-                  'it-IT': 'Verifica i rischi SERMIG, esplora 16 città sulla mappa e calcola il trasferimento con dossier PDF',
-                })}
-              </h1>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                {pickLocale({
-                  'pt-BR': 'Inteligência jurídica da Ley Nº 21.325 combinada com câmbio CLP/BRL e UF em tempo real. Escolha um pilar abaixo, simule seu cenário e baixe seu dossiê executivo em PDF.',
-                  'es-CL': 'Inteligencia aplicada a la Ley Nº 21.325 y al cambio CLP/BRL en vivo. Elige un pilar abajo, simula tu escenario y descarga tu dossier ejecutivo en PDF.',
-                  'en-US': 'Chilean Law 21.325 intelligence combined with live CLP/BRL and UF exchange rates. Pick a pillar below, run your simulation, and export an executive PDF dossier.',
-                  'fr-FR': 'Intelligence juridique de la Loi 21.325 combinée au taux CLP/BRL et UF en direct. Choisissez un pilier, simulez votre scénario et téléchargez votre dossier PDF.',
-                  'it-IT': 'Intelligenza normativa sulla Legge 21.325 combinata con cambio CLP/BRL e UF in tempo reale. Scegli un pilastro, simula il tuo scenario e scarica il dossier PDF.',
+                  'pt-BR': 'Central de Planejamento · Ley Nº 21.325 · 9 Ferramentas Integradas',
+                  'es-CL': 'Central de Planificación · Ley Nº 21.325 · 9 Herramientas Integradas',
+                  'en-US': 'Planning Hub · Law 21.325 · 9 Connected Simulators',
+                  'fr-FR': 'Centre de Planification · Loi 21.325 · 9 Outils Intégrés',
+                  'it-IT': 'Centro Pianificazione · Legge 21.325 · 9 Strumenti Integrati',
                 })}
               </p>
+              <h1 className="font-display text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-white leading-tight">
+                {pickLocale({
+                  'pt-BR': 'Ferramentas de Visto, Cidades e Finanças no Chile',
+                  'es-CL': 'Herramientas de Visa, Ciudades y Finanzas en Chile',
+                  'en-US': 'Chile Visa, City & Finance Planning Tools',
+                  'fr-FR': 'Outils Visa, Villes et Finances au Chili',
+                  'it-IT': 'Strumenti Visto, Città e Finanza in Cile',
+                })}
+              </h1>
             </div>
 
-            {/* Live Exchange Rate Panel */}
-            <div className="lg:col-span-4 rounded-xl border border-white/12 bg-white/[0.04] p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-                  <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
-                  {rate.isLive
-                    ? pickLocale({
-                        'pt-BR': 'Câmbio CLP/BRL ao vivo',
-                        'es-CL': 'Cambio CLP/BRL en vivo',
-                        'en-US': 'Live CLP/BRL rate',
-                        'fr-FR': 'Taux CLP/BRL en direct',
-                        'it-IT': 'Cambio CLP/BRL in diretta',
-                      })
-                    : pickLocale({
-                        'pt-BR': 'Referência cambial',
-                        'es-CL': 'Referencia cambiaria',
-                        'en-US': 'Exchange reference',
-                        'fr-FR': 'Référence de change',
-                        'it-IT': 'Riferimento di cambio',
-                      })}
+            {/* Compact Live Exchange Strip */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+                <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+                <span className="font-mono font-bold text-white tabular-nums">
+                  {formatBrlToClpLabel(rate.brlToClp)}
                 </span>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void refresh()}
-                  className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white font-semibold disabled:opacity-50 whitespace-nowrap"
-                >
-                  <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+              </span>
+              <span className="text-white/20" aria-hidden="true">
+                |
+              </span>
+              <span className="font-mono text-[#E5C77B] tabular-nums">
+                1 UF = {formatClp(rate.ufClp)}
+              </span>
+              <span className="hidden sm:inline text-white/20" aria-hidden="true">
+                |
+              </span>
+              <span className="hidden sm:inline font-mono text-[11px] text-slate-400 tabular-nums">
+                {formatExchangeRateUpdatedLabel(rate.updatedAt)}
+              </span>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void refresh()}
+                aria-label="Atualizar câmbio"
+                className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white font-semibold disabled:opacity-50 whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                <span className="sr-only sm:not-sr-only">
                   {pickLocale({
                     'pt-BR': 'Atualizar',
                     'es-CL': 'Actualizar',
@@ -288,20 +320,14 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     'fr-FR': 'Actualiser',
                     'it-IT': 'Aggiorna',
                   })}
-                </button>
-              </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
-                <span className="text-white font-bold">{formatBrlToClpLabel(rate.brlToClp)}</span>
-                <span className="text-[#E5C77B]">{formatClp1000ToBrlLabel(rate.clp1000ToBrl)}</span>
-              </div>
-              <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                1 UF = {formatClp(rate.ufClp)} · {formatExchangeRateUpdatedLabel(rate.updatedAt)}
-              </p>
+                </span>
+              </button>
             </div>
           </div>
 
-          {/* 3 Symmetrical Thematic Pillars */}
-          <div className="space-y-4">
+          {/* Unified Compact Navigation: 3 Pillars + Active Pillar Tools */}
+          <div className="space-y-2.5 pt-1">
+            {/* Row 1: 3 Pillar Segmented Tabs */}
             <div
               role="navigation"
               aria-label={pickLocale({
@@ -311,7 +337,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 'fr-FR': 'Piliers des outils',
                 'it-IT': 'Pilastri degli strumenti',
               })}
-              className="grid grid-cols-1 md:grid-cols-3 gap-3"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2"
             >
               {TOOL_PILLARS.map((pillar) => {
                 const PillarIcon = PILLAR_ICON_MAP[pillar.id];
@@ -325,56 +351,32 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     data-testid={`pillar-tab-${pillar.id}`}
                     aria-pressed={isActivePillar}
                     onClick={() => handleSelectPillar(pillar.id)}
-                    className={`text-left rounded-xl p-4 border transition-all flex items-start gap-3.5 ${
+                    className={`px-3.5 py-2.5 rounded-lg border transition-all flex items-center justify-between gap-2.5 text-left ${
                       isActivePillar
-                        ? 'bg-white/[0.11] border-[#E5C77B] text-white shadow-[0_12px_30px_rgba(0,0,0,0.28)]'
-                        : 'bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.07] hover:border-white/25'
+                        ? 'bg-white/[0.12] border-[#E5C77B] text-white'
+                        : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.07] hover:text-white'
                     }`}
                   >
-                    <div
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                        isActivePillar
-                          ? 'bg-[#E5C77B] text-[#070E1C]'
-                          : 'bg-white/[0.06] text-[#E5C77B]'
-                      }`}
-                    >
-                      <PillarIcon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-bold text-[#E5C77B]">
-                          {pickLocale({
-                            'pt-BR': `PILAR ${pillar.order}`,
-                            'es-CL': `PILAR ${pillar.order}`,
-                            'en-US': `PILLAR ${pillar.order}`,
-                            'fr-FR': `PILIER ${pillar.order}`,
-                            'it-IT': `PILASTRO ${pillar.order}`,
-                          })}
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {count}{' '}
-                          {pickLocale({
-                            'pt-BR': 'ferramentas',
-                            'es-CL': 'herramientas',
-                            'en-US': 'tools',
-                            'fr-FR': 'outils',
-                            'it-IT': 'strumenti',
-                          })}
-                        </span>
-                      </div>
-                      <p className="font-display text-sm font-bold text-white leading-snug">
-                        {pillarText.label}
-                      </p>
-                      <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
-                        {pillarText.summary}
-                      </p>
-                    </div>
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <PillarIcon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActivePillar ? 'text-[#E5C77B]' : 'text-slate-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs sm:text-[13px] font-bold truncate">
+                        {pillar.order}. {pillarText.label}
+                      </span>
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0">
+                      {count}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Active Pillar Tool Tabs (Symmetrical 2-col or 3-col bar, zero orphan slots) */}
+            {/* Row 2: Active Pillar Tool Selector Bar */}
             <div
               role="tablist"
               aria-label={pickLocale({
@@ -384,9 +386,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 'fr-FR': 'Outils du pilier actif',
                 'it-IT': 'Strumenti del pilastro attivo',
               })}
-              className={`grid grid-cols-1 gap-2.5 pt-1 ${
-                activePillarTools.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-              }`}
+              className="flex items-center gap-2 overflow-x-auto pb-0.5"
             >
               {activePillarTools.map((tool) => {
                 const Icon = TOOL_ICON_MAP[tool.id];
@@ -400,38 +400,20 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     aria-selected={active}
                     data-testid={`tool-tab-${tool.id}`}
                     onClick={() => handleSelectTool(tool.id)}
-                    className={`text-left rounded-xl p-3.5 border transition-all flex items-start gap-3 ${
+                    className={`px-3.5 py-2 rounded-lg border text-xs font-semibold transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white text-[#070E1C] border-[#E5C77B] shadow-[0_12px_30px_rgba(0,0,0,0.28)]'
-                        : 'bg-white/[0.04] text-white border-white/12 hover:bg-white/[0.08] hover:border-white/25'
+                        ? 'bg-white text-[#070E1C] border-[#E5C77B] shadow-sm'
+                        : 'bg-white/[0.04] text-slate-200 border-white/12 hover:bg-white/[0.09] hover:border-white/25'
                     }`}
                   >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        active ? 'bg-[#070E1C] text-[#E5C77B]' : 'bg-white/[0.06] text-[#E5C77B]'
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        active ? 'text-[#0F3D91]' : 'text-[#E5C77B]'
                       }`}
-                    >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <p
-                        className={`font-mono text-[10px] font-bold ${
-                          active ? 'text-[#0F3D91]' : 'text-[#C9A86A]'
-                        }`}
-                      >
-                        {tool.num}.
-                      </p>
-                      <p className="text-xs sm:text-[13px] font-bold leading-snug truncate">
-                        {toolText.label}
-                      </p>
-                      <p
-                        className={`text-[11px] mt-0.5 leading-snug truncate ${
-                          active ? 'text-[#475569]' : 'text-slate-300'
-                        }`}
-                      >
-                        {toolText.shortDesc}
-                      </p>
-                    </div>
+                      aria-hidden="true"
+                    />
+                    <span className="font-mono text-[11px] opacity-75 tabular-nums">{tool.num}.</span>
+                    <span>{toolText.label}</span>
                   </button>
                 );
               })}
@@ -441,33 +423,38 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       </section>
 
       {/* Active Tool Workspace */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-10 lg:py-14 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5563] dark:text-slate-400">
-            <span className="font-mono font-semibold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
-              {activeEntry.num}.
+      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-6 lg:py-8 space-y-6">
+        {/* Compact Status & Shared Profile Context Bar */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4B5563] dark:text-slate-400">
+            <span className="font-mono font-bold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
+              {activeEntry.num}/09
             </span>
             <span className="font-semibold text-[#0B1628] dark:text-white">
               {activeEntryText.label}
             </span>
-            <span aria-hidden="true">·</span>
-            <span>{activeEntryText.shortDesc}</span>
-            {activeRegistrant ? (
+            {isToolsUnlocked ? (
               <>
                 <span aria-hidden="true">·</span>
                 <span
-                  data-testid="tools-registrant-status"
-                  className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400"
+                  data-testid="tools-shared-profile-summary"
+                  className="font-mono text-[11px] text-[#334155] dark:text-slate-300 tabular-nums"
                 >
-                  <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  {pickLocale({
-                    'pt-BR': `Liberado para ${activeRegistrant.nome}`,
-                    'es-CL': `Habilitado para ${activeRegistrant.nome}`,
-                    'en-US': `Unlocked for ${activeRegistrant.nome}`,
-                    'fr-FR': `Débloqué pour ${activeRegistrant.nome}`,
-                    'it-IT': `Sbloccato per ${activeRegistrant.nome}`,
-                  })}
+                  {syncedCity.shortName} · {sharedProfile.adults} ad.
+                  {sharedProfile.dependents > 0 ? ` + ${sharedProfile.dependents} dep.` : ''} ·{' '}
+                  {PLANNER_ROUTE_META[sharedProfile.route].label.replace('Residência Temporária ', '')} ·{' '}
+                  {formatBrl(sharedProfile.monthlyIncomeBrl)}/mês
                 </span>
+                {isCustomProfile && (
+                  <button
+                    type="button"
+                    onClick={handleResetSharedProfile}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                    Resetar
+                  </button>
+                )}
               </>
             ) : !isResolvingAccess ? (
               <>
@@ -487,6 +474,15 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeRegistrant && (
+              <span
+                data-testid="tools-registrant-status"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 mr-1"
+              >
+                <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                {activeRegistrant.nome.split(' ')[0]}
+              </span>
+            )}
             {activeRegistrant && activeRegistrant.authMethod === 'form' && (
               <button
                 type="button"
@@ -524,11 +520,11 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 <>
                   <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
                   {pickLocale({
-                    'pt-BR': 'Copiar link da ferramenta',
-                    'es-CL': 'Compartir esta herramienta',
-                    'en-US': 'Copy tool link',
-                    'fr-FR': 'Copier le lien',
-                    'it-IT': 'Copia link strumento',
+                    'pt-BR': 'Copiar link',
+                    'es-CL': 'Compartir',
+                    'en-US': 'Copy link',
+                    'fr-FR': 'Copier lien',
+                    'it-IT': 'Copia link',
                   })}
                 </>
               )}
@@ -541,10 +537,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             <SkeletonBlock rows={4} />
           </div>
         ) : !isToolsUnlocked ? (
-          <ToolsRegistrationGate
-            activeTool={activeEntry}
-            onRegistered={handleRegistered}
-          />
+          <ToolsRegistrationGate activeTool={activeEntry} onRegistered={handleRegistered} />
         ) : (
           <>
             {activeTool === 'quiz_visto' && (
@@ -552,6 +545,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'residencia_fiscal' && (
@@ -559,6 +555,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'radar_risco' && (
@@ -566,6 +565,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'mapa_chile' && (
@@ -573,6 +573,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'capital_total' && (
@@ -580,6 +583,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'embarque' && (
@@ -587,6 +593,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'cidades' && (
@@ -594,6 +603,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'renda' && (
@@ -601,6 +613,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
             {activeTool === 'checklist' && (
@@ -608,13 +623,16 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 whatsapp={empresa.whatsapp}
                 onNavigate={onNavigate}
                 onRequestPdf={setPdfDossier}
+                sharedProfile={sharedProfile}
+                onUpdateProfile={handleUpdateSharedProfile}
+                onSelectTool={handleSelectTool}
               />
             )}
           </>
         )}
 
         {/* Guided Next-Tool Progression Strip */}
-        <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#070E1C] dark:bg-[#132038] text-[#E5C77B] flex items-center justify-center shrink-0">
               <NextToolIcon className="w-4 h-4" aria-hidden="true" />
@@ -662,12 +680,12 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
       {/* Bottom Executive Conversion Strip */}
       <section className="border-t border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-12 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
               {pickLocale({
-                'pt-BR': 'Próximo passo · Segurança Jurídica Ley 21.325',
-                'es-CL': 'Siguiente paso · Seguridad Jurídica Ley 21.325',
+                'pt-BR': 'Próximo passo · Segurança Jurídica Ley Nº 21.325',
+                'es-CL': 'Siguiente paso · Seguridad Jurídica Ley Nº 21.325',
                 'en-US': 'Next step · Law 21.325 Legal Security',
                 'fr-FR': 'Prochaine étape · Sécurité Juridique Loi 21.325',
                 'it-IT': 'Prossimo passo · Sicurezza Giuridica Legge 21.325',
@@ -684,11 +702,16 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             </h2>
             <p className="text-sm text-[#4B5563] dark:text-slate-300">
               {pickLocale({
-                'pt-BR': 'No Diagnóstico Gratuito avaliamos seu perfil completo e liberamos seu acesso ao Portal do Cliente com simulador completo e dossiê consolidado em PDF.',
-                'es-CL': 'En el Diagnóstico Gratuito evaluamos tu perfil completo y liberamos tu Portal del Cliente con simulador de 16 ciudades y resumen exportable en PDF.',
-                'en-US': 'In our Free Diagnosis we evaluate your full profile and unlock your Client Portal with our 16-city simulator and consolidated PDF dossier.',
-                'fr-FR': 'Lors du Diagnostic Gratuit, nous évaluons votre profil complet et ouvrons votre Portail Client avec le simulateur complet et le dossier PDF.',
-                'it-IT': 'Con la Diagnosi Gratuita valutiamo il tuo profilo completo e attiviamo il Portale Cliente con il simulatore e il dossier consolidato in PDF.',
+                'pt-BR':
+                  'No Diagnóstico Gratuito avaliamos seu perfil completo (incluindo dependentes e documentos extras) e liberamos seu acesso ao Portal do Cliente.',
+                'es-CL':
+                  'En el Diagnóstico Gratuito evaluamos tu perfil completo (incluyendo dependientes y documentos extras) y liberamos tu Portal del Cliente.',
+                'en-US':
+                  'In our Free Diagnosis we evaluate your full profile (including dependents and extra documents) and unlock your Client Portal.',
+                'fr-FR':
+                  'Lors du Diagnostic Gratuit, nous évaluons votre profil complet et ouvrons votre Portail Client.',
+                'it-IT':
+                  'Con la Diagnosi Gratuita valutiamo il tuo profilo completo e attiviamo il Portale Cliente.',
               })}
             </p>
           </div>

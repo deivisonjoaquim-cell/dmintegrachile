@@ -67,9 +67,11 @@ export type SermigRiskFactorId =
   | 'passaporte_curto'
   | 'antecedentes_vencendo'
   | 'sem_apostila_haia'
+  | 'terceiro_pais_sem_antecedentes'
   | 'historico_juridico'
   | 'menor_sem_um_genitor'
   | 'contrato_sem_clausulas'
+  | 'sem_plano_cedula_30d'
   | 'sem_revisao_tecnica';
 
 export interface SermigRiskFactorDefinition {
@@ -148,6 +150,21 @@ export const SERMIG_RISK_FACTORS: SermigRiskFactorDefinition[] = [
       'Aplicar Apostila de Haia eletrônica ou física em cartório credenciado em todas as certidões exigidas pela subcategoria.',
   },
   {
+    id: 'terceiro_pais_sem_antecedentes',
+    severity: 'alto',
+    penaltyPoints: 20,
+    estimatedDelayDays: 75,
+    titlePt: 'Morou em 3º país (>1 ano nos últimos 5 anos) sem antecedentes de lá',
+    titleEs: 'Residió en un tercer país (>1 año en últimos 5 años) sin antecedentes',
+    questionPt: 'Morou fora do Brasil por mais de 1 ano nos últimos 5 anos sem providenciar antecedentes desse país?',
+    questionEs: '¿Viviste fuera de Brasil más de 1 año en los últimos 5 años sin antecedentes de ese país?',
+    legalBasis: 'D.S. Nº 177/2022 · Antecedentes penais dos países de residência recente',
+    consequencePt:
+      'O SERMIG exige certidão criminal de cada país onde o adulto residiu nos últimos 5 anos, apostilada na origem e traduzida ao espanhol.',
+    fixActionPt:
+      'Iniciar primeiro a emissão dos antecedentes do 3º país (FBI, Europa etc.), pois podem levar 30 a 90 dias antes de apostilar.',
+  },
+  {
     id: 'historico_juridico',
     severity: 'critico',
     penaltyPoints: 34,
@@ -193,17 +210,32 @@ export const SERMIG_RISK_FACTORS: SermigRiskFactorDefinition[] = [
       'Validar a minuta com o empregador chileno antes da assinatura em notaría (ou avaliar rota Mercosul, que dispensa contrato prévio).',
   },
   {
+    id: 'sem_plano_cedula_30d',
+    severity: 'moderado',
+    penaltyPoints: 10,
+    estimatedDelayDays: 30,
+    titlePt: 'Sem agendamento pós-chegada (PDI + Cédula/RUT em 30 dias)',
+    titleEs: 'Sin agenda post-llegada (PDI + Cédula/RUT en 30 días)',
+    questionPt: 'Pretende viajar com o Estampado sem planejar o registro PDI e a solicitação da Cédula nos primeiros 30 dias?',
+    questionEs: '¿Viajarás con el Estampado sin planear el registro PDI y la Cédula en los primeros 30 días?',
+    legalBasis: 'Art. 43, Ley Nº 21.325 (Prazo legal de 30 dias corridos)',
+    consequencePt:
+      'Perder o prazo de 30 dias após o ingresso para registrar na PDI e solicitar a Cédula (RUT) gera sanção administrativa e atrasa banco/aluguel.',
+    fixActionPt:
+      'Agendar o atendimento PDI e Registro Civil assim que emitir o Estampado Electrónico, antes mesmo do voo.',
+  },
+  {
     id: 'sem_revisao_tecnica',
     severity: 'moderado',
     penaltyPoints: 12,
     estimatedDelayDays: 35,
-    titlePt: 'Protocolo solo sem monitoramento de prazos SERMIG',
-    titleEs: 'Postulación por cuenta propia sin monitoreo de plazos',
-    questionPt: 'Pretende fazer todo o protocolo sozinho sem acompanhamento de prazos de resposta (5–10 dias úteis)?',
-    questionEs: '¿Piensas hacer la solicitud por tu cuenta sin monitoreo de notificaciones SERMIG?',
-    legalBasis: 'Prazos peremptórios de subsanación no Portal SERMIG',
+    titlePt: 'Protocolo solo sem monitoramento do prazo de 5 dias úteis',
+    titleEs: 'Postulación por cuenta propia sin monitoreo del plazo de 5 días hábiles',
+    questionPt: 'Pretende protocolar sozinho sem acompanhamento diário das notificações de subsanación (5 dias úteis)?',
+    questionEs: '¿Piensas postular por tu cuenta sin monitoreo diario de subsanaciones (5 días hábiles)?',
+    legalBasis: 'Art. 31, Ley Nº 19.880 (Prazo de 5 dias úteis para subsanación)',
     consequencePt:
-      'Notificações perdidas no e-mail ou caixa do SERMIG encerram o processo por abandono sem reembolso.',
+      'Notificações perdidas no portal SERMIG encerram o processo por desistência tácita após 5 dias úteis sem reembolso.',
     fixActionPt:
       'Contar com conferência documental prévia e monitoramento ativo de prazos até o Estampado e a Cédula (RUT).',
   },
@@ -295,13 +327,22 @@ export function evaluateSermigRejectionRisk(
 export interface TotalMoveCapitalInput {
   cityId: ChileCityId;
   household: SimpleHouseholdProfile;
+  /** Optional explicit adult count (1..2). Defaults from household when omitted. */
+  adults?: number;
+  /** Optional explicit dependent count (0..4). Defaults from household when omitted. */
+  dependents?: number;
   lifestyleTier: 'economico' | 'equilibrado' | 'confortavel';
+  /** Optional explicit health plan. Defaults to fonasa for economico, isapre otherwise. */
+  healthPlan?: 'fonasa' | 'isapre' | 'seguro_viagem';
+  /** Optional explicit education tier for dependents. Defaults to subvencionada when dependents > 0. */
+  educationTier?: 'publica_gratuita' | 'subvencionada' | 'particular_pagada';
   reserveMonths: number; // 1..6
   airfarePerPersonBrl: number;
   currentSavingsBrl: number;
   monthlySavingsCapacityBrl: number;
   exchangeRateBrlClp?: number;
   ufRateClp?: number;
+  usdToClpRate?: number;
 }
 
 export interface CapitalLineItem {
@@ -316,9 +357,17 @@ export interface CapitalLineItem {
 
 export interface TotalMoveCapitalResult {
   city: ChileCityProfile;
+  adults: number;
+  dependents: number;
   peopleCount: number;
+  healthPlan: 'fonasa' | 'isapre' | 'seguro_viagem';
+  educationTier: 'publica_gratuita' | 'subvencionada' | 'particular_pagada';
   monthlyLivingBrl: number;
   monthlyLivingClp: number;
+  monthlyRentBrl: number;
+  monthlyRentClp: number;
+  monthlyHealthBrl: number;
+  monthlySchoolBrl: number;
   totalCapitalBrl: number;
   totalCapitalClp: number;
   currentSavingsBrl: number;
@@ -334,24 +383,41 @@ export interface TotalMoveCapitalResult {
 export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMoveCapitalResult {
   const rate = sanitizePositiveRate(input.exchangeRateBrlClp ?? DEFAULT_BRL_TO_CLP_RATE);
   const uf = sanitizeUfRate(input.ufRateClp ?? DEFAULT_UF_CLP_RATE);
+  const usdToClp =
+    typeof input.usdToClpRate === 'number' && Number.isFinite(input.usdToClpRate) && input.usdToClpRate > 400
+      ? input.usdToClpRate
+      : 945;
   const city = getCityProfile(input.cityId);
 
-  const adults = input.household === 'solo' ? 1 : 2;
-  const dependents = input.household === 'familia' ? 1 : 0;
+  const adults =
+    typeof input.adults === 'number'
+      ? Math.max(1, Math.min(2, Math.round(input.adults)))
+      : input.household === 'solo'
+        ? 1
+        : 2;
+  const dependents =
+    typeof input.dependents === 'number'
+      ? Math.max(0, Math.min(4, Math.round(input.dependents)))
+      : input.household === 'familia'
+        ? 1
+        : 0;
   const peopleCount = adults + dependents;
   const housingProfile =
-    input.household === 'solo'
-      ? 'studio_compacto'
-      : input.household === 'casal'
+    dependents > 0
+      ? 'casa_familia'
+      : adults >= 2
         ? 'depto_1_2q'
-        : 'casa_familia';
+        : 'studio_compacto';
+
+  const healthPlan = input.healthPlan ?? (input.lifestyleTier === 'economico' ? 'fonasa' : 'isapre');
+  const educationTier = input.educationTier ?? (dependents > 0 ? 'subvencionada' : 'publica_gratuita');
 
   const cityEst = calculateCityCostEstimate(city.id, {
     housingProfile,
     lifestyleTier: input.lifestyleTier,
-    healthPlan: input.lifestyleTier === 'economico' ? 'fonasa' : 'isapre',
+    healthPlan,
     mobilityMode: city.macroZone === 'grande_santiago' ? 'transporte_publico' : 'misto_apps',
-    educationTier: dependents > 0 ? 'subvencionada' : 'publica_gratuita',
+    educationTier,
     seasonMode: 'media_anual',
     withoutLocalGuarantor: true,
     adults,
@@ -364,7 +430,7 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
   const airfareUnitBrl = Math.max(800, Math.min(8000, Math.round(input.airfarePerPersonBrl || 1850)));
 
   // 1. Documentation + Official SERMIG & RUT Fees (Brazil + Chile government reference)
-  const sermigUsdClp = adults * 90 * 945;
+  const sermigUsdClp = adults * 90 * usdToClp;
   const rutClp = peopleCount * 4270;
   const apostilleDocsCount = adults + (adults === 2 ? 1 : 0) + dependents;
   const docsAndFeesBrl = Math.round(clpToBrl(sermigUsdClp + rutClp, rate) + apostilleDocsCount * 135);
@@ -373,16 +439,22 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
   const airfareAndInsuranceBrl = Math.round(peopleCount * (airfareUnitBrl + 260));
 
   // 3. Initial 30-day Temporary Accommodation (Airbnb / Aparthotel while visiting leases & getting RUT)
-  const tempHousingClp = Math.round(city.rentByHousingClp[housingProfile] * 1.45);
+  const monthlyRentClp = city.rentByHousingClp[housingProfile];
+  const monthlyRentBrl = Math.round(clpToBrl(monthlyRentClp, rate));
+  const tempHousingClp = Math.round(monthlyRentClp * 1.45);
   const tempHousingBrl = Math.round(clpToBrl(tempHousingClp, rate));
 
   // 4. Chilean Lease Entry (1st month rent + 1.5x guarantee deposit without local aval + 50% broker commission)
-  const monthlyRentClp = city.rentByHousingClp[housingProfile];
   const leaseEntryClp = Math.round(monthlyRentClp * 3.0);
   const leaseEntryBrl = Math.round(clpToBrl(leaseEntryClp, rate));
 
-  // 5. Safety Living Cushion (N months of real monthly living cost)
+  // 5. Safety Living Cushion (N months of real unified monthly living cost)
   const cushionBrl = Math.round(cityEst.monthlyBrlTotal * reserveMonths);
+
+  const healthItem = cityEst.breakdown.find((b) => b.key === 'saude');
+  const schoolItem = cityEst.breakdown.find((b) => b.key === 'educacao');
+  const monthlyHealthBrl = healthItem ? Math.round(healthItem.brl) : 0;
+  const monthlySchoolBrl = schoolItem ? Math.round(schoolItem.brl) : 0;
 
   const rawLines = [
     {
@@ -395,7 +467,7 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
     {
       id: 'safety_cushion',
       label: `Colchão de Vida (${reserveMonths} ${reserveMonths === 1 ? 'mês' : 'meses'})`,
-      detail: `${reserveMonths}x custo mensal estimado (${formatBrl(cityEst.monthlyBrlTotal)}/mês)`,
+      detail: `${reserveMonths}x custo mensal unificado (${formatBrl(cityEst.monthlyBrlTotal)}/mês)`,
       amountBrl: cushionBrl,
       colorHex: '#C9A86A',
     },
@@ -416,7 +488,10 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
     {
       id: 'docs_fees',
       label: 'Taxas Oficiais SERMIG, RUT & Apostilas',
-      detail: 'Referência de taxas governamentais e cartórios (exclui honorários)',
+      detail:
+        dependents > 0
+          ? `US$ 90/adulto (${dependents} menor(es) isento(s) Art. 40 Ley 21.325) + RUT + cartórios`
+          : 'Referência de taxas governamentais (US$ 90/adulto + RUT) e cartórios',
       amountBrl: docsAndFeesBrl,
       colorHex: '#10B981',
     },
@@ -447,7 +522,8 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
 
   const whatsappSummary = [
     'Olá, equipe D&M Integra Chile! Fiz o Simulador de Capital Total de Mudança no site:',
-    `• Destino: ${city.shortName} (${peopleCount} pessoa(s) · colchão de ${reserveMonths} meses)`,
+    `• Destino: ${city.shortName} (${adults} adulto(s)${dependents > 0 ? ` + ${dependents} dependente(s)` : ''} · ${healthPlan.toUpperCase()} · colchão de ${reserveMonths} meses)`,
+    `• Custo mensal unificado: ${formatBrl(cityEst.monthlyBrlTotal)}/mês`,
     `• Capital Total Estimado: ${formatBrl(totalCapitalBrl)} (≈ ${formatClp(totalCapitalClp)})`,
     `• Prontidão Financeira Atual: ${readinessPercent}% (${readyNow ? 'Pronto para iniciar agora!' : `Faltam ${formatBrl(gapBrl)}`})`,
     'Quero alinhar o melhor momento para protocolar meu visto.',
@@ -455,9 +531,17 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
 
   return {
     city,
+    adults,
+    dependents,
     peopleCount,
+    healthPlan,
+    educationTier,
     monthlyLivingBrl: cityEst.monthlyBrlTotal,
     monthlyLivingClp: cityEst.monthlyClpTotal,
+    monthlyRentBrl,
+    monthlyRentClp,
+    monthlyHealthBrl,
+    monthlySchoolBrl,
     totalCapitalBrl,
     totalCapitalClp,
     currentSavingsBrl,
@@ -498,19 +582,19 @@ const CITY_MAP_COORDS: Record<
 > = {
   iquique: { svgX: 168, svgY: 64, labelAlign: 'right', distanceNote: 'Voo 2h25 de Santiago · Norte' },
   antofagasta: { svgX: 162, svgY: 122, labelAlign: 'left', distanceNote: 'Voo 2h00 de Santiago · Norte' },
-  la_serena: { svgX: 152, svgY: 196, labelAlign: 'right', distanceNote: 'Voo 1h00 ou 5h30 carro · Coquimbo' },
-  vina_valparaiso: { svgX: 140, svgY: 256, labelAlign: 'left', distanceNote: '1h30 de Santiago · Litoral Central' },
-  valparaiso_cerros: { svgX: 136, svgY: 274, labelAlign: 'left', distanceNote: '1h35 de Santiago · Porto Histórico' },
-  santiago_providencia_las_condes: { svgX: 170, svgY: 264, labelAlign: 'right', distanceNote: 'Zona Leste · Polo Corporativo' },
-  santiago_providencia: { svgX: 164, svgY: 282, labelAlign: 'right', distanceNote: 'Coração de Santiago · Metrô L1/L6' },
-  santiago_nunoa: { svgX: 168, svgY: 300, labelAlign: 'right', distanceNote: 'Residencial · Metrô L3/L6' },
-  santiago_centro: { svgX: 158, svgY: 318, labelAlign: 'left', distanceNote: 'Centro · Maior oferta de imóveis' },
-  rancagua_machali: { svgX: 162, svgY: 344, labelAlign: 'right', distanceNote: '1h05 de Santiago · O’Higgins' },
-  talca_curico: { svgX: 154, svgY: 378, labelAlign: 'left', distanceNote: '2h45 de Santiago · Vale do Maule' },
-  concepcion: { svgX: 136, svgY: 420, labelAlign: 'left', distanceNote: 'Voo 1h05 de Santiago · Biobío' },
-  temuco_pucon: { svgX: 146, svgY: 468, labelAlign: 'right', distanceNote: 'Voo 1h20 · Lagos & Vulcões' },
-  valdivia: { svgX: 134, svgY: 510, labelAlign: 'left', distanceNote: 'Voo 1h30 · Rios & Universidades' },
-  puerto_varas: { svgX: 142, svgY: 552, labelAlign: 'right', distanceNote: 'Voo 1h45 · Lago Llanquihue' },
+  la_serena: { svgX: 152, svgY: 192, labelAlign: 'right', distanceNote: 'Voo 1h00 ou 5h30 carro · Coquimbo' },
+  vina_valparaiso: { svgX: 138, svgY: 244, labelAlign: 'left', distanceNote: '1h30 de Santiago · Litoral Central' },
+  valparaiso_cerros: { svgX: 134, svgY: 268, labelAlign: 'left', distanceNote: '1h35 de Santiago · Porto Histórico' },
+  santiago_providencia_las_condes: { svgX: 174, svgY: 254, labelAlign: 'right', distanceNote: 'Zona Leste · Polo Corporativo' },
+  santiago_providencia: { svgX: 166, svgY: 278, labelAlign: 'right', distanceNote: 'Coração de Santiago · Metrô L1/L6' },
+  santiago_nunoa: { svgX: 172, svgY: 302, labelAlign: 'right', distanceNote: 'Residencial · Metrô L3/L6' },
+  santiago_centro: { svgX: 154, svgY: 324, labelAlign: 'left', distanceNote: 'Centro · Maior oferta de imóveis' },
+  rancagua_machali: { svgX: 164, svgY: 354, labelAlign: 'right', distanceNote: '1h05 de Santiago · O’Higgins' },
+  talca_curico: { svgX: 154, svgY: 386, labelAlign: 'left', distanceNote: '2h45 de Santiago · Vale do Maule' },
+  concepcion: { svgX: 136, svgY: 426, labelAlign: 'left', distanceNote: 'Voo 1h05 de Santiago · Biobío' },
+  temuco_pucon: { svgX: 146, svgY: 472, labelAlign: 'right', distanceNote: 'Voo 1h20 · Lagos & Vulcões' },
+  valdivia: { svgX: 134, svgY: 514, labelAlign: 'left', distanceNote: 'Voo 1h30 · Rios & Universidades' },
+  puerto_varas: { svgX: 142, svgY: 556, labelAlign: 'right', distanceNote: 'Voo 1h45 · Lago Llanquihue' },
   punta_arenas: { svgX: 158, svgY: 634, labelAlign: 'right', distanceNote: 'Voo 3h25 · Patagônia & Zona Franca' },
 };
 

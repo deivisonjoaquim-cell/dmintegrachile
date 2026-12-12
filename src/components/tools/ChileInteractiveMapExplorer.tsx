@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Download,
   GitCompare,
+  Landmark,
   MapPin,
   MessageCircle,
   Snowflake,
@@ -10,36 +11,75 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
-import type { ChileCityId } from '../../types/domain';
+import type { ChileCityId, ChileMacroZone } from '../../types/domain';
 import {
   buildChileMapCityNodes,
   type ChileMapCityNode,
+  type ExtendedToolId,
   type LeadMagnetDossierPayload,
 } from '../../utils/breakthroughToolsEngine';
-import { formatBrl, formatClpCompact, formatUf } from '../../utils/chileCostOfLiving';
+import {
+  CHILE_MACRO_ZONES,
+  formatBrl,
+  formatClpCompact,
+  formatUf,
+} from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import type { SimpleHouseholdProfile } from '../../utils/relocationToolsEngine';
+import type { ToolsSharedProfile } from '../../utils/toolsSharedProfile';
 
 interface ChileInteractiveMapExplorerProps {
   whatsapp: string;
   onNavigate: (path: string) => void;
   onRequestPdf: (payload: LeadMagnetDossierPayload) => void;
+  sharedProfile?: ToolsSharedProfile;
+  onUpdateProfile?: (patch: Partial<ToolsSharedProfile>) => void;
+  onSelectTool?: (toolId: ExtendedToolId) => void;
 }
 
 type BudgetFilter = 'all' | 'under_7500' | 'under_10500';
+type ZoneFilter = 'all' | ChileMacroZone;
 
 export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerProps> = ({
   whatsapp,
   onNavigate,
   onRequestPdf,
+  sharedProfile,
+  onUpdateProfile,
+  onSelectTool,
 }) => {
   const { isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
-  const [household, setHousehold] = useState<SimpleHouseholdProfile>('casal');
+  const [household, setHousehold] = useState<SimpleHouseholdProfile>(
+    sharedProfile?.household ?? 'casal',
+  );
   const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>('all');
-  const [selectedCityId, setSelectedCityId] = useState<ChileCityId>('santiago_providencia');
+  const [zoneFilter, setZoneFilter] = useState<ZoneFilter>('all');
+  const [selectedCityId, setSelectedCityId] = useState<ChileCityId>(
+    sharedProfile?.cityId ?? 'santiago_providencia',
+  );
   const [compareCityId, setCompareCityId] = useState<ChileCityId>('vina_valparaiso');
+
+  useEffect(() => {
+    if (sharedProfile?.cityId && sharedProfile.cityId !== selectedCityId) {
+      setSelectedCityId(sharedProfile.cityId);
+    }
+    if (sharedProfile?.household && sharedProfile.household !== household) {
+      setHousehold(sharedProfile.household);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedProfile?.cityId, sharedProfile?.household]);
+
+  const handleSelectCity = (cityId: ChileCityId) => {
+    setSelectedCityId(cityId);
+    onUpdateProfile?.({ cityId });
+  };
+
+  const handleSelectHousehold = (nextHousehold: SimpleHouseholdProfile) => {
+    setHousehold(nextHousehold);
+    onUpdateProfile?.({ household: nextHousehold });
+  };
 
   const allNodes = useMemo(
     () =>
@@ -57,9 +97,26 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
     allNodes.find((n) => n.city.id === compareCityId) || allNodes[4];
 
   const isNodeMatchingFilter = (node: ChileMapCityNode) => {
+    if (zoneFilter !== 'all' && node.city.macroZone !== zoneFilter) return false;
     if (budgetFilter === 'under_7500') return node.monthlyBrl <= 7500;
     if (budgetFilter === 'under_10500') return node.monthlyBrl <= 10500;
     return true;
+  };
+
+  const matchingNodes = useMemo(
+    () => allNodes.filter(isNodeMatchingFilter),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allNodes, zoneFilter, budgetFilter],
+  );
+
+  const handleZoneChange = (nextZone: ZoneFilter) => {
+    setZoneFilter(nextZone);
+    if (nextZone !== 'all') {
+      const firstInZone = allNodes.find((n) => n.city.macroZone === nextZone);
+      if (firstInZone && selectedNode.city.macroZone !== nextZone) {
+        handleSelectCity(firstInZone.city.id);
+      }
+    }
   };
 
   const monthlyDiffBrl = selectedNode.monthlyBrl - compareNode.monthlyBrl;
@@ -141,19 +198,54 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
       <div className="lg:col-span-5 rounded-2xl bg-[#070E1C] text-white border border-white/10 p-5 sm:p-6 space-y-4">
         <div className="space-y-1">
           <p className="text-[11px] font-mono font-semibold text-[#E5C77B] uppercase tracking-[0.08em]">
-            {isEsCL ? 'Mapa Interactivo · Norte a Patagonia' : 'Mapa Interativo · Norte à Patagônia'}
+            {isEsCL
+              ? '05. Mapa Interactivo · Norte a Patagonia'
+              : '05. Mapa Interativo · Norte à Patagônia'}
           </p>
-          <h3 className="font-display text-lg font-bold text-white">
-            {isEsCL ? 'Haz clic en cualquiera de las 16 ciudades' : 'Clique em qualquer uma das 16 cidades'}
-          </h3>
+          <h2 className="font-display text-lg font-bold text-white">
+            {isEsCL
+              ? 'Haz clic en cualquiera de las 16 ciudades'
+              : 'Explore custos em 16 cidades do Chile'}
+          </h2>
         </div>
 
-        {/* Filter Row */}
+        {/* Macro-Zone Filter Row */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="map-zone-all"
+            onClick={() => handleZoneChange('all')}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+              zoneFilter === 'all'
+                ? 'bg-[#E5C77B] text-[#070E1C] border-[#E5C77B]'
+                : 'bg-white/[0.04] text-slate-300 border-white/12 hover:text-white'
+            }`}
+          >
+            Todas (16)
+          </button>
+          {CHILE_MACRO_ZONES.map((z) => (
+            <button
+              key={z.id}
+              type="button"
+              data-testid={`map-zone-${z.id}`}
+              onClick={() => handleZoneChange(z.id)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                zoneFilter === z.id
+                  ? 'bg-[#E5C77B] text-[#070E1C] border-[#E5C77B]'
+                  : 'bg-white/[0.04] text-slate-300 border-white/12 hover:text-white'
+              }`}
+            >
+              {z.shortLabel}
+            </button>
+          ))}
+        </div>
+
+        {/* Budget & Household Filter Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="inline-flex rounded-lg border border-white/15 bg-white/[0.04] p-0.5">
             {(
               [
-                { id: 'all', label: 'Todas (16)' },
+                { id: 'all', label: 'Qualquer teto' },
                 { id: 'under_10500', label: '≤ R$ 10,5k' },
                 { id: 'under_7500', label: '≤ R$ 7,5k' },
               ] as const
@@ -184,7 +276,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
               <button
                 key={h.id}
                 type="button"
-                onClick={() => setHousehold(h.id)}
+                onClick={() => handleSelectHousehold(h.id)}
                 className={`px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
                   household === h.id
                     ? 'bg-[#0F3D91] text-white'
@@ -197,11 +289,31 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
           </div>
         </div>
 
+        {/* Quick Accessible City Selector (especially helpful on mobile & dense RM comunas) */}
+        <div className="flex items-center gap-2">
+          <label htmlFor="map-quick-city-select" className="sr-only">
+            Selecionar cidade principal
+          </label>
+          <select
+            id="map-quick-city-select"
+            data-testid="map-quick-city-select"
+            value={selectedCityId}
+            onChange={(e) => handleSelectCity(e.target.value as ChileCityId)}
+            className="w-full px-3 py-2 rounded-lg border border-white/15 bg-[#050A14] text-xs font-semibold text-white"
+          >
+            {(matchingNodes.length > 0 ? matchingNodes : allNodes).map((n) => (
+              <option key={n.city.id} value={n.city.id}>
+                {n.city.name} — {formatBrl(n.monthlyBrl)}/mês
+              </option>
+            ))}
+          </select>
+        </div>
+
         {/* Interactive Geographic Silhouette SVG */}
         <div className="relative rounded-xl border border-white/10 bg-[#050A14] overflow-hidden p-2">
           <svg
             viewBox="0 0 340 680"
-            className="w-full h-auto max-h-[560px] mx-auto select-none"
+            className="w-full h-auto max-h-[540px] mx-auto select-none"
             role="img"
             aria-label="Mapa interativo com 16 cidades chilenas e custos de vida"
           >
@@ -269,14 +381,14 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                   tabIndex={0}
                   data-testid={`map-pin-${node.city.id}`}
                   aria-label={`${node.city.shortName} - ${formatBrl(node.monthlyBrl)} por mês`}
-                  onClick={() => setSelectedCityId(node.city.id)}
+                  onClick={() => handleSelectCity(node.city.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setSelectedCityId(node.city.id);
+                      handleSelectCity(node.city.id);
                     }
                   }}
-                  style={{ cursor: 'pointer', opacity: matchesFilter ? 1 : 0.28 }}
+                  style={{ cursor: 'pointer', opacity: matchesFilter || isSelected ? 1 : 0.24 }}
                 >
                   {isSelected && (
                     <circle
@@ -312,9 +424,10 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
           </svg>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
-          <span>● Dourado: Cidade principal</span>
-          <span>● Azul: Cidade comparada</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+          <span>● Dourado: Principal</span>
+          <span>● Azul: Comparada</span>
+          <span>{matchingNodes.length}/16 no filtro</span>
         </div>
       </div>
 
@@ -327,13 +440,13 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
               <p className="text-xs font-mono font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
                 {selectedNode.city.region} · {selectedNode.distanceNote}
               </p>
-              <h2
+              <h3
                 className="font-display text-2xl font-bold text-[#0B1628] dark:text-white flex items-center gap-2"
                 data-testid="map-selected-city-title"
               >
                 <MapPin className="w-5 h-5 text-[#0F3D91] dark:text-[#E5C77B] shrink-0" />
                 {selectedNode.city.name}
-              </h2>
+              </h3>
               <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
                 {selectedNode.city.summary}
               </p>
@@ -352,20 +465,20 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#131D30] p-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47] text-xs">
+            <div>
               <p className="text-[#64748B] dark:text-slate-400">Aluguel médio</p>
               <p className="font-mono text-base font-bold text-[#0B1628] dark:text-white tabular-nums mt-0.5">
                 {formatBrl(selectedNode.rentBrl)}/mês
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#131D30] p-3.5">
+            <div>
               <p className="text-[#64748B] dark:text-slate-400">Reserva de chegada</p>
               <p className="font-mono text-base font-bold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums mt-0.5">
                 {formatBrl(selectedNode.arrivalReserveBrl)}
               </p>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#131D30] p-3.5">
+            <div>
               <p className="text-[#64748B] dark:text-slate-400 flex items-center gap-1">
                 {selectedNode.city.winterSeverity === 'leve' ? (
                   <Sun className="w-3.5 h-3.5 text-amber-500" />
@@ -387,6 +500,35 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
               </li>
             ))}
           </ul>
+
+          {onSelectTool && (
+            <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                data-testid="map-jump-capital-btn"
+                onClick={() => {
+                  onUpdateProfile?.({ cityId: selectedNode.city.id, household });
+                  onSelectTool('capital_total');
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-white dark:text-[#070E1C] bg-[#0B1628] dark:bg-[#E5C77B] hover:opacity-95 transition-opacity whitespace-nowrap"
+              >
+                <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+                Simular Capital Total em {selectedNode.city.shortName}
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateProfile?.({ cityId: selectedNode.city.id, household });
+                  onSelectTool('renda');
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+              >
+                Testar poder de compra aqui
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Side-by-Side Comparator + PDF Lead Magnet */}
@@ -417,27 +559,27 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-[#0F3D91]/35 dark:border-[#E5C77B]/40 bg-[#F8FAFC] dark:bg-[#131D30] p-4 space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 text-xs">
+            <div className="border-t-2 border-[#0F3D91] dark:border-[#E5C77B] pt-3 space-y-1">
               <p className="font-mono text-[11px] text-[#0F3D91] dark:text-[#E5C77B] font-semibold">
                 CIDADE A · {selectedNode.city.shortName}
               </p>
               <p className="font-mono text-xl font-bold text-[#0B1628] dark:text-white tabular-nums">
                 {formatBrl(selectedNode.monthlyBrl)}/mês
               </p>
-              <p className="text-[#64748B] dark:text-slate-400">
+              <p className="text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
                 Chegada: {formatBrl(selectedNode.arrivalReserveBrl)}
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#131D30] p-4 space-y-1">
+            <div className="border-t-2 border-[#CBD5E1] dark:border-[#24324A] pt-3 space-y-1">
               <p className="font-mono text-[11px] text-[#0F3D91] dark:text-[#60A5FA] font-semibold">
                 CIDADE B · {compareNode.city.shortName}
               </p>
               <p className="font-mono text-xl font-bold text-[#0B1628] dark:text-white tabular-nums">
                 {formatBrl(compareNode.monthlyBrl)}/mês
               </p>
-              <p className="text-[#64748B] dark:text-slate-400">
+              <p className="text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
                 Chegada: {formatBrl(compareNode.arrivalReserveBrl)}
               </p>
             </div>
@@ -451,7 +593,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                 : `${compareNode.city.shortName} é cerca de ${formatBrl(Math.abs(monthlyDiffBrl))}/mês mais econômica (${formatBrl(annualDiffBrl)}/ano).`}
           </p>
 
-          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-wrap items-center gap-3">
+          <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => onRequestPdf(buildMapDossier())}
