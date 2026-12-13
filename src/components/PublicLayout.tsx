@@ -11,6 +11,7 @@ import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from '.
 import { LanguageFlagSelector } from './LanguageFlagSelector';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PublicQuickSearchModal } from './PublicQuickSearchModal';
+import { SmartRelocationCopilot } from './SmartRelocationCopilot';
 
 interface PublicLayoutProps {
   currentPath: string;
@@ -34,6 +35,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [copilotPrompt, setCopilotPrompt] = useState<{ id: number; text: string } | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrollY, setScrollY] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -955,17 +957,25 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             'fr-FR': 'Retour en haut',
             'it-IT': 'Torna in alto',
           })}
-          className={`fixed right-4 z-40 inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#D1D5DB] dark:border-[#263652] bg-white/95 dark:bg-[#0D1422]/95 text-[#0B1628] dark:text-slate-100 shadow-md hover:bg-[#F1F4F8] dark:hover:bg-[#16233B] transition-all no-print ${
-            showMobileCtaBar ? 'bottom-16 md:bottom-6' : 'bottom-6'
+          className={`fixed right-4 z-40 inline-flex items-center justify-center w-10 h-10 rounded-full border border-[#D1D5DB] dark:border-[#263652] bg-white/95 dark:bg-[#0D1422]/95 text-[#0B1628] dark:text-slate-100 shadow-md hover:bg-[#F1F4F8] dark:hover:bg-[#16233B] transition-all no-print cursor-pointer ${
+            showMobileCtaBar ? 'bottom-28 md:bottom-20' : 'bottom-20'
           }`}
         >
           <ArrowUp className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
+      <SmartRelocationCopilot
+        currentPath={currentPath}
+        onNavigate={onNavigate}
+        externalPrompt={copilotPrompt}
+        onConsumeExternalPrompt={() => setCopilotPrompt(null)}
+        showMobileCtaBar={showMobileCtaBar}
+      />
       <PublicQuickSearchModal
         open={quickSearchOpen}
         onClose={() => setQuickSearchOpen(false)}
         onNavigate={onNavigate}
+        onAskCopilot={(question) => setCopilotPrompt({ id: Date.now(), text: question })}
       />
     </div>
   );

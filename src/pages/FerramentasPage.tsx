@@ -28,10 +28,11 @@ import {
   formatBrlToClpLabel,
   formatExchangeRateUpdatedLabel,
 } from '../services/exchangeRateService';
+import type { ChileCityId } from '../types/domain';
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../utils/breakthroughToolsEngine';
-import { formatBrl, formatClp, getCityProfile } from '../utils/chileCostOfLiving';
+import { CHILE_CITY_PROFILES, formatBrl, formatClp, getCityProfile } from '../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../utils/formatters';
-import { PLANNER_ROUTE_META } from '../utils/relocationToolsEngine';
+import { PLANNER_ROUTE_META, type SimpleHouseholdProfile } from '../utils/relocationToolsEngine';
 import {
   TOOLS_ACCESS_STORAGE_KEY,
   clearToolRegisteredProfile,
@@ -50,6 +51,7 @@ import {
 } from '../utils/toolsCatalog';
 import {
   DEFAULT_TOOLS_SHARED_PROFILE,
+  TOOLS_SHARED_PROFILE_EVENT,
   normalizeToolsSharedProfile,
   readStoredToolsSharedProfile,
   saveStoredToolsSharedProfile,
@@ -91,15 +93,34 @@ const PILLAR_ICON_MAP: Record<ToolPillarId, React.ComponentType<{ className?: st
   financas_cambio: Landmark,
 };
 
-function readInitialToolFromUrl(): ExtendedToolId {
-  if (typeof window === 'undefined') return 'quiz_visto';
+const VALID_CITY_IDS = new Set<ChileCityId>(CHILE_CITY_PROFILES.map((c) => c.id));
+
+function readUrlSearchParams(): URLSearchParams {
+  if (typeof window === 'undefined') return new URLSearchParams();
   const hashQuery = window.location.hash.includes('?')
     ? window.location.hash.slice(window.location.hash.indexOf('?'))
     : '';
-  const searchParams = new URLSearchParams(hashQuery || window.location.search);
-  const raw = searchParams.get('tool') as ExtendedToolId | null;
+  return new URLSearchParams(hashQuery || window.location.search);
+}
+
+function readInitialToolFromUrl(): ExtendedToolId {
+  const raw = readUrlSearchParams().get('tool') as ExtendedToolId | null;
   if (raw && VALID_TOOL_IDS.includes(raw)) return raw;
   return 'quiz_visto';
+}
+
+function readProfilePatchFromUrl(): Partial<ToolsSharedProfile> {
+  const params = readUrlSearchParams();
+  const patch: Partial<ToolsSharedProfile> = {};
+  const cityRaw = params.get('city') as ChileCityId | null;
+  if (cityRaw && VALID_CITY_IDS.has(cityRaw)) {
+    patch.cityId = cityRaw;
+  }
+  const householdRaw = params.get('household') as SimpleHouseholdProfile | null;
+  if (householdRaw === 'solo' || householdRaw === 'casal' || householdRaw === 'familia') {
+    patch.household = householdRaw;
+  }
+  return patch;
 }
 
 export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) => {
@@ -113,9 +134,21 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const [storedRegistrant, setStoredRegistrant] = useState<ToolRegisteredProfile | null>(() =>
     readToolRegisteredProfile(),
   );
-  const [sharedProfile, setSharedProfile] = useState<ToolsSharedProfile>(() =>
-    readStoredToolsSharedProfile(),
-  );
+  const [sharedProfile, setSharedProfile] = useState<ToolsSharedProfile>(() => {
+    const stored = readStoredToolsSharedProfile();
+    const urlPatch = readProfilePatchFromUrl();
+    return Object.keys(urlPatch).length > 0
+      ? normalizeToolsSharedProfile(urlPatch, stored)
+      : stored;
+  });
+
+  useEffect(() => {
+    const urlPatch = readProfilePatchFromUrl();
+    if (Object.keys(urlPatch).length > 0) {
+      const merged = normalizeToolsSharedProfile(urlPatch, readStoredToolsSharedProfile());
+      saveStoredToolsSharedProfile(merged);
+    }
+  }, []);
 
   const handleUpdateSharedProfile = useCallback((patch: Partial<ToolsSharedProfile>) => {
     setSharedProfile((prev) => {
@@ -132,20 +165,36 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   }, []);
 
   useEffect(() => {
-    const syncTool = () => {
+    const syncFromUrl = () => {
       setActiveTool(readInitialToolFromUrl());
+      const urlPatch = readProfilePatchFromUrl();
+      if (Object.keys(urlPatch).length > 0) {
+        setSharedProfile((prev) => {
+          const next = normalizeToolsSharedProfile(urlPatch, prev);
+          if (next.cityId !== prev.cityId || next.household !== prev.household) {
+            saveStoredToolsSharedProfile(next);
+          }
+          return next;
+        });
+      }
+    };
+    const syncSharedProfileEvent = () => {
+      setSharedProfile(readStoredToolsSharedProfile());
     };
     const syncStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === TOOLS_ACCESS_STORAGE_KEY) {
         setStoredRegistrant(readToolRegisteredProfile());
       }
+      setSharedProfile(readStoredToolsSharedProfile());
     };
-    window.addEventListener('popstate', syncTool);
-    window.addEventListener('hashchange', syncTool);
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener(TOOLS_SHARED_PROFILE_EVENT, syncSharedProfileEvent);
     window.addEventListener('storage', syncStorage);
     return () => {
-      window.removeEventListener('popstate', syncTool);
-      window.removeEventListener('hashchange', syncTool);
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener(TOOLS_SHARED_PROFILE_EVENT, syncSharedProfileEvent);
       window.removeEventListener('storage', syncStorage);
       if (copiedTimerRef.current !== null) {
         window.clearTimeout(copiedTimerRef.current);
@@ -210,7 +259,8 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
 
   const handleCopyToolShareLink = () => {
     try {
-      const url = `${window.location.origin}/ferramentas?tool=${encodeURIComponent(activeEntry.id)}`;
+      const cityQuery = `&city=${encodeURIComponent(sharedProfile.cityId)}`;
+      const url = `${window.location.origin}/#/ferramentas?tool=${encodeURIComponent(activeEntry.id)}${cityQuery}`;
       void navigator.clipboard?.writeText(url);
       setCopiedToolLink(true);
       if (copiedTimerRef.current !== null) {

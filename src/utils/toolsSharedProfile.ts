@@ -148,10 +148,15 @@ export function readStoredToolsSharedProfile(): ToolsSharedProfile {
   }
 }
 
+export const TOOLS_SHARED_PROFILE_EVENT = 'dm-tools-shared-profile-updated';
+
 export function saveStoredToolsSharedProfile(profile: ToolsSharedProfile): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(TOOLS_SHARED_PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent(TOOLS_SHARED_PROFILE_EVENT, { detail: profile }));
+    }, 0);
   } catch {
     // Ignore storage quota errors in private mode
   }

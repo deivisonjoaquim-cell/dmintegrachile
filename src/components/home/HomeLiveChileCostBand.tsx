@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Calculator, RefreshCw, TrendingUp } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Calculator, MapPin, RefreshCw, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import { formatExchangeRateUpdatedLabel, formatPctSigned } from '../../services/exchangeRateService';
 import type { ChileCityId } from '../../types/domain';
 import {
+  CHILE_CITY_PROFILES,
+  CHILE_MACRO_ZONES,
   clpToBrl,
   compareChileCityCosts,
   formatBrl,
@@ -12,57 +14,237 @@ import {
   formatClpCompact,
   formatUf,
 } from '../../utils/chileCostOfLiving';
+import type { SimpleHouseholdProfile } from '../../utils/relocationToolsEngine';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
+import {
+  normalizeToolsSharedProfile,
+  readStoredToolsSharedProfile,
+  saveStoredToolsSharedProfile,
+} from '../../utils/toolsSharedProfile';
 
 interface HomeLiveChileCostBandProps {
   onNavigateAction: (dest: string) => void;
 }
 
-type QuickHouseholdProfile = 'solo' | 'couple';
+type HomeRegionTabId = 'destaques' | 'sul_lagos' | 'norte' | 'patagonia';
 
-const FEATURED_CITIES: Array<{
+interface FeaturedCitySpec {
   id: ChileCityId;
   tag: Record<'pt-BR' | 'es-CL' | 'en-US' | 'fr-FR' | 'it-IT', string>;
+}
+
+const REGION_TABS: Array<{
+  id: HomeRegionTabId;
+  label: Record<'pt-BR' | 'es-CL' | 'en-US' | 'fr-FR' | 'it-IT', string>;
+  cities: FeaturedCitySpec[];
 }> = [
   {
-    id: 'santiago_providencia',
-    tag: {
-      'pt-BR': 'Favorita de brasileiros',
-      'es-CL': 'Favorita de brasileños',
-      'en-US': 'Top choice for expats',
-      'fr-FR': 'Prisée des expatriés',
-      'it-IT': 'Scelta preferita',
+    id: 'destaques',
+    label: {
+      'pt-BR': 'Destaques',
+      'es-CL': 'Destacadas',
+      'en-US': 'Featured',
+      'fr-FR': 'À la une',
+      'it-IT': 'In evidenza',
     },
+    cities: [
+      {
+        id: 'santiago_providencia',
+        tag: {
+          'pt-BR': 'Favorita de brasileiros',
+          'es-CL': 'Favorita de brasileños',
+          'en-US': 'Top choice for expats',
+          'fr-FR': 'Prisée des expatriés',
+          'it-IT': 'Scelta preferita',
+        },
+      },
+      {
+        id: 'santiago_providencia_las_condes',
+        tag: {
+          'pt-BR': 'Polo corporativo',
+          'es-CL': 'Polo corporativo',
+          'en-US': 'Corporate hub',
+          'fr-FR': 'Pôle corporatif',
+          'it-IT': 'Polo aziendale',
+        },
+      },
+      {
+        id: 'vina_valparaiso',
+        tag: {
+          'pt-BR': 'Litoral com qualidade',
+          'es-CL': 'Costa y calidad de vida',
+          'en-US': 'Coastal lifestyle',
+          'fr-FR': 'Côte et qualité de vie',
+          'it-IT': 'Costa e qualità di vita',
+        },
+      },
+      {
+        id: 'puerto_varas',
+        tag: {
+          'pt-BR': 'Sul · Lagos e natureza',
+          'es-CL': 'Sur · Lagos y naturaleza',
+          'en-US': 'South · Lakes & nature',
+          'fr-FR': 'Sud · Lacs et nature',
+          'it-IT': 'Sud · Laghi e natura',
+        },
+      },
+    ],
   },
   {
-    id: 'santiago_providencia_las_condes',
-    tag: {
-      'pt-BR': 'Polo corporativo',
-      'es-CL': 'Polo corporativo',
-      'en-US': 'Corporate hub',
-      'fr-FR': 'Pôle corporatif',
-      'it-IT': 'Polo aziendale',
+    id: 'sul_lagos',
+    label: {
+      'pt-BR': 'Sul & Lagos',
+      'es-CL': 'Sur y Lagos',
+      'en-US': 'South & Lakes',
+      'fr-FR': 'Sud & Lacs',
+      'it-IT': 'Sud & Laghi',
     },
+    cities: [
+      {
+        id: 'osorno',
+        tag: {
+          'pt-BR': 'Los Lagos · Agro e custo equilibrado',
+          'es-CL': 'Los Lagos · Agro y costo equilibrado',
+          'en-US': 'Los Lagos · Balanced family city',
+          'fr-FR': 'Los Lagos · Coût équilibré',
+          'it-IT': 'Los Lagos · Costo equilibrato',
+        },
+      },
+      {
+        id: 'valdivia',
+        tag: {
+          'pt-BR': 'Los Ríos · Universitária e rios',
+          'es-CL': 'Los Ríos · Universitaria y ríos',
+          'en-US': 'Los Ríos · River & university city',
+          'fr-FR': 'Los Ríos · Rivières & université',
+          'it-IT': 'Los Ríos · Fiumi e università',
+        },
+      },
+      {
+        id: 'puerto_varas',
+        tag: {
+          'pt-BR': 'Lago Llanquihue · Vulcão Osorno',
+          'es-CL': 'Lago Llanquihue · Volcán Osorno',
+          'en-US': 'Llanquihue Lake · Volcano views',
+          'fr-FR': 'Lac Llanquihue · Volcan Osorno',
+          'it-IT': 'Lago Llanquihue · Vulcano Osorno',
+        },
+      },
+      {
+        id: 'pucon_villarrica',
+        tag: {
+          'pt-BR': 'Araucanía · Lagos e turismo',
+          'es-CL': 'Araucanía · Lagos y turismo',
+          'en-US': 'Araucanía · Lakes & outdoors',
+          'fr-FR': 'Araucanía · Lacs et plein air',
+          'it-IT': 'Araucanía · Laghi e natura',
+        },
+      },
+    ],
   },
   {
-    id: 'vina_valparaiso',
-    tag: {
-      'pt-BR': 'Litoral com qualidade',
-      'es-CL': 'Costa y calidad de vida',
-      'en-US': 'Coastal lifestyle',
-      'fr-FR': 'Côte et qualité de vie',
-      'it-IT': 'Costa e qualità di vita',
+    id: 'norte',
+    label: {
+      'pt-BR': 'Norte',
+      'es-CL': 'Norte',
+      'en-US': 'North',
+      'fr-FR': 'Nord',
+      'it-IT': 'Nord',
     },
+    cities: [
+      {
+        id: 'arica',
+        tag: {
+          'pt-BR': 'Eterna primavera · Custo acessível',
+          'es-CL': 'Eterna primavera · Costo accesible',
+          'en-US': 'Eternal spring · Affordable coast',
+          'fr-FR': 'Printemps éternel · Abordable',
+          'it-IT': 'Eterna primavera · Accessibile',
+        },
+      },
+      {
+        id: 'iquique',
+        tag: {
+          'pt-BR': 'Tarapacá · Praias e ZOFRI',
+          'es-CL': 'Tarapacá · Playas y ZOFRI',
+          'en-US': 'Tarapacá · Beaches & free zone',
+          'fr-FR': 'Tarapacá · Plages & zone franche',
+          'it-IT': 'Tarapacá · Spiagge e zona franca',
+        },
+      },
+      {
+        id: 'antofagasta',
+        tag: {
+          'pt-BR': 'Capital da mineração e energia',
+          'es-CL': 'Capital minera y energética',
+          'en-US': 'Mining & energy capital',
+          'fr-FR': 'Capitale minière et énergétique',
+          'it-IT': 'Capitale mineraria ed energetica',
+        },
+      },
+      {
+        id: 'la_serena',
+        tag: {
+          'pt-BR': 'Coquimbo · Sol e famílias',
+          'es-CL': 'Coquimbo · Sol y familias',
+          'en-US': 'Coquimbo · Sunny family coast',
+          'fr-FR': 'Coquimbo · Soleil et familles',
+          'it-IT': 'Coquimbo · Sole e famiglie',
+        },
+      },
+    ],
   },
   {
-    id: 'puerto_varas',
-    tag: {
-      'pt-BR': 'Sul · Lagos e natureza',
-      'es-CL': 'Sur · Lagos y naturaleza',
-      'en-US': 'South · Lakes & nature',
-      'fr-FR': 'Sud · Lacs et nature',
-      'it-IT': 'Sud · Laghi e natura',
+    id: 'patagonia',
+    label: {
+      'pt-BR': 'Patagônia',
+      'es-CL': 'Patagonia',
+      'en-US': 'Patagonia',
+      'fr-FR': 'Patagonie',
+      'it-IT': 'Patagonia',
     },
+    cities: [
+      {
+        id: 'castro_chiloe',
+        tag: {
+          'pt-BR': 'Ilha de Chiloé · Vida tranquila',
+          'es-CL': 'Isla de Chiloé · Vida tranquila',
+          'en-US': 'Chiloé Island · Calm coastal life',
+          'fr-FR': 'Île de Chiloé · Vie paisible',
+          'it-IT': 'Isola di Chiloé · Vita tranquilla',
+        },
+      },
+      {
+        id: 'coyhaique',
+        tag: {
+          'pt-BR': 'Aysén · Carretera Austral',
+          'es-CL': 'Aysén · Carretera Austral',
+          'en-US': 'Aysén · Carretera Austral hub',
+          'fr-FR': 'Aysén · Carretera Austral',
+          'it-IT': 'Aysén · Carretera Austral',
+        },
+      },
+      {
+        id: 'puerto_natales',
+        tag: {
+          'pt-BR': 'Portal de Torres del Paine',
+          'es-CL': 'Puerta a Torres del Paine',
+          'en-US': 'Gateway to Torres del Paine',
+          'fr-FR': 'Porte de Torres del Paine',
+          'it-IT': 'Porta di Torres del Paine',
+        },
+      },
+      {
+        id: 'punta_arenas',
+        tag: {
+          'pt-BR': 'Magallanes · Zona Franca austral',
+          'es-CL': 'Magallanes · Zona Franca austral',
+          'en-US': 'Magallanes · Southern free zone',
+          'fr-FR': 'Magallanes · Zone franche australe',
+          'it-IT': 'Magallanes · Zona franca australe',
+        },
+      },
+    ],
   },
 ];
 
@@ -71,7 +253,9 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
 }) => {
   const { pickLocale } = useLanguage();
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
-  const [household, setHousehold] = useState<QuickHouseholdProfile>('solo');
+  const [household, setHousehold] = useState<SimpleHouseholdProfile>('solo');
+  const [activeRegionTab, setActiveRegionTab] = useState<HomeRegionTabId>('destaques');
+
   const perMonthSuffix = pickLocale({
     'pt-BR': '/mês',
     'es-CL': '/mes',
@@ -80,20 +264,35 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
     'it-IT': '/mese',
   });
 
+  const activeRegionSpec = useMemo(
+    () => REGION_TABS.find((t) => t.id === activeRegionTab) || REGION_TABS[0],
+    [activeRegionTab],
+  );
+
+  const openCityInTools = (cityId: ChileCityId) => {
+    const nextProfile = normalizeToolsSharedProfile(
+      { cityId, household },
+      readStoredToolsSharedProfile(),
+    );
+    saveStoredToolsSharedProfile(nextProfile);
+    onNavigateAction(`/ferramentas?tool=mapa_chile&city=${cityId}&household=${household}`);
+  };
+
   const cityPreviews = useMemo(() => {
-    const isCouple = household === 'couple';
-    return FEATURED_CITIES.map((entry) => {
+    const isCouple = household === 'casal';
+    const isFamily = household === 'familia';
+    return activeRegionSpec.cities.map((entry) => {
       const result = compareChileCityCosts({
         cityId: entry.id,
-        housingProfile: isCouple ? 'depto_1_2q' : 'studio_compacto',
+        housingProfile: isFamily ? 'casa_familia' : isCouple ? 'depto_1_2q' : 'studio_compacto',
         lifestyleTier: 'equilibrado',
         healthPlan: 'isapre',
         mobilityMode: 'misto_apps',
-        educationTier: 'publica_gratuita',
+        educationTier: isFamily ? 'subvencionada' : 'publica_gratuita',
         seasonMode: 'media_anual',
         withoutLocalGuarantor: true,
-        adults: isCouple ? 2 : 1,
-        dependentsCount: 0,
+        adults: isCouple || isFamily ? 2 : 1,
+        dependentsCount: isFamily ? 1 : 0,
         exchangeRateBrlClp: rate.brlToClp,
         ufRateClp: rate.ufClp,
       }).primary;
@@ -108,7 +307,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
         arrivalBrl: result.arrivalReserveBrl,
       };
     });
-  }, [household, rate.brlToClp, rate.ufClp]);
+  }, [activeRegionSpec, household, rate.brlToClp, rate.ufClp]);
 
   return (
     <div
@@ -186,7 +385,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                 type="button"
                 disabled={loading}
                 onClick={() => void refresh()}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C77B] hover:text-white transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#E5C77B] hover:text-white transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
                 {loading
@@ -334,8 +533,8 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             <button
               type="button"
               onMouseEnter={() => prefetchRouteChunk('/ferramentas')}
-              onClick={() => onNavigateAction('/ferramentas?tool=cidades')}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
+              onClick={() => onNavigateAction('/ferramentas?tool=mapa_chile')}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
               {pickLocale({
@@ -350,98 +549,214 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
           </div>
         </div>
 
-        {/* Right Column — Interactive 4-City Cost Snapshot Converted Live */}
-        <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-between gap-6 bg-white dark:bg-[#0D1422]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                {pickLocale({
-                  'pt-BR': 'Estimativa mensal em tempo real · Moradia + rotina',
-                  'es-CL': 'Referencia mensual estimada · Alquiler + vida diaria',
-                  'en-US': 'Live monthly estimate · Housing + daily expenses',
-                  'fr-FR': 'Estimation mensuelle en direct · Logement + quotidien',
-                  'it-IT': 'Stima mensile in tempo reale · Alloggio + spese quotidiane',
+        {/* Right Column — Interactive Regional Explorer & 4-City Live Cards */}
+        <div className="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-between gap-5 bg-white dark:bg-[#0D1422]">
+          <div className="space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                  {pickLocale({
+                    'pt-BR': 'Estimativa mensal em tempo real · Clique na cidade para explorar',
+                    'es-CL': 'Referencia mensual en vivo · Haz clic en una ciudad para explorar',
+                    'en-US': 'Live monthly estimate · Click any city to explore',
+                    'fr-FR': 'Estimation mensuelle en direct · Cliquez sur une ville',
+                    'it-IT': 'Stima mensile in tempo reale · Clicca su una città',
+                  })}
+                </p>
+                <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                  {household === 'solo'
+                    ? pickLocale({
+                        'pt-BR': '1 adulto · Studio / 1 quarto · Padrão equilibrado',
+                        'es-CL': '1 adulto · Studio / 1D · Plan equilibrado',
+                        'en-US': '1 adult · Studio / 1BR · Balanced standard',
+                        'fr-FR': '1 adulte · Studio / T2 · Standard équilibré',
+                        'it-IT': '1 adulto · Monolocale / 1 camera · Standard equilibrato',
+                      })
+                    : household === 'casal'
+                      ? pickLocale({
+                          'pt-BR': 'Casal (2 adultos) · Apto 2 quartos · Padrão equilibrado',
+                          'es-CL': 'Pareja (2 adultos) · Depto 2D · Plan equilibrado',
+                          'en-US': 'Couple (2 adults) · 2BR apt · Balanced standard',
+                          'fr-FR': 'Couple (2 adultes) · Appt 2 ch. · Standard équilibré',
+                          'it-IT': 'Coppia (2 adulti) · Appartamento 2 cam. · Standard equilibrato',
+                        })
+                      : pickLocale({
+                          'pt-BR': 'Família (2 adultos + 1 filho) · 3 quartos + escola · Equilibrado',
+                          'es-CL': 'Familia (2 adultos + 1 hijo) · 3D + colegio · Equilibrado',
+                          'en-US': 'Family (2 adults + 1 child) · 3BR + school · Balanced',
+                          'fr-FR': 'Famille (2 adultes + 1 enfant) · T4 + école · Équilibré',
+                          'it-IT': 'Famiglia (2 adulti + 1 figlio) · 3 cam. + scuola · Equilibrato',
+                        })}
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label={pickLocale({
+                  'pt-BR': 'Perfil de simulação rápida',
+                  'es-CL': 'Perfil de simulación rápida',
+                  'en-US': 'Quick simulation profile',
+                  'fr-FR': 'Profil de simulation rapide',
+                  'it-IT': 'Profilo di simulazione rapida',
                 })}
-              </p>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
-                {household === 'solo'
-                  ? pickLocale({
-                      'pt-BR': 'Perfil 1 adulto · Studio / 1 quarto · Padrão equilibrado',
-                      'es-CL': 'Perfil 1 adulto · Studio / 1D · Plan equilibrado',
-                      'en-US': '1 adult profile · Studio / 1BR · Balanced standard',
-                      'fr-FR': 'Profil 1 adulte · Studio / T2 · Standard équilibré',
-                      'it-IT': 'Profilo 1 adulto · Monolocale / 1 camera · Standard equilibrato',
-                    })
-                  : pickLocale({
-                      'pt-BR': 'Perfil casal (2 adultos) · Apto 2 quartos · Padrão equilibrado',
-                      'es-CL': 'Perfil pareja (2 adultos) · Depto 2D · Plan equilibrado',
-                      'en-US': 'Couple profile (2 adults) · 2BR apt · Balanced standard',
-                      'fr-FR': 'Profil couple (2 adultes) · Appt 2 ch. · Standard équilibré',
-                      'it-IT': 'Profilo coppia (2 adulti) · Appartamento 2 camere · Standard equilibrato',
-                    })}
-              </p>
+                className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 text-xs self-start sm:self-auto shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setHousehold('solo')}
+                  className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    household === 'solo'
+                      ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
+                  }`}
+                >
+                  {pickLocale({
+                    'pt-BR': '1 pessoa',
+                    'es-CL': '1 persona',
+                    'en-US': '1 adult',
+                    'fr-FR': '1 pers.',
+                    'it-IT': '1 pers.',
+                  })}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHousehold('casal')}
+                  className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    household === 'casal'
+                      ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
+                  }`}
+                >
+                  {pickLocale({
+                    'pt-BR': 'Casal',
+                    'es-CL': 'Pareja',
+                    'en-US': 'Couple',
+                    'fr-FR': 'Couple',
+                    'it-IT': 'Coppia',
+                  })}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHousehold('familia')}
+                  className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    household === 'familia'
+                      ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
+                  }`}
+                >
+                  {pickLocale({
+                    'pt-BR': 'Família',
+                    'es-CL': 'Familia',
+                    'en-US': 'Family',
+                    'fr-FR': 'Famille',
+                    'it-IT': 'Famiglia',
+                  })}
+                </button>
+              </div>
             </div>
 
-            <div
-              role="group"
-              aria-label={pickLocale({
-                'pt-BR': 'Perfil de simulação rápida',
-                'es-CL': 'Perfil de simulación rápida',
-                'en-US': 'Quick simulation profile',
-                'fr-FR': 'Profil de simulation rapide',
-                'it-IT': 'Profilo di simulazione rapida',
-              })}
-              className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 text-xs self-start sm:self-auto shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => setHousehold('solo')}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
-                  household === 'solo'
-                    ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
-                    : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
-                }`}
-              >
-                {pickLocale({
-                  'pt-BR': '1 pessoa',
-                  'es-CL': '1 persona',
-                  'en-US': '1 adult',
-                  'fr-FR': '1 personne',
-                  'it-IT': '1 persona',
+            {/* Abas regionais interativas + seletor direto das 27 cidades */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div
+                role="tablist"
+                aria-label={pickLocale({
+                  'pt-BR': 'Regiões do Chile',
+                  'es-CL': 'Regiones de Chile',
+                  'en-US': 'Regions of Chile',
+                  'fr-FR': 'Régions du Chili',
+                  'it-IT': 'Regioni del Cile',
                 })}
-              </button>
-              <button
-                type="button"
-                onClick={() => setHousehold('couple')}
-                className={`px-3 py-1.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
-                  household === 'couple'
-                    ? 'bg-[#070E1C] dark:bg-[#0F3D91] text-white'
-                    : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
-                }`}
+                className="flex flex-wrap items-center gap-1.5"
               >
-                {pickLocale({
-                  'pt-BR': 'Casal (2D)',
-                  'es-CL': 'Pareja (2D)',
-                  'en-US': 'Couple (2BR)',
-                  'fr-FR': 'Couple (2 ch.)',
-                  'it-IT': 'Coppia (2 cam.)',
+                {REGION_TABS.map((tab) => {
+                  const isActive = tab.id === activeRegionTab;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveRegionTab(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-[#0B1628] dark:border-[#E5C77B]'
+                          : 'bg-[#F8FAFC] dark:bg-[#0A111E] text-[#475569] dark:text-slate-300 border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#0F3D91]/40 dark:hover:border-[#E5C77B]/45'
+                      }`}
+                    >
+                      {pickLocale(tab.label)}
+                    </button>
+                  );
                 })}
-              </button>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C77B] shrink-0" aria-hidden="true" />
+                <label htmlFor="home-quick-city-jump" className="sr-only">
+                  {pickLocale({
+                    'pt-BR': 'Abrir qualquer uma das 27 cidades do Chile',
+                    'es-CL': 'Abrir cualquiera de las 27 ciudades de Chile',
+                    'en-US': 'Jump to any of the 27 Chilean cities',
+                    'fr-FR': 'Accéder à l’une des 27 villes du Chili',
+                    'it-IT': 'Vai a una delle 27 città del Cile',
+                  })}
+                </label>
+                <select
+                  id="home-quick-city-jump"
+                  defaultValue=""
+                  onChange={(e) => {
+                    const chosen = e.target.value as ChileCityId;
+                    if (chosen) openCityInTools(chosen);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F8FAFC] dark:bg-[#0A111E] text-xs font-medium text-[#0B1628] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30 cursor-pointer"
+                >
+                  <option value="" disabled>
+                    {pickLocale({
+                      'pt-BR': 'Ir para cidade (27)...',
+                      'es-CL': 'Ir a ciudad (27)...',
+                      'en-US': 'Jump to city (27)...',
+                      'fr-FR': 'Aller à la ville (27)...',
+                      'it-IT': 'Vai alla città (27)...',
+                    })}
+                  </option>
+                  {CHILE_MACRO_ZONES.map((zone) => {
+                    const zoneCities = CHILE_CITY_PROFILES.filter((c) => c.macroZone === zone.id);
+                    if (zoneCities.length === 0) return null;
+                    return (
+                      <optgroup key={zone.id} label={zone.label}>
+                        {zoneCities.map((city) => (
+                          <option key={city.id} value={city.id}>
+                            {city.shortName}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {cityPreviews.map((city) => (
-              <div
-                key={city.id}
-                className="group rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0A111E] hover:border-[#C9A86A]/70 dark:hover:border-[#C9A86A]/55 p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors"
+              <button
+                key={`${activeRegionTab}_${city.id}`}
+                type="button"
+                onMouseEnter={() => prefetchRouteChunk('/ferramentas')}
+                onClick={() => openCityInTools(city.id)}
+                className="group text-left rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F8FAFC] dark:bg-[#0A111E] hover:border-[#0F3D91]/55 dark:hover:border-[#E5C77B]/60 hover:bg-white dark:hover:bg-[#0F192D] p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all cursor-pointer"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug">
-                      {city.name}
-                    </h4>
-                    <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                <div className="flex items-start justify-between gap-2 w-full">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h4 className="font-display text-base font-bold text-[#0B1628] dark:text-white leading-snug truncate">
+                        {city.name}
+                      </h4>
+                      <ArrowUpRight
+                        className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0F3D91] dark:group-hover:text-[#E5C77B] transition-colors shrink-0"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
                       {pickLocale(city.tag)}
                     </p>
                   </div>
@@ -450,7 +765,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                   </span>
                 </div>
 
-                <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
+                <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] w-full">
                   <p className="font-mono text-xl font-bold text-[#070E1C] dark:text-white tabular-nums leading-tight">
                     {formatBrl(city.monthlyBrl)}
                     <span className="text-[11px] font-sans font-normal text-[#64748B] dark:text-slate-400">
@@ -471,25 +786,25 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] text-xs">
             <p className="text-[#64748B] dark:text-slate-400">
               {pickLocale({
-                'pt-BR': 'No Portal do Cliente você personaliza 27 cidades nas 16 regiões, filhos, plano de saúde e exporta seu resumo em PDF.',
-                'es-CL': 'En el Portal del Cliente personalizas 27 ciudades en las 16 regiones, hijos, Isapre/Fonasa y exportas todo en PDF.',
-                'en-US': 'Inside the Client Portal, customize 27 cities across all 16 regions, dependents, Isapre/Fonasa health plans, and export a PDF summary.',
-                'fr-FR': 'Dans le Portail Client, personnalisez 27 villes dans les 16 régions, enfants, couverture santé et exportez votre synthèse en PDF.',
-                'it-IT': 'Nel Portale Clienti personalizzi 27 città nelle 16 regioni, figli, piano sanitario ed esporti tutto in PDF.',
+                'pt-BR': 'Clique em qualquer cidade para abrir no Mapa de 27 Localidades com seu perfil sincronizado.',
+                'es-CL': 'Haz clic en cualquier ciudad para abrirla en el Mapa de 27 Localidades con tu perfil sincronizado.',
+                'en-US': 'Click any city to open the 27-Locality Chile Map with your profile pre-synced.',
+                'fr-FR': 'Cliquez sur une ville pour ouvrir la Carte des 27 Localités avec votre profil synchronisé.',
+                'it-IT': 'Clicca su una città per aprire la Mappa delle 27 Località con il tuo profilo sincronizzato.',
               })}
             </p>
             <button
               type="button"
               onMouseEnter={() => prefetchRouteChunk('/diagnostico')}
               onClick={() => onNavigateAction('/diagnostico')}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {pickLocale({
                 'pt-BR': 'Fazer diagnóstico gratuito',
@@ -506,3 +821,4 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
     </div>
   );
 };
+
