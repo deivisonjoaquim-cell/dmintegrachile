@@ -670,8 +670,8 @@ service cloud.firestore {
         && data.ownerUid == uid
         && isOptString(data, 'clientId', 128)
         && isReqString(data, 'title', 2, 140)
-        && data.cityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'concepcion', 'temuco_pucon', 'valdivia', 'puerto_varas', 'punta_arenas']
-        && (!('compareCityId' in data) || data.compareCityId == null || data.compareCityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'concepcion', 'temuco_pucon', 'valdivia', 'puerto_varas', 'punta_arenas'])
+        && data.cityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'arica', 'calama_san_pedro', 'copiapo', 'chillan', 'concepcion', 'los_angeles', 'temuco_pucon', 'pucon_villarrica', 'valdivia', 'osorno', 'puerto_varas', 'puerto_montt', 'castro_chiloe', 'coyhaique', 'puerto_natales', 'punta_arenas']
+        && (!('compareCityId' in data) || data.compareCityId == null || data.compareCityId in ['santiago_centro', 'santiago_nunoa', 'santiago_providencia', 'santiago_providencia_las_condes', 'vina_valparaiso', 'valparaiso_cerros', 'rancagua_machali', 'talca_curico', 'la_serena', 'antofagasta', 'iquique', 'arica', 'calama_san_pedro', 'copiapo', 'chillan', 'concepcion', 'los_angeles', 'temuco_pucon', 'pucon_villarrica', 'valdivia', 'osorno', 'puerto_varas', 'puerto_montt', 'castro_chiloe', 'coyhaique', 'puerto_natales', 'punta_arenas'])
         && data.housingProfile in ['studio_compacto', 'depto_1_2q', 'casa_familia', 'coliving_quarto']
         && data.lifestyleTier in ['economico', 'equilibrado', 'confortavel']
         && (!('healthPlan' in data) || data.healthPlan == null || data.healthPlan in ['fonasa', 'isapre', 'seguro_viagem'])

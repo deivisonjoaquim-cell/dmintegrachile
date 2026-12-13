@@ -400,7 +400,7 @@ export const FR_FR_TRANSLATIONS: SiteTranslations = {
       kicker: 'Simulateur de Plan de Mobilité',
       title: 'Découvrez en 2 minutes la voie la plus sûre et économique pour vivre au Chili',
       description:
-        'Répondez à 6 étapes simples pour identifier le visa adapté à votre profil, les documents prioritaires et télécharger votre plan PDF de 2 pages.',
+        'Répondez à 4 étapes simples pour identifier le visa adapté à votre profil, les documents prioritaires et télécharger votre plan PDF de 2 pages.',
       pillars: [
         { label: 'Voies officielles analysées', score: '16' },
         { label: 'Évaluation complète du profil', score: '7 Piliers' },

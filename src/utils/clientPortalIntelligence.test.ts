@@ -58,6 +58,7 @@ test('prioritizes reproved documents as critical primary action', () => {
   assert.equal(res.kpis.reprovedDocsCount, 1);
   assert.equal(res.kpis.approvedDocsCount, 1);
   assert.equal(res.kpis.mandatoryDocsCount, 2);
+  assert.equal(res.kpis.pipelineTotal, 15);
 });
 
 test('surfaces unsigned official documents and upcoming deadlines cleanly', () => {

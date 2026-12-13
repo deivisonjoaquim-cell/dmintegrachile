@@ -159,3 +159,35 @@ test('workspaceSimplification secondary helpers stay consistent', () => {
   assert.equal(signals.length, 1);
   assert.equal(signals[0].id, 'portal_online');
 });
+
+test('buildClientWorkflowChecklist does not falsely mark Documentos SERMIG done when 0 docs exist before protocol', () => {
+  const result = buildClientWorkflowChecklist({
+    basicProfileCompletenessPct: 100,
+    needsLgpdAccept: false,
+    unsignedDocsCount: 0,
+    mandatoryDocsCount: 0,
+    approvedDocsCount: 0,
+    faltantesObrigatorios: 0,
+    reprovedDocsCount: 0,
+    pipelineStage: 4,
+    statusSermig: 'Preparação Documental',
+  });
+
+  assert.equal(result.steps[0].status, 'done');
+  assert.equal(result.steps[1].status, 'current');
+  assert.equal(result.steps[1].shortStatus, 'Aguardando lista da equipe');
+  assert.equal(result.steps[2].status, 'upcoming');
+  assert.equal(result.currentStep.id, 'documentos_sermig');
+
+  const summary = buildClientPortalSimpleSummary({
+    pipelineStage: 4,
+    pipelineTotal: 0,
+    statusSermig: 'Preparação Documental',
+    readinessPct: 0,
+    faltantesObrigatorios: 0,
+    pendingActionsCount: 0,
+    isOrientativa: false,
+  });
+  assert.equal(summary.stepLabel, 'Etapa 4 de 15 · Preparação Documental');
+});
+

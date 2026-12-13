@@ -91,7 +91,7 @@ export function downloadAdminManualPdf(params: {
   doc.setTextColor(203, 213, 225);
   const coverSubLines = doc.splitTextToSize(
     cleanPdfText(
-      `Manual pratico passo a passo da plataforma ${brand}: fluxo cadenciado em 6 etapas, Portal do Cliente, Simulador SERMIG, captacao com 7 ferramentas, rede de parceiros B2B e governanca LGPD.`,
+      `Manual pratico passo a passo da plataforma ${brand}: fluxo cadenciado em 6 etapas, Portal do Cliente, Simulador SERMIG, captacao com 9 ferramentas, rede de parceiros B2B e governanca LGPD.`,
     ),
     contentW - 10,
   );

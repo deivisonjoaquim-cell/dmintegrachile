@@ -72,7 +72,7 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
       {
         title: 'Etapa 1 — Triagem & Leads',
         detail:
-          'Receba automaticamente diagnósticos e leads das 7 ferramentas gratuitas (dossiês PDF). Analise a rota sugerida, registre o primeiro contato via WhatsApp e mova o lead no funil até a proposta.',
+          'Receba automaticamente diagnósticos e leads das 9 ferramentas gratuitas (dossiês PDF). Analise a rota sugerida, registre o primeiro contato via WhatsApp e mova o lead no funil até a proposta.',
       },
       {
         title: 'Etapa 2 — Comercial & Contratos',
@@ -144,7 +144,7 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
   {
     id: 'captacao-ferramentas',
     number: '04',
-    title: 'Captação Inteligente: 7 Ferramentas Gratuitas & Dossiês PDF',
+    title: 'Captação Inteligente: 9 Ferramentas Gratuitas & Dossiês PDF',
     audience: 'Comercial, Marketing e Consultores',
     readTimeMin: 3,
     summary:
@@ -154,12 +154,12 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
       {
         title: 'Os 3 pilares estratégicos para enviar aos interessados',
         detail:
-          'Pilar 01 (Visto & Segurança): Radar Anti-Rejeição SERMIG, Planejador de Embarque e Checklist & Taxas. Pilar 02 (Cidades & Destino): Mapa de 27 Cidades (16 regiões) e Descobridor de Cidade Ideal. Pilar 03 (Finanças & Câmbio): Capital Total de Mudança e Poder de Compra R$ ↔ CLP.',
+          'Pilar 01 (Visto & Segurança): Qual Visto Combina Comigo?, Radar Anti-Rejeição SERMIG, Planejador de Embarque e Checklist & Taxas. Pilar 02 (Cidades & Destino): Mapa de 27 Cidades (16 regiões) e Descobridor de Cidade Ideal. Pilar 03 (Finanças & Câmbio): Capital Total de Mudança, Poder de Compra R$ ↔ CLP e Impostos e Residência Fiscal.',
       },
       {
         title: 'Captura de lead via Dossiê Executivo em PDF',
         detail:
-          'Todas as 7 ferramentas oferecem download gratuito de um Dossiê Executivo em PDF personalizado. Ao preencher nome, WhatsApp e e-mail, o lead entra automaticamente no seu funil com o resumo da simulação.',
+          'Todas as 9 ferramentas oferecem download gratuito de um Dossiê Executivo em PDF personalizado. Ao preencher nome, WhatsApp e e-mail, o lead entra automaticamente no seu funil com o resumo da simulação.',
       },
       {
         title: 'Link direto por ferramenta no atendimento',
@@ -246,7 +246,7 @@ export const ADMIN_DAILY_ROUTINES: RoutineBlock[] = [
     items: [
       'Abrir o hub "Hoje" e tratar primeiro todas as urgências críticas (prazos SERMIG e vencimentos).',
       'Responder dúvidas não lidas no chat do Portal do Cliente para manter SLA rápido.',
-      'Checar novos leads vindos do Diagnóstico Gratuito e das 7 Ferramentas PDF.',
+      'Checar novos leads vindos do Diagnóstico Gratuito e das 9 Ferramentas PDF.',
     ],
   },
   {
@@ -614,7 +614,7 @@ export function buildClientPresentationDeck(
         { label: 'Diagnóstico Online', value: '/diagnostico', sublabel: 'Resultado imediato' },
       ],
       bullets: [
-        `Acesse nossas 7 ferramentas gratuitas: ${baseUrl}/ferramentas`,
+        `Acesse nossas 9 ferramentas gratuitas: ${baseUrl}/ferramentas`,
         `Inicie ou atualize seu Diagnóstico Gratuito: ${baseUrl}/diagnostico`,
         `Fale diretamente com nossa equipe citando a referência ${ref} para receber seu orçamento detalhado.`,
       ],
@@ -644,7 +644,7 @@ export function buildClientPresentationDeck(
     ``,
     `Segue em anexo nossa Apresentação Institucional personalizada para o seu objetivo de ${input.objective} em ${targetCity}. Nela detalhamos nossa metodologia em 5 marcos sob a Ley Nº 21.325, o comparativo transparente entre Consultoria Orientativa e Consultoria Completa, além do Portal exclusivo do Cliente.`,
     ``,
-    `Você também pode explorar gratuitamente nossas 7 calculadoras de visto, cidades e câmbio ao vivo em: ${baseUrl}/ferramentas`,
+    `Você também pode explorar gratuitamente nossas 9 calculadoras de visto, cidades e câmbio ao vivo em: ${baseUrl}/ferramentas`,
     ``,
     `Fico à disposição para responder suas dúvidas e preparar sua proposta oficial de honorários.`,
     ``,
@@ -710,7 +710,7 @@ export function buildPartnerPresentationDeck(
       bullets: [
         'Demanda altamente qualificada: famílias, executivos, aposentados, estudantes e empreendedores já com projeto real de residência no Chile.',
         'Alta necessidade em ' + input.segment + ': clientes chegam buscando segurança, atendimento claro e referências confiáveis em ' + region + '.',
-        'Fluxo recorrente alimentado pelo nosso ecossistema digital: Diagnóstico Gratuito, 7 Ferramentas Interativas com câmbio ao vivo e Portal do Cliente.',
+        'Fluxo recorrente alimentado pelo nosso ecossistema digital: Diagnóstico Gratuito, 9 Ferramentas Interativas com câmbio ao vivo e Portal do Cliente.',
         'Pré-triagem real: o cliente já entende prazos migratórios, orçamento em CLP/BRL e timing de chegada antes de falar com você.',
       ],
     },

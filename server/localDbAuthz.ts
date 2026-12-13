@@ -25,20 +25,25 @@ const PUBLIC_READ_COLLECTIONS = new Set([
   'visaCategories',
   'visaRequirements',
   'diagnosticRuleVersions',
-  'mediaAssets',
 ]);
 
 const STAFF_ONLY_COLLECTIONS = new Set([
-  'partners',
-  'partnerProposals',
+  'mediaAssets',
   'ruleEngineDecisionLogs',
   'messageTemplates',
   'documentTemplates',
   'auditLogs',
 ]);
 
+const CONSULTOR_AND_ADMIN_COLLECTIONS = new Set([
+  'partners',
+  'partnerProposals',
+]);
+
 const ADMIN_ONLY_COLLECTIONS = new Set([
   'b2bProspects',
+  'b2bFollowUpCampaigns',
+  'b2bProspectionConfig',
 ]);
 
 const FINANCIAL_STAFF_COLLECTIONS = new Set([
@@ -192,9 +197,16 @@ export function canReadDocument(
       : { allowed: false, reason: 'Permissão restrita à equipe.' };
   }
 
-  // diagnosticSessions (public token-based resume)
+  // diagnosticSessions (public token-based resume requires high-entropy docId & non-expired token; staff reads all)
   if (collectionPath === 'diagnosticSessions') {
-    return { allowed: true };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (
+      docId.length >= 20 &&
+      (!docData || typeof docData.expiraEmMs !== 'number' || docData.expiraEmMs > Date.now())
+    ) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: 'Sessão de diagnóstico inválida ou expirada.' };
   }
 
   // clientTestimonials (approved & authorized are public; staff reads all)
@@ -242,8 +254,8 @@ export function canReadDocument(
       : { allowed: false, reason: 'Logs administrativos restritos à equipe.' };
   }
 
-  // clientBackups & chunks & admin-only collections (admin already returned true above)
-  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+  // clientBackups & chunks & admin-only collections (including nested subcollections such as b2bProspectionConfig/*/chunks)
+  if (root === 'clientBackups' || ADMIN_ONLY_COLLECTIONS.has(root)) {
     return { allowed: false, reason: 'Recurso restrito a administradores.' };
   }
 
@@ -281,6 +293,13 @@ export function canReadDocument(
       return { allowed: true };
     }
     return { allowed: false, reason: 'Parecer não liberado.' };
+  }
+
+  // Admin & consultor collections (partners, partnerProposals)
+  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Recurso restrito a administradores e consultores.' };
   }
 
   // Staff-only collections
@@ -374,13 +393,19 @@ export function canQueryCollection(
 
   if (
     (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) ||
-    collectionPath === 'clientTestimonials' ||
-    collectionPath === 'diagnosticSessions'
+    collectionPath === 'clientTestimonials'
   ) {
     return { allowed: true };
   }
 
-  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+  // Listing all diagnosticSessions is strictly staff-only (visitors resume via single-doc get with token ID)
+  if (collectionPath === 'diagnosticSessions') {
+    return isActiveStaff(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Listagem de sessões de diagnóstico restrita à equipe.' };
+  }
+
+  if (root === 'clientBackups' || ADMIN_ONLY_COLLECTIONS.has(root)) {
     return { allowed: false, reason: 'Recurso restrito a administradores.' };
   }
 
@@ -388,6 +413,12 @@ export function canQueryCollection(
     return isActiveStaff(actor)
       ? { allowed: true }
       : { allowed: false, reason: 'Configurações restritas à equipe.' };
+  }
+
+  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
+    return isActiveAdminOrConsultor(actor)
+      ? { allowed: true }
+      : { allowed: false, reason: 'Coleção restrita a administradores e consultores.' };
   }
 
   if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
@@ -461,8 +492,8 @@ export function canWriteDocument(
     return { allowed: false, reason: 'Somente administradores podem alterar configurações.' };
   }
 
-  // clientBackups & admin-only collections -> admin only
-  if (root === 'clientBackups' || (segs.length === 1 && ADMIN_ONLY_COLLECTIONS.has(root))) {
+  // clientBackups & admin-only collections (including subcollections) -> admin only
+  if (root === 'clientBackups' || ADMIN_ONLY_COLLECTIONS.has(root)) {
     return { allowed: false, reason: 'Somente administradores podem gerenciar este recurso.' };
   }
 
@@ -550,12 +581,23 @@ export function canWriteDocument(
     if (op === 'delete') return { allowed: false, reason: 'Somente administradores podem excluir leads.' };
     if (isActiveStaff(actor)) return { allowed: true };
     if (!existing && op === 'set') return { allowed: true };
-    // Allow lead owner or active session update of non-internal fields
-    if (existing && actor.authenticated) {
-      const leadEmail = typeof existing.data.email === 'string' ? existing.data.email.trim().toLowerCase() : '';
+    const isSafeSelfLeadUpdate =
+      Boolean(existing) &&
+      existing!.data.statusFunil === 'Novo' &&
+      Boolean(payload) &&
+      (!('statusFunil' in payload!) || payload!.statusFunil === 'Novo') &&
+      !('notas' in payload!);
+    // Allow lead owner or active high-entropy session token update of non-internal fields only while statusFunil == 'Novo'
+    if (isSafeSelfLeadUpdate && actor.authenticated) {
+      const leadEmail = typeof existing!.data.email === 'string' ? existing!.data.email.trim().toLowerCase() : '';
       if (leadEmail && leadEmail === actor.email) return { allowed: true };
     }
-    if (existing && payload?.sessionToken && payload.sessionToken === existing.data.sessionToken) {
+    if (
+      isSafeSelfLeadUpdate &&
+      typeof existing!.data.sessionToken === 'string' &&
+      existing!.data.sessionToken.length >= 20 &&
+      payload?.sessionToken === existing!.data.sessionToken
+    ) {
       return { allowed: true };
     }
     return { allowed: false, reason: 'Permissão insuficiente para alterar este diagnóstico.' };
@@ -563,9 +605,9 @@ export function canWriteDocument(
 
   if (collectionPath === 'partnerProposals') {
     if (!existing && op === 'set') return { allowed: true };
-    return isActiveStaff(actor)
+    return isActiveAdminOrConsultor(actor)
       ? { allowed: true }
-      : { allowed: false, reason: 'Gestão de propostas restrita à equipe.' };
+      : { allowed: false, reason: 'Gestão de propostas restrita a administradores e consultores.' };
   }
 
   if (collectionPath === 'ruleEngineDecisionLogs') {
@@ -694,35 +736,79 @@ export function canWriteDocument(
     return { allowed: false, reason: 'Gestão de agendamentos restrita à equipe.' };
   }
 
-  // partners & partnersPublic
+  // partners & partnersPublic (admin & consultor only — matches firestore.rules)
   if (collectionPath === 'partners' || collectionPath === 'partnersPublic') {
-    if (op === 'delete' && !isActiveAdmin(actor)) {
-      return isActiveStaff(actor)
-        ? { allowed: true }
-        : { allowed: false, reason: 'Gestão de parceiros restrita à equipe.' };
-    }
-    return isActiveStaff(actor)
+    return isActiveAdminOrConsultor(actor)
       ? { allowed: true }
-      : { allowed: false, reason: 'Gestão de parceiros restrita à equipe.' };
+      : { allowed: false, reason: 'Gestão de parceiros restrita a administradores e consultores.' };
   }
 
-  // caseDocuments (staff full; client can update own document upload)
+  // caseDocuments (staff full; client can only update upload/submission fields on own doc, never approve)
   if (collectionPath === 'caseDocuments') {
     if (isActiveStaff(actor)) return { allowed: true };
-    if (op !== 'delete' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+    const allowedClientDocKeys = new Set([
+      'arquivoUrl',
+      'arquivoNome',
+      'storagePath',
+      'arquivoMimeType',
+      'arquivoTamanhoBytes',
+      'storageBackend',
+      'metadataTags',
+      'reviewMetadata',
+      'enviadoPorUid',
+      'enviadoEm',
+      'status',
+      'etapaEsteira',
+      'dataEmissao',
+      'dataValidadeCalculada',
+      'versao',
+      'historicoVersoes',
+      'updatedAt',
+    ]);
+    if (
+      op !== 'delete' &&
+      existing &&
+      payload &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      Object.keys(payload).every((k) => allowedClientDocKeys.has(k)) &&
+      (!('status' in payload) || payload.status === 'Enviado' || payload.status === 'Pendente')
+    ) {
       return { allowed: true };
     }
     return { allowed: false, reason: 'Permissão insuficiente para alterar este documento.' };
   }
 
-  // generatedDocuments (staff full; client can sign released own doc)
+  // generatedDocuments (staff full; client can only confirm reading or sign released, non-cancelled own doc)
   if (collectionPath === 'generatedDocuments') {
     if (isActiveStaff(actor)) return { allowed: true };
+    const isCancelled =
+      (typeof existing?.data.canceladoEm === 'string' && existing.data.canceladoEm.trim() !== '') ||
+      (typeof existing?.data.motivoCancelamento === 'string' && existing.data.motivoCancelamento.trim() !== '');
+    const allowedClientSignKeys = new Set([
+      'confirmadoLeituraEm',
+      'confirmadoLeituraPor',
+      'status',
+      'assinaturaUrl',
+      'assinaturaDataUrl',
+      'assinadoEm',
+      'assinaturaMetodo',
+      'assinadoPorNome',
+      'assinadoPorEmail',
+      'assinadoPorDocumento',
+      'assinaturaHashSha256',
+      'assinaturaUserAgent',
+      'assinaturaAceiteTermo',
+      'updatedAt',
+    ]);
     if (
       op !== 'delete' &&
       existing &&
+      payload &&
+      !isCancelled &&
       existing.data.liberadoAoCliente === true &&
-      actorOwnsClientId(store, actor, existing.data.clientId)
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      Object.keys(payload).every((k) => allowedClientSignKeys.has(k)) &&
+      (!('status' in payload) || payload.status === 'Assinado')
     ) {
       return { allowed: true };
     }
@@ -738,7 +824,7 @@ export function canWriteDocument(
     return { allowed: false, reason: 'Permissão insuficiente para alterar tarefas.' };
   }
 
-  // communicationLogs (staff full; client can send chat messages and mark own messages read)
+  // communicationLogs (staff full; client can send chat messages and only mark own messages read)
   if (collectionPath === 'communicationLogs') {
     if (isActiveStaff(actor)) return { allowed: true };
     if (!actor.authenticated) return { allowed: false, reason: 'Autenticação necessária.' };
@@ -747,16 +833,28 @@ export function canWriteDocument(
         return { allowed: true };
       }
     }
-    if (op === 'update' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+    if (
+      op === 'update' &&
+      existing &&
+      payload &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      Object.keys(payload).every((k) => k === 'lidaPeloCliente' || k === 'updatedAt')
+    ) {
       return { allowed: true };
     }
     return { allowed: false, reason: 'Permissão insuficiente para alterar esta comunicação.' };
   }
 
-  // clientNotifications (staff full; client can mark own notifications read)
+  // clientNotifications (staff full; client can only mark own notifications read)
   if (collectionPath === 'clientNotifications') {
     if (isActiveStaff(actor)) return { allowed: true };
-    if (op === 'update' && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+    if (
+      op === 'update' &&
+      existing &&
+      payload &&
+      actorOwnsClientId(store, actor, existing.data.clientId) &&
+      Object.keys(payload).every((k) => k === 'lida' || k === 'lidaEm' || k === 'updatedAt')
+    ) {
       return { allowed: true };
     }
     return { allowed: false, reason: 'Permissão insuficiente para alterar notificações.' };

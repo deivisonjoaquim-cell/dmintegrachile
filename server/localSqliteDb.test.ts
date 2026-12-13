@@ -292,9 +292,153 @@ describe('localDbAuthz — server-side RBAC & row ownership enforcement', () => 
         canReadDocument(store, admin, 'accessDeniedLogs/adl_existing', store.getDoc('accessDeniedLogs/adl_existing')!.data).allowed,
         true,
       );
+
+      // 8. Parity hardening: diagnosticSessions, B2B admin-only, mediaAssets, partners/proposals, and field-level client write allowlists
+      const validTokenId = 'sess_token_1234567890_abcdef';
+      store.setDoc(`diagnosticSessions/${validTokenId}`, {
+        id: validTokenId,
+        expiraEmMs: Date.now() + 3600_000,
+      });
+      store.setDoc('diagnosticSessions/expired_token_1234567890_xyz', {
+        id: 'expired_token_1234567890_xyz',
+        expiraEmMs: Date.now() - 10_000,
+      });
+      assert.equal(canQueryCollection(anon, 'diagnosticSessions').allowed, false);
+      assert.equal(canQueryCollection(clientA, 'diagnosticSessions').allowed, false);
+      assert.equal(canQueryCollection(assist, 'diagnosticSessions').allowed, true);
+      assert.equal(
+        canReadDocument(store, anon, `diagnosticSessions/${validTokenId}`, store.getDoc(`diagnosticSessions/${validTokenId}`)!.data).allowed,
+        true,
+      );
+      assert.equal(
+        canReadDocument(store, anon, 'diagnosticSessions/short_id', { expiraEmMs: Date.now() + 60_000 }).allowed,
+        false,
+      );
+      assert.equal(
+        canReadDocument(
+          store,
+          anon,
+          'diagnosticSessions/expired_token_1234567890_xyz',
+          store.getDoc('diagnosticSessions/expired_token_1234567890_xyz')!.data,
+        ).allowed,
+        false,
+      );
+
+      // Admin-only B2B collections & subcollections
+      store.setDoc('users/uid_consultor', { uid: 'uid_consultor', role: 'consultor', status: 'ativo' });
+      const consultor = resolveDbActor(store, { uid: 'uid_consultor', email: 'consultor@example.com' }, adminEmails);
+      assert.equal(canQueryCollection(consultor, 'b2bFollowUpCampaigns').allowed, false);
+      assert.equal(canQueryCollection(consultor, 'b2bProspectionConfig').allowed, false);
+      assert.equal(canReadDocument(store, consultor, 'b2bProspectionConfig/default/chunks/c1', {}).allowed, false);
+      assert.equal(canWriteDocument(store, consultor, 'set', 'b2bProspectionConfig/default/chunks/c1', { x: 1 }).allowed, false);
+      assert.equal(canReadDocument(store, admin, 'b2bProspectionConfig/default/chunks/c1', {}).allowed, true);
+
+      // mediaAssets staff-only; partners & partnerProposals admin/consultor-only
+      assert.equal(canQueryCollection(anon, 'mediaAssets').allowed, false);
+      assert.equal(canQueryCollection(assist, 'mediaAssets').allowed, true);
+      assert.equal(canQueryCollection(assist, 'partners').allowed, false);
+      assert.equal(canQueryCollection(consultor, 'partners').allowed, true);
+      assert.equal(canWriteDocument(store, assist, 'set', 'partners/p1', { nome: 'Test' }).allowed, false);
+      assert.equal(canWriteDocument(store, consultor, 'set', 'partners/p1', { nome: 'Test' }).allowed, true);
+      assert.equal(canWriteDocument(store, assist, 'update', 'partnerProposals/pp1', { status: 'Aprovado' }).allowed, false);
+      assert.equal(canWriteDocument(store, consultor, 'update', 'partnerProposals/pp1', { status: 'Aprovado' }).allowed, true);
+
+      // leads self-update cannot alter statusFunil or notas
+      store.setDoc('leads/lead_self', {
+        id: 'lead_self',
+        email: 'a@example.com',
+        statusFunil: 'Novo',
+        sessionToken: 'lead_session_token_1234567890_abc',
+      });
+      assert.equal(
+        canWriteDocument(store, anon, 'update', 'leads/lead_self', {
+          sessionToken: 'lead_session_token_1234567890_abc',
+          telefone: '+5511999999999',
+        }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, anon, 'update', 'leads/lead_self', {
+          sessionToken: 'lead_session_token_1234567890_abc',
+          statusFunil: 'Fechado',
+        }).allowed,
+        false,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'leads/lead_self', { notas: 'hack' }).allowed,
+        false,
+      );
+
+      // caseDocuments client upload allowlist (cannot self-approve)
+      store.setDoc('caseDocuments/doc_a', { id: 'doc_a', clientId: 'cli_a', status: 'Pendente' });
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'caseDocuments/doc_a', {
+          arquivoUrl: '/uploads/passaporte.pdf',
+          status: 'Enviado',
+        }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'caseDocuments/doc_a', { status: 'Aprovado' }).allowed,
+        false,
+      );
+
+      // generatedDocuments client signature allowlist & cancelled block
+      store.setDoc('generatedDocuments/gd_active', {
+        id: 'gd_active',
+        clientId: 'cli_a',
+        liberadoAoCliente: true,
+        status: 'Disponível',
+      });
+      store.setDoc('generatedDocuments/gd_cancelled', {
+        id: 'gd_cancelled',
+        clientId: 'cli_a',
+        liberadoAoCliente: true,
+        canceladoEm: '2026-12-01T00:00:00Z',
+      });
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'generatedDocuments/gd_active', {
+          status: 'Assinado',
+          assinadoEm: '2026-12-01T12:00:00Z',
+        }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'generatedDocuments/gd_active', {
+          conteudoHtml: '<p>tampered</p>',
+        }).allowed,
+        false,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'generatedDocuments/gd_cancelled', {
+          status: 'Assinado',
+        }).allowed,
+        false,
+      );
+
+      // communicationLogs & clientNotifications client update allowlists
+      store.setDoc('communicationLogs/msg_a', { id: 'msg_a', clientId: 'cli_a', mensagem: 'Oi' });
+      store.setDoc('clientNotifications/not_a', { id: 'not_a', clientId: 'cli_a', lida: false });
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'communicationLogs/msg_a', { lidaPeloCliente: true }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'communicationLogs/msg_a', { mensagem: 'editada' }).allowed,
+        false,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'clientNotifications/not_a', { lida: true }).allowed,
+        true,
+      );
+      assert.equal(
+        canWriteDocument(store, clientA, 'update', 'clientNotifications/not_a', { titulo: 'tampered' }).allowed,
+        false,
+      );
     } finally {
       store.close();
     }
   });
 });
+
 

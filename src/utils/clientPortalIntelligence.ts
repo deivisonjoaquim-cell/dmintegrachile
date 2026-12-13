@@ -7,6 +7,7 @@ import type {
   FinancialRecord,
   GeneratedDocument,
 } from '../types/domain';
+import { PIPELINE_STAGES } from '../data/seeds';
 import type { ThermometerResult } from './caseMetrics';
 
 export type PortalActionTab =
@@ -319,7 +320,7 @@ export function buildClientActionCenter(input: BuildClientActionCenterInput): Cl
 
   const kpis: ClientPortalKpis = {
     pipelineStage: activeCase?.etapaPipeline || 1,
-    pipelineTotal: 8,
+    pipelineTotal: PIPELINE_STAGES.length,
     statusSermig: activeCase?.statusSermig || 'Preparação',
     readinessPct: Math.round(thermo.notaGeral || 0),
     approvedDocsCount: approvedMandatory,

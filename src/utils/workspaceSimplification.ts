@@ -1,3 +1,4 @@
+import { PIPELINE_STAGES } from '../data/seeds';
 import type { ConfigSubTab, LegacyPanelSection, PanelHubId } from './panelNavigation';
 
 export type StaffSecondaryToolId =
@@ -198,7 +199,7 @@ export function buildClientPortalSimpleSummary(input: {
   pendingActionsCount: number;
   isOrientativa: boolean;
 }): ClientPortalSimpleSummary {
-  const safeTotal = Math.max(1, input.pipelineTotal || 8);
+  const safeTotal = Math.max(1, input.pipelineTotal || PIPELINE_STAGES.length);
   const safeStage = Math.min(safeTotal, Math.max(1, input.pipelineStage || 1));
   const clampedPct = Math.min(100, Math.max(0, Math.round(input.readinessPct || 0)));
 
@@ -272,25 +273,28 @@ export function buildClientWorkflowChecklist(input: {
     !input.needsLgpdAccept &&
     input.unsignedDocsCount === 0;
 
-  const step2Done =
-    input.mandatoryDocsCount > 0
-      ? input.faltantesObrigatorios === 0 && input.reprovedDocsCount === 0
-      : input.pipelineStage >= 4;
-
   const sermigNormalized = (input.statusSermig || '').toLowerCase();
   const isApprovedOrFinal =
-    input.pipelineStage >= 7 ||
+    input.pipelineStage >= 9 ||
     sermigNormalized.includes('aprov') ||
     sermigNormalized.includes('estampado') ||
     sermigNormalized.includes('conclu');
 
-  const step3Done =
+  const isSubmittedOrBeyond =
     isApprovedOrFinal ||
-    input.pipelineStage >= 5 ||
+    input.pipelineStage >= 7 ||
     sermigNormalized.includes('trâmite') ||
-    sermigNormalized.includes('tramite');
+    sermigNormalized.includes('tramite') ||
+    sermigNormalized.includes('protocol');
 
-  const step4Done = input.pipelineStage >= 8 || sermigNormalized.includes('conclu');
+  const step2Done =
+    input.mandatoryDocsCount > 0
+      ? input.faltantesObrigatorios === 0 && input.reprovedDocsCount === 0
+      : isSubmittedOrBeyond;
+
+  const step3Done = isSubmittedOrBeyond;
+
+  const step4Done = input.pipelineStage >= 12 || sermigNormalized.includes('conclu');
 
   const step1Status = step1Done
     ? 'Cadastro e contrato em dia'
@@ -308,7 +312,9 @@ export function buildClientWorkflowChecklist(input: {
       ? `${input.reprovedDocsCount} doc(s) p/ reenviar`
       : input.faltantesObrigatorios > 0
         ? `Faltam ${input.faltantesObrigatorios} obrigatório(s)`
-        : 'Enviar checklist SERMIG';
+        : input.mandatoryDocsCount === 0
+          ? 'Aguardando lista da equipe'
+          : 'Enviar checklist SERMIG';
 
   const step3Status = step3Done
     ? input.statusSermig?.trim() || 'Protocolado no SERMIG'

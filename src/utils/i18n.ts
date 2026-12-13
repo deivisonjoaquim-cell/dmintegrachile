@@ -344,7 +344,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
         kicker: 'Simulador do Seu Plano de Mudança',
         title: 'Descubra em 2 minutos a rota mais segura e econômica para viver no Chile',
         description:
-          'Responda a 6 etapas simples e veja na hora qual visto se encaixa no seu momento de vida, quais documentos preparar primeiro e baixe seu plano completo em PDF.',
+          'Responda a 4 etapas simples e veja na hora qual visto se encaixa no seu momento de vida, quais documentos preparar primeiro e baixe seu plano completo em PDF.',
         pillars: [
           { label: 'Rotas oficiais analisadas', score: '16' },
           { label: 'Análise completa do perfil', score: '7 Pilares' },
@@ -646,7 +646,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       defaultBadgeTitle: 'Asesoría Exclusiva de Inmigración',
       defaultBadgeSubtitle: 'Visa SERMIG y RUT · Puente transparente hacia aliados de confianza',
       waGreeting: '¡Hola! Quisiera recibir orientación sobre asesoría migratoria (Visa y RUT) en Chile.',
-      metric1Value: '6 Etapas',
+      metric1Value: '4 Etapas',
       metric1Label: 'Diagnóstico inteligente en vivo',
       metric2Value: '7 Pilares',
       metric2Label: 'Radar técnico y simulador',
@@ -669,7 +669,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
         kicker: 'Motor de Diagnóstico Inteligente',
         title: 'Radar de 7 Pilares y Dossier Ejecutivo en PDF en minutos',
         description:
-          'Completa 6 etapas guiadas y revisa tu nivel de preparación migratoria en tiempo real, con simulador de escenarios, subcategorías aplicables e informe PDF de 2 páginas con respaldo institucional.',
+          'Completa 4 etapas guiadas y revisa tu nivel de preparación migratoria en tiempo real, con simulador de escenarios, subcategorías aplicables e informe PDF de 2 páginas con respaldo institucional.',
         pillars: [
           { label: 'Subcategorías Decreto 177/2022', score: '16' },
           { label: 'Ponderación técnica 0–100', score: '7 Pilares' },
@@ -731,7 +731,7 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
         diagnostico_gratuito: {
           kicker: 'Etapa inicial · Gratis · PDF incluido',
           nome: 'Diagnóstico Inteligente Gratuito',
-          subtitulo: 'Preanálisis normativo en 6 etapas con radar de 7 pilares y dossier PDF ejecutivo.',
+          subtitulo: 'Preanálisis normativo en 4 etapas con radar de 7 pilares y dossier PDF ejecutivo.',
           escopoPrefix: 'Alcance:',
           responsavelProtocolo: 'Evaluación preliminar gratuita (sin compromiso)',
           inclui: [
@@ -1000,8 +1000,10 @@ const SEED_ES_CL_MAP: Record<string, string> = {
   'Um processo estruturado em quatro etapas claras, do enquadramento inicial à emissão da Cédula.':
     'Un proceso ordenado en cuatro etapas claras, desde el encuadre legal hasta la obtención de tu Cédula de Identidad (RUT).',
   'Diagnóstico Orientativo': 'Diagnóstico Orientativo',
+  'Você preenche o questionário em 4 etapas e recebe uma pré-análise estruturada com as subcategorias elegíveis e o pré-checklist documental.':
+    'Completas el cuestionario en 4 etapas y recibes un preanálisis técnico con subcategorías aplicables, radar de 7 pilares y pre-checklist documental.',
   'Você preenche o questionário em 6 etapas e recebe uma pré-análise estruturada com as subcategorias elegíveis e o pré-checklist documental.':
-    'Completas el cuestionario en 6 etapas y recibes un preanálisis técnico con subcategorías aplicables, radar de 7 pilares y pre-checklist documental.',
+    'Completas el cuestionario en 4 etapas y recibes un preanálisis técnico con subcategorías aplicables, radar de 7 pilares y pre-checklist documental.',
   'Reunião e Enquadramento Técnico': 'Reunión y Encuadre Técnico',
   'Nossa equipe valida vínculos, prazos e particularidades do seu perfil, formaliza o plano de atuação e libera seu acesso ao Portal do Cliente.':
     'Nuestro equipo revisa vínculos, plazos y particularidades de tu perfil, formaliza el plan de trabajo y habilita tu acceso al Portal del Cliente.',

@@ -168,7 +168,7 @@ export default defineConfig(() => {
             },
             // 6. Live exchange rates & Chilean indicators — NetworkFirst with offline fallback
             {
-              urlPattern: /\/api\/(exchange-rate|chile-indicators)/i,
+              urlPattern: /\/api\/(exchange-rate|chile-economic-indicators|chile-indicators)/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'dm-live-rates-cache',

@@ -40,6 +40,7 @@ import type {
   UserRole,
   VisaRequirement,
 } from '../../types/domain';
+import { PIPELINE_STAGES } from '../../data/seeds';
 import { sendStaffDocumentChatReply } from '../../services/chatService';
 import { translateAppError } from '../../services/errorService';
 import { calcularTermometroDocumentos, calcularUrgencias } from '../../utils/caseMetrics';
@@ -751,7 +752,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             />
           </div>
           <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 sm:mt-2 tabular-nums leading-snug truncate">
-            {activeClients.length} clientes · Docs {avgThermometer}%
+            {activeClients.length} {activeClients.length === 1 ? 'cliente' : 'clientes'} · Docs {avgThermometer}%
           </p>
         </button>
 
@@ -783,7 +784,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             {urgencias.length}
           </p>
           <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug truncate">
-            {dailySummary.criticalUrgenciesCount} crítica(s) · SLA {operationalHealth.slaCompliancePct}%
+            {dailySummary.criticalUrgenciesCount} {dailySummary.criticalUrgenciesCount === 1 ? 'crítica' : 'críticas'} · SLA {operationalHealth.slaCompliancePct}%
           </p>
         </button>
 
@@ -800,7 +801,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
             {pendingDocsReview.length}
           </p>
           <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-2 tabular-nums leading-snug truncate">
-            {dailySummary.newLeadsCount} lead(s) · {unreadChatTotal} chat(s)
+            {dailySummary.newLeadsCount} {dailySummary.newLeadsCount === 1 ? 'lead' : 'leads'} · {unreadChatTotal} {unreadChatTotal === 1 ? 'chat' : 'chats'}
           </p>
         </button>
 
@@ -971,7 +972,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                   Esteira de Trâmite Rápido
                 </h2>
                 <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  {fastTrackQueue.counts.total} processo(s) ativo(s)
+                  {fastTrackQueue.counts.total} {fastTrackQueue.counts.total === 1 ? 'processo ativo' : 'processos ativos'}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1072,7 +1073,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                          Etapa {item.etapaPipeline}/13 · {item.phaseLabel}
+                          Etapa {item.etapaPipeline}/{PIPELINE_STAGES.length} · {item.phaseLabel}
                         </span>
                         <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">
