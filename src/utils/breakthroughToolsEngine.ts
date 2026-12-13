@@ -386,7 +386,7 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
   const usdToClp =
     typeof input.usdToClpRate === 'number' && Number.isFinite(input.usdToClpRate) && input.usdToClpRate > 400
       ? input.usdToClpRate
-      : 945;
+      : 1023;
   const city = getCityProfile(input.cityId);
 
   const adults =

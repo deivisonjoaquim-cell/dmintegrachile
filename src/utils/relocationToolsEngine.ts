@@ -672,7 +672,7 @@ export function calculatePurchasingPower(input: PurchasingPowerInput): Purchasin
   const usdBrl =
     typeof input.usdToBrlRate === 'number' && Number.isFinite(input.usdToBrlRate) && input.usdToBrlRate > 2
       ? input.usdToBrlRate
-      : 5.55;
+      : 5.76;
   const minFloor = input.mode === 'usd' ? 200 : 1000;
   const safeAmount = Math.max(minFloor, Number(input.amount) || minFloor);
   const city = getCityProfile(input.cityId);
@@ -857,7 +857,7 @@ export interface DocumentChecklistResult {
   whatsappSummary: string;
 }
 
-const DEFAULT_USD_TO_CLP = 945;
+const DEFAULT_USD_TO_CLP = 1023;
 const SERMIG_VISA_FEE_USD_ADULT = 90; // Reciprocidade / arancel de referência brasileiros (menores de 18 isentos pela Ley 21.325)
 const REGISTRO_CIVIL_RUT_CLP = 4270;
 const BRAZIL_APOSTILLE_AVG_BRL = 135; // Média cartório Brasil (certidão atualizada + Apostila de Haia)

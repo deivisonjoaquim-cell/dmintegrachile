@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Calculator, ShieldCheck, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import { FALLBACK_BRL_TO_CLP } from '../../services/exchangeRateService';
 import type { CurrencyCode, PartnerCategory } from '../../types/domain';
 import {
   calculatePartnerPartnershipRoi,
@@ -29,7 +30,7 @@ export const PartnerRoiSimulator: React.FC<PartnerRoiSimulatorProps> = ({
   const { locale } = useLanguage();
   const isEs = locale === 'es-CL';
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
-  const brlToClp = rate.brlToClp > 50 ? rate.brlToClp : 186;
+  const brlToClp = rate.brlToClp > 50 ? rate.brlToClp : FALLBACK_BRL_TO_CLP;
 
   const [category, setCategory] = useState<PartnerCategory>('Imobiliária');
   const [averageTicketBrl, setAverageTicketBrl] = useState<number>(3800);

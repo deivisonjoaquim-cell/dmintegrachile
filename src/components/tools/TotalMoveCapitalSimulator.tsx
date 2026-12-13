@@ -100,7 +100,7 @@ export const TotalMoveCapitalSimulator: React.FC<TotalMoveCapitalSimulatorProps>
   ]);
 
   const derivedHousehold = deriveHouseholdFromCounts(adults, dependents);
-  const usdToClpRate = rate.usdBrl * rate.brlToClp;
+  const usdToClpRate = rate.usdClp > 400 ? rate.usdClp : rate.usdBrl * rate.brlToClp;
 
   const result = useMemo(
     () =>

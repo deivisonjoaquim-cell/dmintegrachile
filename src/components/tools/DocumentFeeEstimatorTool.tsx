@@ -111,7 +111,7 @@ export const DocumentFeeEstimatorTool: React.FC<DocumentFeeEstimatorToolProps> =
     [],
   );
 
-  const liveUsdToClp = rate.usdBrl * rate.brlToClp;
+  const liveUsdToClp = rate.usdClp > 400 ? rate.usdClp : rate.usdBrl * rate.brlToClp;
 
   const result = useMemo(
     () =>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, CheckCircle2, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { Calculator, CheckCircle2, RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import type { AiResponseMeta } from '../../utils/aiClient';
 import type { CustosPadrao, EmpresaConfig, UserRole } from '../../types/domain';
 import { estimateProcessThirdPartyCosts, type ThirdPartyCostEstimate, type ThirdPartyCostInput } from '../../utils/financeUtils';
@@ -44,6 +45,9 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
   onCreateBudgetFromSimulation,
 }) => {
   const isAdmin = role === 'admin';
+  const { rate: liveRate, loading: refreshingLiveRate, refresh: refreshLiveRate } = useLiveExchangeRate({
+    autoRefreshMs: 5 * 60 * 1000,
+  });
 
   // Form editável da tabela de referência & câmbio
   const [taxaMercosulUsd, setTaxaMercosulUsd] = useState<number>(empresa.custosPadrao?.taxaSermigMercosulUsd ?? 90);
@@ -52,8 +56,8 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
   const [apostilaBrl, setApostilaBrl] = useState<number>(empresa.custosPadrao?.apostilaCnjBrl ?? 85);
   const [traducaoBrl, setTraducaoBrl] = useState<number>(empresa.custosPadrao?.traducaoJuramentadaBrl ?? 120);
   const [cedulaClp, setCedulaClp] = useState<number>(empresa.custosPadrao?.cedulaIdentidadeClp ?? 4270);
-  const [brlClp, setBrlClp] = useState<number>(empresa.taxaCambioBrlClp ?? 170);
-  const [usdBrl, setUsdBrl] = useState<number>(empresa.taxaCambioUsdBrl ?? 5.6);
+  const [brlClp, setBrlClp] = useState<number>(empresa.taxaCambioBrlClp ?? 180.05);
+  const [usdBrl, setUsdBrl] = useState<number>(empresa.taxaCambioUsdBrl ?? 5.76);
   const [honMinBrl, setHonMinBrl] = useState<number>(empresa.honorariosPadraoMinBrl ?? 2800);
   const [honMaxBrl, setHonMaxBrl] = useState<number>(empresa.honorariosPadraoMaxBrl ?? 5800);
   const [observacao, setObservacao] = useState<string>(empresa.custosPadrao?.observacao || '');
@@ -66,12 +70,18 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
     setApostilaBrl(empresa.custosPadrao?.apostilaCnjBrl ?? 85);
     setTraducaoBrl(empresa.custosPadrao?.traducaoJuramentadaBrl ?? 120);
     setCedulaClp(empresa.custosPadrao?.cedulaIdentidadeClp ?? 4270);
-    setBrlClp(empresa.taxaCambioBrlClp ?? 170);
-    setUsdBrl(empresa.taxaCambioUsdBrl ?? 5.6);
+    setBrlClp(empresa.taxaCambioBrlClp ?? 180.05);
+    setUsdBrl(empresa.taxaCambioUsdBrl ?? 5.76);
     setHonMinBrl(empresa.honorariosPadraoMinBrl ?? 2800);
     setHonMaxBrl(empresa.honorariosPadraoMaxBrl ?? 5800);
     setObservacao(empresa.custosPadrao?.observacao || '');
   }, [empresa]);
+
+  const handlePullLiveFx = async () => {
+    const fresh = await refreshLiveRate();
+    setBrlClp(fresh.brlToClp);
+    setUsdBrl(fresh.usdBrl);
+  };
 
   // Simulador rápido de custos de terceiros
   const [simVisaType, setSimVisaType] = useState<ThirdPartyCostInput['visaType']>('mercosul');
@@ -127,8 +137,8 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
           atualizadoEm: new Date().toISOString(),
           fonteObservacao: 'Atualização direta pelo administrador na aba Custos & Câmbio',
         },
-        taxaCambioBrlClp: Number(brlClp) > 0 ? Number(brlClp) : 170,
-        taxaCambioUsdBrl: Number(usdBrl) > 0 ? Number(usdBrl) : 5.6,
+        taxaCambioBrlClp: Number(brlClp) > 0 ? Number(brlClp) : 180.05,
+        taxaCambioUsdBrl: Number(usdBrl) > 0 ? Number(usdBrl) : 5.76,
         honorariosPadraoMinBrl: Number(honMinBrl) || 0,
         honorariosPadraoMaxBrl: Number(honMaxBrl) || 0,
       });
@@ -154,6 +164,17 @@ export const CustosReferenciaisTab: React.FC<CustosReferenciaisTabProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={refreshingLiveRate}
+                onClick={() => void handlePullLiveFx()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-700/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/40 disabled:opacity-50 whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshingLiveRate ? 'animate-spin' : ''}`} />
+                {refreshingLiveRate ? 'Buscando câmbio...' : `Puxar Câmbio Ao Vivo (${liveRate.brlToClp.toFixed(2).replace('.', ',')} CLP)`}
+              </button>
+            )}
             <button
               type="button"
               disabled={aiCustosLoading}

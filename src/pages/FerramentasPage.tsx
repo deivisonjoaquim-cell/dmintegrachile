@@ -284,9 +284,12 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               </h1>
             </div>
 
-            {/* Compact Live Exchange Strip */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs shrink-0">
-              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+            {/* Compact Live Indicators Strip */}
+            <div
+              data-testid="tools-live-indicators-strip"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs shrink-0"
+            >
+              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium whitespace-nowrap">
                 <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
                 <span className="font-mono font-bold text-white tabular-nums">
                   {formatBrlToClpLabel(rate.brlToClp)}
@@ -295,13 +298,25 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               <span className="text-white/20" aria-hidden="true">
                 |
               </span>
-              <span className="font-mono text-[#E5C77B] tabular-nums">
+              <span className="font-mono text-[#E5C77B] tabular-nums whitespace-nowrap">
                 1 UF = {formatClp(rate.ufClp)}
+              </span>
+              <span className="hidden md:inline text-white/20" aria-hidden="true">
+                |
+              </span>
+              <span className="hidden md:inline font-mono text-slate-200 tabular-nums whitespace-nowrap">
+                1 UTM = {formatClp(rate.utmClp)}
+              </span>
+              <span className="hidden xl:inline text-white/20" aria-hidden="true">
+                |
+              </span>
+              <span className="hidden xl:inline font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                US$ 1 = {formatClp(rate.usdClp)}
               </span>
               <span className="hidden sm:inline text-white/20" aria-hidden="true">
                 |
               </span>
-              <span className="hidden sm:inline font-mono text-[11px] text-slate-400 tabular-nums">
+              <span className="hidden sm:inline font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
                 {formatExchangeRateUpdatedLabel(rate.updatedAt)}
               </span>
               <button

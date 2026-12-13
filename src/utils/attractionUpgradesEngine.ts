@@ -154,7 +154,7 @@ export function calculatePartnerPartnershipRoi(input: PartnerRoiInput): PartnerR
   const benchmark = getPartnerBenchmark(input.category);
   const safeTicket = Math.max(200, Math.min(100_000, Number(input.averageTicketBrl) || benchmark.defaultTicketBrl));
   const safeCapacity = Math.max(1, Math.min(30, Math.round(Number(input.monthlyReferralsCapacity) || benchmark.defaultMonthlyLeads)));
-  const safeRate = input.brlToClp > 50 ? input.brlToClp : 186;
+  const safeRate = input.brlToClp > 50 ? input.brlToClp : 180.05;
 
   const estimatedMonthlyClients = Math.max(
     1,

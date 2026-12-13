@@ -592,8 +592,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
             <span className="font-mono tabular-nums text-[11px] text-[#475569] dark:text-slate-300">
               {formatBrlToClpLabel(exchangeRateBrlClp)} ·{' '}
               {formatClp1000ToBrlLabel(Number((1000 / exchangeRateBrlClp).toFixed(2)))} · 1 UF ={' '}
-              {formatClp(ufRateClp)} ({formatBrl(clpToBrl(ufRateClp, exchangeRateBrlClp))}) · US$ 1 ={' '}
-              {formatClp(indicators.usdClp)}
+              {formatClp(ufRateClp)} ({formatBrl(clpToBrl(ufRateClp, exchangeRateBrlClp))}) · 1 UTM ={' '}
+              {formatClp(indicators.utmClp)} · US$ 1 = {formatClp(indicators.usdClp)} · IMM ={' '}
+              {formatClp(indicators.immClp)}
             </span>
             {indicators.isLive && !manualRateActive && (
               <span className="text-[11px] text-[#64748B] dark:text-slate-400 whitespace-nowrap">

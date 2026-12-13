@@ -34,7 +34,7 @@ export function evaluateBrazilChileTaxResidency(input: TaxResidencyInput): TaxRe
   const safeDays = Math.max(0, Math.min(365, Math.round(Number(input.daysInChilePerYear) || 0)));
   const safeYears = Math.max(0, Math.min(15, Number(input.yearsLivingInChile) || 0));
   const safeIncomeBrl = Math.max(0, Number(input.monthlyIncomeBrl) || 0);
-  const safeRate = input.brlToClp > 50 ? input.brlToClp : 186;
+  const safeRate = input.brlToClp > 50 ? input.brlToClp : 180.05;
 
   // Regra chilena (Art. 8º Nº 8 Código Tributário): > 183 dias em 12 meses OU domicílio estabelecido no Chile
   const residencyTriggerReason: TaxResidencyResult['residencyTriggerReason'] =

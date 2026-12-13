@@ -11,11 +11,14 @@ import {
   Pencil,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
+import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
+import { formatExchangeRateUpdatedLabel } from '../../services/exchangeRateService';
 import {
   clearAiDraftCache,
   loadAiDraftCache,
@@ -168,10 +171,55 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
     }
   }, [sectionGroup]);
 
+  const {
+    rate: liveMarketRate,
+    loading: refreshingLiveMarket,
+    refresh: refreshLiveMarket,
+  } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
+  const [useLiveFxPreview, setUseLiveFxPreview] = useState(false);
+  const [syncingFxToCompany, setSyncingFxToCompany] = useState(false);
+
   const exchangeRates = useMemo(
-    () => normalizeExchangeRates({ brlClp: empresa.taxaCambioBrlClp, usdBrl: empresa.taxaCambioUsdBrl }),
-    [empresa.taxaCambioBrlClp, empresa.taxaCambioUsdBrl],
+    () =>
+      normalizeExchangeRates(
+        useLiveFxPreview
+          ? { brlClp: liveMarketRate.brlToClp, usdBrl: liveMarketRate.usdBrl }
+          : { brlClp: empresa.taxaCambioBrlClp, usdBrl: empresa.taxaCambioUsdBrl },
+      ),
+    [
+      useLiveFxPreview,
+      liveMarketRate.brlToClp,
+      liveMarketRate.usdBrl,
+      empresa.taxaCambioBrlClp,
+      empresa.taxaCambioUsdBrl,
+    ],
   );
+
+  const handleSyncLiveFxToCompany = async () => {
+    if (role !== 'admin' || syncingFxToCompany) return;
+    setSyncingFxToCompany(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await refreshLiveMarket();
+      await saveEmpresaConfigAdmin(
+        {
+          ...empresa,
+          taxaCambioBrlClp: fresh.brlToClp,
+          taxaCambioUsdBrl: fresh.usdBrl,
+        },
+        empresa,
+      );
+      setFeedback(
+        `Câmbio da empresa sincronizado com o mercado: R$ 1 = CLP ${fresh.brlToClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ ${fresh.usdBrl.toFixed(2).replace('.', ',')}.`,
+      );
+      await onRefreshPublic();
+    } catch (err) {
+      const translated = translateAppError(err, { path: 'config/empresa' });
+      setErrorMsg(translated.actionHint ? `${translated.title}: ${translated.message}` : translated.message);
+    } finally {
+      setSyncingFxToCompany(false);
+    }
+  };
 
   // ===========================================================================
   // Filtros e estados da Aba Orçamentos
@@ -902,6 +950,15 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
     }
   };
 
+  const revenueForecast = useMemo(
+    () =>
+      computeRevenueForecast306090(financialRecords, {
+        brlToClp: exchangeRates.brlClp,
+        usdBrl: exchangeRates.usdBrl,
+      }),
+    [financialRecords, exchangeRates.brlClp, exchangeRates.usdBrl],
+  );
+
   if (role === 'assistente') {
     return (
       <div
@@ -916,15 +973,6 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
   const maxMonthlyVal = Math.max(
     1,
     ...financeMetrics.monthlySeries.map((m) => m.recebidoBrl + m.previstoBrl),
-  );
-
-  const revenueForecast = useMemo(
-    () =>
-      computeRevenueForecast306090(financialRecords, {
-        brlToClp: exchangeRates.brlClp,
-        usdBrl: exchangeRates.usdBrl,
-      }),
-    [financialRecords, exchangeRates.brlClp, exchangeRates.usdBrl],
   );
 
   return (
@@ -942,7 +990,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {sectionGroup === 'contratos'
               ? 'Emissão com QR verificador, assinatura eletrônica, liberação no Portal e histórico de versões'
-              : `Gestão multimoeda (BRL · USD · CLP) · Câmbio base 1 USD = R$ ${exchangeRates.usdBrl.toFixed(2)} · 1 BRL = ${exchangeRates.brlClp} CLP`}
+              : `Gestão multimoeda (BRL · USD · CLP) · Câmbio ${useLiveFxPreview ? 'ao vivo' : 'da tabela'}: US$ 1 = R$ ${exchangeRates.usdBrl.toFixed(2).replace('.', ',')} · R$ 1 = CLP ${exchangeRates.brlClp.toFixed(2).replace('.', ',')}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -1023,6 +1071,46 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
       {/* KPIs Consolidados + Resumo por Moeda */}
       {sectionGroup !== 'contratos' && (
         <div className="space-y-3 no-print">
+          {/* Barra de Indicadores Oficiais Chile-Brasil & Sincronização de Câmbio */}
+          <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/80 dark:bg-[#0B1220] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                {liveMarketRate.isLive ? 'Mercado ao vivo' : 'Ref. base dez/2026'}
+              </span>
+              <span className="font-mono tabular-nums text-[11px]">
+                R$ 1 = CLP {liveMarketRate.brlToClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ {liveMarketRate.usdBrl.toFixed(2).replace('.', ',')} · 1 UF = CLP {liveMarketRate.ufClp.toLocaleString('pt-BR')} · 1 UTM = CLP {liveMarketRate.utmClp.toLocaleString('pt-BR')} · € 1 = CLP {liveMarketRate.eurClp.toLocaleString('pt-BR')}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                · {formatExchangeRateUpdatedLabel(liveMarketRate.updatedAt)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setUseLiveFxPreview((prev) => !prev)}
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                  useLiveFxPreview
+                    ? 'border-emerald-500/60 bg-emerald-600 text-white'
+                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {useLiveFxPreview ? 'Usando câmbio ao vivo' : 'Simular com câmbio ao vivo'}
+              </button>
+              {role === 'admin' && (
+                <button
+                  type="button"
+                  disabled={syncingFxToCompany || refreshingLiveMarket}
+                  onClick={() => void handleSyncLiveFxToCompany()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3 h-3 ${syncingFxToCompany || refreshingLiveMarket ? 'animate-spin' : ''}`} />
+                  {syncingFxToCompany ? 'Sincronizando...' : 'Salvar câmbio na tabela'}
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Painel de Previsão de Receita (30 / 60 / 90 dias · R$ & CLP) */}
           <div className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

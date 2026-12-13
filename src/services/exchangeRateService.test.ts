@@ -160,12 +160,20 @@ test('sanitizeLiveClpBrlRate guards corrupted payloads gracefully', () => {
   const sanitized = sanitizeLiveClpBrlRate({
     brlToClp: -50,
     ufClp: 100,
+    utmClp: 10,
     usdClp: 999999,
     usdBrl: 0,
+    eurClp: -10,
+    eurBrl: 999,
     isLive: false,
   });
   assert.equal(sanitized.brlToClp, FALLBACK_BRL_TO_CLP);
-  assert.equal(sanitized.ufClp, 39500);
-  assert.equal(sanitized.usdClp, 1020);
-  assert.equal(sanitized.usdBrl, 5.55);
+  assert.equal(sanitized.ufClp, 41534);
+  assert.equal(sanitized.utmClp, 72802);
+  assert.equal(sanitized.usdClp, 1023);
+  assert.equal(sanitized.usdBrl, 5.76);
+  assert.equal(sanitized.eurClp, 1111);
+  assert.equal(sanitized.eurBrl, 6.2);
+  assert.equal(sanitized.immClp, 539000);
+  assert.equal(sanitized.salarioMinimoBrl, 1621);
 });

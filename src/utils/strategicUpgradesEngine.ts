@@ -50,8 +50,8 @@ export function evaluateVisaQuizComparison(
   answers: VisaQuizAnswers,
   rates: { brlToClp: number; usdBrl: number },
 ): VisaQuizComparisonOption[] {
-  const safeBrlToClp = rates.brlToClp > 50 ? rates.brlToClp : 186;
-  const safeUsdBrl = rates.usdBrl > 2 ? rates.usdBrl : 5.55;
+  const safeBrlToClp = rates.brlToClp > 50 ? rates.brlToClp : 180.05;
+  const safeUsdBrl = rates.usdBrl > 2 ? rates.usdBrl : 5.76;
   const familyMultiplier = answers.bringingFamily ? 1.45 : 1;
   const hasFamilyException = Boolean(answers.hasChileanFamilyTie);
   // Reciprocidade Brasil-Chile (Art. 40 Ley 21.325): US$ 90/adulto para brasileiros (menores de 18 isentos)
@@ -376,7 +376,7 @@ export function computeFamilyRelocationBudget(input: FamilyBudgetInput): FamilyB
   const adults = Math.max(1, Math.min(2, Math.round(input.adultsCount)));
   const children = Math.max(0, Math.min(5, Math.round(input.childrenCount)));
   const totalMembers = adults + children;
-  const safeRate = input.brlToClp > 50 ? input.brlToClp : 186;
+  const safeRate = input.brlToClp > 50 ? input.brlToClp : 180.05;
   const reserveMonths = Math.max(1, Math.min(12, Math.round(input.reserveMonths)));
 
   // Saúde no Chile: Fonasa (estimativa plano/copagamentos) vs Isapre (planos privados em UF)
@@ -758,8 +758,8 @@ export function computeRevenueForecast306090(
   rates: { brlToClp: number; usdBrl: number },
   nowMs: number = Date.now(),
 ): RevenueForecastSummary {
-  const safeBrlToClp = rates.brlToClp > 50 ? rates.brlToClp : 186;
-  const safeUsdBrl = rates.usdBrl > 2 ? rates.usdBrl : 5.55;
+  const safeBrlToClp = rates.brlToClp > 50 ? rates.brlToClp : 180.05;
+  const safeUsdBrl = rates.usdBrl > 2 ? rates.usdBrl : 5.76;
   const todayIso = new Date(nowMs).toISOString().slice(0, 10);
   const currentMonthKey = todayIso.slice(0, 7);
 

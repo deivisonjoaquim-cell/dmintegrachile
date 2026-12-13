@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRight, Calculator, RefreshCw, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
-import { formatExchangeRateUpdatedLabel } from '../../services/exchangeRateService';
+import { formatExchangeRateUpdatedLabel, formatPctSigned } from '../../services/exchangeRateService';
 import type { ChileCityId } from '../../types/domain';
 import {
   clpToBrl,
@@ -139,9 +139,20 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-white/12 bg-white/[0.04] p-3.5">
-                <p className="text-[10px] uppercase tracking-[0.06em] text-slate-400 whitespace-nowrap">
-                  R$ 1,00 em CLP
-                </p>
+                <div className="flex items-center justify-between gap-1">
+                  <p className="text-[10px] uppercase tracking-[0.06em] text-slate-400 whitespace-nowrap">
+                    R$ 1,00 em CLP
+                  </p>
+                  {rate.changePct !== null && (
+                    <span
+                      className={`font-mono text-[10px] font-semibold tabular-nums whitespace-nowrap ${
+                        rate.changePct >= 0 ? 'text-emerald-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {formatPctSigned(rate.changePct)}
+                    </span>
+                  )}
+                </div>
                 <p
                   className="font-mono text-lg sm:text-xl font-bold text-white tabular-nums whitespace-nowrap mt-1"
                   data-testid="home-live-brl-clp"
@@ -159,9 +170,65 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400">
+            {/* Indicadores Oficiais Chile-Brasil com Contexto Prático */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1 text-[11px]">
+              <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
+                <p className="text-[10px] text-slate-400 truncate">
+                  {isEsCL ? 'UF Oficial · Arriendos' : 'UF Oficial · Aluguéis'}
+                </p>
+                <p
+                  className="font-mono font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
+                  data-testid="home-live-uf"
+                >
+                  <span className="whitespace-nowrap">{formatClp(rate.ufClp)}</span>
+                  <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                    {formatBrl(clpToBrl(rate.ufClp, rate.brlToClp))}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
+                <p className="text-[10px] text-slate-400 truncate">
+                  {isEsCL ? 'UTM · Multas SERMIG/SII' : 'UTM · Multas SERMIG/SII'}
+                </p>
+                <p
+                  className="font-mono font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
+                  data-testid="home-live-utm"
+                >
+                  <span className="whitespace-nowrap">{formatClp(rate.utmClp)}</span>
+                  <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                    {formatBrl(clpToBrl(rate.utmClp, rate.brlToClp))}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
+                <p className="text-[10px] text-slate-400 truncate">
+                  {isEsCL ? 'Dólar y Euro en Chile' : 'Dólar e Euro no Chile'}
+                </p>
+                <p className="font-mono font-semibold text-slate-200 tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span className="whitespace-nowrap">US$ {rate.usdClp.toLocaleString('pt-BR')}</span>
+                  <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                    € {rate.eurClp.toLocaleString('pt-BR')}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
+                <p className="text-[10px] text-slate-400 truncate">
+                  {isEsCL ? 'Sueldo Mínimo (IMM)' : 'Salário Mín. Chile (IMM)'}
+                </p>
+                <p className="font-mono font-semibold text-slate-200 tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span className="whitespace-nowrap">{formatClp(rate.immClp)}</span>
+                  <span className="text-[10px] text-slate-400 font-normal whitespace-nowrap">
+                    {formatBrl(clpToBrl(rate.immClp, rate.brlToClp))}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-mono tabular-nums text-slate-400">
               <span>
-                1 UF = {formatClp(rate.ufClp)} ({formatBrl(clpToBrl(rate.ufClp, rate.brlToClp))})
+                {rate.tpmPct !== null ? `TPM ${rate.tpmPct.toFixed(2).replace('.', ',')}%` : 'Banco Central'}
+                {rate.ipcPct !== null ? ` · IPC ${formatPctSigned(rate.ipcPct)}` : ''}
+                {` · US$ 1 = R$ ${rate.usdBrl.toFixed(2).replace('.', ',')}`}
               </span>
               <span>
                 {rate.provider} · {formatExchangeRateUpdatedLabel(rate.updatedAt)}

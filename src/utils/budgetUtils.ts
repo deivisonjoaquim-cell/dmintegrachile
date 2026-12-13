@@ -53,7 +53,7 @@ export const BUDGET_PRESET_TEMPLATES: BudgetPresetTemplate[] = [
     moedaPrincipal: 'BRL',
     condicoesPagamento:
       '50% na assinatura do contrato + 50% na entrega do protocolo SERMIG (Pix, Cartão ou Transferência).',
-    buildItems: (custos, usdBrl = 5.6) => {
+    buildItems: (custos, usdBrl = 5.76) => {
       const apostila = Number(custos?.apostilaCnjBrl || 85);
       const sermigUsd = Number(custos?.taxaSermigMercosulUsd || 90);
       const sermigBrl = Math.round(sermigUsd * usdBrl);
@@ -94,7 +94,7 @@ export const BUDGET_PRESET_TEMPLATES: BudgetPresetTemplate[] = [
     moedaPrincipal: 'BRL',
     condicoesPagamento:
       '40% na assinatura + 40% no protocolo SERMIG + 20% na aprovação do Estampado Electrónico.',
-    buildItems: (custos, usdBrl = 5.6) => {
+    buildItems: (custos, usdBrl = 5.76) => {
       const apostila = Number(custos?.apostilaCnjBrl || 85);
       const traducao = Number(custos?.traducaoJuramentadaBrl || 120);
       const sermigUsd = Number(custos?.taxaSermigTemporalUsd || 110);
@@ -135,7 +135,7 @@ export const BUDGET_PRESET_TEMPLATES: BudgetPresetTemplate[] = [
     moedaPrincipal: 'BRL',
     condicoesPagamento:
       'Entrada de 40% na contratação + 3 parcelas mensais sem juros via Pix, Wise ou Cartão.',
-    buildItems: (custos, usdBrl = 5.6) => {
+    buildItems: (custos, usdBrl = 5.76) => {
       const apostila = Number(custos?.apostilaCnjBrl || 85);
       const sermigUsd = Number(custos?.taxaSermigMercosulUsd || 90);
       return [
@@ -246,8 +246,8 @@ export function convertBudgetSummaryCurrencies(
   rates?: { brlClp?: number; usdBrl?: number },
 ): Record<CurrencyCode, number> {
   const safeAmount = Math.max(0, Number.isFinite(amount) ? amount : 0);
-  const brlClp = rates?.brlClp && rates.brlClp > 0 ? rates.brlClp : 170;
-  const usdBrl = rates?.usdBrl && rates.usdBrl > 0 ? rates.usdBrl : 5.6;
+  const brlClp = rates?.brlClp && rates.brlClp > 0 ? rates.brlClp : 180.05;
+  const usdBrl = rates?.usdBrl && rates.usdBrl > 0 ? rates.usdBrl : 5.76;
 
   let inBrl = safeAmount;
   if (baseCurrency === 'USD') {

@@ -121,7 +121,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
   const [indicators, setIndicators] = useState<ChileEconomicIndicators>(FALLBACK_CHILE_INDICATORS);
   const [loadingRates, setLoadingRates] = useState<boolean>(false);
   const [convAmount, setConvAmount] = useState<number>(1000);
-  const [convCurrency, setConvCurrency] = useState<CurrencyCode>('BRL');
+  const [convCurrency, setConvCurrency] = useState<CurrencyCode | 'EUR' | 'UF' | 'UTM'>('BRL');
   const [rateBrlClp, setRateBrlClp] = useState<number>(defaultBrlClp);
   const [rateUsdBrl, setRateUsdBrl] = useState<number>(defaultUsdBrl);
   const [simType, setSimType] = useState<'mercosul' | 'temporal' | 'definitiva'>('mercosul');
@@ -157,8 +157,8 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
       setRateUsdBrl(live.usdBrl);
       setFeedback(
         live.isLive
-          ? `Cotações atualizadas: R$ 1 = CLP ${live.brlToClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ ${live.usdBrl.toFixed(2).replace('.', ',')} · 1 UF = CLP ${live.ufClp.toLocaleString('pt-BR')}.`
-          : 'Não foi possível consultar o mercado agora — mantida a referência base 2026.',
+          ? `Indicadores atualizados: R$ 1 = CLP ${live.brlToClp.toFixed(2).replace('.', ',')} · 1 UF = CLP ${live.ufClp.toLocaleString('pt-BR')} · 1 UTM = CLP ${live.utmClp.toLocaleString('pt-BR')} · US$ 1 = R$ ${live.usdBrl.toFixed(2).replace('.', ',')}.`
+          : 'Não foi possível consultar o mercado agora — mantida a referência base dez/2026.',
       );
     } finally {
       setLoadingRates(false);
@@ -234,44 +234,64 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
     }
   };
 
-  // Conversões financeiras
+  // Conversões financeiras (6 unidades bidirecionais: BRL, CLP, USD, EUR, UF, UTM)
   const convertedValues = useMemo(() => {
     const safeClp = Math.max(1, rateBrlClp);
     const safeUsd = Math.max(0.1, rateUsdBrl);
+    const safeEurBrl = Math.max(0.1, indicators.eurBrl || 6.2);
+    const safeUfClp = Math.max(1, indicators.ufClp || 41534);
+    const safeUtmClp = Math.max(1, indicators.utmClp || 72802);
+
     const brl =
       convCurrency === 'BRL'
         ? convAmount
         : convCurrency === 'USD'
           ? convAmount * safeUsd
-          : convAmount / safeClp;
+          : convCurrency === 'EUR'
+            ? convAmount * safeEurBrl
+            : convCurrency === 'UF'
+              ? (convAmount * safeUfClp) / safeClp
+              : convCurrency === 'UTM'
+                ? (convAmount * safeUtmClp) / safeClp
+                : convAmount / safeClp;
+    const clp = Math.round(brl * safeClp);
     return {
       BRL: brl,
       USD: brl / safeUsd,
-      CLP: Math.round(brl * safeClp),
+      EUR: brl / safeEurBrl,
+      CLP: clp,
+      UF: clp / safeUfClp,
+      UTM: clp / safeUtmClp,
     };
-  }, [convAmount, convCurrency, rateBrlClp, rateUsdBrl]);
+  }, [convAmount, convCurrency, rateBrlClp, rateUsdBrl, indicators.eurBrl, indicators.ufClp, indicators.utmClp]);
 
   const costSimulation = useMemo(() => {
-    const pessoas = Math.max(1, simAdults + simMinors);
+    const adults = Math.max(1, simAdults);
+    const minors = Math.max(0, simMinors);
+    const pessoas = adults + minors;
     const taxasSermigUnitUsd =
       simType === 'mercosul'
         ? empresa.custosPadrao?.taxaSermigMercosulUsd ?? 90
         : simType === 'definitiva'
           ? empresa.custosPadrao?.taxaSermigDefinitivaUsd ?? 100
           : empresa.custosPadrao?.taxaSermigTemporalUsd ?? 90;
-    const sermigUsd = taxasSermigUnitUsd * pessoas;
+    // Ley Nº 21.325 Art. 40: menores de 18 anos são isentos da taxa de visto SERMIG
+    const sermigUsd = taxasSermigUnitUsd * adults;
     const sermigBrl = sermigUsd * rateUsdBrl;
     const docsPerPerson = 3;
-    const apostilaUnitBrl = empresa.custosPadrao?.apostilaCnjBrl ?? 145;
-    const traducaoUnitBrl = empresa.custosPadrao?.traducaoJuramentadaBrl ?? 160;
+    const apostilaUnitBrl = empresa.custosPadrao?.apostilaCnjBrl ?? 165;
+    const traducaoUnitBrl = empresa.custosPadrao?.traducaoJuramentadaBrl ?? 180;
     const apostilasBrl = apostilaUnitBrl * docsPerPerson * pessoas;
-    const traducoesBrl = traducaoUnitBrl * docsPerPerson * pessoas;
+    // Decreto Nº 5.852/2006 (Acordo Mercosul): dispensa tradução juramentada de certidões em português
+    const traducoesBrl = simType === 'mercosul' ? 0 : traducaoUnitBrl * docsPerPerson * pessoas;
     const cedulaUnitClp = empresa.custosPadrao?.cedulaIdentidadeClp ?? 4270;
     const cedulasClp = cedulaUnitClp * pessoas;
     const cedulasBrl = cedulasClp / Math.max(1, rateBrlClp);
     const totalTerceirosBrl = sermigBrl + apostilasBrl + traducoesBrl + cedulasBrl;
     const totalGeralBrl = totalTerceirosBrl + simHonorariosBrl;
     return {
+      adults,
+      minors,
       pessoas,
       sermigUsd,
       sermigBrl,
@@ -394,7 +414,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   type="date"
                   value={baseDate}
                   onChange={(e) => setBaseDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs"
                 />
               </div>
             </div>
@@ -479,23 +499,42 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
       {/* 2. Conversor Multi-Moeda & Simulador de Custos */}
       {tab === 'moedas' && (
         <div className="space-y-4">
-          <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-300">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
-                <span
-                  className={`w-2 h-2 rounded-full ${indicators.isLive ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                  aria-hidden="true"
-                />
-                {indicators.isLive ? 'Cotações atualizadas automaticamente' : 'Referência base 2026'}
-              </span>
-              <span className="font-mono tabular-nums">
-                R$ 1 = CLP {rateBrlClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ {rateUsdBrl.toFixed(2).replace('.', ',')} · 1 UF = CLP {indicators.ufClp.toLocaleString('pt-BR')}
-              </span>
-              {indicators.isLive && (
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  · {formatIndicatorsUpdatedLabel(indicators.updatedAt)}
+          <div className="bg-[var(--color-surface)] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300">
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {indicators.isLive ? 'Indicadores Oficiais Chile–Brasil' : 'Referência base dez/2026'}
                 </span>
-              )}
+                <span className="font-mono tabular-nums">
+                  R$ 1 = CLP {rateBrlClp.toFixed(2).replace('.', ',')} · US$ 1 = R$ {rateUsdBrl.toFixed(2).replace('.', ',')} · € 1 = CLP {indicators.eurClp.toLocaleString('pt-BR')}
+                </span>
+                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
+                  1 UF = CLP {indicators.ufClp.toLocaleString('pt-BR')} · 1 UTM = CLP {indicators.utmClp.toLocaleString('pt-BR')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span>IMM Chile: CLP {indicators.immClp.toLocaleString('pt-BR')}</span>
+                <span>·</span>
+                <span>Sal. Mín. BR: R$ {indicators.salarioMinimoBrl.toLocaleString('pt-BR')}</span>
+                {indicators.tpmPct !== null && (
+                  <>
+                    <span>·</span>
+                    <span>TPM Chile: {indicators.tpmPct.toFixed(2).replace('.', ',')}%</span>
+                  </>
+                )}
+                {indicators.ipcPct !== null && (
+                  <>
+                    <span>·</span>
+                    <span>IPC mês: {indicators.ipcPct > 0 ? '+' : ''}{indicators.ipcPct.toFixed(2).replace('.', ',')}%</span>
+                  </>
+                )}
+                {indicators.isLive && (
+                  <>
+                    <span>·</span>
+                    <span className="font-sans">Atualizado {formatIndicatorsUpdatedLabel(indicators.updatedAt)}</span>
+                  </>
+                )}
+              </div>
             </div>
             <UiButton
               type="button"
@@ -505,13 +544,13 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
               onClick={() => void handleRefreshRates()}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingRates ? 'animate-spin' : ''}`} />
-              {loadingRates ? 'Atualizando...' : 'Atualizar cotações'}
+              {loadingRates ? 'Atualizando...' : 'Atualizar índices'}
             </UiButton>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 bg-[var(--color-surface)] border border-slate-200 dark:border-slate-800 card-radius p-6 space-y-4">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Conversor Rápido (BRL / CLP / USD / UF)</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Conversor 6 Unidades (BRL · CLP · USD · EUR · UF · UTM)</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Valor</label>
@@ -521,19 +560,22 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   step="any"
                   value={convAmount}
                   onChange={(e) => setConvAmount(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Moeda Base</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Unidade Base</label>
                 <select
                   value={convCurrency}
-                  onChange={(e) => setConvCurrency(e.target.value as CurrencyCode)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  onChange={(e) => setConvCurrency(e.target.value as CurrencyCode | 'EUR' | 'UF' | 'UTM')}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs"
                 >
                   <option value="BRL">BRL (Real)</option>
                   <option value="CLP">CLP (Peso Chileno)</option>
                   <option value="USD">USD (Dólar)</option>
+                  <option value="EUR">EUR (Euro)</option>
+                  <option value="UF">UF (Contratos/Aluguel)</option>
+                  <option value="UTM">UTM (Multas SERMIG / SII)</option>
                 </select>
               </div>
             </div>
@@ -547,7 +589,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   step="any"
                   value={rateBrlClp}
                   onChange={(e) => setRateBrlClp(Number(e.target.value) || defaultBrlClp)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
               <div>
@@ -558,28 +600,44 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   step="0.01"
                   value={rateUsdBrl}
                   onChange={(e) => setRateUsdBrl(Number(e.target.value) || defaultUsdBrl)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs tabular-nums"
+                  className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
             </div>
 
             <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
               {(['BRL', 'CLP', 'USD'] as const).map((cur) => (
-                <div key={cur} className="px-4 py-3 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                <div key={cur} className="px-4 py-2.5 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
                   <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{cur}</span>
                   <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
                     {formatCurrency(convertedValues[cur], cur)}
                   </span>
                 </div>
               ))}
-              <div className="px-4 py-3 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">UF (Chile)</span>
+              <div className="px-4 py-2.5 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">EUR (Euro)</span>
                 <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {(convertedValues.CLP / Math.max(1, indicators.ufClp)).toLocaleString('pt-BR', {
+                  € {convertedValues.EUR.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div className="px-4 py-2.5 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">UF (Aluguéis/Saúde)</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  {convertedValues.UF.toLocaleString('pt-BR', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}{' '}
                   UF
+                </span>
+              </div>
+              <div className="px-4 py-2.5 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/60">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">UTM (Multas SERMIG / SII)</span>
+                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  {convertedValues.UTM.toLocaleString('pt-BR', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  UTM
                 </span>
               </div>
             </div>
@@ -595,7 +653,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 onClick={() =>
                   copyText(
                     'sim_custos',
-                    `Estimativa Referencial (${costSimulation.pessoas} pessoa(s) · ${simType.toUpperCase()}):\n- Taxas SERMIG: ${formatCurrency(costSimulation.sermigUsd, 'USD')} (~${formatCurrency(costSimulation.sermigBrl, 'BRL')})\n- Apostilamentos (est.): ${formatCurrency(costSimulation.apostilasBrl, 'BRL')}\n- Traduções Juramentadas (est.): ${formatCurrency(costSimulation.traducoesBrl, 'BRL')}\n- Cédulas Registro Civil: ${formatCurrency(costSimulation.cedulasClp, 'CLP')}\n- Honorários consultoria: ${formatCurrency(simHonorariosBrl, 'BRL')}\nTotal aproximado: ${formatCurrency(costSimulation.totalGeralBrl, 'BRL')} (${formatCurrency(costSimulation.totalGeralClp, 'CLP')}).\n*Valores referenciais sujeitos à análise do caso.`,
+                    `Estimativa Referencial (${costSimulation.adults} adulto(s)${costSimulation.minors > 0 ? ` + ${costSimulation.minors} menor(es) isento(s) no SERMIG` : ''} · ${simType.toUpperCase()}):\n- Taxas SERMIG (${costSimulation.adults} adulto(s)): ${formatCurrency(costSimulation.sermigUsd, 'USD')} (~${formatCurrency(costSimulation.sermigBrl, 'BRL')})\n- Apostilamentos CNJ (est.): ${formatCurrency(costSimulation.apostilasBrl, 'BRL')}\n- Traduções Juramentadas: ${simType === 'mercosul' ? 'Isento (Acordo Mercosul)' : formatCurrency(costSimulation.traducoesBrl, 'BRL')}\n- Cédulas Registro Civil (${costSimulation.pessoas}x): ${formatCurrency(costSimulation.cedulasClp, 'CLP')}\n- Honorários consultoria: ${formatCurrency(simHonorariosBrl, 'BRL')}\nTotal aproximado: ${formatCurrency(costSimulation.totalGeralBrl, 'BRL')} (${formatCurrency(costSimulation.totalGeralClp, 'CLP')}).\n*Valores referenciais sujeitos à análise do caso.`,
                   )
                 }
               >
@@ -610,7 +668,7 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                 <select
                   value={simType}
                   onChange={(e) => setSimType(e.target.value as 'mercosul' | 'temporal' | 'definitiva')}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs"
                 >
                   <option value="mercosul">Mercosul</option>
                   <option value="temporal">Temporal Geral</option>
@@ -625,18 +683,18 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   max={10}
                   value={simAdults}
                   onChange={(e) => setSimAdults(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Menores</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Menores (&lt;18)</label>
                 <input
                   type="number"
                   min={0}
                   max={10}
                   value={simMinors}
                   onChange={(e) => setSimMinors(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
               <div>
@@ -647,33 +705,42 @@ export const PainelFerramentas: React.FC<PainelFerramentasProps> = ({
                   step={100}
                   value={simHonorariosBrl}
                   onChange={(e) => setSimHonorariosBrl(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs tabular-nums"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs tabular-nums"
                 />
               </div>
             </div>
 
             <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] border border-slate-200 dark:border-[#1E2E47] rounded-xl text-xs">
-              <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600 dark:text-slate-300">Taxas SERMIG ({costSimulation.pessoas}x)</span>
-                <span className="font-semibold tabular-nums">
+              <div className="px-4 py-2.5 flex justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300">
+                  Taxas SERMIG ({costSimulation.adults} adulto{costSimulation.adults > 1 ? 's' : ''}
+                  {costSimulation.minors > 0 ? ` · ${costSimulation.minors} menor(es) isento(s) — Ley 21.325 Art. 40` : ''})
+                </span>
+                <span className="font-semibold tabular-nums shrink-0">
                   {formatCurrency(costSimulation.sermigUsd, 'USD')} ({formatCurrency(costSimulation.sermigBrl, 'BRL')})
                 </span>
               </div>
-              <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600 dark:text-slate-300">Apostilas CNJ estimadas (~3 docs/pessoa)</span>
-                <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.apostilasBrl, 'BRL')}</span>
+              <div className="px-4 py-2.5 flex justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300">Apostilas CNJ estimadas (~3 docs × {costSimulation.pessoas} pessoa{costSimulation.pessoas > 1 ? 's' : ''})</span>
+                <span className="font-semibold tabular-nums shrink-0">{formatCurrency(costSimulation.apostilasBrl, 'BRL')}</span>
               </div>
-              <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600 dark:text-slate-300">Traduções Juramentadas estimadas</span>
-                <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.traducoesBrl, 'BRL')}</span>
+              <div className="px-4 py-2.5 flex justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300">
+                  {simType === 'mercosul'
+                    ? 'Traduções Juramentadas (dispensada no Acordo Mercosul — Dec. 5.852/2006)'
+                    : 'Traduções Juramentadas estimadas'}
+                </span>
+                <span className={`font-semibold tabular-nums shrink-0 ${simType === 'mercosul' ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>
+                  {simType === 'mercosul' ? 'Isento (R$ 0)' : formatCurrency(costSimulation.traducoesBrl, 'BRL')}
+                </span>
               </div>
-              <div className="px-4 py-2.5 flex justify-between">
-                <span className="text-slate-600 dark:text-slate-300">Cédulas de Identidade Chile</span>
-                <span className="font-semibold tabular-nums">{formatCurrency(costSimulation.cedulasClp, 'CLP')}</span>
+              <div className="px-4 py-2.5 flex justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300">Cédulas de Identidade Chile ({costSimulation.pessoas}x)</span>
+                <span className="font-semibold tabular-nums shrink-0">{formatCurrency(costSimulation.cedulasClp, 'CLP')}</span>
               </div>
-              <div className="px-4 py-3 flex justify-between bg-slate-50 dark:bg-[#111C30] font-bold text-slate-900 dark:text-slate-100">
+              <div className="px-4 py-3 flex justify-between gap-2 bg-slate-50 dark:bg-[#111C30] font-bold text-slate-900 dark:text-slate-100">
                 <span>Total Estimado (Taxas + Terceiros + Honorários)</span>
-                <span className="tabular-nums text-[var(--color-primary)]">
+                <span className="tabular-nums text-[var(--color-primary)] shrink-0">
                   {formatCurrency(costSimulation.totalGeralBrl, 'BRL')} · {formatCurrency(costSimulation.totalGeralClp, 'CLP')}
                 </span>
               </div>

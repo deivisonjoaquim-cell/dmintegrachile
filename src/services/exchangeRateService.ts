@@ -3,19 +3,33 @@ import { clpToBrl } from '../utils/chileCostOfLiving';
 
 export interface LiveClpBrlRate {
   pair: 'CLP/BRL';
-  /** Quantos Pesos Chilenos (CLP) equivalem a R$ 1,00 (ex.: 178.42) */
+  /** Quantos Pesos Chilenos (CLP) equivalem a R$ 1,00 (ex.: 180.05) */
   brlToClp: number;
-  /** Quantos Reais (BRL) equivalem a CLP 1,00 (ex.: 0.005605) */
+  /** Quantos Reais (BRL) equivalem a CLP 1,00 (ex.: 0.005554) */
   clpToBrl: number;
-  /** Quantos Reais (BRL) equivalem a CLP 1.000 (ex.: 5.60) */
+  /** Quantos Reais (BRL) equivalem a CLP 1.000 (ex.: 5.55) */
   clp1000ToBrl: number;
-  /** Valor atual de 1 UF em CLP */
+  /** Valor oficial de 1 UF em CLP (Banco Central de Chile) */
   ufClp: number;
+  /** Valor oficial de 1 UTM em CLP (SII / Banco Central — base para multas SERMIG e impostos) */
+  utmClp: number;
   /** Valor atual de US$ 1 em CLP */
   usdClp: number;
   /** Valor atual de US$ 1 em BRL */
   usdBrl: number;
-  /** Variação percentual diária (quando disponível pela fonte) */
+  /** Valor atual de € 1 em CLP */
+  eurClp: number;
+  /** Valor atual de € 1 em BRL */
+  eurBrl: number;
+  /** Variação mensal do IPC Chile (%) */
+  ipcPct: number | null;
+  /** Tasa de Política Monetaria Chile (% a.a.) */
+  tpmPct: number | null;
+  /** Ingreso Mínimo Mensual Chile (CLP — Ley Nº 21.751) */
+  immClp: number;
+  /** Salário Mínimo Brasil (BRL — referência 2026) */
+  salarioMinimoBrl: number;
+  /** Variação percentual diária de BRL/CLP (quando disponível pela fonte) */
   changePct: number | null;
   /** Nome legível da fonte principal que retornou CLP/BRL */
   provider: string;
@@ -27,6 +41,10 @@ export interface LiveClpBrlRate {
   updatedAt: string;
   /** Data/hora oficial reportada pelo provedor de mercado */
   marketDate: string | null;
+  /** Data oficial da cotação da UF (Banco Central) */
+  ufDate: string | null;
+  /** Data oficial de vigência da UTM */
+  utmDate: string | null;
 }
 
 export interface RevaluedSimulationAmounts {
@@ -39,7 +57,15 @@ export interface RevaluedSimulationAmounts {
   rateChanged: boolean;
 }
 
-export const FALLBACK_BRL_TO_CLP = 186;
+export const FALLBACK_BRL_TO_CLP = 180.05;
+export const FALLBACK_UF_CLP = 41534;
+export const FALLBACK_UTM_CLP = 72802;
+export const FALLBACK_USD_CLP = 1023;
+export const FALLBACK_USD_BRL = 5.76;
+export const FALLBACK_EUR_CLP = 1111;
+export const FALLBACK_EUR_BRL = 6.2;
+export const CHILE_IMM_CLP = 539000;
+export const BRASIL_SALARIO_MINIMO_BRL = 1621;
 
 export function computeBidirectionalClpBrl(brlToClpRaw: number): {
   brlToClp: number;
@@ -64,15 +90,24 @@ export function computeBidirectionalClpBrl(brlToClpRaw: number): {
 export const FALLBACK_LIVE_CLP_BRL_RATE: LiveClpBrlRate = {
   pair: 'CLP/BRL',
   ...computeBidirectionalClpBrl(FALLBACK_BRL_TO_CLP),
-  ufClp: 39500,
-  usdClp: 1020,
-  usdBrl: 5.55,
+  ufClp: FALLBACK_UF_CLP,
+  utmClp: FALLBACK_UTM_CLP,
+  usdClp: FALLBACK_USD_CLP,
+  usdBrl: FALLBACK_USD_BRL,
+  eurClp: FALLBACK_EUR_CLP,
+  eurBrl: FALLBACK_EUR_BRL,
+  ipcPct: -0.2,
+  tpmPct: 4.5,
+  immClp: CHILE_IMM_CLP,
+  salarioMinimoBrl: BRASIL_SALARIO_MINIMO_BRL,
   changePct: null,
-  provider: 'Referência base 2026',
-  sources: ['Referência base 2026'],
+  provider: 'Referência base dez/2026',
+  sources: ['Referência base dez/2026'],
   isLive: false,
   updatedAt: new Date().toISOString(),
   marketDate: null,
+  ufDate: null,
+  utmDate: null,
 };
 
 function parseValidNumber(value: unknown, min: number, max: number): number | null {
@@ -89,6 +124,7 @@ export function parseAwesomeApiClpBrl(
   raw: {
     BRLCLP?: { bid?: string | number; ask?: string | number; pctChange?: string | number; create_date?: string };
     USDBRL?: { bid?: string | number };
+    EURBRL?: { bid?: string | number };
   } | null | undefined,
 ): Partial<LiveClpBrlRate> | null {
   if (!raw?.BRLCLP) return null;
@@ -98,12 +134,14 @@ export function parseAwesomeApiClpBrl(
   if (mid === null) return null;
 
   const usdBrl = parseValidNumber(raw.USDBRL?.bid, 2, 12);
+  const eurBrl = parseValidNumber(raw.EURBRL?.bid, 2.5, 15);
   const changePct = parseValidNumber(raw.BRLCLP.pctChange, -50, 50);
 
   return {
     pair: 'CLP/BRL',
     ...computeBidirectionalClpBrl(mid),
     usdBrl: usdBrl !== null ? Number(usdBrl.toFixed(2)) : undefined,
+    eurBrl: eurBrl !== null ? Number(eurBrl.toFixed(2)) : undefined,
     changePct: changePct !== null ? Number(changePct.toFixed(2)) : null,
     provider: 'AwesomeAPI (Mercado Comercial)',
     sources: ['AwesomeAPI (BRL/CLP)'],
@@ -126,11 +164,14 @@ export function parseOpenErApiClpBrl(
 
   const brlToUsd = parseValidNumber(raw.rates.USD, 0.05, 1);
   const usdBrl = brlToUsd !== null ? parseValidNumber(1 / brlToUsd, 2, 12) : null;
+  const brlToEur = parseValidNumber(raw.rates.EUR, 0.04, 1);
+  const eurBrl = brlToEur !== null ? parseValidNumber(1 / brlToEur, 2.5, 15) : null;
 
   return {
     pair: 'CLP/BRL',
     ...computeBidirectionalClpBrl(brlToClp),
     usdBrl: usdBrl !== null ? Number(usdBrl.toFixed(2)) : undefined,
+    eurBrl: eurBrl !== null ? Number(eurBrl.toFixed(2)) : undefined,
     changePct: null,
     provider: 'ExchangeRate API (Open ER)',
     sources: ['ExchangeRate API (BRL/CLP)'],
@@ -171,8 +212,17 @@ export function sanitizeLiveClpBrlRate(
   const brlToClp = parseValidNumber(raw.brlToClp, 50, 500) ?? FALLBACK_LIVE_CLP_BRL_RATE.brlToClp;
   const bidirectional = computeBidirectionalClpBrl(brlToClp);
   const ufClp = Math.round(parseValidNumber(raw.ufClp, 25000, 90000) ?? FALLBACK_LIVE_CLP_BRL_RATE.ufClp);
+  const utmClp = Math.round(parseValidNumber(raw.utmClp, 45000, 150000) ?? FALLBACK_LIVE_CLP_BRL_RATE.utmClp);
   const usdClp = Math.round(parseValidNumber(raw.usdClp, 400, 2000) ?? FALLBACK_LIVE_CLP_BRL_RATE.usdClp);
   const usdBrl = Number((parseValidNumber(raw.usdBrl, 2, 12) ?? FALLBACK_LIVE_CLP_BRL_RATE.usdBrl).toFixed(2));
+  const eurClp = Math.round(parseValidNumber(raw.eurClp, 500, 2500) ?? FALLBACK_LIVE_CLP_BRL_RATE.eurClp);
+  const eurBrl = Number((parseValidNumber(raw.eurBrl, 2.5, 15) ?? FALLBACK_LIVE_CLP_BRL_RATE.eurBrl).toFixed(2));
+  const ipcPct = parseValidNumber(raw.ipcPct, -10, 25);
+  const tpmPct = parseValidNumber(raw.tpmPct, 0, 25);
+  const immClp = Math.round(parseValidNumber(raw.immClp, 350000, 1500000) ?? CHILE_IMM_CLP);
+  const salarioMinimoBrl = Math.round(
+    parseValidNumber(raw.salarioMinimoBrl, 1000, 5000) ?? BRASIL_SALARIO_MINIMO_BRL,
+  );
   const changePct = parseValidNumber(raw.changePct, -50, 50);
 
   const sources =
@@ -189,14 +239,23 @@ export function sanitizeLiveClpBrlRate(
     pair: 'CLP/BRL',
     ...bidirectional,
     ufClp,
+    utmClp,
     usdClp,
     usdBrl,
+    eurClp,
+    eurBrl,
+    ipcPct: ipcPct !== null ? Number(ipcPct.toFixed(2)) : FALLBACK_LIVE_CLP_BRL_RATE.ipcPct,
+    tpmPct: tpmPct !== null ? Number(tpmPct.toFixed(2)) : FALLBACK_LIVE_CLP_BRL_RATE.tpmPct,
+    immClp,
+    salarioMinimoBrl,
     changePct: changePct !== null ? Number(changePct.toFixed(2)) : null,
     provider,
     sources,
     isLive: Boolean(raw.isLive),
     updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : new Date().toISOString(),
     marketDate: typeof raw.marketDate === 'string' ? raw.marketDate : null,
+    ufDate: typeof raw.ufDate === 'string' ? raw.ufDate : null,
+    utmDate: typeof raw.utmDate === 'string' ? raw.utmDate : null,
   };
 }
 
@@ -300,8 +359,8 @@ export interface FetchLiveRateOptions {
 }
 
 /**
- * Busca em tempo real a taxa de câmbio CLP/BRL (e UF/USD de suporte).
- * 1º tenta o proxy backend `/api/exchange-rate/clp-brl` (que agrega AwesomeAPI + Open ER + Fawaz CDN + Mindicador UF);
+ * Busca em tempo real os indicadores Chile–Brasil (CLP/BRL, UF Oficial, UTM, USD, EUR, IPC, TPM, IMM).
+ * 1º tenta o proxy backend `/api/exchange-rate/clp-brl` (Banco Central Mindicador.cl + DolarAPI + AwesomeAPI + Open ER);
  * 2º em caso de falha do proxy local, faz failover direto para API pública CORS-friendly (`open.er-api.com` / `awesomeapi`);
  * 3º garante fallback seguro se o dispositivo estiver offline.
  */
@@ -361,7 +420,8 @@ export async function fetchLiveClpBrlRate(
       const awesomeJson = await fetchJsonSafe<{
         BRLCLP?: { bid?: string; ask?: string; pctChange?: string; create_date?: string };
         USDBRL?: { bid?: string };
-      }>(fetchImpl, 'https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL', 4500);
+        EURBRL?: { bid?: string };
+      }>(fetchImpl, 'https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL,EUR-BRL', 4500);
       const parsedAwesome = parseAwesomeApiClpBrl(awesomeJson);
       if (parsedAwesome) {
         const sanitized = sanitizeLiveClpBrlRate({
@@ -420,4 +480,10 @@ export function formatBrlToClpLabel(brlToClp: number): string {
 
 export function formatClp1000ToBrlLabel(clp1000ToBrl: number): string {
   return `CLP 1.000 = R$ ${clp1000ToBrl.toFixed(2).replace('.', ',')}`;
+}
+
+export function formatPctSigned(pct: number | null): string {
+  if (pct === null || !Number.isFinite(pct)) return '—';
+  const sign = pct > 0 ? '+' : '';
+  return `${sign}${pct.toFixed(2).replace('.', ',')}%`;
 }

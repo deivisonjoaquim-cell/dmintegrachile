@@ -444,14 +444,19 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#060C18]/80 border border-white/10 px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
-                    <span className="text-white font-semibold">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-lg bg-[#060C18]/80 border border-white/10 px-3.5 py-2.5 font-mono text-[11px] tabular-nums">
+                    <span className="text-white font-semibold whitespace-nowrap">
                       {formatBrlToClpLabel(liveRate.brlToClp)}
                     </span>
-                    <span className="text-[#E5C77B]">
+                    <span className="text-[#E5C77B] text-right whitespace-nowrap">
                       {formatClp1000ToBrlLabel(liveRate.clp1000ToBrl)}
                     </span>
-                    <span className="text-slate-400">1 UF = {formatClp(liveRate.ufClp)}</span>
+                    <span className="text-slate-300 whitespace-nowrap">
+                      1 UF = {formatClp(liveRate.ufClp)}
+                    </span>
+                    <span className="text-slate-400 text-right whitespace-nowrap">
+                      1 UTM = {formatClp(liveRate.utmClp)}
+                    </span>
                   </div>
 
                   {/* Interactive instant BRL → CLP / UF conversion preview */}

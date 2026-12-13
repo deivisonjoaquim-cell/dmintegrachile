@@ -69,8 +69,8 @@ function roundMoney(value: number): number {
 }
 
 export function normalizeExchangeRates(rates?: Partial<ExchangeRates>): ExchangeRates {
-  const brlClp = rates?.brlClp && Number.isFinite(rates.brlClp) && rates.brlClp > 0 ? rates.brlClp : 170;
-  const usdBrl = rates?.usdBrl && Number.isFinite(rates.usdBrl) && rates.usdBrl > 0 ? rates.usdBrl : 5.6;
+  const brlClp = rates?.brlClp && Number.isFinite(rates.brlClp) && rates.brlClp > 0 ? rates.brlClp : 180.05;
+  const usdBrl = rates?.usdBrl && Number.isFinite(rates.usdBrl) && rates.usdBrl > 0 ? rates.usdBrl : 5.76;
   return { brlClp, usdBrl };
 }
 
