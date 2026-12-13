@@ -19,7 +19,12 @@ import type {
   ExtendedToolId,
   LeadMagnetDossierPayload,
 } from '../../utils/breakthroughToolsEngine';
-import { formatBrl, formatClpCompact, formatUf } from '../../utils/chileCostOfLiving';
+import {
+  CHILE_CITY_PROFILES,
+  formatBrl,
+  formatClpCompact,
+  formatUf,
+} from '../../utils/chileCostOfLiving';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   type CityLifestylePreference,
@@ -148,8 +153,8 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
           </h2>
           <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
             {isEsCL
-              ? 'Comparamos 16 localidades chilenas con alquiler, salud y cambio CLP/BRL en tiempo real.'
-              : 'Cruzamos 16 cidades chilenas reais com aluguel, rotina e câmbio CLP/BRL ao vivo para indicar onde seu orçamento rende melhor.'}
+              ? `Comparamos ${CHILE_CITY_PROFILES.length} localidades chilenas en las 16 regiones con alquiler, salud y cambio CLP/BRL en tiempo real.`
+              : `Cruzamos ${CHILE_CITY_PROFILES.length} cidades chilenas reais nas 16 regiões com aluguel, rotina e câmbio CLP/BRL ao vivo para indicar onde seu orçamento rende melhor.`}
           </p>
         </div>
 
@@ -467,7 +472,7 @@ export const ChileCityMatcherTool: React.FC<ChileCityMatcherToolProps> = ({
                     toolId: 'cidades',
                     toolTitle: 'Ranking Personalizado — Top 3 Cidades Ideais no Chile',
                     headline: `Melhor encaixe para ${formatBrl(monthlyBudgetBrl)}/mês: ${top3[0].city.shortName}`,
-                    subtitle: `Perfil ${household === 'solo' ? '1 pessoa' : household === 'casal' ? 'Casal' : 'Família com filhos'} · 16 cidades avaliadas com câmbio ao vivo.`,
+                    subtitle: `Perfil ${household === 'solo' ? '1 pessoa' : household === 'casal' ? 'Casal' : 'Família com filhos'} · ${CHILE_CITY_PROFILES.length} cidades avaliadas nas 16 regiões com câmbio ao vivo.`,
                     recommendedRoute: 'Residência Temporária Mercosul',
                     leadTemperature: 'Morno',
                     kpis: top3.map((m, idx) => ({

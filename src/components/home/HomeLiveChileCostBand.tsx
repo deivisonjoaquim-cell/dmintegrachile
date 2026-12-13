@@ -339,11 +339,11 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             >
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
               {pickLocale({
-                'pt-BR': 'Explorar 16 Cidades e Poder de Compra',
-                'es-CL': 'Explorar 16 Ciudades y Poder Adquisitivo',
-                'en-US': 'Explore 16 Cities & Purchasing Power',
-                'fr-FR': 'Explorer 16 Villes & Pouvoir d’Achat',
-                'it-IT': 'Esplora 16 Città e Potere d’Acquisto',
+                'pt-BR': 'Explorar 27 Cidades e Poder de Compra',
+                'es-CL': 'Explorar 27 Ciudades y Poder Adquisitivo',
+                'en-US': 'Explore 27 Cities & Purchasing Power',
+                'fr-FR': 'Explorer 27 Villes & Pouvoir d’Achat',
+                'it-IT': 'Esplora 27 Città e Potere d’Acquisto',
               })}
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
@@ -478,11 +478,11 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] text-xs">
             <p className="text-[#64748B] dark:text-slate-400">
               {pickLocale({
-                'pt-BR': 'No Portal do Cliente você personaliza 16 cidades, filhos, plano de saúde e exporta seu resumo em PDF.',
-                'es-CL': 'En el Portal del Cliente personalizas 16 ciudades, hijos, Isapre/Fonasa y exportas todo en PDF.',
-                'en-US': 'Inside the Client Portal, customize 16 cities, dependents, Isapre/Fonasa health plans, and export a PDF summary.',
-                'fr-FR': 'Dans le Portail Client, personnalisez 16 villes, enfants, couverture santé et exportez votre synthèse en PDF.',
-                'it-IT': 'Nel Portale Clienti personalizzi 16 città, figli, piano sanitario ed esporti tutto in PDF.',
+                'pt-BR': 'No Portal do Cliente você personaliza 27 cidades nas 16 regiões, filhos, plano de saúde e exporta seu resumo em PDF.',
+                'es-CL': 'En el Portal del Cliente personalizas 27 ciudades en las 16 regiones, hijos, Isapre/Fonasa y exportas todo en PDF.',
+                'en-US': 'Inside the Client Portal, customize 27 cities across all 16 regions, dependents, Isapre/Fonasa health plans, and export a PDF summary.',
+                'fr-FR': 'Dans le Portail Client, personnalisez 27 villes dans les 16 régions, enfants, couverture santé et exportez votre synthèse en PDF.',
+                'it-IT': 'Nel Portale Clienti personalizzi 27 città nelle 16 regioni, figli, piano sanitario ed esporti tutto in PDF.',
               })}
             </p>
             <button

@@ -62,18 +62,36 @@ test('calculateTotalMoveCapital marks user readyNow when savings exceed required
   assert.equal(ready.leadTemperature, 'Quente');
 });
 
-test('buildChileMapCityNodes maps all 16 Chilean cities from North to South with real costs', () => {
+test('buildChileMapCityNodes maps all 27 Chilean cities from North to South with real costs and non-overlapping labels', () => {
   const nodes = buildChileMapCityNodes({
     household: 'casal',
     exchangeRateBrlClp: 185,
     ufRateClp: 39500,
   });
 
-  assert.equal(nodes.length, 16);
-  const iquique = nodes.find((n) => n.city.id === 'iquique')!;
+  assert.equal(nodes.length, 27);
+  const arica = nodes.find((n) => n.city.id === 'arica')!;
+  const osorno = nodes.find((n) => n.city.id === 'osorno')!;
+  const coyhaique = nodes.find((n) => n.city.id === 'coyhaique')!;
   const puntaArenas = nodes.find((n) => n.city.id === 'punta_arenas')!;
-  assert.ok(iquique.svgY < puntaArenas.svgY, 'Iquique must appear north of Punta Arenas');
+
+  assert.ok(arica && osorno && coyhaique && puntaArenas, 'Must include Arica, Osorno, Coyhaique, and Punta Arenas');
+  assert.ok(arica.svgY < osorno.svgY, 'Arica must appear north of Osorno');
+  assert.ok(osorno.svgY < coyhaique.svgY, 'Osorno must appear north of Coyhaique');
+  assert.ok(coyhaique.svgY < puntaArenas.svgY, 'Coyhaique must appear north of Punta Arenas');
   assert.ok(nodes.every((n) => n.monthlyBrl > 0 && n.rentBrl > 0));
+
+  // Verify labels on the same side never collide vertically (minimum 22px separation)
+  for (const side of ['left', 'right'] as const) {
+    const sideNodes = nodes.filter((n) => n.labelAlign === side).sort((a, b) => a.svgY - b.svgY);
+    for (let i = 1; i < sideNodes.length; i++) {
+      const gap = sideNodes[i].svgY - sideNodes[i - 1].svgY;
+      assert.ok(
+        gap >= 22,
+        `Label vertical collision on ${side} side between ${sideNodes[i - 1].city.id} (${sideNodes[i - 1].svgY}) and ${sideNodes[i].city.id} (${sideNodes[i].svgY})`,
+      );
+    }
+  }
 });
 
 test('calculateTotalMoveCapital supports unified family health/education options without double-counting', () => {

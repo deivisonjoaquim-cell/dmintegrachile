@@ -202,8 +202,8 @@ export function resolveVisitorJourneyRecommendation(
         ? 'Simula tu costo de vida real en Chile (BRL, CLP y UF)'
         : 'Simule seu custo de vida real no Chile em R$, CLP e UF',
       summary: isEs
-        ? 'Compara 16 ciudades chilenas, estima presupuesto familiar con vivienda, Isapre/Fonasa y valida tu poder adquisitivo.'
-        : 'Compare 16 cidades chilenas, estime o orçamento familiar com moradia e saúde e veja seu poder de compra em tempo real.',
+        ? 'Compara 27 ciudades chilenas en las 16 regiones, estima presupuesto familiar con vivienda, Isapre/Fonasa y valida tu poder adquisitivo.'
+        : 'Compare 27 cidades chilenas nas 16 regiões, estime o orçamento familiar com moradia e saúde e veja seu poder de compra em tempo real.',
       estimatedTime: isEs ? '3 min' : '3 min',
       primaryAction: {
         label: isEs ? 'Abrir Calculadora de Costos' : 'Abrir Calculadoras Gratuitas',

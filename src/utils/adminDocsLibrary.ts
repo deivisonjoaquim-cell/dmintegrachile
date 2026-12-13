@@ -154,7 +154,7 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
       {
         title: 'Os 3 pilares estratégicos para enviar aos interessados',
         detail:
-          'Pilar 01 (Visto & Segurança): Radar Anti-Rejeição SERMIG, Planejador de Embarque e Checklist & Taxas. Pilar 02 (Cidades & Destino): Mapa de 16 Cidades e Descobridor de Cidade Ideal. Pilar 03 (Finanças & Câmbio): Capital Total de Mudança e Poder de Compra R$ ↔ CLP.',
+          'Pilar 01 (Visto & Segurança): Radar Anti-Rejeição SERMIG, Planejador de Embarque e Checklist & Taxas. Pilar 02 (Cidades & Destino): Mapa de 27 Cidades (16 regiões) e Descobridor de Cidade Ideal. Pilar 03 (Finanças & Câmbio): Capital Total de Mudança e Poder de Compra R$ ↔ CLP.',
       },
       {
         title: 'Captura de lead via Dossiê Executivo em PDF',
@@ -196,7 +196,7 @@ export const ADMIN_MANUAL_CHAPTERS: ManualChapter[] = [
       {
         title: 'Base Legal & Calculadoras com câmbio ao vivo',
         detail:
-          'Use a Base Legal para registrar revisões da Ley Nº 21.325 e Decreto 177/2022. Nas Calculadoras, consulte câmbio CLP/BRL e UF atualizados em tempo real para simular custos de vida em 16 cidades chilenas.',
+          'Use a Base Legal para registrar revisões da Ley Nº 21.325 e Decreto 177/2022. Nas Calculadoras, consulte câmbio CLP/BRL e UF atualizados em tempo real para simular custos de vida em 27 cidades chilenas (todas as 16 regiões).',
       },
     ],
     checklist: [
@@ -486,7 +486,7 @@ export function buildClientPresentationDeck(
       kpis: [
         { label: 'Base Normativa', value: 'Ley Nº 21.325', sublabel: 'Decreto 177/2022 · SERMIG' },
         { label: 'Atendimento', value: '100% PT-BR', sublabel: 'Direto com especialistas' },
-        { label: 'Ecossistema', value: 'Portal + 16 Cidades', sublabel: 'Câmbio CLP/BRL ao vivo' },
+        { label: 'Ecossistema', value: 'Portal + 27 Cidades', sublabel: '16 regiões · Câmbio ao vivo' },
       ],
       callout: input.customNote?.trim()
         ? {
@@ -575,12 +575,12 @@ export function buildClientPresentationDeck(
       kpis: [
         { label: 'Portal do Cliente', value: '24/7', sublabel: 'Status, chat e documentos' },
         { label: 'Simulador SERMIG', value: 'Fiel ao oficial', sublabel: 'Treino sem risco de erro' },
-        { label: 'Mapa do Chile', value: '16 Cidades', sublabel: 'Custos em CLP, BRL e UF' },
+        { label: 'Mapa do Chile', value: '27 Cidades', sublabel: 'Todas as 16 regiões (CLP/BRL/UF)' },
         { label: 'Câmbio', value: 'Tempo Real', sublabel: 'Conversão automática' },
       ],
       bullets: [
         'Termômetro documental com alertas automáticos de validade (60 dias) para zero surpresas.',
-        'Simulador de Custo de Vida em 16 cidades chilenas com câmbio CLP/BRL e UF atualizados ao vivo.',
+        'Simulador de Custo de Vida em 27 cidades chilenas (16 regiões) com câmbio CLP/BRL e UF atualizados ao vivo.',
         'Comunicação direta e registrada no Portal, com histórico organizado e exportação de dossiê PDF.',
       ],
     },

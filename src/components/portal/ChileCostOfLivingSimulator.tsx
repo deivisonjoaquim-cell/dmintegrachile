@@ -532,7 +532,7 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
               <span>Quanto custa viver no Chile</span>
             </h2>
             <p className="text-xs text-slate-300 mt-1">
-              Simulação em linguagem simples com valores em Real e Peso Chileno para 16 cidades.
+              Simulação em linguagem simples com valores em Real e Peso Chileno para {CHILE_CITY_PROFILES.length} cidades nas 16 regiões.
             </p>
           </div>
 

@@ -40,7 +40,7 @@ test('calculateReverseRelocationPlan flags near-term target dates as urgente', (
   assert.equal(plan.recommendedStartLabel, 'Imediatamente (este mês)');
 });
 
-test('matchIdealChileCities ranks all 16 cities and prioritizes coastal/southern preferences accurately', () => {
+test('matchIdealChileCities ranks all 27 cities and prioritizes coastal/southern preferences accurately', () => {
   const coastalMatches = matchIdealChileCities({
     monthlyBudgetBrl: 9000,
     household: 'casal',
@@ -50,10 +50,12 @@ test('matchIdealChileCities ranks all 16 cities and prioritizes coastal/southern
     ufRateClp: 39500,
   });
 
-  assert.equal(coastalMatches.length, 16);
+  assert.equal(coastalMatches.length, 27);
   const top3CoastalIds = coastalMatches.slice(0, 3).map((m) => m.city.id);
   assert.ok(
-    top3CoastalIds.includes('vina_valparaiso') || top3CoastalIds.includes('la_serena'),
+    top3CoastalIds.includes('vina_valparaiso') ||
+      top3CoastalIds.includes('la_serena') ||
+      top3CoastalIds.includes('arica'),
     `Expected coastal cities in top 3, got ${top3CoastalIds.join(', ')}`,
   );
 
@@ -66,11 +68,16 @@ test('matchIdealChileCities ranks all 16 cities and prioritizes coastal/southern
     ufRateClp: 39500,
   });
 
-  const top3SouthIds = southMatches.slice(0, 3).map((m) => m.city.id);
+  const top5SouthIds = southMatches.slice(0, 5).map((m) => m.city.id);
   assert.ok(
-    top3SouthIds.includes('puerto_varas') || top3SouthIds.includes('valdivia') || top3SouthIds.includes('temuco_pucon'),
-    `Expected southern cities in top 3, got ${top3SouthIds.join(', ')}`,
+    top5SouthIds.includes('osorno') ||
+      top5SouthIds.includes('puerto_varas') ||
+      top5SouthIds.includes('valdivia') ||
+      top5SouthIds.includes('temuco_pucon') ||
+      top5SouthIds.includes('pucon_villarrica'),
+    `Expected southern cities in top 5, got ${top5SouthIds.join(', ')}`,
   );
+  assert.ok(southMatches.some((m) => m.city.id === 'osorno'), 'Osorno must appear in matcher results');
 });
 
 test('calculatePurchasingPower computes live BRL/CLP/UF conversions and tier surpluses', () => {

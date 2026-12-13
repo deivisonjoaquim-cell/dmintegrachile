@@ -281,11 +281,11 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
               <div className="flex items-center justify-between gap-2">
                 <p className="font-mono text-xs font-semibold text-[#8C6D14] dark:text-[#C9A86A]">
                   {pickLocale({
-                    'pt-BR': '02. Mapa Geográfico · 16 Cidades Reais',
-                    'es-CL': '02. Mapa Geográfico · 16 Ciudades Reales',
-                    'en-US': '02. Geographic Map · 16 Chilean Cities',
-                    'fr-FR': '02. Carte Géographique · 16 Villes du Chili',
-                    'it-IT': '02. Mappa Geografica · 16 Città Cilene',
+                    'pt-BR': '02. Mapa Geográfico · 27 Cidades Reais',
+                    'es-CL': '02. Mapa Geográfico · 27 Ciudades Reales',
+                    'en-US': '02. Geographic Map · 27 Chilean Cities',
+                    'fr-FR': '02. Carte Géographique · 27 Villes du Chili',
+                    'it-IT': '02. Mappa Geografica · 27 Città Cilene',
                   })}
                 </p>
                 <Map className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
@@ -301,11 +301,11 @@ export const HomeClientToolsShowcase: React.FC<HomeClientToolsShowcaseProps> = (
               </h4>
               <p className="text-xs sm:text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
                 {pickLocale({
-                  'pt-BR': 'Clique de Iquique à Patagônia no mapa real, filtre pelo seu orçamento em R$ e compare duas cidades lado a lado com exportação em PDF.',
-                  'es-CL': 'Explora de Iquique a Punta Arenas en el mapa, filtra por presupuesto en reales y compara dos ciudades lado a lado.',
-                  'en-US': 'Explore from Iquique to Patagonia on a live map, filter by monthly budget, and compare any two cities side by side with PDF export.',
-                  'fr-FR': 'Explorez d’Iquique à la Patagonie sur la carte, filtrez par budget mensuel et comparez deux villes côte à côte avec export PDF.',
-                  'it-IT': 'Esplora da Iquique alla Patagonia sulla mappa, filtra per budget mensile e confronta due città con esportazione PDF.',
+                  'pt-BR': 'Clique de Arica à Patagônia (incluindo Osorno, Valdivia, Pucón e Chiloé), filtre pelo orçamento em R$ e compare duas cidades lado a lado.',
+                  'es-CL': 'Explora de Arica a Punta Arenas en las 16 regiones, filtra por presupuesto en reales y compara dos ciudades lado a lado.',
+                  'en-US': 'Explore from Arica to Patagonia across all 16 regions, filter by monthly budget, and compare any two cities side by side with PDF export.',
+                  'fr-FR': 'Explorez d’Arica à la Patagonie dans les 16 régions, filtrez par budget mensuel et comparez deux villes côte à côte avec export PDF.',
+                  'it-IT': 'Esplora da Arica alla Patagonia in tutte le 16 regioni, filtra per budget mensile e confronta due città con esportazione PDF.',
                 })}
               </p>
             </div>

@@ -137,7 +137,7 @@ export const ChileLocalitySelector: React.FC<ChileLocalitySelectorProps> = ({
               </>
             ) : (
               <>
-                Explorar 16 localidades <ChevronDown className="w-3.5 h-3.5" />
+                Explorar {CHILE_CITY_PROFILES.length} localidades <ChevronDown className="w-3.5 h-3.5" />
               </>
             )}
           </button>

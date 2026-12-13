@@ -556,14 +556,14 @@ export function calculateTotalMoveCapital(input: TotalMoveCapitalInput): TotalMo
 }
 
 /* ============================================================================
- * 3. MAPA INTERATIVO GEOGRÁFICO DO CHILE (16 CIDADES REAIS COM COORDENADAS SVG)
+ * 3. MAPA INTERATIVO GEOGRÁFICO DO CHILE (27 CIDADES NAS 16 REGIÕES COM COORDENADAS SVG)
  * ========================================================================== */
 
 export interface ChileMapCityNode {
   city: ChileCityProfile;
-  /** X coordinate inside our 340x680 geographic silhouette SVG */
+  /** X coordinate inside our 370x820 geographic silhouette SVG */
   svgX: number;
-  /** Y coordinate inside our 340x680 geographic silhouette SVG (North -> South) */
+  /** Y coordinate inside our 370x820 geographic silhouette SVG (North -> South) */
   svgY: number;
   /** Label placement side so pins never collide */
   labelAlign: 'left' | 'right';
@@ -580,22 +580,33 @@ const CITY_MAP_COORDS: Record<
   ChileCityId,
   { svgX: number; svgY: number; labelAlign: 'left' | 'right'; distanceNote: string }
 > = {
-  iquique: { svgX: 168, svgY: 64, labelAlign: 'right', distanceNote: 'Voo 2h25 de Santiago · Norte' },
-  antofagasta: { svgX: 162, svgY: 122, labelAlign: 'left', distanceNote: 'Voo 2h00 de Santiago · Norte' },
-  la_serena: { svgX: 152, svgY: 192, labelAlign: 'right', distanceNote: 'Voo 1h00 ou 5h30 carro · Coquimbo' },
-  vina_valparaiso: { svgX: 138, svgY: 244, labelAlign: 'left', distanceNote: '1h30 de Santiago · Litoral Central' },
-  valparaiso_cerros: { svgX: 134, svgY: 268, labelAlign: 'left', distanceNote: '1h35 de Santiago · Porto Histórico' },
-  santiago_providencia_las_condes: { svgX: 174, svgY: 254, labelAlign: 'right', distanceNote: 'Zona Leste · Polo Corporativo' },
-  santiago_providencia: { svgX: 166, svgY: 278, labelAlign: 'right', distanceNote: 'Coração de Santiago · Metrô L1/L6' },
-  santiago_nunoa: { svgX: 172, svgY: 302, labelAlign: 'right', distanceNote: 'Residencial · Metrô L3/L6' },
-  santiago_centro: { svgX: 154, svgY: 324, labelAlign: 'left', distanceNote: 'Centro · Maior oferta de imóveis' },
-  rancagua_machali: { svgX: 164, svgY: 354, labelAlign: 'right', distanceNote: '1h05 de Santiago · O’Higgins' },
-  talca_curico: { svgX: 154, svgY: 386, labelAlign: 'left', distanceNote: '2h45 de Santiago · Vale do Maule' },
-  concepcion: { svgX: 136, svgY: 426, labelAlign: 'left', distanceNote: 'Voo 1h05 de Santiago · Biobío' },
-  temuco_pucon: { svgX: 146, svgY: 472, labelAlign: 'right', distanceNote: 'Voo 1h20 · Lagos & Vulcões' },
-  valdivia: { svgX: 134, svgY: 514, labelAlign: 'left', distanceNote: 'Voo 1h30 · Rios & Universidades' },
-  puerto_varas: { svgX: 142, svgY: 556, labelAlign: 'right', distanceNote: 'Voo 1h45 · Lago Llanquihue' },
-  punta_arenas: { svgX: 158, svgY: 634, labelAlign: 'right', distanceNote: 'Voo 3h25 · Patagônia & Zona Franca' },
+  arica: { svgX: 188, svgY: 28, labelAlign: 'right', distanceNote: 'Voo 2h45 de Santiago · Extremo Norte (XV)' },
+  iquique: { svgX: 182, svgY: 60, labelAlign: 'left', distanceNote: 'Voo 2h25 de Santiago · Tarapacá (I)' },
+  calama_san_pedro: { svgX: 212, svgY: 90, labelAlign: 'right', distanceNote: 'Voo 2h05 de Santiago · Atacama / Cobre' },
+  antofagasta: { svgX: 178, svgY: 116, labelAlign: 'left', distanceNote: 'Voo 2h00 de Santiago · Antofagasta (II)' },
+  copiapo: { svgX: 188, svgY: 150, labelAlign: 'right', distanceNote: 'Voo 1h25 de Santiago · Atacama (III)' },
+  la_serena: { svgX: 174, svgY: 186, labelAlign: 'left', distanceNote: 'Voo 1h00 ou 5h30 carro · Coquimbo (IV)' },
+  vina_valparaiso: { svgX: 166, svgY: 222, labelAlign: 'left', distanceNote: '1h30 de Santiago · Litoral Central (V)' },
+  valparaiso_cerros: { svgX: 162, svgY: 250, labelAlign: 'left', distanceNote: '1h35 de Santiago · Porto Histórico (V)' },
+  santiago_providencia_las_condes: { svgX: 204, svgY: 234, labelAlign: 'right', distanceNote: 'Zona Leste · Polo Corporativo (RM)' },
+  santiago_providencia: { svgX: 196, svgY: 260, labelAlign: 'right', distanceNote: 'Coração de Santiago · Metrô L1/L6 (RM)' },
+  santiago_nunoa: { svgX: 198, svgY: 286, labelAlign: 'right', distanceNote: 'Residencial · Metrô L3/L6 (RM)' },
+  santiago_centro: { svgX: 184, svgY: 282, labelAlign: 'left', distanceNote: 'Centro · Maior oferta de imóveis (RM)' },
+  rancagua_machali: { svgX: 190, svgY: 316, labelAlign: 'right', distanceNote: '1h05 de Santiago · O’Higgins (VI)' },
+  talca_curico: { svgX: 182, svgY: 348, labelAlign: 'left', distanceNote: '2h45 de Santiago · Vale do Maule (VII)' },
+  chillan: { svgX: 184, svgY: 380, labelAlign: 'right', distanceNote: 'Trem 4h de Santiago · Ñuble (XVI)' },
+  concepcion: { svgX: 162, svgY: 410, labelAlign: 'left', distanceNote: 'Voo 1h05 de Santiago · Biobío (VIII)' },
+  los_angeles: { svgX: 186, svgY: 434, labelAlign: 'right', distanceNote: '1h30 de Concepción · Biobío (VIII)' },
+  temuco_pucon: { svgX: 178, svgY: 468, labelAlign: 'left', distanceNote: 'Voo 1h20 · Capital da Araucanía (IX)' },
+  pucon_villarrica: { svgX: 202, svgY: 494, labelAlign: 'right', distanceNote: '1h20 de Temuco · Lago & Vulcão (IX)' },
+  valdivia: { svgX: 168, svgY: 526, labelAlign: 'left', distanceNote: 'Voo 1h30 · Rios & Universidades (XIV)' },
+  osorno: { svgX: 180, svgY: 556, labelAlign: 'right', distanceNote: 'Voo 1h35 · Polo Agro & Lagos (X)' },
+  puerto_montt: { svgX: 174, svgY: 586, labelAlign: 'left', distanceNote: 'Voo 1h45 · Capital de Los Lagos (X)' },
+  puerto_varas: { svgX: 188, svgY: 588, labelAlign: 'right', distanceNote: 'Voo 1h45 · Lago Llanquihue (X)' },
+  castro_chiloe: { svgX: 156, svgY: 626, labelAlign: 'left', distanceNote: 'Voo 1h55 ou balsa · Ilha de Chiloé (X)' },
+  coyhaique: { svgX: 178, svgY: 678, labelAlign: 'right', distanceNote: 'Voo 2h25 (Balmaceda) · Aysén (XI)' },
+  puerto_natales: { svgX: 168, svgY: 736, labelAlign: 'left', distanceNote: 'Voo 3h10 · Torres del Paine (XII)' },
+  punta_arenas: { svgX: 186, svgY: 780, labelAlign: 'right', distanceNote: 'Voo 3h25 · Patagônia & Zona Franca (XII)' },
 };
 
 export function buildChileMapCityNodes(params: {

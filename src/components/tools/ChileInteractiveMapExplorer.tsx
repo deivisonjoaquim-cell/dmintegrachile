@@ -182,11 +182,16 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
     };
   };
 
-  const winterLabel = (severity: ChileMapCityNode['city']['winterSeverity']) => {
+  const winterLabel = (
+    severity: ChileMapCityNode['city']['winterSeverity'],
+    macroZone: ChileMacroZone,
+  ) => {
     if (severity === 'leve') return 'Inverno leve';
     if (severity === 'moderado') return 'Inverno moderado';
     if (severity === 'frio') return 'Inverno frio (calefação)';
-    return 'Inverno rigoroso (Patagônia)';
+    return macroZone === 'extremo_sul'
+      ? 'Inverno rigoroso (Patagônia)'
+      : 'Inverno rigoroso (Sul & Lagos)';
   };
 
   return (
@@ -204,8 +209,8 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
           </p>
           <h2 className="font-display text-lg font-bold text-white">
             {isEsCL
-              ? 'Haz clic en cualquiera de las 16 ciudades'
-              : 'Explore custos em 16 cidades do Chile'}
+              ? `Haz clic en cualquiera de las ${allNodes.length} ciudades`
+              : `Explore custos em ${allNodes.length} cidades (16 regiões)`}
           </h2>
         </div>
 
@@ -221,7 +226,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                 : 'bg-white/[0.04] text-slate-300 border-white/12 hover:text-white'
             }`}
           >
-            Todas (16)
+            Todas ({allNodes.length})
           </button>
           {CHILE_MACRO_ZONES.map((z) => (
             <button
@@ -301,29 +306,38 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
             onChange={(e) => handleSelectCity(e.target.value as ChileCityId)}
             className="w-full px-3 py-2 rounded-lg border border-white/15 bg-[#050A14] text-xs font-semibold text-white"
           >
-            {(matchingNodes.length > 0 ? matchingNodes : allNodes).map((n) => (
-              <option key={n.city.id} value={n.city.id}>
-                {n.city.name} — {formatBrl(n.monthlyBrl)}/mês
-              </option>
-            ))}
+            {CHILE_MACRO_ZONES.map((zone) => {
+              const sourceNodes = matchingNodes.length > 0 ? matchingNodes : allNodes;
+              const zoneNodes = sourceNodes.filter((n) => n.city.macroZone === zone.id);
+              if (zoneNodes.length === 0) return null;
+              return (
+                <optgroup key={zone.id} label={zone.label}>
+                  {zoneNodes.map((n) => (
+                    <option key={n.city.id} value={n.city.id}>
+                      {n.city.name} — {formatBrl(n.monthlyBrl)}/mês
+                    </option>
+                  ))}
+                </optgroup>
+              );
+            })}
           </select>
         </div>
 
         {/* Interactive Geographic Silhouette SVG */}
         <div className="relative rounded-xl border border-white/10 bg-[#050A14] overflow-hidden p-2">
           <svg
-            viewBox="0 0 340 680"
-            className="w-full h-auto max-h-[540px] mx-auto select-none"
+            viewBox="0 0 370 820"
+            className="w-full h-auto max-h-[600px] mx-auto select-none"
             role="img"
-            aria-label="Mapa interativo com 16 cidades chilenas e custos de vida"
+            aria-label={`Mapa interativo com ${allNodes.length} cidades chilenas nas 16 regiões e custos de vida`}
           >
             {/* Subtle Latitude Grid Lines */}
-            {[110, 225, 340, 455, 570].map((yLine) => (
+            {[166, 330, 508, 650].map((yLine) => (
               <line
                 key={yLine}
                 x1="12"
                 y1={yLine}
-                x2="328"
+                x2="358"
                 y2={yLine}
                 stroke="rgba(148,163,184,0.1)"
                 strokeDasharray="3 4"
@@ -331,25 +345,32 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
             ))}
 
             {/* Macro-Zone Labels */}
-            <text x="16" y="42" fill="#64748B" fontSize="9" fontFamily="monospace">
+            <text x="14" y="26" fill="#64748B" fontSize="8.5" fontFamily="monospace">
               NORTE GRANDE
             </text>
-            <text x="16" y="218" fill="#64748B" fontSize="9" fontFamily="monospace">
+            <text x="14" y="206" fill="#64748B" fontSize="8.5" fontFamily="monospace">
               ZONA CENTRAL
             </text>
-            <text x="16" y="446" fill="#64748B" fontSize="9" fontFamily="monospace">
+            <text x="14" y="452" fill="#64748B" fontSize="8.5" fontFamily="monospace">
               SUL &amp; LAGOS
             </text>
-            <text x="16" y="618" fill="#64748B" fontSize="9" fontFamily="monospace">
+            <text x="14" y="668" fill="#64748B" fontSize="8.5" fontFamily="monospace">
               PATAGÔNIA
             </text>
 
-            {/* Iconic Stylized Silhouette of Chile */}
+            {/* Iconic Stylized Silhouette of Continental Chile */}
             <path
-              d="M 162 24 L 182 32 L 188 88 L 186 150 L 180 218 L 184 282 L 176 346 L 166 410 L 162 476 L 154 544 L 162 592 L 186 632 L 174 662 L 148 656 L 136 618 L 126 552 L 122 486 L 126 420 L 136 350 L 130 278 L 140 202 L 148 124 L 154 64 Z"
+              d="M 180 16 L 204 22 L 218 82 L 214 148 L 206 212 L 214 274 L 204 340 L 198 408 L 208 486 L 198 564 L 194 640 L 196 716 L 212 778 L 196 804 L 170 794 L 158 742 L 160 666 L 166 592 L 158 518 L 156 444 L 154 398 L 168 338 L 154 252 L 164 176 L 170 108 L 174 52 Z"
               fill="rgba(15, 61, 145, 0.28)"
               stroke="rgba(201, 168, 106, 0.55)"
               strokeWidth="1.5"
+            />
+            {/* Isla Grande de Chiloé */}
+            <path
+              d="M 152 606 L 164 608 L 162 646 L 149 644 Z"
+              fill="rgba(15, 61, 145, 0.34)"
+              stroke="rgba(201, 168, 106, 0.6)"
+              strokeWidth="1.2"
             />
 
             {/* Connection Line Between Selected & Compared City */}
@@ -366,7 +387,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
               />
             )}
 
-            {/* 16 Interactive City Pins */}
+            {/* Interactive City Pins (27 localities across all 16 regions) */}
             {allNodes.map((node) => {
               const isSelected = node.city.id === selectedNode.city.id;
               const isCompared = node.city.id === compareNode.city.id;
@@ -394,7 +415,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                     <circle
                       cx={node.svgX}
                       cy={node.svgY}
-                      r="11"
+                      r="10.5"
                       fill="rgba(229, 199, 123, 0.22)"
                       stroke="#E5C77B"
                       strokeWidth="1.2"
@@ -403,16 +424,16 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                   <circle
                     cx={node.svgX}
                     cy={node.svgY}
-                    r={isSelected ? 5.5 : isCompared ? 4.8 : 3.8}
+                    r={isSelected ? 5.2 : isCompared ? 4.5 : 3.4}
                     fill={isSelected ? '#E5C77B' : isCompared ? '#60A5FA' : '#F8FAFC'}
                     stroke="#070E1C"
-                    strokeWidth="1.2"
+                    strokeWidth="1.1"
                   />
                   <text
                     x={labelX}
-                    y={node.svgY + 3.5}
+                    y={node.svgY + 3.2}
                     textAnchor={anchor}
-                    fontSize={isSelected || isCompared ? '10.5' : '9'}
+                    fontSize={isSelected || isCompared ? '10' : '8.8'}
                     fontWeight={isSelected || isCompared ? '700' : '500'}
                     fill={isSelected ? '#E5C77B' : isCompared ? '#93C5FD' : '#CBD5E1'}
                   >
@@ -427,7 +448,9 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
           <span>● Dourado: Principal</span>
           <span>● Azul: Comparada</span>
-          <span>{matchingNodes.length}/16 no filtro</span>
+          <span>
+            {matchingNodes.length}/{allNodes.length} no filtro
+          </span>
         </div>
       </div>
 
@@ -488,7 +511,7 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
                 Clima &amp; Inverno
               </p>
               <p className="text-sm font-bold text-[#0B1628] dark:text-white mt-0.5">
-                {winterLabel(selectedNode.city.winterSeverity)}
+                {winterLabel(selectedNode.city.winterSeverity, selectedNode.city.macroZone)}
               </p>
             </div>
           </div>
@@ -551,11 +574,19 @@ export const ChileInteractiveMapExplorer: React.FC<ChileInteractiveMapExplorerPr
               onChange={(e) => setCompareCityId(e.target.value as ChileCityId)}
               className="px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F8FAFC] dark:bg-[#131D30] text-xs font-semibold text-[#0B1628] dark:text-white"
             >
-              {allNodes.map((n) => (
-                <option key={n.city.id} value={n.city.id}>
-                  vs {n.city.shortName} ({formatBrl(n.monthlyBrl)}/mês)
-                </option>
-              ))}
+              {CHILE_MACRO_ZONES.map((zone) => {
+                const zoneNodes = allNodes.filter((n) => n.city.macroZone === zone.id);
+                if (zoneNodes.length === 0) return null;
+                return (
+                  <optgroup key={zone.id} label={zone.label}>
+                    {zoneNodes.map((n) => (
+                      <option key={n.city.id} value={n.city.id}>
+                        vs {n.city.shortName} ({formatBrl(n.monthlyBrl)}/mês)
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </select>
           </div>
 

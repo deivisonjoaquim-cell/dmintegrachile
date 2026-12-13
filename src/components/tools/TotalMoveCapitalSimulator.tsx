@@ -29,6 +29,7 @@ import {
 } from '../../utils/breakthroughToolsEngine';
 import {
   CHILE_CITY_PROFILES,
+  CHILE_MACRO_ZONES,
   formatBrl,
   formatClp,
   formatClpCompact,
@@ -256,10 +257,14 @@ export const TotalMoveCapitalSimulator: React.FC<TotalMoveCapitalSimulatorProps>
             }}
             className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F8FAFC] dark:bg-[#131D30] text-sm font-medium text-[#0B1628] dark:text-slate-100"
           >
-            {CHILE_CITY_PROFILES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
+            {CHILE_MACRO_ZONES.map((zone) => (
+              <optgroup key={zone.id} label={zone.label}>
+                {CHILE_CITY_PROFILES.filter((c) => c.macroZone === zone.id).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.region})
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>

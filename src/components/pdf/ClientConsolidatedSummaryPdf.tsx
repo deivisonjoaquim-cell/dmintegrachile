@@ -939,7 +939,7 @@ export const ClientConsolidatedSummaryPdfDocument: React.FC<ClientConsolidatedSu
           {!chileCostHistory.hasAny ? (
             <Text style={styles.infoBanner}>
               Nenhuma simulação de custo de vida no Chile foi salva até o momento. Acesse a aba
-              &quot;Custos no Chile&quot; no Portal do Cliente para simular 16 localidades chilenas
+              &quot;Custos no Chile&quot; no Portal do Cliente para simular 27 localidades chilenas nas 16 regiões
               (CLP, BRL e UF) e salvar cenários comparativos.
             </Text>
           ) : (

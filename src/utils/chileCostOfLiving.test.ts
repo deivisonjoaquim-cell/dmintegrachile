@@ -15,10 +15,17 @@ import {
   sanitizePositiveRate,
 } from './chileCostOfLiving';
 
-test('exposes 16 distinct Chilean localities across 5 macro-zones with realistic rent tiers', () => {
-  assert.equal(CHILE_CITY_PROFILES.length, 16);
+test('exposes 27 distinct Chilean localities across all 16 official regions with realistic rent tiers', () => {
+  assert.equal(CHILE_CITY_PROFILES.length, 27);
   const uniqueIds = new Set(CHILE_CITY_PROFILES.map((c) => c.id));
-  assert.equal(uniqueIds.size, 16);
+  assert.equal(uniqueIds.size, 27);
+
+  const uniqueRegions = new Set(CHILE_CITY_PROFILES.map((c) => c.region));
+  assert.equal(uniqueRegions.size, 16, 'Must cover all 16 official administrative regions of Chile');
+
+  for (const requiredId of ['osorno', 'arica', 'copiapo', 'chillan', 'los_angeles', 'puerto_montt', 'castro_chiloe', 'coyhaique', 'puerto_natales'] as const) {
+    assert.ok(uniqueIds.has(requiredId), `Missing expected Chilean city: ${requiredId}`);
+  }
 
   for (const city of CHILE_CITY_PROFILES) {
     assert.ok(city.rentByHousingClp.coliving_quarto < city.rentByHousingClp.studio_compacto);
@@ -68,6 +75,11 @@ test('models Chilean reality: Las Condes > Providencia > Ñuñoa > Santiago Cent
   // Punta Arenas subsidized gas keeps heating well below Puerto Varas despite being further south
   const paWinter = calculateCityCostEstimate('punta_arenas', { ...base, seasonMode: 'inverno' });
   assert.ok(paWinter.heatingIncludedClp < pvWinter.heatingIncludedClp);
+
+  // Osorno should be meaningfully more affordable than neighboring Puerto Varas
+  const osornoEst = calculateCityCostEstimate('osorno', base);
+  const puertoVarasEst = calculateCityCostEstimate('puerto_varas', base);
+  assert.ok(osornoEst.monthlyClpTotal < puertoVarasEst.monthlyClpTotal);
 });
 
 test('health plan, mobility mode, education tier, and 3x rental income rule respond accurately', () => {
@@ -167,7 +179,7 @@ test('buildAnnualSeasonalProjection returns 12 months with winter peak and rankA
     exchangeRateBrlClp: 185,
   });
 
-  assert.equal(ranking.length, 16);
+  assert.equal(ranking.length, 27);
   for (let i = 1; i < ranking.length; i++) {
     assert.ok(ranking[i].monthlyClpTotal >= ranking[i - 1].monthlyClpTotal);
   }
