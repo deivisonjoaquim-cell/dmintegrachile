@@ -130,7 +130,7 @@ import {
   validateBancarioConfigPayload,
   validateEmpresaConfigPayload,
 } from '../utils/firestoreUtils';
-import { buildOfficialLegalCatalogDiff } from '../utils/legalSync';
+import { buildOfficialLegalCatalogDiff, mergeWithOfficialSeedCatalog } from '../utils/legalSync';
 import {
   loadRuleEngineSnapshotSync,
   removePartnerFromOfflineSnapshot,
@@ -821,7 +821,7 @@ export async function fetchVisaCatalogPublic(): Promise<{
   try {
     const [catSnap, reqSnap, legSnap] = await Promise.all([
       safeGetDocs(query(collection(db, 'visaCategories'), where('ativo', '==', true), limit(100))),
-      safeGetDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1), limit(200))),
+      safeGetDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1), limit(300))),
       safeGetDocs(
         query(
           collection(db, 'legalSources'),
@@ -830,20 +830,30 @@ export async function fetchVisaCatalogPublic(): Promise<{
         ),
       ),
     ]);
-    const categories = catSnap.empty
+    const rawCategories = catSnap.empty
       ? SEED_VISA_CATEGORIES
       : catSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaCategory, 'id'>) }));
-    const requirements = reqSnap.empty
+    const rawRequirements = reqSnap.empty
       ? SEED_VISA_REQUIREMENTS
       : reqSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaRequirement, 'id'>) }));
-    const legalSources = legSnap.empty
+    const rawLegalSources = legSnap.empty
       ? SEED_LEGAL_SOURCES
       : legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
 
+    // Mesclar novos itens oficiais do seed (PDI, SII, Art. 40, requisitos) sem sobrescrever customizações da equipe
+    const merged = mergeWithOfficialSeedCatalog(
+      rawLegalSources,
+      rawCategories,
+      rawRequirements,
+      SEED_LEGAL_SOURCES,
+      SEED_VISA_CATEGORIES,
+      SEED_VISA_REQUIREMENTS,
+    );
+
     // Auto-reparar código 15 (Reciprocidade Internacional/Mercosul) sempre como Verificado
     const mercosulSeed = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
-    const repairedCategories = categories.map((c) => (c.codigo === '15' ? { ...c, ...mercosulSeed, id: c.id } : c));
-    return { categories: repairedCategories, requirements, legalSources };
+    const repairedCategories = merged.categories.map((c) => (c.codigo === '15' ? { ...c, ...mercosulSeed, id: c.id } : c));
+    return { categories: repairedCategories, requirements: merged.requirements, legalSources: merged.legalSources };
   } catch {
     return {
       categories: SEED_VISA_CATEGORIES,
@@ -4311,24 +4321,28 @@ export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | 
 
 export async function syncOfficialLegalCatalog(
   role: UserRole,
-): Promise<{ updatedSources: number; updatedVisas: number }> {
+): Promise<{ updatedSources: number; updatedVisas: number; updatedRequirements: number }> {
   if (role !== 'admin' && role !== 'consultor') {
     throw new Error('Somente administradores ou consultores podem sincronizar a Base Legal oficial.');
   }
 
-  const [legSnap, visaSnap] = await Promise.all([
+  const [legSnap, visaSnap, reqSnap] = await Promise.all([
     safeGetDocs(query(collection(db, 'legalSources'), limit(150))),
     safeGetDocs(query(collection(db, 'visaCategories'), limit(100))),
+    safeGetDocs(query(collection(db, 'visaRequirements'), limit(300))),
   ]);
 
   const currentSources = legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
   const currentVisas = visaSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaCategory, 'id'>) }));
+  const currentRequirements = reqSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaRequirement, 'id'>) }));
 
-  const { sourcesToUpsert, visasToUpsert } = buildOfficialLegalCatalogDiff(
+  const { sourcesToUpsert, visasToUpsert, requirementsToUpsert } = buildOfficialLegalCatalogDiff(
     currentSources,
     currentVisas,
     SEED_LEGAL_SOURCES,
     SEED_VISA_CATEGORIES,
+    currentRequirements,
+    SEED_VISA_REQUIREMENTS,
   );
 
   const nowIso = new Date().toISOString();
@@ -4341,9 +4355,15 @@ export async function syncOfficialLegalCatalog(
     ...visasToUpsert.map((visa) =>
       setDoc(doc(db, 'visaCategories', visa.id), stripUndefined({ ...visa, updatedAt: nowIso }), { merge: true }),
     ),
+    ...requirementsToUpsert.map((req) =>
+      setDoc(doc(db, 'visaRequirements', req.id), stripUndefined({ ...req, updatedAt: nowIso }), { merge: true }),
+    ),
   ]);
 
-  if (role === 'admin' && (sourcesToUpsert.length > 0 || visasToUpsert.length > 0)) {
+  if (
+    role === 'admin' &&
+    (sourcesToUpsert.length > 0 || visasToUpsert.length > 0 || requirementsToUpsert.length > 0)
+  ) {
     try {
       const cfgRef = doc(db, 'config', 'empresa');
       const cfgSnap = await safeGetDoc(cfgRef);
@@ -4365,14 +4385,23 @@ export async function syncOfficialLegalCatalog(
     'legalSources',
     'catalogo_sermig',
     'sincronizar_base_legal',
-    { totalNormas: currentSources.length, totalVistos: currentVisas.length },
-    { updatedSources: sourcesToUpsert.length, updatedVisas: visasToUpsert.length },
+    {
+      totalNormas: currentSources.length,
+      totalVistos: currentVisas.length,
+      totalRequisitos: currentRequirements.length,
+    },
+    {
+      updatedSources: sourcesToUpsert.length,
+      updatedVisas: visasToUpsert.length,
+      updatedRequirements: requirementsToUpsert.length,
+    },
     role,
   );
 
   return {
     updatedSources: sourcesToUpsert.length,
     updatedVisas: visasToUpsert.length,
+    updatedRequirements: requirementsToUpsert.length,
   };
 }
 

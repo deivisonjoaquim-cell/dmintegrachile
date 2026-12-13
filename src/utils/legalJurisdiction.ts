@@ -11,11 +11,11 @@ export function getJurisdictionLabel(pais?: string | null): string {
 
 export function getJurisdictionTextClass(pais?: string | null): string {
   const normalized = (pais || '').toLowerCase();
-  if (normalized.includes('brasil')) return 'font-semibold text-emerald-800';
+  if (normalized.includes('brasil')) return 'font-semibold text-emerald-800 dark:text-emerald-400';
   if (normalized.includes('internacional') || normalized.includes('mercosul')) {
-    return 'font-semibold text-amber-800';
+    return 'font-semibold text-amber-800 dark:text-amber-300';
   }
-  return 'font-semibold text-[#0B1F33]';
+  return 'font-semibold text-[#0B1F33] dark:text-sky-300';
 }
 
 export function formatLegalSourceWithJurisdiction(

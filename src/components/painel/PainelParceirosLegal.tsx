@@ -6,12 +6,14 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
   Eye,
   FileText,
   Globe,
   History,
   Link2,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -27,6 +29,7 @@ import {
 import { LegalBaseModal } from '../LegalBaseModal';
 import { ConfirmActionModal } from '../ui/DesignSystem';
 import { PartnerNetworkWorkspace } from './parceiros/PartnerNetworkWorkspace';
+import { VisaCategoryEditorModal, VisaRequirementEditorModal } from './VisaCatalogModals';
 import {
   checkSermigOfficialLinksLive,
   type SermigBatchCheckResponse,
@@ -56,6 +59,7 @@ import type {
   VisaRequirement,
 } from '../../types/domain';
 import { formatDateBR, toIsoDate } from '../../utils/formatters';
+import { getJurisdictionLabel, getJurisdictionTextClass } from '../../utils/legalJurisdiction';
 import { isLegalSourceOutdated } from '../../utils/legalSync';
 import {
   clearAiDraftCache,
@@ -227,11 +231,186 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
   const [normaAiProgress, setNormaAiProgress] = useState<string | null>(null);
   const [normaAiError, setNormaAiError] = useState<string | null>(null);
 
-  // Modais de consulta Base Legal
+  // Modais de consulta Base Legal & Catálogo SERMIG
   const [usageSource, setUsageSource] = useState<LegalSource | null>(null);
   const [historySource, setHistorySource] = useState<LegalSource | null>(null);
   const [compareHistIdx, setCompareHistIdx] = useState<number>(0);
   const [legalDrawerData, setLegalDrawerData] = useState<{ title: string; sources: LegalSource[] } | null>(null);
+  const [editingVisa, setEditingVisa] = useState<VisaCategory | null>(null);
+  const [isNewVisa, setIsNewVisa] = useState(false);
+  const [savingVisaModal, setSavingVisaModal] = useState(false);
+  const [editingRequirement, setEditingRequirement] = useState<{
+    req: VisaRequirement;
+    visaLabel: string;
+    isNew: boolean;
+  } | null>(null);
+  const [savingReqModal, setSavingReqModal] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (editingSource) setEditingSource(null);
+      else if (usageSource) setUsageSource(null);
+      else if (historySource) setHistorySource(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingSource, usageSource, historySource]);
+
+  const visaStats = useMemo(() => {
+    const verified = visaCategories.filter((v) => v.statusVerificacao === 'Verificado').length;
+    const insideChile = visaCategories.filter((v) => v.permiteDentroChile === 'Sim').length;
+    return {
+      total: visaCategories.length,
+      verified,
+      pending: visaCategories.length - verified,
+      insideChile,
+      totalRequirements: visaRequirements.length,
+    };
+  }, [visaCategories, visaRequirements]);
+
+  const openNewVisaModal = () => {
+    setIsNewVisa(true);
+    setEditingVisa({
+      id: makeId('visa'),
+      codigo: '',
+      nomeEspanhol: '',
+      nomePortugues: '',
+      descricao: '',
+      publicoAlvo: '',
+      permiteDentroChile: 'Não',
+      vigenciaMeses: 24,
+      levaDefinitiva: true,
+      mesesDefinitiva: 24,
+      permiteTrabalhar: true,
+      exigeRenda: false,
+      brasileirosElegiveis: true,
+      ativo: true,
+      fonteUrl: 'https://serviciomigraciones.cl/residencia-temporal/',
+      ultimaVerificacao: toIsoDate(new Date()),
+      statusVerificacao: 'Verificado',
+      legalSourceIds: ['leg_ley_21325', 'leg_dec_177_2022'],
+    });
+  };
+
+  const handleSaveVisaCategory = async (visa: VisaCategory) => {
+    setSavingVisaModal(true);
+    setErrorMsg(null);
+    try {
+      const prevVisa = isNewVisa ? null : visaCategories.find((v) => v.id === visa.id) || null;
+      await saveDocumentAudited(
+        'visaCategories',
+        visa.id,
+        {
+          ...visa,
+          ultimaVerificacao: toIsoDate(new Date()),
+        } as unknown as Record<string, unknown>,
+        isNewVisa,
+        role,
+        isNewVisa ? 'criar_subcategoria_sermig' : 'editar_subcategoria_sermig',
+        prevVisa,
+      );
+      setEditingVisa(null);
+      setFeedback(
+        isNewVisa
+          ? `Subcategoria SERMIG "${visa.nomePortugues}" cadastrada com sucesso.`
+          : `Subcategoria SERMIG "${visa.nomePortugues}" atualizada com sucesso.`,
+      );
+      await onRefreshPublic();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao salvar subcategoria SERMIG.');
+    } finally {
+      setSavingVisaModal(false);
+    }
+  };
+
+  const openNewRequirementModal = (visa: VisaCategory) => {
+    const existingCount = visaRequirements.filter((r) => r.visaCategoryId === visa.id).length;
+    setEditingRequirement({
+      visaLabel: `Cód. ${visa.codigo} — ${visa.nomePortugues}`,
+      isNew: true,
+      req: {
+        id: makeId('req'),
+        visaCategoryId: visa.id,
+        nomeDocumento: '',
+        categoriaDoc: 'Imigração Chile',
+        descricao: '',
+        comoObterInstrucoes: '',
+        comoObterUrl: visa.fonteUrl || 'https://serviciomigraciones.cl',
+        obrigatorio: true,
+        peso: 4,
+        ordemPrioridadeEmissao: Math.min(30, existingCount + 1),
+        exigeApostila: false,
+        exigeTraducao: false,
+        validadeDias: 0,
+        orgaoEmissor: 'SERMIG Chile',
+      },
+    });
+  };
+
+  const handleSaveVisaRequirement = async (req: VisaRequirement) => {
+    if (!editingRequirement) return;
+    setSavingReqModal(true);
+    setErrorMsg(null);
+    try {
+      const prevReq = editingRequirement.isNew
+        ? null
+        : visaRequirements.find((item) => item.id === req.id) || null;
+      await saveDocumentAudited(
+        'visaRequirements',
+        req.id,
+        req as unknown as Record<string, unknown>,
+        editingRequirement.isNew,
+        role,
+        editingRequirement.isNew ? 'criar_requisito_sermig' : 'editar_requisito_sermig',
+        prevReq,
+      );
+      setEditingRequirement(null);
+      setFeedback(
+        editingRequirement.isNew
+          ? `Requisito "${req.nomeDocumento}" adicionado com sucesso.`
+          : `Requisito "${req.nomeDocumento}" atualizado com sucesso.`,
+      );
+      await onRefreshPublic();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Falha ao salvar requisito documental.');
+    } finally {
+      setSavingReqModal(false);
+    }
+  };
+
+  const handleCopyVisaChecklist = async (visa: VisaCategory, reqs: VisaRequirement[]) => {
+    const ordered = [...reqs].sort((a, b) => a.ordemPrioridadeEmissao - b.ordemPrioridadeEmissao);
+    const lines = [
+      `CHECKLIST SERMIG — Cód. ${visa.codigo} (${visa.nomePortugues})`,
+      `Regra de protocolo: ${
+        visa.permiteDentroChile === 'Sim'
+          ? 'Permite dentro do Chile'
+          : visa.permiteDentroChile === 'Condicional'
+            ? 'Condicional (validar exceção legal)'
+            : 'Somente do exterior (Art. 69 Ley Nº 21.325)'
+      }`,
+      '',
+      ...ordered.map((r, idx) => {
+        const flags = [
+          r.obrigatorio ? 'Obrigatório' : 'Opcional',
+          r.exigeApostila ? 'Apostila CNJ' : null,
+          r.exigeTraducao ? 'Tradução oficial' : null,
+          r.validadeDias > 0 ? `Validade ${r.validadeDias}d` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return `${idx + 1}. ${r.nomeDocumento} (${flags})`;
+      }),
+      visa.fonteUrl ? `\nFonte oficial SERMIG: ${visa.fonteUrl}` : '',
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setFeedback(`Checklist da subcategoria Cód. ${visa.codigo} copiado para a área de transferência.`);
+    } catch {
+      setErrorMsg('Não foi possível copiar o checklist automaticamente neste navegador.');
+    }
+  };
 
   useEffect(() => {
     setNormaAiError(null);
@@ -608,11 +787,11 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
     try {
       const result = await syncOfficialLegalCatalog(role);
       await Promise.all([onRefresh(), onRefreshPublic()]);
-      if (result.updatedSources === 0 && result.updatedVisas === 0) {
+      if (result.updatedSources === 0 && result.updatedVisas === 0 && result.updatedRequirements === 0) {
         setFeedback('Base oficial SERMIG/BCN já está sincronizada (normas personalizadas preservadas).');
       } else {
         setFeedback(
-          `Base oficial sincronizada: ${result.updatedSources} norma(s) e ${result.updatedVisas} subcategoria(s) de visto atualizadas com links oficiais.`,
+          `Base oficial sincronizada: ${result.updatedSources} norma(s), ${result.updatedVisas} subcategoria(s) de visto e ${result.updatedRequirements} requisito(s) atualizados.`,
         );
       }
     } catch (err) {
@@ -894,11 +1073,22 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
               <button
                 type="button"
                 onClick={openNewNormModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
                 style={{ backgroundColor: 'var(--color-primary)' }}
               >
                 <Plus className="w-3.5 h-3.5" />
                 Nova Norma / Portal
+              </button>
+            )}
+            {tab === 'vistos' && (role === 'admin' || role === 'consultor') && (
+              <button
+                type="button"
+                onClick={openNewVisaModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
+                style={{ backgroundColor: 'var(--color-primary)' }}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Nova Subcategoria
               </button>
             )}
           </div>
@@ -1182,15 +1372,19 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {s.pais} · {s.tipo} · {s.numeroAno || 'Portal'} · Versão {s.versao} · Status:{' '}
-                        <strong>{s.statusVigencia}</strong>
+                        <span className={getJurisdictionTextClass(s.pais)}>{getJurisdictionLabel(s.pais)}</span> · {s.tipo} ·{' '}
+                        {s.numeroAno || 'Portal'} · v{s.versao} ·{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">{s.statusVigencia}</strong>
                         {s.ultimaVerificacao ? ` · Verificada em ${formatDateBR(s.ultimaVerificacao)}` : ' · Nunca verificada'}
                         {s.responsavelVerificacao ? ` (${s.responsavelVerificacao})` : ''}
                       </p>
                       <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">{s.titulo}</h3>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         Vínculos: {usages.linkedVisas.length} visto(s) · {usages.linkedRules.length} regra(s) ·{' '}
                         {usages.activeCasesAffected.length} caso(s) ativo(s)
+                        {(s.artigosEstruturados?.length ?? 0) > 0
+                          ? ` · ${s.artigosEstruturados!.length} artigo(s) estruturado(s)`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1380,6 +1574,54 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
       {/* VISTOS & REQUISITOS SERMIG (Explorador Dinâmico) */}
       {tab === 'vistos' && (
         <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setVisaInsideFilter('Todos');
+                setVisaVerifyFilter('Todos');
+              }}
+              className="text-left bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] hover:border-slate-300 rounded-xl p-3 transition-colors"
+            >
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Subcategorias &amp; Fluxos</p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">{visaStats.total}</p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisaVerifyFilter(visaVerifyFilter === 'Verificado' ? 'Todos' : 'Verificado')}
+              className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-3 transition-colors ${
+                visaVerifyFilter === 'Verificado'
+                  ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/40'
+                  : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
+              }`}
+            >
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Verificadas SERMIG</p>
+              <p className="text-lg font-bold text-[#1E7E34] dark:text-emerald-400 font-mono tabular-nums">
+                {visaStats.verified}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisaInsideFilter(visaInsideFilter === 'Sim' ? 'Todos' : 'Sim')}
+              className={`text-left bg-white dark:bg-[#0D1422] border rounded-xl p-3 transition-colors ${
+                visaInsideFilter === 'Sim'
+                  ? 'border-sky-400 bg-sky-50/40 dark:bg-sky-950/40'
+                  : 'border-slate-200 dark:border-[#1E2E47] hover:border-slate-300'
+              }`}
+            >
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Permitem dentro do Chile</p>
+              <p className="text-lg font-bold text-sky-700 dark:text-sky-400 font-mono tabular-nums">
+                {visaStats.insideChile}
+              </p>
+            </button>
+            <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Requisitos Documentais</p>
+              <p className="text-lg font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                {visaStats.totalRequirements}
+              </p>
+            </div>
+          </div>
+
           <div className="bg-white dark:bg-[#0F1629] border border-slate-200/90 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1416,14 +1658,14 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <option value="A verificar">A verificar</option>
               </select>
 
-              <span className="text-slate-500 dark:text-slate-400 tabular-nums px-1">
+              <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums px-1">
                 {filteredVisas.length} de {visaCategories.length} subcategoria(s)
               </span>
             </div>
           </div>
 
           <div className="bg-white dark:bg-[#0F1629] border border-slate-200/90 dark:border-slate-800 rounded-xl overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left border-collapse text-sm">
+            <table className="w-full min-w-[900px] text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60">
                   <th className="py-3 px-4 font-semibold w-10" />
@@ -1432,7 +1674,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   <th className="py-3 px-4 font-semibold">Dentro do Chile</th>
                   <th className="py-3 px-4 font-semibold">Requisitos</th>
                   <th className="py-3 px-4 font-semibold">Base Legal</th>
-                  <th className="py-3 px-4 font-semibold">Verificação</th>
+                  <th className="py-3 px-4 font-semibold">Ações &amp; Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -1444,7 +1686,9 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   </tr>
                 ) : (
                   filteredVisas.map((v) => {
-                    const reqs = visaRequirements.filter((r) => r.visaCategoryId === v.id);
+                    const reqs = visaRequirements
+                      .filter((r) => r.visaCategoryId === v.id)
+                      .sort((a, b) => a.ordemPrioridadeEmissao - b.ordemPrioridadeEmissao);
                     const isExpanded = expandedVisaId === v.id;
                     const linkedNorms = legalSources.filter(
                       (ls) =>
@@ -1461,28 +1705,31 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                               type="button"
                               onClick={() => setExpandedVisaId(isExpanded ? null : v.id)}
                               aria-label={isExpanded ? 'Recolher requisitos' : 'Expandir requisitos'}
+                              aria-expanded={isExpanded}
                               className="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400"
                             >
                               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                             </button>
                           </td>
-                          <td className="py-3 px-4 font-bold tabular-nums text-slate-900 dark:text-slate-100">{v.codigo}</td>
+                          <td className="py-3 px-4 font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {v.codigo}
+                          </td>
                           <td className="py-3 px-4">
                             <button
                               type="button"
                               onClick={() => setExpandedVisaId(isExpanded ? null : v.id)}
                               className="text-left group"
                             >
-                              <p className="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[var(--color-primary)]">
+                              <p className="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[var(--color-primary)] dark:group-hover:text-sky-400">
                                 {v.nomePortugues}
                               </p>
                               <p className="text-slate-500 dark:text-slate-400">{v.nomeEspanhol}</p>
                             </button>
                           </td>
-                          <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300">
+                          <td className="py-3 px-4 font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
                             {v.permiteDentroChile}
                           </td>
-                          <td className="py-3 px-4 tabular-nums">
+                          <td className="py-3 px-4 font-mono tabular-nums whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setExpandedVisaId(isExpanded ? null : v.id)}
@@ -1491,7 +1738,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                               {reqs.length} item(ns)
                             </button>
                           </td>
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-4 whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() =>
@@ -1500,7 +1747,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                                   sources: linkedNorms,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
                             >
                               <BookOpen className="w-3.5 h-3.5" />
                               Base Legal ({linkedNorms.length})
@@ -1532,7 +1779,9 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                                     await onRefreshPublic();
                                   } catch (err) {
                                     setErrorMsg(
-                                      err instanceof Error ? err.message : 'Falha ao atualizar verificação da subcategoria SERMIG.',
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Falha ao atualizar verificação da subcategoria SERMIG.',
                                     );
                                   } finally {
                                     setSavingVisaId(null);
@@ -1547,40 +1796,55 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                                 {savingVisaId === v.id ? 'Salvando...' : v.statusVerificacao}
                               </button>
                               {(role === 'admin' || role === 'consultor') && (
-                                <button
-                                  type="button"
-                                  title="Excluir subcategoria SERMIG"
-                                  aria-label={`Excluir subcategoria ${v.nomePortugues}`}
-                                  onClick={() =>
-                                    setConfirmModal({
-                                      title: 'Excluir subcategoria de visto',
-                                      description: `Tem certeza que deseja excluir a subcategoria SERMIG Cód. ${v.codigo} — "${v.nomePortugues}"?`,
-                                      details:
-                                        reqs.length > 0
-                                          ? [
-                                              `${reqs.length} requisito(s) vinculado(s) também serão removidos.`,
-                                              'A exclusão será registrada na subcoleção de auditoria.',
-                                            ]
-                                          : ['A exclusão será registrada na subcoleção de auditoria.'],
-                                      confirmLabel: 'Excluir subcategoria',
-                                      tone: 'danger',
-                                      onConfirm: async () => {
-                                        for (const reqItem of reqs) {
-                                          await deleteDocumentAudited('visaRequirements', reqItem.id, role, reqItem);
-                                        }
-                                        await deleteDocumentAudited('visaCategories', v.id, role, v);
-                                        if (expandedVisaId === v.id) setExpandedVisaId(null);
-                                        setConfirmModal(null);
-                                        setFeedback(`Subcategoria "${v.nomePortugues}" excluída com auditoria.`);
-                                        await onRefreshPublic();
-                                      },
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold whitespace-nowrap shrink-0"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Excluir
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    title="Editar subcategoria SERMIG"
+                                    aria-label={`Editar subcategoria ${v.nomePortugues}`}
+                                    onClick={() => {
+                                      setIsNewVisa(false);
+                                      setEditingVisa(v);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Excluir subcategoria SERMIG"
+                                    aria-label={`Excluir subcategoria ${v.nomePortugues}`}
+                                    onClick={() =>
+                                      setConfirmModal({
+                                        title: 'Excluir subcategoria de visto',
+                                        description: `Tem certeza que deseja excluir a subcategoria SERMIG Cód. ${v.codigo} — "${v.nomePortugues}"?`,
+                                        details:
+                                          reqs.length > 0
+                                            ? [
+                                                `${reqs.length} requisito(s) vinculado(s) também serão removidos.`,
+                                                'A exclusão será registrada na subcoleção de auditoria.',
+                                              ]
+                                            : ['A exclusão será registrada na subcoleção de auditoria.'],
+                                        confirmLabel: 'Excluir subcategoria',
+                                        tone: 'danger',
+                                        onConfirm: async () => {
+                                          for (const reqItem of reqs) {
+                                            await deleteDocumentAudited('visaRequirements', reqItem.id, role, reqItem);
+                                          }
+                                          await deleteDocumentAudited('visaCategories', v.id, role, v);
+                                          if (expandedVisaId === v.id) setExpandedVisaId(null);
+                                          setConfirmModal(null);
+                                          setFeedback(`Subcategoria "${v.nomePortugues}" excluída com auditoria.`);
+                                          await onRefreshPublic();
+                                        },
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Excluir
+                                  </button>
+                                </>
                               )}
                             </div>
                           </td>
@@ -1588,80 +1852,131 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                         {isExpanded && (
                           <tr className="bg-slate-50/70 dark:bg-slate-900/40">
                             <td colSpan={7} className="px-6 py-4 space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="space-y-0.5">
+                              <div className="flex flex-wrap items-start justify-between gap-3 text-xs">
+                                <div className="space-y-1 max-w-3xl">
                                   <p className="font-semibold text-slate-900 dark:text-slate-100">
-                                    Elegibilidade & Regras SERMIG — Cód. {v.codigo}
+                                    Elegibilidade &amp; Regras SERMIG — Cód. {v.codigo}
                                   </p>
-                                  <p className="text-slate-600 dark:text-slate-400">
+                                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
                                     {v.descricao || 'Consulte os requisitos documentais e normas vinculadas abaixo.'}
-                                    {v.levaDefinitiva ? ` · Elegível à Residência Definitiva (${v.mesesDefinitiva || 24} meses).` : ''}
+                                  </p>
+                                  <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                    Vigência: {v.vigenciaMeses}m · Trabalho: {v.permiteTrabalhar ? 'Permitido' : 'Não'} · Renda:{' '}
+                                    {v.exigeRenda ? 'Exigida' : 'Não exigida'}
+                                    {v.levaDefinitiva ? ` · Definitiva após ${v.mesesDefinitiva || 24}m` : ' · Sem definitiva direta'}
                                   </p>
                                 </div>
-                                {v.fonteUrl && (
-                                  <a
-                                    href={v.fonteUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] dark:text-sky-400 hover:underline whitespace-nowrap"
-                                  >
-                                    Abrir página SERMIG <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  {reqs.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCopyVisaChecklist(v, reqs)}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1422] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+                                    >
+                                      <Copy className="w-3.5 h-3.5" />
+                                      Copiar Checklist
+                                    </button>
+                                  )}
+                                  {(role === 'admin' || role === 'consultor') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openNewRequirementModal(v)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold text-white whitespace-nowrap shrink-0"
+                                      style={{ backgroundColor: 'var(--color-primary)' }}
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                      Adicionar Requisito
+                                    </button>
+                                  )}
+                                  {v.fonteUrl && (
+                                    <a
+                                      href={v.fonteUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-semibold text-[var(--color-primary)] dark:text-sky-400 hover:underline whitespace-nowrap px-1"
+                                    >
+                                      Página SERMIG <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                  )}
+                                </div>
                               </div>
 
                               {reqs.length === 0 ? (
                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                  Nenhum requisito específico cadastrado para esta subcategoria.
+                                  Nenhum requisito específico cadastrado para esta subcategoria. Clique em &ldquo;Adicionar Requisito&rdquo; ou sincronize a base oficial.
                                 </p>
                               ) : (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                                   {reqs.map((r) => (
                                     <div
                                       key={r.id}
                                       className="rounded-lg border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F1629] p-3 space-y-1"
                                     >
                                       <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <p className="font-semibold text-slate-900 dark:text-slate-100 min-w-0 break-words">{r.nomeDocumento}</p>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                                            {r.obrigatorio ? 'Obrigatório' : 'Opcional'} · Peso {r.peso}
+                                        <p className="font-semibold text-slate-900 dark:text-slate-100 min-w-0 break-words flex-1">
+                                          <span className="font-mono text-[11px] text-slate-400 mr-1.5">
+                                            #{r.ordemPrioridadeEmissao}
+                                          </span>
+                                          {r.nomeDocumento}
+                                        </p>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <span className="text-[11px] font-mono tabular-nums font-semibold text-slate-500 dark:text-slate-400">
+                                            {r.obrigatorio ? 'Obrigatório' : 'Opcional'} · P{r.peso}
                                           </span>
                                           {(role === 'admin' || role === 'consultor') && (
-                                            <button
-                                              type="button"
-                                              title="Excluir requisito"
-                                              aria-label={`Excluir requisito ${r.nomeDocumento}`}
-                                              onClick={() =>
-                                                setConfirmModal({
-                                                  title: 'Excluir requisito documental',
-                                                  description: `Tem certeza que deseja excluir o requisito "${r.nomeDocumento}" da subcategoria Cód. ${v.codigo}?`,
-                                                  details: ['A exclusão será registrada na subcoleção de auditoria.'],
-                                                  confirmLabel: 'Excluir requisito',
-                                                  tone: 'danger',
-                                                  onConfirm: async () => {
-                                                    await deleteDocumentAudited('visaRequirements', r.id, role, r);
-                                                    setConfirmModal(null);
-                                                    setFeedback(`Requisito "${r.nomeDocumento}" excluído com auditoria.`);
-                                                    await onRefreshPublic();
-                                                  },
-                                                })
-                                              }
-                                              className="p-1 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
+                                            <>
+                                              <button
+                                                type="button"
+                                                title="Editar requisito"
+                                                aria-label={`Editar requisito ${r.nomeDocumento}`}
+                                                onClick={() =>
+                                                  setEditingRequirement({
+                                                    req: r,
+                                                    visaLabel: `Cód. ${v.codigo} — ${v.nomePortugues}`,
+                                                    isNew: false,
+                                                  })
+                                                }
+                                                className="p-1 rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                              >
+                                                <Pencil className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                title="Excluir requisito"
+                                                aria-label={`Excluir requisito ${r.nomeDocumento}`}
+                                                onClick={() =>
+                                                  setConfirmModal({
+                                                    title: 'Excluir requisito documental',
+                                                    description: `Tem certeza que deseja excluir o requisito "${r.nomeDocumento}" da subcategoria Cód. ${v.codigo}?`,
+                                                    details: ['A exclusão será registrada na subcoleção de auditoria.'],
+                                                    confirmLabel: 'Excluir requisito',
+                                                    tone: 'danger',
+                                                    onConfirm: async () => {
+                                                      await deleteDocumentAudited('visaRequirements', r.id, role, r);
+                                                      setConfirmModal(null);
+                                                      setFeedback(`Requisito "${r.nomeDocumento}" excluído com auditoria.`);
+                                                      await onRefreshPublic();
+                                                    },
+                                                  })
+                                                }
+                                                className="p-1 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            </>
                                           )}
                                         </div>
                                       </div>
                                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                        {r.categoriaDoc}
-                                        {r.exigeApostila ? ' · Exige Apostila CNJ' : ''}
-                                        {r.exigeTraducao ? ' · Exige Tradução' : ''}
+                                        {r.categoriaDoc} · {r.orgaoEmissor}
+                                        {r.exigeApostila ? ' · Apostila CNJ' : ''}
+                                        {r.exigeTraducao ? ' · Tradução oficial' : ''}
                                         {r.validadeDias ? ` · Validade ${r.validadeDias}d` : ''}
                                       </p>
                                       {r.descricao && (
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-400">{r.descricao}</p>
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                          {r.descricao}
+                                        </p>
                                       )}
                                     </div>
                                   ))}
@@ -1702,7 +2017,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   required
                   value={editingSource.titulo}
                   onChange={(e) => setEditingSource({ ...editingSource, titulo: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
@@ -1710,7 +2025,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <input
                   value={editingSource.numeroAno}
                   onChange={(e) => setEditingSource({ ...editingSource, numeroAno: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
@@ -1718,7 +2033,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <select
                   value={editingSource.tipo}
                   onChange={(e) => setEditingSource({ ...editingSource, tipo: e.target.value as LegalSourceType })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Lei">Lei</option>
                   <option value="Decreto">Decreto</option>
@@ -1734,7 +2049,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <select
                   value={editingSource.pais}
                   onChange={(e) => setEditingSource({ ...editingSource, pais: e.target.value as LegalSource['pais'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Chile">Chile</option>
                   <option value="Brasil">Brasil</option>
@@ -1746,7 +2061,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <select
                   value={editingSource.statusVigencia}
                   onChange={(e) => setEditingSource({ ...editingSource, statusVigencia: e.target.value as LegalSource['statusVigencia'] })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 >
                   <option value="Vigente">Vigente</option>
                   <option value="A verificar">A verificar</option>
@@ -1759,7 +2074,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <input
                   value={editingSource.linkOficial}
                   onChange={(e) => setEditingSource({ ...editingSource, linkOficial: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div>
@@ -1767,7 +2082,33 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <input
                   value={editingSource.orgaoEmissor}
                   onChange={(e) => setEditingSource({ ...editingSource, orgaoEmissor: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Artigos / Dispositivos-Chave</label>
+                <input
+                  value={editingSource.artigos || ''}
+                  onChange={(e) => setEditingSource({ ...editingSource, artigos: e.target.value })}
+                  placeholder="Ex.: Arts. 40, 43, 69, 70 nº 13 e 74"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Tags (separadas por vírgula)</label>
+                <input
+                  value={(editingSource.tags || []).join(', ')}
+                  onChange={(e) =>
+                    setEditingSource({
+                      ...editingSource,
+                      tags: e.target.value
+                        .split(',')
+                        .map((t) => t.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                  placeholder="sermig, mercosul, art 43"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div className="sm:col-span-3">
@@ -1776,7 +2117,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   rows={2}
                   value={editingSource.resumoPortugues}
                   onChange={(e) => setEditingSource({ ...editingSource, resumoPortugues: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div className="sm:col-span-3">
@@ -1785,7 +2126,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                   rows={2}
                   value={editingSource.explicacaoCliente}
                   onChange={(e) => setEditingSource({ ...editingSource, explicacaoCliente: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
               <div className="sm:col-span-3">
@@ -1793,7 +2134,7 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
                 <input
                   value={editingSource.notasInternasConsultor || ''}
                   onChange={(e) => setEditingSource({ ...editingSource, notasInternasConsultor: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#111C30] text-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -2126,6 +2467,24 @@ const LegalCatalogWorkspace: React.FC<PainelParceirosLegalProps> = ({
         onClose={() => setLegalDrawerData(null)}
         title={legalDrawerData?.title}
         sources={legalDrawerData?.sources || []}
+      />
+
+      <VisaCategoryEditorModal
+        visa={editingVisa}
+        isNew={isNewVisa}
+        legalSources={legalSources}
+        saving={savingVisaModal}
+        onSave={handleSaveVisaCategory}
+        onClose={() => setEditingVisa(null)}
+      />
+
+      <VisaRequirementEditorModal
+        requirement={editingRequirement?.req || null}
+        visaLabel={editingRequirement?.visaLabel || ''}
+        isNew={editingRequirement?.isNew ?? false}
+        saving={savingReqModal}
+        onSave={handleSaveVisaRequirement}
+        onClose={() => setEditingRequirement(null)}
       />
 
       <ConfirmActionModal

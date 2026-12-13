@@ -46,7 +46,7 @@ export interface SermigBatchCheckResponse {
   results: SermigSourceCheckResult[];
 }
 
-export const MAX_SERMIG_BATCH_SOURCES = 25;
+export const MAX_SERMIG_BATCH_SOURCES = 40;
 const MAX_REDIRECT_HOPS = 3;
 
 function isPrivateOrDisallowedHost(hostname: string): boolean {

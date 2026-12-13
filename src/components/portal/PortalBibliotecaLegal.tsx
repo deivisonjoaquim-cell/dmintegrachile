@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CalendarClock,
@@ -63,6 +63,15 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
   const [expirationBeforeDate, setExpirationBeforeDate] = useState<string>('');
   const [jurisdictionFilter, setJurisdictionFilter] = useState<'all' | LegalSource['pais']>('all');
   const [readingSource, setReadingSource] = useState<LegalSource | null>(null);
+
+  useEffect(() => {
+    if (!readingSource) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setReadingSource(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [readingSource]);
 
   const activeVisas = useMemo(
     () => [...visaCategories].filter((v) => v.ativo).sort((a, b) => a.codigo.localeCompare(b.codigo)),
@@ -531,24 +540,25 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                           ) : null}
                         </p>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#131F33] text-[#334155] dark:text-slate-300 text-[10px] font-mono font-semibold border border-[#E2E8F0] dark:border-[#1E293B]">
+                        <p className="flex items-center gap-2 shrink-0 text-[11px] font-medium">
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#334155] dark:text-slate-300">
                             <FileText className="w-3 h-3 text-[#10B981]" aria-hidden="true" />
                             {fileMeta.badgeLabel}
                           </span>
+                          <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold ${
+                            className={`inline-flex items-center gap-1 font-semibold ${
                               expMeta.statusBucket === 'expirada_revogada'
-                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+                                ? 'text-rose-700 dark:text-rose-300'
                                 : expMeta.statusBucket === 'expirando_90d' || expMeta.statusBucket === 'revisao_pendente'
-                                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
-                                  : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-emerald-700 dark:text-emerald-400'
                             }`}
                           >
                             <CalendarClock className="w-3 h-3" aria-hidden="true" />
                             {expMeta.label}
                           </span>
-                        </div>
+                        </p>
                       </div>
 
                       <h3 className="text-base font-bold text-[#090F1A] dark:text-white leading-snug">{src.titulo}</h3>
@@ -640,23 +650,43 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               {[
                 {
                   nome: 'SERMIG — Trámites Digitales (Chile)',
-                  desc: 'Protocolos, Estampado Electrónico e Prorrogação (órgão chileno)',
+                  desc: 'Protocolos, Estampado Electrónico, Prorrogação e Residência Definitiva',
                   url: 'https://serviciomigraciones.cl',
                 },
                 {
                   nome: 'BCN LeyChile (Legislação Chilena)',
-                  desc: 'Texto consolidado da Ley chilena Nº 21.325 e Decretos 177/296/181',
+                  desc: 'Texto consolidado da Ley Nº 21.325 e Decretos Supremos 177, 296 e 181',
                   url: 'https://www.bcn.cl/leychile',
                 },
                 {
-                  nome: 'CNJ — Apostila da Haia (Brasil)',
-                  desc: 'Resolução brasileira CNJ nº 228/2016, cartórios e validação por QR Code',
-                  url: 'https://www.cnj.jus.br/poder-judiciario/relacoes-internacionais/apostila-da-haia/',
+                  nome: 'PDI Chile — Extranjería (Art. 43)',
+                  desc: 'Registro de visa (30 dias), Certificado de Viajes e controle de fronteira',
+                  url: 'https://www.pdichile.cl',
                 },
                 {
                   nome: 'Registro Civil Chile',
-                  desc: 'Cédula de Identidad para Extranjeros e ClaveÚnica (órgão chileno)',
+                  desc: 'Cédula de Identidad para Extranjeros (RUT) e ativação de ClaveÚnica',
                   url: 'https://www.registrocivil.cl',
+                },
+                {
+                  nome: 'SII — Impuestos Internos (Chile)',
+                  desc: 'Residência tributária (DL Nº 824 Art. 3º) e Acordo Brasil-Chile',
+                  url: 'https://www.sii.cl',
+                },
+                {
+                  nome: 'CNJ — Apostila da Haia (Brasil)',
+                  desc: 'Resolução CNJ nº 228/2016, cartórios habilitados e validação por QR Code',
+                  url: 'https://www.cnj.jus.br/poder-judiciario/relacoes-internacionais/apostila-da-haia/',
+                },
+                {
+                  nome: 'Polícia Federal (Brasil)',
+                  desc: 'Certidão de Antecedentes Criminais (validade SERMIG 60 dias)',
+                  url: 'https://www.gov.br/pf/pt-br/assuntos/antecedentes-criminais',
+                },
+                {
+                  nome: 'INSS — Acordos Internacionais (Brasil)',
+                  desc: 'Acordo Previdenciário Brasil-Chile e Certificado de Deslocamento Temporário',
+                  url: 'https://www.gov.br/inss/pt-br',
                 },
               ].map((portal) => (
                 <a
@@ -709,7 +739,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 <div key={step.numero} className="py-5 first:pt-1 last:pb-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                   <div className="lg:col-span-4 space-y-1">
                     <p className="text-xs font-mono font-bold text-[#8C6D14] dark:text-[#E5C76B] tabular-nums">
-                      FASE 0{step.numero} · {step.prazoReferencia}
+                      FASE {step.numero} · {step.prazoReferencia}
                     </p>
                     <h3 className="text-base font-bold text-[#0B1F33] dark:text-slate-100">{step.titulo}</h3>
                   </div>
@@ -761,7 +791,11 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       <span className="text-[#4A5A6D] dark:text-slate-300 font-medium">
                         {req.exigeApostila ? 'Exige Apostila' : 'Sem Apostila'}
                         <span aria-hidden="true"> · </span>
-                        {req.exigeTraducao ? 'Tradução aplicável' : 'Dispensa tradução (Mercosul)'}
+                        {req.exigeTraducao
+                          ? 'Tradução oficial aplicável'
+                          : selectedVisaObject.codigo === '15'
+                            ? 'Dispensa tradução (Dec. 5.852/2006)'
+                            : 'Sem tradução obrigatória'}
                       </span>
                       {(() => {
                         const safeGuideUrl = getSafeHref(req.comoObterUrl);
@@ -794,6 +828,9 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={readingSource.titulo}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReadingSource(null);
+          }}
         >
           <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl">
             <BrandRibbon className="h-[3px] w-full shrink-0" />
@@ -909,11 +946,10 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       href={safeOfficial}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white whitespace-nowrap shrink-0 hover:opacity-95"
-                      style={{ backgroundColor: 'var(--color-primary)' }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold bg-[#0B1F33] dark:bg-[#10B981] text-white dark:text-[#041C16] whitespace-nowrap shrink-0 hover:opacity-95"
                     >
                       Consultar fonte oficial
-                      <ExternalLink className="w-3.5 h-3.5 text-[#E5C76B]" />
+                      <ExternalLink className="w-3.5 h-3.5 text-[#E5C76B] dark:text-[#041C16]" />
                     </a>
                   );
                 })()}

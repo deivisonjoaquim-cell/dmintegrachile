@@ -285,16 +285,33 @@ export function getApplicableVisaCategories(source: LegalSource, visaCategories:
   const linked = visaCategories.filter((v) => (v.legalSourceIds || []).includes(source.id));
   if (linked.length > 0) return linked;
 
-  // Fallback semântico para normas gerais (Apostila, PF, Ley 21.325, etc.)
+  // Fallback semântico para normas gerais (Apostila, PF, PDI, SII, Ley 21.325, etc.)
   const text = normalizeTextForSearch(`${source.titulo} ${(source.tags || []).join(' ')}`);
   if (text.includes('mercosul') || text.includes('5.852') || text.includes('6.975')) {
     return visaCategories.filter((v) => v.codigo === '15');
   }
+  if (text.includes('previden') || text.includes('inss') || text.includes('aposent')) {
+    return visaCategories.filter((v) => ['11', '15', 'DEF'].includes(v.codigo));
+  }
   if (text.includes('prorrog') || text.includes('definitiv')) {
     return visaCategories.filter((v) => ['PRORR', 'DEF', 'MUD'].includes(v.codigo));
   }
-  if (text.includes('apostil') || text.includes('policia federal') || text.includes('antecedent') || text.includes('registro civil')) {
-    return visaCategories.filter((v) => ['15', '01', '02', '03', '11', '13', 'DEF'].includes(v.codigo));
+  if (
+    text.includes('apostil') ||
+    text.includes('policia federal') ||
+    text.includes('antecedent') ||
+    text.includes('registro civil') ||
+    text.includes('pdi') ||
+    text.includes('19.880') ||
+    text.includes('bitribut') ||
+    text.includes('sii') ||
+    text.includes('art. 40') ||
+    text.includes('taxa')
+  ) {
+    return visaCategories.filter((v) => ['15', '01', '02', '03', '11', '13', 'DEP', 'DEF'].includes(v.codigo));
+  }
+  if (text.includes('diploma') || text.includes('revalidac') || text.includes('cnh') || text.includes('canje')) {
+    return visaCategories.filter((v) => ['15', '02', '03', 'DEF'].includes(v.codigo));
   }
   return [];
 }
@@ -466,29 +483,29 @@ export function buildProceduralGuideSteps(selectedVisa?: VisaCategory | null): P
     {
       numero: '03',
       titulo: 'Análise Administrativa & Subsanación',
-      prazoReferencia: 'Referência Ley 19.880: 6 meses',
+      prazoReferencia: 'Ley 19.880: 6 meses · Subsanación: 5 dias úteis (Art. 31)',
       resumo:
-        'Durante a tramitação no SERMIG, todas as notificações e eventuais pedidos de complementação documental (subsanación) chegam por meio eletrônico.',
-      checklistDica: 'Acompanhe o portal semanalmente e responda exigências dentro do prazo informado na notificação.',
-      linkOficial: 'https://serviciomigraciones.cl',
-      linkLabel: 'Consultar Trámites SERMIG',
+        'Durante a tramitação no SERMIG, todas as notificações e eventuais pedidos de complementação documental (subsanación) chegam por meio eletrônico. Pelo Art. 31 da Ley Nº 19.880, o prazo padrão de resposta a uma subsanación é de 5 dias úteis, sob pena de desistência tácita.',
+      checklistDica: 'Monitore o e-mail cadastrado e o portal semanalmente para responder qualquer exigência dentro dos 5 dias úteis.',
+      linkOficial: 'https://tramites.extranjeria.gob.cl',
+      linkLabel: 'Trámites Digitales SERMIG',
     },
     {
       numero: '04',
       titulo: 'Aprovação, Taxas e Estampado Electrónico',
-      prazoReferencia: 'Documento digital em PDF',
+      prazoReferencia: 'Taxas US$ 90/100 · Menores de 18 isentos (Art. 40)',
       resumo:
-        'Com a residência aprovada, efetua-se o pagamento dos direitos migratórios no portal oficial para liberar o download do Estampado Electrónico (sem carimbo físico em consulado).',
+        'Com a residência aprovada, efetua-se o pagamento dos direitos migratórios no portal oficial (menores de 18 anos são isentos pelo Art. 40 da Ley Nº 21.325) para liberar o download do Estampado Electrónico em PDF.',
       checklistDica: 'Confira seus dados pessoais, número do passaporte e data de vigência assim que baixar o Estampado.',
-      linkOficial: 'https://serviciomigraciones.cl',
+      linkOficial: 'https://serviciomigraciones.cl/estampado-electronico/',
       linkLabel: 'Estampado Electrónico SERMIG',
     },
     {
       numero: '05',
-      titulo: 'Ingresso no Chile, Cédula de Identidade e Continuidade',
-      prazoReferencia: 'Entrada: até 90 dias (pedidos do exterior)',
-      resumo: `Realize a entrada regular no Chile dentro do prazo do Estampado e agende a emissão da Cédula de Identidade para Estrangeiros no Registro Civil. ${postApprovalRule}`,
-      checklistDica: 'Mantenha cópia do Estampado, comprovante de ingresso no Chile e Cédula no seu dossiê.',
+      titulo: 'Ingresso no Chile, Registro PDI e Cédula/RUT (30 dias)',
+      prazoReferencia: 'Entrada: até 90d · Cédula/RUT: 30 dias após ingresso (Art. 43)',
+      resumo: `Realize a entrada regular por passo habilitado (PDI) dentro do prazo do Estampado e solicite sua Cédula de Identidade para Estrangeiros (RUT) no Registro Civil dentro de 30 dias corridos após a entrada ou concessão no país (Art. 43 Ley Nº 21.325). ${postApprovalRule}`,
+      checklistDica: 'Guarde a Tarjeta Única Migratoria (PDI), o Estampado Electrónico e o comprovante de agendamento no Registro Civil.',
       linkOficial: 'https://www.registrocivil.cl',
       linkLabel: 'Registro Civil Chile',
     },

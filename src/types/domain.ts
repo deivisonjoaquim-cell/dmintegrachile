@@ -451,10 +451,13 @@ export type DocCategory =
   | 'Antecedentes'
   | 'Familiares'
   | 'Profissional/Financeiro'
+  | 'Imigração Chile'
+  | 'Acadêmico/Diplomas'
   | 'Apostilas'
   | 'Traduções'
   | 'Fotos'
-  | 'Taxas';
+  | 'Taxas'
+  | 'Outros';
 
 export interface VisaRequirement {
   id: string;
