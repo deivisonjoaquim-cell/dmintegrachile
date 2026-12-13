@@ -128,6 +128,7 @@ import { countUnreadChatForStaff, getPendingClientChatThreads } from '../utils/d
 import { buildWhatsAppUrl, daysUntilDate, formatDateBR, openExternalSafe } from '../utils/formatters';
 import type { MacroFunnelStageId } from '../utils/funnelModel';
 import { countLegalReviewPending } from '../utils/legalSync';
+import { getStageQuickAction } from '../utils/staffFastTrackQueue';
 import {
   notifyClientProcessUpdate,
   showBrowserProcessNotification,
@@ -896,6 +897,26 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
       userProfile.role,
       'concluir_tarefa_painel',
       task,
+    );
+    await handleRefreshAll();
+  };
+
+  const handleQuickAdvanceCase = async (caseId: string, nextSubStage: number) => {
+    if (!userProfile || !effectiveWorkspace) return;
+    const currentCase = effectiveWorkspace.cases.find((c) => c.id === caseId);
+    if (!currentCase) return;
+    await saveDocumentAudited(
+      'cases',
+      caseId,
+      {
+        ...currentCase,
+        etapaPipeline: nextSubStage,
+        updatedAt: new Date().toISOString(),
+      },
+      false,
+      userProfile.role,
+      'avancar_etapa_tramite_rapido',
+      currentCase,
     );
     await handleRefreshAll();
   };
@@ -2569,21 +2590,62 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                     );
                   })}
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1E2E47] text-xs">
-                  <p className="text-slate-600 dark:text-slate-300 min-w-0 truncate">
-                    <span className="font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
-                      Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
-                    </span>
-                    <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-100">
-                      {activeStageItem.stage.phaseLabel}
-                    </span>
-                    <span className="hidden md:inline text-slate-500 dark:text-slate-400">
-                      {' — '}
-                      {activeStageItem.statusSummary}
-                    </span>
-                  </p>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E2E47] text-xs">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-slate-600 dark:text-slate-300 truncate">
+                      <span className="font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
+                        Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
+                      </span>
+                      <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">
+                        {activeStageItem.stage.phaseLabel}
+                      </span>
+                      <span className="hidden md:inline text-slate-500 dark:text-slate-400">
+                        {' — '}
+                        {activeStageItem.statusSummary}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <strong className="font-semibold text-slate-700 dark:text-slate-300">Objetivo:</strong>{' '}
+                      {activeStageItem.stage.objective}
+                      <span className="hidden lg:inline">
+                        {' · '}
+                        <strong className="font-semibold text-slate-700 dark:text-slate-300">Passagem:</strong>{' '}
+                        {activeStageItem.stage.handoffCriteria}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {(() => {
+                      const quickAction = getStageQuickAction(activeStageItem.stage.id, role);
+                      if (!quickAction) return null;
+                      const runQuickAction = () => {
+                        if (quickAction.actionKey === 'new_lead') {
+                          handleOpenOnboardingWizard(null);
+                        } else if (quickAction.actionKey === 'open_contracts') {
+                          triggerQuickCreate('contratos');
+                        } else if (quickAction.actionKey === 'new_client') {
+                          triggerQuickCreate('new_client');
+                        } else if (quickAction.actionKey === 'open_checklist') {
+                          handleOpenChecklist();
+                        } else if (quickAction.actionKey === 'new_case') {
+                          triggerQuickCreate('new_case');
+                        } else if (quickAction.actionKey === 'open_deadlines') {
+                          setNotifDrawerOpen(true);
+                        }
+                      };
+                      return (
+                        <button
+                          type="button"
+                          data-testid={`stage-quick-action-${activeStageItem.stage.id}`}
+                          title={quickAction.hint}
+                          onClick={runQuickAction}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F3D91] dark:bg-[#2563EB] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                        >
+                          <span>{quickAction.label}</span>
+                        </button>
+                      );
+                    })()}
                     {prevStageItem && (
                       <button
                         type="button"
@@ -2732,6 +2794,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
                   onEmailLogsCreated={handleEmailLogsCreated}
                   onOpenCase={handleOpenCase}
                   onQuickInspectCase={(caseId) => setPanelDrawerCaseId(caseId)}
+                  onQuickAdvanceCase={handleQuickAdvanceCase}
                   onOpenChecklist={handleOpenChecklist}
                   onOpenFunnelStage={handleOpenFunnelStage}
                   onToggleTask={handleQuickToggleTask}

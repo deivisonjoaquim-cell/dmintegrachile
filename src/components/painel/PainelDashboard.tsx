@@ -79,6 +79,10 @@ import {
   buildConsolidatedDashboardSignals,
   buildTeamDailyFocusItems,
 } from '../../utils/workspaceSimplification';
+import {
+  buildStaffFastTrackQueue,
+  type FastTrackCategory,
+} from '../../utils/staffFastTrackQueue';
 
 const PainelAnalyticsRecharts = lazy(() =>
   import('./PainelAnalyticsRecharts').then((m) => ({ default: m.PainelAnalyticsRecharts })),
@@ -126,6 +130,7 @@ interface PainelDashboardProps {
   onEmailLogsCreated?: (logs: CommunicationLog[]) => void;
   onOpenCase: (caseId: string, targetTab?: 'resumo' | 'comunicacao') => void;
   onQuickInspectCase?: (caseId: string) => void;
+  onQuickAdvanceCase?: (caseId: string, nextSubStage: number) => Promise<void>;
   onOpenChecklist?: (caseId?: string) => void;
   onOpenFunnelStage?: (stageId: MacroFunnelStageId) => void;
   onToggleTask?: (task: Task) => Promise<void>;
@@ -185,6 +190,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   onEmailLogsCreated,
   onOpenCase,
   onQuickInspectCase,
+  onQuickAdvanceCase,
   onOpenChecklist,
   onOpenFunnelStage,
   onToggleTask,
@@ -215,6 +221,8 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const [inlineReplyFeedback, setInlineReplyFeedback] = useState<string | null>(null);
   const [inlineReplyError, setInlineReplyError] = useState<string | null>(null);
   const [signalsExpanded, setSignalsExpanded] = useState(false);
+  const [fastTrackFilter, setFastTrackFilter] = useState<'todos' | FastTrackCategory>('todos');
+  const [advancingCaseId, setAdvancingCaseId] = useState<string | null>(null);
   const isAssistente = role === 'assistente';
 
   const nowDate = useMemo(() => new Date(), []);
@@ -257,6 +265,42 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
     () => (effectiveScope === 'mine' ? tasks.filter((t) => !t.caseId || myCaseIds.has(t.caseId)) : tasks),
     [tasks, effectiveScope, myCaseIds],
   );
+
+  const fastTrackQueue = useMemo(
+    () =>
+      buildStaffFastTrackQueue({
+        cases: activeCases,
+        clients: activeClients,
+        docs: scopedDocs,
+        tasks: scopedTasks,
+        deadlines: scopedDeadlines,
+        generatedDocuments,
+        communicationLogs,
+        role,
+        bloqueioProtocoloMinimo: empresa.bloqueioProtocoloMinimo ?? 100,
+        todayIso,
+      }),
+    [
+      activeCases,
+      activeClients,
+      scopedDocs,
+      scopedTasks,
+      scopedDeadlines,
+      generatedDocuments,
+      communicationLogs,
+      role,
+      empresa.bloqueioProtocoloMinimo,
+      todayIso,
+    ],
+  );
+
+  const visibleFastTrackItems = useMemo(() => {
+    const base =
+      fastTrackFilter === 'todos'
+        ? fastTrackQueue.items
+        : fastTrackQueue.items.filter((item) => item.category === fastTrackFilter);
+    return base.slice(0, 6);
+  }, [fastTrackQueue.items, fastTrackFilter]);
 
   const urgencias = useMemo(
     () =>
@@ -911,6 +955,218 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
           </section>
         );
       })()}
+
+      {/* Esteira de Trâmite Rápido — Próxima Ação Cadenciada por Processo */}
+      {fastTrackQueue.counts.total > 0 && (
+        <section
+          aria-label="Esteira de trâmite rápido"
+          data-testid="dashboard-fast-track-queue"
+          className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden"
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#0A111D]/50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-2">
+                <Rocket className="w-4 h-4 text-[#0F3D91] dark:text-[#E5C77B] shrink-0" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Esteira de Trâmite Rápido
+                </h2>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {fastTrackQueue.counts.total} processo(s) ativo(s)
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cada processo já mostra o próximo passo exato — confira documentos, responda o portal ou avance de etapa em 1 clique.
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Filtrar esteira de trâmite"
+              className="flex flex-wrap items-center gap-1.5 shrink-0"
+            >
+              {(
+                [
+                  { id: 'todos', label: 'Todos', count: fastTrackQueue.counts.total },
+                  { id: 'critico', label: 'Críticos', count: fastTrackQueue.counts.criticos },
+                  { id: 'conferencia', label: 'Conferir Docs/Chat', count: fastTrackQueue.counts.conferencia },
+                  { id: 'pronto_avancar', label: 'Prontos p/ Avançar', count: fastTrackQueue.counts.prontosParaAvancar },
+                ] as const
+              ).map((flt) => {
+                const active = fastTrackFilter === flt.id;
+                return (
+                  <button
+                    key={flt.id}
+                    type="button"
+                    data-testid={`fast-track-filter-${flt.id}`}
+                    onClick={() => setFastTrackFilter(flt.id)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors tabular-nums ${
+                      active
+                        ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
+                        : 'bg-white dark:bg-[#111C30] border border-slate-200 dark:border-[#24324A] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-500'
+                    }`}
+                  >
+                    {flt.label} ({flt.count})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {visibleFastTrackItems.length === 0 ? (
+            <div className="px-5 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              Nenhum processo neste filtro no momento. Selecione &ldquo;Todos&rdquo; para ver toda a esteira ativa.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
+              {visibleFastTrackItems.map((item) => {
+                const isBusy = advancingCaseId === item.caseId;
+                const statusLabel =
+                  item.category === 'critico'
+                    ? 'Atenção imediata'
+                    : item.category === 'conferencia'
+                      ? 'Conferência / Retorno'
+                      : item.category === 'pronto_avancar'
+                        ? 'Pronto para avançar'
+                        : 'Em andamento';
+                const statusToneClass =
+                  item.category === 'critico'
+                    ? 'text-[#C82333] dark:text-red-400'
+                    : item.category === 'conferencia'
+                      ? 'text-amber-700 dark:text-[#E5C77B]'
+                      : item.category === 'pronto_avancar'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-[#0F3D91] dark:text-[#60A5FA]';
+
+                const handlePrimaryAction = () => {
+                  if (item.nextActionTarget === 'documentos' && onOpenChecklist) {
+                    onOpenChecklist(item.caseId);
+                  } else if (item.nextActionTarget === 'comunicacao') {
+                    onOpenCase(item.caseId, 'comunicacao');
+                  } else if (onQuickInspectCase) {
+                    onQuickInspectCase(item.caseId);
+                  } else {
+                    onOpenCase(item.caseId, 'resumo');
+                  }
+                };
+
+                return (
+                  <div
+                    key={item.caseId}
+                    data-testid={`fast-track-row-${item.caseId}`}
+                    className="px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#111C30]/60 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className="font-bold text-slate-900 dark:text-white truncate">
+                          {item.clientName}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                        <span className="text-slate-600 dark:text-slate-300 truncate">
+                          {item.caseTitle}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                        <span className={`font-semibold ${statusToneClass}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                          Etapa {item.etapaPipeline}/13 · {item.phaseLabel}
+                        </span>
+                        <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          Travas: {item.completedGatesCount}/{item.totalGatesCount} ({item.readinessPct}%)
+                        </span>
+                        {item.pendingReviewDocs > 0 && (
+                          <>
+                            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                            <span className="font-semibold text-amber-700 dark:text-[#E5C77B] tabular-nums">
+                              {item.pendingReviewDocs} doc(s) p/ conferir
+                            </span>
+                          </>
+                        )}
+                        {item.unreadChatCount > 0 && (
+                          <>
+                            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                            <span className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] tabular-nums">
+                              {item.unreadChatCount} msg(s) não lida(s)
+                            </span>
+                          </>
+                        )}
+                        {item.overdueDeadlines > 0 && (
+                          <>
+                            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                            <span className="font-semibold text-[#C82333] dark:text-red-400 tabular-nums">
+                              {item.overdueDeadlines} prazo(s) vencido(s)
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                        <strong className="font-semibold">Próximo passo:</strong> {item.nextActionLabel} —{' '}
+                        <span className="text-slate-500 dark:text-slate-400">{item.nextActionDescription}</span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {item.canQuickAdvance && item.nextSubStage !== null && onQuickAdvanceCase && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          data-testid={`fast-track-advance-${item.caseId}`}
+                          onClick={async () => {
+                            if (item.nextSubStage === null) return;
+                            setAdvancingCaseId(item.caseId);
+                            try {
+                              await onQuickAdvanceCase(item.caseId, item.nextSubStage);
+                            } finally {
+                              setAdvancingCaseId(null);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold whitespace-nowrap transition-colors disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          {isBusy ? 'Avançando...' : `Avançar p/ Etapa ${item.nextSubStage}`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handlePrimaryAction}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#1E3A5F] hover:opacity-95 text-white text-xs font-semibold whitespace-nowrap transition-opacity"
+                      >
+                        <span>{item.nextActionLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenCase(item.caseId, 'resumo')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#182742] whitespace-nowrap transition-colors"
+                      >
+                        Abrir ficha
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {fastTrackQueue.counts.total > 6 && onNavigateSection && (
+            <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 dark:border-[#1E2E47] bg-slate-50/40 dark:bg-[#0A111D]/40 flex justify-end">
+              <button
+                type="button"
+                onClick={() => onNavigateSection('casos')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B] hover:underline"
+              >
+                Ver todos os {fastTrackQueue.counts.total} processos na esteira completa
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Fila de Trabalho Unificada em 4 Abas Práticas — imediatamente visível acima da dobra */}
       <section className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">

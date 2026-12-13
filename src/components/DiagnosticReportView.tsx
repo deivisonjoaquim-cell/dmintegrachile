@@ -58,6 +58,7 @@ import {
 } from '../utils/portalAccess';
 import { importModuleWithRetry } from '../utils/dynamicImportRecovery';
 import { buildSmartDiagnosticBrief } from '../utils/smartDiagnosticInterpreter';
+import { buildPlainLegalRulesForProfile } from '../utils/diagnosticLegalGuide';
 import { useLanguage } from '../contexts/LanguageContext';
 
 export interface AiDiagnosticDraft {
@@ -963,6 +964,83 @@ export const DiagnosticReportView: React.FC<DiagnosticReportViewProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* 4D. BASE LEGAL DO SEU CASO — EXPLICADA EM PORTUGUÊS SIMPLES */}
+            {(() => {
+              const plainLegalRules = buildPlainLegalRulesForProfile(answers, result);
+              return (
+                <div
+                  data-testid="report-plain-legal-rules"
+                  className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
+                >
+                  <div className="px-5 py-4 border-b border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#E5C76B] flex items-center gap-1.5">
+                        <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        Base Legal Aplicada ao Seu Perfil · Sem Juridiquês
+                      </p>
+                      <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
+                        O que as leis do Chile, do Brasil e do Mercosul dizem no seu caso
+                      </h2>
+                    </div>
+                    {onOpenLaw && (
+                      <button
+                        type="button"
+                        data-testid="report-open-legal-base-btn"
+                        onClick={onOpenLaw}
+                        className="no-print inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#24344D] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#E5C76B] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 whitespace-nowrap transition-colors"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C76B]" aria-hidden="true" />
+                        Ver Base Legal Oficial ({result.fontesLegais.length} fontes)
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {plainLegalRules.map((rule) => {
+                      const toneLabel =
+                        rule.tone === 'beneficio'
+                          ? 'Direito / Facilidade'
+                          : rule.tone === 'atencao'
+                            ? 'Regra crítica'
+                            : 'Prazo / Procedimento';
+                      const toneTextClass =
+                        rule.tone === 'beneficio'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : rule.tone === 'atencao'
+                            ? 'text-amber-700 dark:text-[#E5C76B]'
+                            : 'text-[#0F3D91] dark:text-[#60A5FA]';
+                      return (
+                        <div
+                          key={rule.id}
+                          className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-4 space-y-2 flex flex-col justify-between"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span className={`font-semibold ${toneTextClass}`}>
+                                {toneLabel} · {rule.jurisdicao}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#64748B] dark:text-slate-400">
+                                {rule.norma}
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-bold text-[#0B1F33] dark:text-white leading-snug">
+                              {rule.tituloSimples}
+                            </h3>
+                            <p className="text-xs text-[#334155] dark:text-slate-300 leading-relaxed">
+                              {rule.regraNaPratica}
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-[#0B1F33] dark:text-slate-200 pt-2 border-t border-[#E5DFD2] dark:border-[#1E2E47] leading-relaxed">
+                            <strong className="font-semibold">Na prática:</strong> {rule.oQueFazer}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 5. MATRIZ COMPARATIVA: ROTA PRINCIPAL VS. ALTERNATIVAS MAPEADAS */}
             {basic.alternativasMapeadas && basic.alternativasMapeadas.length > 0 && (

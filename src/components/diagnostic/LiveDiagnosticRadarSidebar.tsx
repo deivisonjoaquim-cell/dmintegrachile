@@ -18,6 +18,7 @@ import type { DiagnosticResult } from '../../utils/diagnosticEngine';
 import { getStepLiveRecommendation, type LiveSermigPreview } from '../../utils/sermigDiagnosticQuestions';
 import { getJurisdictionTextClass } from '../../utils/legalJurisdiction';
 import type { LiveDiagnosticIntelligence } from '../../utils/smartDiagnosticInterpreter';
+import { buildPlainLegalRulesForProfile } from '../../utils/diagnosticLegalGuide';
 import { LiveViabilityGauge } from './DiagnosticRadarChart';
 
 interface StepItem {
@@ -35,6 +36,7 @@ interface LiveDiagnosticRadarSidebarProps {
   intelligence?: LiveDiagnosticIntelligence;
   contradictionsCount: number;
   isAdmin: boolean;
+  onOpenLaw?: () => void;
   onJumpToStep?: (stepNum: number) => void;
 }
 
@@ -48,8 +50,15 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
   intelligence,
   contradictionsCount,
   isAdmin,
+  onOpenLaw,
   onJumpToStep,
 }) => {
+  const plainLegalRules = buildPlainLegalRulesForProfile(answers, liveResult);
+  const stepRelevantRules = plainLegalRules
+    .filter((r) => r.stepRelevance.includes(step as 1 | 2 | 3 | 4))
+    .slice(0, 3);
+  const sidebarRulesToShow =
+    stepRelevantRules.length >= 2 ? stepRelevantRules : plainLegalRules.slice(0, 3);
   const score = Math.round(liveResult.viabilidade?.total || 0);
   const allDimensions = liveResult.viabilidade?.dimensoes || [];
   const totalSteps = steps.length || 4;
@@ -305,6 +314,41 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
             </div>
           )}
 
+          {/* Normas Aplicadas ao Seu Perfil em Linguagem Simples (visível para todos) */}
+          <div
+            data-testid="sidebar-plain-legal-rules"
+            className="pt-3.5 border-t border-white/10 space-y-2.5 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-[#C9A86A] flex items-center gap-1.5">
+                <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Leis aplicadas ao seu perfil
+              </p>
+              {onOpenLaw && (
+                <button
+                  type="button"
+                  onClick={onOpenLaw}
+                  className="text-[11px] font-semibold text-sky-300 hover:text-white hover:underline whitespace-nowrap"
+                >
+                  Base Legal →
+                </button>
+              )}
+            </div>
+            <ul className="space-y-2">
+              {sidebarRulesToShow.map((rule) => (
+                <li
+                  key={rule.id}
+                  className="rounded-lg bg-white/[0.04] border border-white/10 p-2.5 space-y-0.5"
+                >
+                  <p className="text-[11px] font-semibold text-white leading-snug">
+                    {rule.tituloSimples}
+                  </p>
+                  <p className="text-[10px] font-mono text-[#C9A86A]">{rule.norma}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           {/* Bloco técnico adicional exclusivo para Administradores */}
           {isAdmin && livePreview.prontoParaPrevia && (
             <div className="pt-3.5 border-t border-white/10 space-y-3 text-xs">
@@ -326,22 +370,6 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                   </p>
                 </div>
               </div>
-              {livePreview.fontesLegais.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-[11px] font-medium text-slate-400">
-                    Normas consultadas (Admin)
-                  </p>
-                  <ul className="space-y-1">
-                    {livePreview.fontesLegais.map((src) => (
-                      <li key={src.id} className="text-[11px] text-slate-300 leading-snug">
-                        <span className="text-[#C9A86A] font-semibold">{src.jurisdicao}</span>
-                        {' · '}
-                        {src.titulo.split('–')[0].trim()}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           )}
         </div>

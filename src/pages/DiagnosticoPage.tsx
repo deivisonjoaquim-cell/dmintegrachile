@@ -12,6 +12,7 @@ import {
   History,
   MessageCircle,
   RotateCcw,
+  Scale,
   Share2,
   ShieldCheck,
   Wrench,
@@ -49,6 +50,7 @@ import {
   type DiagnosticResult,
 } from '../utils/diagnosticEngine';
 import { isValidWhatsApp, maskPhoneBR, openExternalSafe } from '../utils/formatters';
+import { getStepPlainLegalTip } from '../utils/diagnosticLegalGuide';
 import {
   decodeDiagnosticShareToken,
   encodeDiagnosticShareToken,
@@ -1230,7 +1232,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             aiError={isAdmin ? aiError : null}
             onRefineAi={isAdmin ? () => void handleRefineAi() : undefined}
             onUpdateAiDraft={isAdmin ? handleUpdateAiDraft : undefined}
-            onOpenLaw={isAdmin ? () => setLawOpen(true) : undefined}
+            onOpenLaw={() => setLawOpen(true)}
             onOpenCalendly={() => setCalendlyOpen(true)}
             onEditAnswers={handleEditAnswersFromResult}
             onRestart={handleRestart}
@@ -1239,14 +1241,12 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           />
           </motion.div>
           <CalendlyModal open={calendlyOpen} onClose={() => setCalendlyOpen(false)} />
-          {isAdmin && (
-            <LegalBaseModal
-              open={lawOpen}
-              onClose={() => setLawOpen(false)}
-              title="Base Legal Consultada — Legislação Chilena, Brasileira e Mercosul"
-              sources={result.fontesLegais}
-            />
-          )}
+          <LegalBaseModal
+            open={lawOpen}
+            onClose={() => setLawOpen(false)}
+            title="Base Legal Aplicada — Legislação Chilena, Brasileira e Mercosul"
+            sources={result.fontesLegais}
+          />
         </div>
       </MotionConfig>
     );
@@ -1285,6 +1285,15 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     <Share2 className="w-3.5 h-3.5 shrink-0 text-[#60A5FA]" />
                   )}
                   {shareCopied ? 'Link copiado' : `Compartilhar · ${shareDiagnosticInfo.code}`}
+                </button>
+                <button
+                  type="button"
+                  data-testid="diag-open-legal-base-btn"
+                  onClick={() => setLawOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/20 bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Scale className="w-3.5 h-3.5 shrink-0 text-[#C9A86A]" />
+                  Base Legal
                 </button>
                 <button
                   type="button"
@@ -1479,7 +1488,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           </div>
         )}
 
-        {/* Layout 12 colunas: Formulário adaptativo em 6 etapas (8 cols) + Radar de Viabilidade ao Vivo (4 cols) */}
+        {/* Layout 12 colunas: Formulário adaptativo em 4 etapas (8 cols) + Radar de Viabilidade ao Vivo (4 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             data-onboarding-target="wizard-form"
@@ -1499,6 +1508,43 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 onChange={(e) => setHoneypot(e.target.value)}
               />
             </div>
+
+            {/* Resumo Legal em Linguagem Simples para a Etapa Atual */}
+            {(() => {
+              const stepTip = getStepPlainLegalTip(step as 1 | 2 | 3 | 4, answers);
+              return (
+                <div
+                  data-testid="diag-step-plain-legal-tip"
+                  className="rounded-xl border border-[#CBD5E1] dark:border-[#24344D] bg-[#F8FAFC] dark:bg-[#101A2C] px-4 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
+                        <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        O que a lei diz nesta etapa
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                      <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400">
+                        {stepTip.lawTag}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#0B1628] dark:text-white leading-snug">
+                      {stepTip.title}
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
+                      {stepTip.summary}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLawOpen(true)}
+                    className="self-start sm:self-center text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
+                  >
+                    Ver normas →
+                  </button>
+                </div>
+              );
+            })()}
 
             <AnimatePresence initial={false}>
               {stepError && (
@@ -1823,6 +1869,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             intelligence={liveIntelligence}
             contradictionsCount={contradictions.length}
             isAdmin={isAdmin}
+            onOpenLaw={() => setLawOpen(true)}
             onJumpToStep={(target) => {
               setStepError(null);
               navigateToStep(target);
@@ -1831,6 +1878,13 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           />
         </div>
       </div>
+
+      <LegalBaseModal
+        open={lawOpen}
+        onClose={() => setLawOpen(false)}
+        title="Base Legal Aplicada — Legislação Chilena, Brasileira e Mercosul"
+        sources={liveResult.fontesLegais}
+      />
 
       {lgpdOpen && (
         <div className="fixed inset-0 z-50 bg-[#0B1F33]/65 backdrop-blur-[2px] flex items-center justify-center p-4" role="dialog" aria-modal="true">

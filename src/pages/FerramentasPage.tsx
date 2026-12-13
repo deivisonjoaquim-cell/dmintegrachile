@@ -6,6 +6,7 @@ import {
   Compass,
   FileCheck2,
   Landmark,
+  LayoutGrid,
   Lock,
   LogOut,
   Map,
@@ -16,6 +17,7 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   TrendingUp,
   UserCheck,
@@ -41,6 +43,7 @@ import {
   type ToolRegisteredProfile,
 } from '../utils/toolsAccessGate';
 import {
+  TOOL_GOAL_SHORTCUTS,
   TOOL_PILLARS,
   VALID_TOOL_IDS,
   getLocalizedPillarText,
@@ -128,6 +131,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   const { locale, pickLocale } = useLanguage();
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeTool, setActiveTool] = useState<ExtendedToolId>(readInitialToolFromUrl);
+  const [showAllToolsMap, setShowAllToolsMap] = useState(false);
   const [pdfDossier, setPdfDossier] = useState<LeadMagnetDossierPayload | null>(null);
   const [copiedToolLink, setCopiedToolLink] = useState(false);
   const copiedTimerRef = useRef<number | null>(null);
@@ -483,118 +487,404 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 );
               })}
             </div>
+
+            {/* Row 3: Quick Goal Shortcuts + "Ver todas as 9 ferramentas" toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-[11px] font-medium text-slate-400 mr-1">
+                  {pickLocale({
+                    'pt-BR': 'Comece pela sua dúvida:',
+                    'es-CL': 'Empieza por tu duda:',
+                    'en-US': 'Start with your question:',
+                    'fr-FR': 'Commencez par votre question :',
+                    'it-IT': 'Inizia dalla tua domanda:',
+                  })}
+                </span>
+                {TOOL_GOAL_SHORTCUTS.map((goal) => {
+                  const isActiveGoal = activeTool === goal.toolId;
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      data-testid={`goal-shortcut-${goal.id}`}
+                      onClick={() => {
+                        handleSelectTool(goal.toolId);
+                        setShowAllToolsMap(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        isActiveGoal
+                          ? 'bg-[#E5C77B] text-[#070E1C]'
+                          : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] hover:text-white'
+                      }`}
+                    >
+                      {locale === 'es-CL'
+                        ? goal.labelEs
+                        : locale === 'en-US'
+                          ? goal.labelEn
+                          : goal.labelPt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                data-testid="toggle-all-tools-map-btn"
+                aria-expanded={showAllToolsMap}
+                onClick={() => setShowAllToolsMap((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] text-[11px] font-semibold text-slate-100 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+                {showAllToolsMap
+                  ? pickLocale({
+                      'pt-BR': 'Fechar mapa das 9 ferramentas',
+                      'es-CL': 'Cerrar mapa de 9 herramientas',
+                      'en-US': 'Hide all 9 tools map',
+                      'fr-FR': 'Fermer le plan des 9 outils',
+                      'it-IT': 'Chiudi mappa 9 strumenti',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Ver mapa das 9 ferramentas',
+                      'es-CL': 'Ver mapa de 9 herramientas',
+                      'en-US': 'View all 9 tools map',
+                      'fr-FR': 'Voir les 9 outils',
+                      'it-IT': 'Vedi mappa 9 strumenti',
+                    })}
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Active Tool Workspace */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-6 lg:py-8 space-y-6">
-        {/* Compact Status & Shared Profile Context Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4B5563] dark:text-slate-400">
-            <span className="font-mono font-bold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
-              {activeEntry.num}/09
-            </span>
-            <span className="font-semibold text-[#0B1628] dark:text-white">
-              {activeEntryText.label}
-            </span>
-            {isToolsUnlocked ? (
-              <>
-                <span aria-hidden="true">·</span>
+      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-6 lg:py-8 space-y-5">
+        {/* Toggleable 9-Tool Guided Map grouped cleanly into 3 Journey Pillars */}
+        {showAllToolsMap && (
+          <div
+            data-testid="all-tools-guided-map"
+            className="rounded-2xl border border-[#CBD5E1] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 sm:p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5E7EB] dark:border-[#1E2E47]">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#0F3D91] dark:text-[#E5C77B]">
+                  {pickLocale({
+                    'pt-BR': 'Mapa Completo · Ordem Sugerida',
+                    'es-CL': 'Mapa Completo · Orden Sugerido',
+                    'en-US': 'Complete Map · Suggested Order',
+                    'fr-FR': 'Plan Complet · Ordre Suggéré',
+                    'it-IT': 'Mappa Completa · Ordine Suggerito',
+                  })}
+                </p>
+                <h2 className="font-display text-lg font-bold text-[#0B1628] dark:text-white">
+                  {pickLocale({
+                    'pt-BR': 'Escolha em 1 clique a ferramenta que responde sua dúvida',
+                    'es-CL': 'Elige en 1 clic la herramienta que responde tu duda',
+                    'en-US': 'Pick the tool that answers your question in 1 click',
+                    'fr-FR': 'Choisissez en 1 clic l’outil adapté à votre question',
+                    'it-IT': 'Scegli in 1 clic lo strumento che risponde alla tua domanda',
+                  })}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllToolsMap(false)}
+                className="text-xs font-semibold text-[#475569] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white"
+              >
+                {pickLocale({
+                  'pt-BR': 'Fechar guia',
+                  'es-CL': 'Cerrar guía',
+                  'en-US': 'Close map',
+                  'fr-FR': 'Fermer',
+                  'it-IT': 'Chiudi',
+                })}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {TOOL_PILLARS.map((pillar) => {
+                const pillarText = getLocalizedPillarText(pillar, locale);
+                const pillarTools = getToolsByPillar(pillar.id);
+                return (
+                  <div
+                    key={pillar.id}
+                    className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#F8FAFC] dark:bg-[#10192A] p-4 space-y-3"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-mono font-bold text-[#0F3D91] dark:text-[#E5C77B]">
+                        ETAPA {pillar.order}
+                      </p>
+                      <h3 className="text-sm font-bold text-[#0B1628] dark:text-white">
+                        {pillarText.label}
+                      </h3>
+                      <p className="text-xs text-[#475569] dark:text-slate-400 leading-relaxed">
+                        {pillarText.summary}
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      {pillarTools.map((tool) => {
+                        const Icon = TOOL_ICON_MAP[tool.id];
+                        const isSelected = activeTool === tool.id;
+                        const toolText = getLocalizedToolText(tool, locale);
+                        return (
+                          <button
+                            key={tool.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectTool(tool.id);
+                              setShowAllToolsMap(false);
+                            }}
+                            className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                              isSelected
+                                ? 'bg-[#070E1C] dark:bg-[#1A2942] text-white border-[#0F3D91] dark:border-[#E5C77B]'
+                                : 'bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-slate-100 border-[#E5E7EB] dark:border-[#1E2E47] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 text-xs font-bold min-w-0">
+                                <Icon
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isSelected ? 'text-[#E5C77B]' : 'text-[#0F3D91] dark:text-[#60A5FA]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">
+                                  {tool.num}. {toolText.label}
+                                </span>
+                              </span>
+                              <span
+                                className={`font-mono text-[10px] shrink-0 tabular-nums ${
+                                  isSelected ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {tool.durationLabel}
+                              </span>
+                            </div>
+                            <p
+                              className={`text-[11px] mt-1 leading-snug ${
+                                isSelected ? 'text-slate-300' : 'text-[#475569] dark:text-slate-400'
+                              }`}
+                            >
+                              {tool.questionPt}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Plain-Language Tool Orientation Strip + Inline Shared Profile Controls */}
+        <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span className="font-mono font-bold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
+                  {pickLocale({
+                    'pt-BR': `Ferramenta ${activeEntry.num} de 09`,
+                    'es-CL': `Herramienta ${activeEntry.num} de 09`,
+                    'en-US': `Tool ${activeEntry.num} of 09`,
+                    'fr-FR': `Outil ${activeEntry.num} sur 09`,
+                    'it-IT': `Strumento ${activeEntry.num} di 09`,
+                  })}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {activeEntry.durationLabel}
+                </span>
+                {!isToolsUnlocked && !isResolvingAccess && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-[#E5C77B]">
+                      <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      {pickLocale({
+                        'pt-BR': 'Cadastro gratuito para liberar',
+                        'es-CL': 'Registro gratuito para habilitar',
+                        'en-US': 'Free registration required',
+                        'fr-FR': 'Inscription gratuite requise',
+                        'it-IT': 'Registrazione gratuita obbligatoria',
+                      })}
+                    </span>
+                  </>
+                )}
+              </div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1628] dark:text-white leading-snug">
+                {activeEntryText.label}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+                {activeEntry.outcomePt}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {activeRegistrant && (
+                <span
+                  data-testid="tools-registrant-status"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 mr-1"
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {activeRegistrant.nome.split(' ')[0]}
+                </span>
+              )}
+              {activeRegistrant && activeRegistrant.authMethod === 'form' && (
+                <button
+                  type="button"
+                  data-testid="tools-switch-registration-btn"
+                  onClick={handleSwitchRegistration}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-rose-400 dark:hover:border-rose-500/60 text-xs font-semibold text-[#4B5563] dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Trocar cadastro',
+                    'es-CL': 'Cambiar registro',
+                    'en-US': 'Switch registration',
+                    'fr-FR': 'Changer de compte',
+                    'it-IT': 'Cambia registrazione',
+                  })}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyToolShareLink}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#60A5FA] text-xs font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                {copiedToolLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    {pickLocale({
+                      'pt-BR': 'Link copiado',
+                      'es-CL': 'Enlace copiado',
+                      'en-US': 'Link copied',
+                      'fr-FR': 'Lien copié',
+                      'it-IT': 'Link copiato',
+                    })}
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+                    {pickLocale({
+                      'pt-BR': 'Copiar link',
+                      'es-CL': 'Compartir',
+                      'en-US': 'Copy link',
+                      'fr-FR': 'Copier lien',
+                      'it-IT': 'Copia link',
+                    })}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Inline Editable Quick Profile Bar — synchronizes all 9 tools automatically */}
+          {isToolsUnlocked && (
+            <div
+              data-testid="tools-quick-profile-bar"
+              className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-slate-400 shrink-0">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C77B]" aria-hidden="true" />
+                <span className="font-semibold text-[#0B1628] dark:text-slate-200">
+                  {pickLocale({
+                    'pt-BR': 'Seu perfil nas 9 ferramentas:',
+                    'es-CL': 'Tu perfil en las 9 herramientas:',
+                    'en-US': 'Your profile across all 9 tools:',
+                    'fr-FR': 'Votre profil sur les 9 outils :',
+                    'it-IT': 'Il tuo profilo sui 9 strumenti:',
+                  })}
+                </span>
                 <span
                   data-testid="tools-shared-profile-summary"
-                  className="font-mono text-[11px] text-[#334155] dark:text-slate-300 tabular-nums"
+                  className="hidden xl:inline font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums"
                 >
                   {syncedCity.shortName} · {sharedProfile.adults} ad.
                   {sharedProfile.dependents > 0 ? ` + ${sharedProfile.dependents} dep.` : ''} ·{' '}
                   {PLANNER_ROUTE_META[sharedProfile.route].label.replace('Residência Temporária ', '')} ·{' '}
                   {formatBrl(sharedProfile.monthlyIncomeBrl)}/mês
                 </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="text-[11px] font-medium">Cidade:</span>
+                  <select
+                    aria-label="Cidade padrão nas ferramentas"
+                    data-testid="quick-profile-city-select"
+                    value={sharedProfile.cityId}
+                    onChange={(e) =>
+                      handleUpdateSharedProfile({ cityId: e.target.value as ChileCityId })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-[#F8FAFC] dark:bg-[#111A2C] text-xs font-semibold text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                  >
+                    {CHILE_CITY_PROFILES.map((city) => (
+                      <option key={city.id} value={city.id}>
+                        {city.name} ({city.region})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="text-[11px] font-medium">Grupo:</span>
+                  <select
+                    aria-label="Perfil familiar nas ferramentas"
+                    data-testid="quick-profile-household-select"
+                    value={sharedProfile.household}
+                    onChange={(e) => {
+                      const hh = e.target.value as SimpleHouseholdProfile;
+                      handleUpdateSharedProfile({
+                        household: hh,
+                        adults: hh === 'solo' ? 1 : 2,
+                        dependents: hh === 'familia' ? Math.max(1, sharedProfile.dependents || 1) : 0,
+                      });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-[#F8FAFC] dark:bg-[#111A2C] text-xs font-semibold text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                  >
+                    <option value="solo">Sozinho(a)</option>
+                    <option value="casal">Casal (2 adultos)</option>
+                    <option value="familia">Família com filhos</option>
+                  </select>
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="text-[11px] font-medium">Renda/mês:</span>
+                  <select
+                    aria-label="Faixa de renda mensal nas ferramentas"
+                    data-testid="quick-profile-income-select"
+                    value={
+                      [6000, 9000, 12000, 18000, 25000, 35000].includes(sharedProfile.monthlyIncomeBrl)
+                        ? sharedProfile.monthlyIncomeBrl
+                        : 12000
+                    }
+                    onChange={(e) =>
+                      handleUpdateSharedProfile({ monthlyIncomeBrl: Number(e.target.value) })
+                    }
+                    className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-[#F8FAFC] dark:bg-[#111A2C] text-xs font-semibold font-mono tabular-nums text-[#0B1628] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
+                  >
+                    <option value={6000}>R$ 6.000</option>
+                    <option value={9000}>R$ 9.000</option>
+                    <option value={12000}>R$ 12.000</option>
+                    <option value={18000}>R$ 18.000</option>
+                    <option value={25000}>R$ 25.000</option>
+                    <option value={35000}>R$ 35.000</option>
+                  </select>
+                </label>
+
                 {isCustomProfile && (
                   <button
                     type="button"
                     onClick={handleResetSharedProfile}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:bg-slate-100 dark:hover:bg-[#162238] whitespace-nowrap transition-colors"
                   >
                     <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                    Resetar
+                    Padrão
                   </button>
                 )}
-              </>
-            ) : !isResolvingAccess ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-[#E5C77B]">
-                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  {pickLocale({
-                    'pt-BR': 'Cadastro gratuito obrigatório',
-                    'es-CL': 'Registro gratuito obligatorio',
-                    'en-US': 'Free registration required',
-                    'fr-FR': 'Inscription gratuite requise',
-                    'it-IT': 'Registrazione gratuita obbligatoria',
-                  })}
-                </span>
-              </>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {activeRegistrant && (
-              <span
-                data-testid="tools-registrant-status"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 mr-1"
-              >
-                <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                {activeRegistrant.nome.split(' ')[0]}
-              </span>
-            )}
-            {activeRegistrant && activeRegistrant.authMethod === 'form' && (
-              <button
-                type="button"
-                data-testid="tools-switch-registration-btn"
-                onClick={handleSwitchRegistration}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-rose-400 dark:hover:border-rose-500/60 text-xs font-semibold text-[#4B5563] dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                {pickLocale({
-                  'pt-BR': 'Trocar cadastro',
-                  'es-CL': 'Cambiar registro',
-                  'en-US': 'Switch registration',
-                  'fr-FR': 'Changer de compte',
-                  'it-IT': 'Cambia registrazione',
-                })}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleCopyToolShareLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#263652] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#60A5FA] text-xs font-semibold text-[#0B1628] dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
-            >
-              {copiedToolLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  {pickLocale({
-                    'pt-BR': 'Link copiado',
-                    'es-CL': 'Enlace copiado',
-                    'en-US': 'Link copied',
-                    'fr-FR': 'Lien copié',
-                    'it-IT': 'Link copiato',
-                  })}
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
-                  {pickLocale({
-                    'pt-BR': 'Copiar link',
-                    'es-CL': 'Compartir',
-                    'en-US': 'Copy link',
-                    'fr-FR': 'Copier lien',
-                    'it-IT': 'Copia link',
-                  })}
-                </>
-              )}
-            </button>
-          </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {isResolvingAccess ? (
