@@ -539,7 +539,7 @@ function getLocalSqliteStore() {
 import { Type } from "@google/genai";
 
 // server/sermigLegalService.ts
-var MAX_SERMIG_BATCH_SOURCES = 25;
+var MAX_SERMIG_BATCH_SOURCES = 40;
 var MAX_REDIRECT_HOPS = 3;
 function isPrivateOrDisallowedHost(hostname) {
   const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
@@ -1383,7 +1383,7 @@ function buildAiPublicRuntimeStatus(params) {
 
 // server/geminiWrapper.ts
 var DEFAULT_GEMINI_PRIMARY_MODEL = "gemini-4-hydrogen";
-var DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
+var DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 var MSG_AI_HIGH_DEMAND = "Rascunho estruturado pelas regras SERMIG/BCN enquanto a IA est\xE1 com alta demanda. Voc\xEA pode tentar novamente em instantes.";
 var MSG_AI_FALLBACK_UNSTABLE = "Rascunho estruturado pelas regras SERMIG/BCN em modo de fallback devido \xE0 instabilidade tempor\xE1ria na IA. Voc\xEA pode tentar novamente em instantes.";
 var MSG_AI_OTHER_ERROR = "N\xE3o foi poss\xEDvel gerar o rascunho agora. Seus dados foram mantidos.";
@@ -1533,13 +1533,12 @@ Responda EXCLUSIVAMENTE com um \xFAnico objeto JSON v\xE1lido em Portugu\xEAs (B
     clearTimeout(timer);
   }
 }
-var RETIRED_GEMINI_MODEL_RE = /^gemini-(?:1(?:\.\d+)?|2(?:\.\d+)?|pro|pro-vision)(?:-|$)/i;
+var RETIRED_GEMINI_MODEL_RE = /^gemini-(?:1(?:\.\d+)?|2(?:\.\d+)?|3\.1-flash-lite$|pro|pro-vision)(?:-|$)/i;
 function resolveGeminiModelFromEnv(raw, defaultModel) {
   if (typeof raw !== "string") return defaultModel;
   const cleaned = raw.trim().replace(/^(['"])(.*)\1$/, "$2").trim().replace(/^models\//i, "");
   if (!cleaned) return defaultModel;
   if (/^\d+$/.test(cleaned) || /^(true|false|null|undefined|none)$/i.test(cleaned) || !/^[a-zA-Z][a-zA-Z0-9._-]{2,79}$/.test(cleaned) || /^MY_/i.test(cleaned) || RETIRED_GEMINI_MODEL_RE.test(cleaned)) {
-    console.warn(`[Gemini] Valor inv\xE1lido ou obsoleto para modelo ("${cleaned}"); usando padr\xE3o "${defaultModel}".`);
     return defaultModel;
   }
   return cleaned;
@@ -1576,7 +1575,6 @@ function resolveBoundedIntEnv(raw, defaultValue, min, max, envName) {
   if (!trimmed) return defaultValue;
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < min || parsed > max) {
-    console.warn(`[Gemini] Valor inv\xE1lido para ${envName} ("${trimmed}"); usando padr\xE3o ${defaultValue}.`);
     return defaultValue;
   }
   return parsed;
@@ -3768,16 +3766,19 @@ async function dispatchProcessPushNotification(input) {
 // src/utils/dateUtils.ts
 function parseFlexibleDate(str) {
   if (!str) return null;
-  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str.trim());
+  const trimmed = str.trim();
+  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
   if (brMatch) {
     const [, dd, mm, yyyy] = brMatch;
-    return /* @__PURE__ */ new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
+    const d = /* @__PURE__ */ new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str.trim());
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
   if (isoDateOnly) {
-    return /* @__PURE__ */ new Date(`${str.trim()}T12:00:00-03:00`);
+    const d = /* @__PURE__ */ new Date(`${trimmed}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
   }
-  const parsed = new Date(str);
+  const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 function formatDateBR(input) {
@@ -4942,6 +4943,449 @@ var EmailReminderScheduler = class {
   }
 };
 
+// server/economicIndicatorsService.ts
+var CHILE_IMM_2026_CLP = 539e3;
+var BRASIL_SALARIO_MINIMO_2026_BRL = 1621;
+var FALLBACK_CHILE_INDICATORS = {
+  brlToClp: 180.05,
+  clpToBrl: Number((1 / 180.05).toFixed(6)),
+  clp1000ToBrl: Number((1e3 / 180.05).toFixed(2)),
+  ufClp: 41534,
+  utmClp: 72802,
+  usdClp: 1023,
+  usdBrl: 5.76,
+  eurClp: 1111,
+  eurBrl: 6.2,
+  ipcPct: -0.2,
+  tpmPct: 4.5,
+  immClp: CHILE_IMM_2026_CLP,
+  salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
+  changePct: null,
+  provider: "Refer\xEAncia base dez/2026",
+  isLive: false,
+  sources: ["Refer\xEAncia base dez/2026"],
+  marketDate: null,
+  ufDate: null,
+  utmDate: null
+};
+var chileIndicatorsCache = null;
+var lastForcedIndicatorRefreshMs = 0;
+var INDICATORS_CACHE_TTL_MS = 10 * 60 * 1e3;
+var INDICATORS_REFRESH_COOLDOWN_MS = 15 * 1e3;
+function isValidNumberInRange(val, min, max) {
+  return typeof val === "number" && Number.isFinite(val) && val >= min && val <= max;
+}
+function parseNumericStringInRange(val, min, max) {
+  const num = typeof val === "number" ? val : typeof val === "string" ? Number(val.replace(",", ".").trim()) : NaN;
+  return isValidNumberInRange(num, min, max) ? num : null;
+}
+async function fetchJsonWithTimeout(url, fetchImpl, timeoutMs = 4500) {
+  try {
+    const resp = await fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}
+function pickMidQuote(item, min, max) {
+  if (!item) return null;
+  const compra = isValidNumberInRange(item.compra, min, max) ? item.compra : null;
+  const venta = isValidNumberInRange(item.venta, min, max) ? item.venta : null;
+  if (compra !== null && venta !== null) return (compra + venta) / 2;
+  return venta ?? compra ?? (isValidNumberInRange(item.ultimoCierre, min, max) ? item.ultimoCierre : null);
+}
+async function loadLiveChileEconomicIndicators(fetchImpl = fetch) {
+  const [mindicadorFeed, dolarAllFeed, awesomeFeed, brlFeed] = await Promise.all([
+    fetchJsonWithTimeout("https://mindicador.cl/api", fetchImpl, 4500),
+    fetchJsonWithTimeout(
+      "https://cl.dolarapi.com/v1/cotizaciones",
+      fetchImpl,
+      4500
+    ),
+    fetchJsonWithTimeout(
+      "https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL,EUR-BRL",
+      fetchImpl,
+      4500
+    ),
+    fetchJsonWithTimeout(
+      "https://open.er-api.com/v6/latest/BRL",
+      fetchImpl,
+      4500
+    )
+  ]);
+  let brlToClp = FALLBACK_CHILE_INDICATORS.brlToClp;
+  let ufClp = FALLBACK_CHILE_INDICATORS.ufClp;
+  let utmClp = FALLBACK_CHILE_INDICATORS.utmClp;
+  let usdClp = FALLBACK_CHILE_INDICATORS.usdClp;
+  let usdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
+  let eurClp = FALLBACK_CHILE_INDICATORS.eurClp;
+  let eurBrl = FALLBACK_CHILE_INDICATORS.eurBrl;
+  let ipcPct = FALLBACK_CHILE_INDICATORS.ipcPct;
+  let tpmPct = FALLBACK_CHILE_INDICATORS.tpmPct;
+  let changePct = null;
+  let provider = FALLBACK_CHILE_INDICATORS.provider;
+  const sources = [];
+  let marketDate = null;
+  let ufDate = null;
+  let utmDate = null;
+  let fxLive = false;
+  let ufLive = false;
+  let usdClpLive = false;
+  let eurClpLive = false;
+  let usdBrlLive = false;
+  let eurBrlLive = false;
+  let liveHits = 0;
+  const dolarByCode = /* @__PURE__ */ new Map();
+  if (Array.isArray(dolarAllFeed)) {
+    for (const item of dolarAllFeed) {
+      if (item && typeof item.moneda === "string") {
+        dolarByCode.set(item.moneda.toUpperCase(), item);
+      }
+    }
+  }
+  if (mindicadorFeed && typeof mindicadorFeed === "object") {
+    let mindicadorUsed = false;
+    const officialUf = parseNumericStringInRange(mindicadorFeed.uf?.valor, 25e3, 9e4);
+    if (officialUf !== null) {
+      ufClp = Math.round(officialUf);
+      ufLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+      if (typeof mindicadorFeed.uf?.fecha === "string") {
+        ufDate = mindicadorFeed.uf.fecha;
+      }
+    }
+    const officialUtm = parseNumericStringInRange(mindicadorFeed.utm?.valor, 45e3, 15e4);
+    if (officialUtm !== null) {
+      utmClp = Math.round(officialUtm);
+      mindicadorUsed = true;
+      liveHits += 1;
+      if (typeof mindicadorFeed.utm?.fecha === "string") {
+        utmDate = mindicadorFeed.utm.fecha;
+      }
+    }
+    const officialDolar = parseNumericStringInRange(mindicadorFeed.dolar?.valor, 400, 2e3);
+    if (officialDolar !== null) {
+      usdClp = Math.round(officialDolar);
+      usdClpLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+    }
+    const officialEuro = parseNumericStringInRange(mindicadorFeed.euro?.valor, 500, 2500);
+    if (officialEuro !== null) {
+      eurClp = Math.round(officialEuro);
+      eurClpLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+    }
+    const officialIpc = parseNumericStringInRange(mindicadorFeed.ipc?.valor, -10, 25);
+    if (officialIpc !== null) {
+      ipcPct = Number(officialIpc.toFixed(2));
+      mindicadorUsed = true;
+    }
+    const officialTpm = parseNumericStringInRange(mindicadorFeed.tpm?.valor, 0, 25);
+    if (officialTpm !== null) {
+      tpmPct = Number(officialTpm.toFixed(2));
+      mindicadorUsed = true;
+    }
+    if (mindicadorUsed) {
+      sources.push("Banco Central de Chile (Mindicador.cl)");
+      if (!marketDate && typeof mindicadorFeed.fecha === "string") {
+        marketDate = mindicadorFeed.fecha;
+      }
+    }
+  }
+  const awesomeBid = parseNumericStringInRange(awesomeFeed?.BRLCLP?.bid, 50, 500);
+  const awesomeAsk = parseNumericStringInRange(awesomeFeed?.BRLCLP?.ask, 50, 500);
+  const awesomeBrlClp = awesomeBid !== null && awesomeAsk !== null ? (awesomeBid + awesomeAsk) / 2 : awesomeBid ?? awesomeAsk;
+  if (awesomeBrlClp !== null) {
+    brlToClp = Number(awesomeBrlClp.toFixed(2));
+    fxLive = true;
+    liveHits += 1;
+    provider = "AwesomeAPI (Mercado Comercial)";
+    sources.push("AwesomeAPI (BRL/CLP)");
+    const pct = parseNumericStringInRange(awesomeFeed?.BRLCLP?.pctChange, -50, 50);
+    if (pct !== null) {
+      changePct = Number(pct.toFixed(2));
+    }
+    if (awesomeFeed?.BRLCLP?.create_date) {
+      marketDate = awesomeFeed.BRLCLP.create_date;
+    }
+  }
+  const awesomeUsdBrl = parseNumericStringInRange(awesomeFeed?.USDBRL?.bid, 2, 12);
+  if (awesomeUsdBrl !== null) {
+    usdBrl = Number(awesomeUsdBrl.toFixed(2));
+    usdBrlLive = true;
+  }
+  const awesomeEurBrl = parseNumericStringInRange(awesomeFeed?.EURBRL?.bid, 2.5, 15);
+  if (awesomeEurBrl !== null) {
+    eurBrl = Number(awesomeEurBrl.toFixed(2));
+    eurBrlLive = true;
+  }
+  const dolarBrl = dolarByCode.get("BRL");
+  const dolarBrlMid = pickMidQuote(dolarBrl, 50, 500);
+  if (dolarBrlMid !== null) {
+    if (!fxLive) {
+      brlToClp = Number(dolarBrlMid.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "DolarAPI Chile (Mercado CLP)";
+      sources.push("DolarAPI Chile (BRL/CLP)");
+      if (dolarBrl?.fechaActualizacion) {
+        marketDate = dolarBrl.fechaActualizacion;
+      }
+    }
+    if (changePct === null && isValidNumberInRange(dolarBrl?.ultimoCierre, 50, 500) && dolarBrl.ultimoCierre > 0) {
+      const computedPct = (dolarBrlMid - dolarBrl.ultimoCierre) / dolarBrl.ultimoCierre * 100;
+      if (isValidNumberInRange(computedPct, -50, 50)) {
+        changePct = Number(computedPct.toFixed(2));
+      }
+    }
+  }
+  const dolarUsd = dolarByCode.get("USD");
+  const dolarUsdMid = pickMidQuote(dolarUsd, 400, 2e3);
+  if (dolarUsdMid !== null) {
+    usdClp = Math.round(dolarUsdMid);
+    usdClpLive = true;
+    liveHits += 1;
+    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
+      sources.push("DolarAPI Chile");
+    }
+    if (!marketDate && dolarUsd?.fechaActualizacion) {
+      marketDate = dolarUsd.fechaActualizacion;
+    }
+  }
+  const dolarEur = dolarByCode.get("EUR");
+  const dolarEurMid = pickMidQuote(dolarEur, 500, 2500);
+  if (!eurClpLive && dolarEurMid !== null) {
+    eurClp = Math.round(dolarEurMid);
+    eurClpLive = true;
+    liveHits += 1;
+    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
+      sources.push("DolarAPI Chile");
+    }
+  }
+  if (brlFeed?.result === "success" && brlFeed.rates) {
+    const rawBrlClp = brlFeed.rates.CLP;
+    const rawBrlUsd = brlFeed.rates.USD;
+    const rawBrlEur = brlFeed.rates.EUR;
+    if (!fxLive && isValidNumberInRange(rawBrlClp, 50, 500)) {
+      brlToClp = Number(rawBrlClp.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "ExchangeRate API (Open ER)";
+      sources.push("ExchangeRate API (BRL/CLP)");
+    }
+    if (!usdBrlLive && isValidNumberInRange(rawBrlUsd, 0.05, 1) && isValidNumberInRange(1 / rawBrlUsd, 2, 12)) {
+      usdBrl = Number((1 / rawBrlUsd).toFixed(2));
+      usdBrlLive = true;
+    }
+    if (!eurBrlLive && isValidNumberInRange(rawBrlEur, 0.04, 1) && isValidNumberInRange(1 / rawBrlEur, 2.5, 15)) {
+      eurBrl = Number((1 / rawBrlEur).toFixed(2));
+      eurBrlLive = true;
+    }
+    if (!marketDate && brlFeed.time_last_update_utc) {
+      marketDate = brlFeed.time_last_update_utc;
+    }
+  }
+  if (!ufLive) {
+    const clfFeed = await fetchJsonWithTimeout(
+      "https://open.er-api.com/v6/latest/CLF",
+      fetchImpl,
+      4e3
+    );
+    const rawUfClp = clfFeed?.result === "success" ? clfFeed.rates?.CLP : void 0;
+    if (isValidNumberInRange(rawUfClp, 25e3, 9e4)) {
+      ufClp = Math.round(rawUfClp);
+      ufLive = true;
+      liveHits += 1;
+      sources.push("Open ER (CLF/CLP)");
+    }
+  }
+  if (!fxLive) {
+    const fawazFeed = await fetchJsonWithTimeout(
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json",
+      fetchImpl,
+      4e3
+    );
+    const rawFawazClp = fawazFeed?.brl?.clp;
+    if (isValidNumberInRange(rawFawazClp, 50, 500)) {
+      brlToClp = Number(rawFawazClp.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "Currency API (CDN P\xFAblico)";
+      sources.push("Currency API (BRL/CLP)");
+      if (!marketDate && fawazFeed?.date) {
+        marketDate = fawazFeed.date;
+      }
+    }
+  }
+  if (!usdBrlLive && fxLive && usdClpLive && isValidNumberInRange(usdClp / brlToClp, 2, 12)) {
+    usdBrl = Number((usdClp / brlToClp).toFixed(2));
+  }
+  if (!eurBrlLive && fxLive && eurClpLive && isValidNumberInRange(eurClp / brlToClp, 2.5, 15)) {
+    eurBrl = Number((eurClp / brlToClp).toFixed(2));
+  }
+  if (!usdClpLive && fxLive && usdBrlLive && isValidNumberInRange(usdBrl * brlToClp, 400, 2e3)) {
+    usdClp = Math.round(usdBrl * brlToClp);
+  }
+  if (!eurClpLive && fxLive && eurBrlLive && isValidNumberInRange(eurBrl * brlToClp, 500, 2500)) {
+    eurClp = Math.round(eurBrl * brlToClp);
+  }
+  if (liveHits === 0 && chileIndicatorsCache?.data.isLive) {
+    return chileIndicatorsCache.data;
+  }
+  const clpToBrl = Number((1 / brlToClp).toFixed(6));
+  const clp1000ToBrl = Number((1e3 / brlToClp).toFixed(2));
+  return {
+    brlToClp,
+    clpToBrl,
+    clp1000ToBrl,
+    ufClp,
+    utmClp,
+    usdClp,
+    usdBrl,
+    eurClp,
+    eurBrl,
+    ipcPct,
+    tpmPct,
+    immClp: CHILE_IMM_2026_CLP,
+    salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
+    changePct,
+    provider: liveHits > 0 ? provider : FALLBACK_CHILE_INDICATORS.provider,
+    isLive: liveHits > 0,
+    sources: liveHits > 0 ? sources : FALLBACK_CHILE_INDICATORS.sources,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    marketDate,
+    ufDate,
+    utmDate
+  };
+}
+async function resolveChileEconomicIndicators(wantsRefresh, fetchImpl = fetch) {
+  const now = Date.now();
+  if (chileIndicatorsCache && !wantsRefresh && now - chileIndicatorsCache.fetchedAtMs < INDICATORS_CACHE_TTL_MS) {
+    return chileIndicatorsCache.data;
+  }
+  if (wantsRefresh && chileIndicatorsCache && now - lastForcedIndicatorRefreshMs < INDICATORS_REFRESH_COOLDOWN_MS) {
+    return chileIndicatorsCache.data;
+  }
+  if (wantsRefresh) {
+    lastForcedIndicatorRefreshMs = now;
+  }
+  const data = await loadLiveChileEconomicIndicators(fetchImpl);
+  chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
+  return data;
+}
+
+// server/sermigPhotoCutoutService.ts
+import sharp from "sharp";
+var cachedRemoveBackground = null;
+async function loadRemoveBackground() {
+  if (cachedRemoveBackground) return cachedRemoveBackground;
+  const mod = await import("@imgly/background-removal-node");
+  const fn = mod.removeBackground || mod.default;
+  if (typeof fn !== "function") {
+    throw new Error("Motor de recorte de est\xFAdio indispon\xEDvel neste servidor.");
+  }
+  cachedRemoveBackground = fn;
+  return fn;
+}
+var MAX_INPUT_BYTES = 6 * 1024 * 1024;
+var INFERENCE_TIMEOUT_MS = 25e3;
+var inferenceQueue = Promise.resolve();
+function runSerialized(task) {
+  const next = inferenceQueue.then(task, task);
+  inferenceQueue = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
+function clampDim(value, fallback) {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : fallback;
+  return Math.max(64, Math.min(1200, n));
+}
+function decodeBase64Image(raw) {
+  const trimmed = raw.trim();
+  const commaIdx = trimmed.indexOf(",");
+  const base64Payload = trimmed.startsWith("data:") && commaIdx >= 0 ? trimmed.slice(commaIdx + 1) : trimmed;
+  if (!base64Payload || base64Payload.length > Math.ceil(MAX_INPUT_BYTES * 4 / 3) + 128) {
+    throw new Error("Imagem inv\xE1lida ou acima do limite permitido (6 MB).");
+  }
+  const buf = Buffer.from(base64Payload, "base64");
+  if (buf.byteLength < 64 || buf.byteLength > MAX_INPUT_BYTES) {
+    throw new Error("Tamanho da imagem inv\xE1lido para recorte de fundo.");
+  }
+  return buf;
+}
+async function withTimeout(promise, ms, label) {
+  let timer = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(label)), ms);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function generateStudioPortraitAlphaMask(input) {
+  const startedAt = Date.now();
+  const targetWidth = clampDim(input.targetWidth, 600);
+  const targetHeight = clampDim(input.targetHeight, 750);
+  const rawBuffer = decodeBase64Image(input.imageBase64);
+  const normalizedBuffer = await sharp(rawBuffer).rotate().resize(targetWidth, targetHeight, { fit: "fill" }).flatten({ background: { r: 255, g: 255, b: 255 } }).jpeg({ quality: 92 }).toBuffer();
+  return runSerialized(async () => {
+    const removeBackground = await loadRemoveBackground();
+    const inputBlob = new Blob([new Uint8Array(normalizedBuffer)], { type: "image/jpeg" });
+    const matteBlob = await withTimeout(
+      removeBackground(inputBlob, {
+        model: "small",
+        output: {
+          format: "image/png"
+        }
+      }),
+      INFERENCE_TIMEOUT_MS,
+      "Tempo limite excedido ao recortar o fundo da fotografia."
+    );
+    const matteArrayBuf = await matteBlob.arrayBuffer();
+    const matteBuf = Buffer.from(matteArrayBuf);
+    const { data: alphaRaw, info } = await sharp(matteBuf).resize(targetWidth, targetHeight, { fit: "fill" }).ensureAlpha().extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+    let fgPixels = 0;
+    for (let i = 0; i < alphaRaw.length; i++) {
+      if (alphaRaw[i] >= 128) fgPixels++;
+    }
+    const subjectRatio = alphaRaw.length > 0 ? fgPixels / alphaRaw.length : 0;
+    if (subjectRatio < 0.04 || subjectRatio > 0.97) {
+      throw new Error(
+        `N\xE3o foi poss\xEDvel identificar um retrato n\xEDtido na imagem (cobertura=${(subjectRatio * 100).toFixed(1)}%).`
+      );
+    }
+    const alphaPngBuf = await sharp(alphaRaw, {
+      raw: {
+        width: info.width,
+        height: info.height,
+        channels: 1
+      }
+    }).png({ compressionLevel: 9 }).toBuffer();
+    return {
+      alphaMaskDataUrl: `data:image/png;base64,${alphaPngBuf.toString("base64")}`,
+      width: info.width,
+      height: info.height,
+      subjectRatio,
+      engine: "studio_isnet_server",
+      durationMs: Date.now() - startedAt
+    };
+  });
+}
+
 // server/imagePreprocessor.ts
 import fs4 from "node:fs";
 import path4 from "node:path";
@@ -5000,14 +5444,14 @@ async function preprocessUploadedImageToWebp(params) {
   let mobileFilename;
   let mobileOutputPath;
   try {
-    const sharp = await getSharp();
-    const probe = sharp(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS });
+    const sharp2 = await getSharp();
+    const probe = sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS });
     const meta = await probe.metadata();
     const allowedFormats = /* @__PURE__ */ new Set(["jpeg", "png", "webp"]);
     if (!meta.format || !allowedFormats.has(meta.format)) {
       throw new Error("O conte\xFAdo do arquivo n\xE3o corresponde a uma imagem v\xE1lida (JPG, PNG ou WebP).");
     }
-    const desktopInfo = await sharp(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
+    const desktopInfo = await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
       width: maxWidth,
       withoutEnlargement: true,
       fit: "inside"
@@ -5020,7 +5464,7 @@ async function preprocessUploadedImageToWebp(params) {
     if (desktopInfo.width > mobileWidth) {
       mobileFilename = `${baseName}-640w.webp`;
       mobileOutputPath = assertPathInsideBaseDir(path4.join(uploadDir, mobileFilename), uploadDir);
-      await sharp(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
+      await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
         width: mobileWidth,
         withoutEnlargement: true,
         fit: "inside"
@@ -7919,7 +8363,13 @@ var CHILE_REGION_PRESETS = [
   "Regi\xF3n de Valpara\xEDso (Vi\xF1a del Mar, Conc\xF3n, Valpara\xEDso)",
   "Regi\xF3n del Biob\xEDo (Concepci\xF3n, San Pedro de la Paz)",
   "Regi\xF3n de Coquimbo (La Serena, Coquimbo)",
-  "Regi\xF3n de Los R\xEDos (Valdivia)"
+  "Regi\xF3n de Los R\xEDos (Valdivia)",
+  "Regi\xF3n de Antofagasta (Antofagasta, Calama)",
+  "Regi\xF3n de Tarapac\xE1 (Iquique)",
+  "Regi\xF3n de O'Higgins (Rancagua, Machal\xED)",
+  "Regi\xF3n del Maule (Talca, Curic\xF3)",
+  "Regi\xF3n de Magallanes (Punta Arenas)",
+  "Todo o Chile (Principais Cidades)"
 ];
 var CHILE_NICHE_PRESETS = [
   "Corredoras de Propiedades",
@@ -7928,7 +8378,12 @@ var CHILE_NICHE_PRESETS = [
   "Relocation y Asesor\xEDa a Extranjeros",
   "Seguros de Salud y Viaje",
   "Reclutamiento y Selecci\xF3n (RR.HH.)",
-  "Estudios Jur\xEDdicos"
+  "Estudios Jur\xEDdicos",
+  "Traducciones Juramentadas y Notar\xEDas",
+  "Colegios Internacionales e Idiomas",
+  "Agencias de Turismo y Hospitalidad",
+  "Arquitectura y Construcci\xF3n",
+  "Salud y Cl\xEDnicas Privadas"
 ];
 var BLOCKED_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
   "example.com",
@@ -8091,37 +8546,62 @@ var B2B_CAMPAIGN_PLAYBOOKS = [
   {
     id: "sul_imobiliario",
     titulo: "Sul do Chile \xB7 Imobili\xE1rias & Relocation",
-    resumo: "Corredoras em Villarrica/Puc\xF3n e Puerto Varas + gest\xE3o imobili\xE1ria",
+    resumo: "Corredoras em Villarrica/Puc\xF3n, Puerto Varas e Valdivia + gest\xE3o imobili\xE1ria",
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 }
+      { regiao: CHILE_REGION_PRESETS[0], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[6], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 }
     ]
   },
   {
     id: "santiago_corporativo",
-    titulo: "Santiago \xB7 Contabilidade SpA & Jur\xEDdico",
-    resumo: "Escrit\xF3rios cont\xE1beis e jur\xEDdicos para investidores e empresas",
+    titulo: "Santiago \xB7 Contabilidade SpA, Jur\xEDdico & Relocation",
+    resumo: "Escrit\xF3rios cont\xE1beis, jur\xEDdicos e assessoria corporativa para investidores",
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 5 }
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[2], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[6], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[3], quantidade: 8 }
     ]
   },
   {
     id: "litoral_relocation",
-    titulo: "Vi\xF1a del Mar & Valpara\xEDso \xB7 Moradia & Sa\xFAde",
-    resumo: "Imobili\xE1rias e corretoras de seguros de sa\xFAde no litoral central",
+    titulo: "Vi\xF1a del Mar, Valpara\xEDso & La Serena \xB7 Moradia & Sa\xFAde",
+    resumo: "Imobili\xE1rias e corretoras de seguros no litoral central e norte chico",
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 4 }
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[4], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[5], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 }
     ]
   },
   {
     id: "talento_rh",
-    titulo: "Talento & Carreira \xB7 Recrutamento no Chile",
-    resumo: "Consultorias de RR.HH. em Santiago e Concepci\xF3n para profissionais brasileiros",
+    titulo: "Talento & Carreira \xB7 RR.HH. & Educa\xE7\xE3o no Chile",
+    resumo: "Consultorias de RR.HH. em Santiago, Concepci\xF3n e Vi\xF1a del Mar + idiomas",
     etapas: [
-      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 5 },
-      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 4 }
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[5], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[5], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[8], quantidade: 8 }
+    ]
+  },
+  {
+    id: "norte_mineracao_empresas",
+    titulo: "Norte Grande \xB7 Antofagasta & Iquique B2B",
+    resumo: "Corredoras, contabilidade e assessoria jur\xEDdica nos polos de minera\xE7\xE3o e com\xE9rcio",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[7], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[7], nicho: CHILE_NICHE_PRESETS[2], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[8], nicho: CHILE_NICHE_PRESETS[6], quantidade: 8 }
+    ]
+  },
+  {
+    id: "chile_completo_imobiliario",
+    titulo: "Varredura Nacional \xB7 Imobili\xE1rias em 4 Polos do Chile",
+    resumo: "Capta\xE7\xE3o em escala nas 4 maiores regi\xF5es procuradas por brasileiros no Chile",
+    etapas: [
+      { regiao: CHILE_REGION_PRESETS[2], nicho: CHILE_NICHE_PRESETS[0], quantidade: 10 },
+      { regiao: CHILE_REGION_PRESETS[3], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[4], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 },
+      { regiao: CHILE_REGION_PRESETS[1], nicho: CHILE_NICHE_PRESETS[0], quantidade: 8 }
     ]
   }
 ];
@@ -8153,13 +8633,41 @@ function buildB2BDraftByStage(input) {
   if (input.stage === "followup_2") return buildSpanishFollowUp2B2BEmail(input);
   return buildStandardSpanishB2BEmail(input);
 }
+var FREE_WEBMAIL_DOMAINS = /* @__PURE__ */ new Set([
+  "gmail.com",
+  "googlemail.com",
+  "hotmail.com",
+  "hotmail.cl",
+  "outlook.com",
+  "outlook.cl",
+  "live.com",
+  "live.cl",
+  "yahoo.com",
+  "yahoo.es",
+  "yahoo.com.br",
+  "icloud.com",
+  "me.com",
+  "proton.me",
+  "protonmail.com",
+  "aol.com"
+]);
+function getProspectEmailDomain(email) {
+  const norm = normalizeProspectEmail(email);
+  const atIdx = norm.indexOf("@");
+  return atIdx > 0 ? norm.slice(atIdx + 1) : "";
+}
+function isCorporateEmailDomain(email) {
+  const domain = getProspectEmailDomain(email);
+  if (!domain) return false;
+  return !FREE_WEBMAIL_DOMAINS.has(domain);
+}
 
 // server/freeChileB2BSearch.ts
 import dns from "node:dns/promises";
 import net from "node:net";
 var REQUEST_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 var OSM_UA = "DMIntegraChile-B2B-Prospection/1.0 (+https://dmintegrachile.vercel.app)";
-var MAX_HTML_BYTES = 26e4;
+var MAX_HTML_BYTES = 28e4;
 var BLOCKED_DIRECTORY_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
   "gurusoluciones.com",
   "amarillas.cl",
@@ -8174,16 +8682,26 @@ var BLOCKED_DIRECTORY_EMAIL_DOMAINS = /* @__PURE__ */ new Set([
   "facebook.com",
   "instagram.com",
   "whatsapp.com",
-  "cloudflare.com"
+  "cloudflare.com",
+  "sentry.io",
+  "wixpress.com",
+  "squarespace.com",
+  "wordpress.org",
+  "wordpress.com",
+  "godaddy.com"
 ]);
+var GLOBAL_SPONSORED_NOISE_RE = /\b(bicielectric|outlet\b|hielos\b|ambulancia|andamios|ferreteria|pizzeria|sushi\b|hamburgues|veterinari|peluqueri|barberi|cerrajeri|vulcaniz|repuestos?\s+auto|lubricentro|lavado\s+de\s+autos|cabanas?\s+turist|hostal\b|motel\b|botilleri|panaderi|carniceri|floreri|funerari|mudanzas?\s+de\s+escombros|gruas?\s+horquilla)\b/i;
 function normalizeText(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+function stripAccentsForChileApi(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\s-]/g, " ").replace(/\s+/g, " ").trim();
 }
 function slugifyEs(value) {
   return normalizeText(value).replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 function decodeHtmlEntities(raw) {
-  return raw.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_m, code) => String.fromCharCode(Number(code) || 32)).replace(/\s+/g, " ").trim();
+  return raw.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&#64;/g, "@").replace(/&#x40;/gi, "@").replace(/&#46;/g, ".").replace(/&#(\d+);/g, (_m, code) => String.fromCharCode(Number(code) || 32)).replace(/\s+/g, " ").trim();
 }
 function isPrivateOrReservedIp(ip) {
   const clean = ip.trim().toLowerCase();
@@ -8282,90 +8800,270 @@ async function fetchTextWithLimits(url, options = {}) {
 }
 function resolveNicheProfile(nicho) {
   const norm = normalizeText(nicho);
-  if (/propiedad|inmobiliari|corredor.*prop|bienes raices|real estate/.test(norm)) {
+  if (/propiedad|inmobiliari|corredor.*prop|bienes raices|real estate|arriendo/.test(norm)) {
     return {
-      amarillasTerms: ["propiedades", "corredora-de-propiedades", "inmobiliaria"],
+      amarillasSearchWords: [
+        "corredores de propiedades",
+        "gestion inmobiliaria",
+        "inmobiliarias",
+        "propiedades"
+      ],
+      amarillasTerms: ["corredores-de-propiedades", "propiedades", "inmobiliaria"],
       relevanceKeywords: [
         "propiedad",
         "inmobiliari",
         "corredor",
+        "corretaje",
         "broker",
         "bienes raices",
         "arriendo",
         "gestion inmobiliaria",
         "real estate",
-        "parcela"
+        "parcela",
+        "casa",
+        "hogar",
+        "terreno"
       ],
       osmOffices: ["estate_agent", "property_management"],
-      osmShops: ["estate_agent"]
+      osmShops: ["estate_agent"],
+      osmAmenities: []
     };
   }
-  if (/contab|tribut|contador|impuest|audit|finanz/.test(norm)) {
+  if (/contab|tribut|contador|impuest|audit|finanz|spa\b|creacion de empresas/.test(norm)) {
     return {
+      amarillasSearchWords: [
+        "contadores",
+        "contabilidad",
+        "asesoria tributaria",
+        "auditoria",
+        "asesoria contable"
+      ],
       amarillasTerms: ["contadores", "contabilidad", "asesoria-tributaria"],
-      relevanceKeywords: ["contab", "contador", "tribut", "auditor", "impuest", "sii", "finanz", "asesoria"],
+      relevanceKeywords: [
+        "contab",
+        "contador",
+        "tribut",
+        "auditor",
+        "impuest",
+        "sii",
+        "finanz",
+        "asesoria",
+        "consultor",
+        "pyme",
+        "empresa"
+      ],
       osmOffices: ["accountant", "tax_advisor", "financial"],
-      osmShops: []
+      osmShops: [],
+      osmAmenities: []
     };
   }
-  if (/relocat|movilidad|reubic|expatriad|mudanz/.test(norm)) {
+  if (/reclut|seleccion|rr\.?\s*hh|recursos humanos|talento|headhunt|empleo|outsourcing/.test(norm)) {
     return {
-      amarillasTerms: ["relocation", "mudanzas-internacionales", "asesoria-migratoria"],
-      relevanceKeywords: ["relocation", "movilidad", "mobility", "expatriad", "reubic", "mudanza", "internacional"],
-      osmOffices: ["consulting", "company", "travel_agency"],
-      osmShops: []
+      amarillasSearchWords: [
+        "seleccion de personal",
+        "recursos humanos",
+        "consultoras",
+        "outsourcing",
+        "asesoria laboral"
+      ],
+      amarillasTerms: ["seleccion-de-personal", "recursos-humanos", "consultoras"],
+      relevanceKeywords: [
+        "reclut",
+        "seleccion",
+        "personal",
+        "recursos humanos",
+        "rrhh",
+        "talento",
+        "consultor",
+        "gestion",
+        "outsourcing",
+        "laboral",
+        "capital humano",
+        "hays",
+        "manpower",
+        "adecco",
+        "randstad"
+      ],
+      osmOffices: ["employment_agency", "consulting", "company"],
+      osmShops: [],
+      osmAmenities: []
     };
   }
-  if (/segur|isapre|salud/.test(norm)) {
+  if (/relocat|movilidad|reubic|expatriad|extranjer|mudanz/.test(norm)) {
     return {
-      amarillasTerms: ["corredores-de-seguros", "seguros"],
-      relevanceKeywords: ["segur", "poliza", "corredor", "isapre", "salud", "asegurad"],
+      amarillasSearchWords: [
+        "mudanzas internacionales",
+        "asesoria empresas",
+        "asesoria legal",
+        "traductores",
+        "corredores de propiedades"
+      ],
+      amarillasTerms: ["mudanzas-internacionales", "asesoria-empresas", "traductores"],
+      relevanceKeywords: [
+        "relocation",
+        "movilidad",
+        "mobility",
+        "expatriad",
+        "extranjer",
+        "reubic",
+        "mudanza",
+        "internacional",
+        "asesoria",
+        "consultor",
+        "propiedad",
+        "abogad",
+        "traduc"
+      ],
+      osmOffices: ["consulting", "company", "travel_agency", "estate_agent"],
+      osmShops: [],
+      osmAmenities: []
+    };
+  }
+  if (/segur|isapre|salud|poliza|viaje/.test(norm) && !/clinica|medic|dental|odont/.test(norm)) {
+    return {
+      amarillasSearchWords: [
+        "corredores de seguros",
+        "seguros",
+        "isapres",
+        "seguros generales"
+      ],
+      amarillasTerms: ["corredores-de-seguros", "seguros", "isapres"],
+      relevanceKeywords: [
+        "segur",
+        "poliza",
+        "corredor",
+        "broker",
+        "isapre",
+        "salud",
+        "asegurad",
+        "prevision",
+        "vida",
+        "asistencia"
+      ],
       osmOffices: ["insurance"],
-      osmShops: []
+      osmShops: [],
+      osmAmenities: []
     };
   }
-  if (/abogad|jurid|legal|notari|estudio/.test(norm)) {
+  if (/abogad|jurid|legal|estudio|litig/.test(norm)) {
     return {
-      amarillasTerms: ["abogados", "estudio-juridico"],
-      relevanceKeywords: ["abogad", "jurid", "legal", "ley", "notari", "estudio", "litig"],
+      amarillasSearchWords: ["abogados", "estudios juridicos", "asesoria legal", "notarias"],
+      amarillasTerms: ["abogados", "estudios-juridicos", "asesoria-legal"],
+      relevanceKeywords: [
+        "abogad",
+        "jurid",
+        "legal",
+        "ley",
+        "notari",
+        "estudio",
+        "litig",
+        "defensa",
+        "derecho",
+        "asociados",
+        "cia"
+      ],
       osmOffices: ["lawyer", "notary"],
-      osmShops: []
+      osmShops: [],
+      osmAmenities: []
     };
   }
-  if (/colegio|educac|escuela|idioma|universid/.test(norm)) {
+  if (/traduc|interpre|notari|apostil/.test(norm)) {
     return {
-      amarillasTerms: ["colegios", "institutos-de-idiomas"],
-      relevanceKeywords: ["colegio", "escuela", "educac", "instituto", "idioma", "academia", "bilingue"],
+      amarillasSearchWords: ["traductores", "traducciones", "notarias"],
+      amarillasTerms: ["traductores", "traducciones", "notarias"],
+      relevanceKeywords: ["traduc", "interpre", "idioma", "notari", "documento", "oficial"],
+      osmOffices: ["notary", "consulting"],
+      osmShops: [],
+      osmAmenities: []
+    };
+  }
+  if (/colegio|educac|escuela|idioma|universid|academia/.test(norm)) {
+    return {
+      amarillasSearchWords: ["institutos de idiomas", "colegios", "escuelas de idiomas", "educacion"],
+      amarillasTerms: ["institutos-de-idiomas", "colegios", "escuelas-de-idiomas"],
+      relevanceKeywords: [
+        "colegio",
+        "escuela",
+        "educac",
+        "instituto",
+        "idioma",
+        "academia",
+        "bilingue",
+        "ingles",
+        "espanol"
+      ],
       osmOffices: ["educational_institution"],
-      osmShops: []
+      osmShops: [],
+      osmAmenities: ["language_school", "school"]
+    };
+  }
+  if (/turism|viaje|hotel|hospitalidad|agencia/.test(norm)) {
+    return {
+      amarillasSearchWords: ["agencias de viajes", "turismo", "operadores turisticos"],
+      amarillasTerms: ["agencias-de-viajes", "turismo"],
+      relevanceKeywords: ["turism", "viaje", "travel", "tour", "agencia", "expedic", "hotel"],
+      osmOffices: ["travel_agency"],
+      osmShops: ["travel_agency"],
+      osmAmenities: []
+    };
+  }
+  if (/arquitect|construc|ingenieri|obras/.test(norm)) {
+    return {
+      amarillasSearchWords: ["arquitectos", "constructoras", "ingenieria y construccion"],
+      amarillasTerms: ["arquitectos", "constructoras"],
+      relevanceKeywords: ["arquitect", "construc", "ingenier", "proyect", "edific", "obra"],
+      osmOffices: ["architect", "construction_company", "engineer"],
+      osmShops: [],
+      osmAmenities: []
+    };
+  }
+  if (/clinica|medic|dental|odontolog|salud privada/.test(norm)) {
+    return {
+      amarillasSearchWords: ["clinicas", "centros medicos", "clinicas dentales"],
+      amarillasTerms: ["clinicas", "centros-medicos", "clinicas-dentales"],
+      relevanceKeywords: ["clinic", "medic", "dental", "odont", "salud", "doctor", "especialid"],
+      osmOffices: ["therapist"],
+      osmShops: [],
+      osmAmenities: ["clinic", "dentist", "doctors"]
     };
   }
   if (/cambio|divisa|remesa|banco/.test(norm)) {
     return {
+      amarillasSearchWords: ["casas de cambio", "cambio de moneda", "servicios financieros"],
       amarillasTerms: ["casas-de-cambio", "cambio-de-moneda"],
       relevanceKeywords: ["cambio", "divisa", "moneda", "remesa", "financier"],
       osmOffices: ["financial"],
-      osmShops: ["money_lender"]
+      osmShops: ["money_lender"],
+      osmAmenities: ["bureau_de_change"]
     };
   }
+  const cleanWords = stripAccentsForChileApi(nicho);
   const baseSlug = slugifyEs(nicho).split("-").slice(0, 3).join("-") || "servicios";
   const words = normalizeText(nicho).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
   return {
+    amarillasSearchWords: [cleanWords || "servicios profesionales", words[0] || "consultoras"].filter(Boolean),
     amarillasTerms: [baseSlug],
     relevanceKeywords: words.length > 0 ? words : [baseSlug],
     osmOffices: ["company", "consulting"],
-    osmShops: []
+    osmShops: [],
+    osmAmenities: []
   };
 }
 function extractTargetCitiesFromRegion(regiao) {
   const raw = String(regiao || "").trim();
-  if (!raw) return ["santiago"];
+  if (!raw) return ["Santiago"];
+  const normRaw = normalizeText(raw);
+  if (normRaw.includes("todo o chile") || normRaw.includes("todo chile") || normRaw === "chile") {
+    return ["Santiago", "Vi\xF1a del Mar", "Concepci\xF3n", "Puerto Varas", "Temuco", "Antofagasta"];
+  }
   const cities = [];
   const pushUnique = (val) => {
     const clean = val.trim();
     if (!clean) return;
     const norm = normalizeText(clean);
-    if (!norm || norm === "chile" || norm === "region" || norm === "metropolitana") return;
+    if (!norm || norm === "chile" || norm === "region" || norm === "metropolitana" || norm === "principais cidades") {
+      return;
+    }
     if (!cities.some((c) => normalizeText(c) === norm)) {
       cities.push(clean);
     }
@@ -8378,10 +9076,9 @@ function extractTargetCitiesFromRegion(regiao) {
   }
   const outside = raw.replace(/\([^)]*\)/g, " ");
   for (const part of outside.split(/[\/,;–-]+/)) {
-    const cleaned = part.replace(/^regi[oó]n\s+(?:de\s+(?:la\s+|los\s+)?)?/i, "").trim();
+    const cleaned = part.replace(/^regi[oó]n\s+(?:de\s+(?:la\s+|los\s+|del\s+)?)?/i, "").trim();
     pushUnique(cleaned);
   }
-  const normRaw = normalizeText(raw);
   if (normRaw.includes("araucania")) {
     pushUnique("Villarrica");
     pushUnique("Puc\xF3n");
@@ -8390,29 +9087,55 @@ function extractTargetCitiesFromRegion(regiao) {
     pushUnique("Puerto Varas");
     pushUnique("Puerto Montt");
     pushUnique("Osorno");
-  } else if (normRaw.includes("valparaiso")) {
+    pushUnique("Castro");
+  } else if (normRaw.includes("valparaiso") || normRaw.includes("vina")) {
     pushUnique("Vi\xF1a del Mar");
     pushUnique("Valpara\xEDso");
     pushUnique("Conc\xF3n");
+    pushUnique("Quilpu\xE9");
   } else if (normRaw.includes("metropolitana") || normRaw.includes("santiago")) {
     pushUnique("Santiago");
     pushUnique("Las Condes");
     pushUnique("Providencia");
+    pushUnique("Vitacura");
+    pushUnique("\xD1u\xF1oa");
   } else if (normRaw.includes("biobio") || normRaw.includes("concepcion")) {
     pushUnique("Concepci\xF3n");
+    pushUnique("San Pedro de la Paz");
+    pushUnique("Talcahuano");
+    pushUnique("Los \xC1ngeles");
   } else if (normRaw.includes("coquimbo") || normRaw.includes("serena")) {
     pushUnique("La Serena");
     pushUnique("Coquimbo");
+    pushUnique("Ovalle");
   } else if (normRaw.includes("los rios") || normRaw.includes("valdivia")) {
     pushUnique("Valdivia");
+    pushUnique("La Uni\xF3n");
+  } else if (normRaw.includes("antofagasta") || normRaw.includes("calama")) {
+    pushUnique("Antofagasta");
+    pushUnique("Calama");
+  } else if (normRaw.includes("tarapaca") || normRaw.includes("iquique")) {
+    pushUnique("Iquique");
+    pushUnique("Alto Hospicio");
+  } else if (normRaw.includes("higgins") || normRaw.includes("rancagua")) {
+    pushUnique("Rancagua");
+    pushUnique("Machal\xED");
+    pushUnique("San Fernando");
+  } else if (normRaw.includes("maule") || normRaw.includes("talca") || normRaw.includes("curico")) {
+    pushUnique("Talca");
+    pushUnique("Curic\xF3");
+    pushUnique("Linares");
+  } else if (normRaw.includes("magallanes") || normRaw.includes("punta arenas")) {
+    pushUnique("Punta Arenas");
+    pushUnique("Puerto Natales");
   }
-  return cities.length > 0 ? cities.slice(0, 4) : ["Santiago"];
+  return cities.length > 0 ? cities.slice(0, 6) : ["Santiago"];
 }
 function isInChileGeo(geo) {
   if (!geo) return null;
   const lat = Number(geo.latitude);
   const lon = Number(geo.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat === 0 && lon === 0) return null;
   return lat <= -17.3 && lat >= -56.6 && lon <= -66.2 && lon >= -76.2;
 }
 function isAllowedPublicEmail(email) {
@@ -8423,15 +9146,42 @@ function isAllowedPublicEmail(email) {
   for (const blocked of BLOCKED_DIRECTORY_EMAIL_DOMAINS) {
     if (domain.endsWith(`.${blocked}`)) return false;
   }
-  if (/\.(png|jpg|jpeg|gif|svg|webp|css|js)$/i.test(clean)) return false;
+  if (/\.(png|jpg|jpeg|gif|svg|webp|css|js|woff|woff2|ttf|pdf|ico)$/i.test(clean)) return false;
+  if (/^(gamail|gamil|gmial|gnail|hotmai|hotmal|outlok)\./i.test(domain)) return false;
   return true;
+}
+function pickBestBusinessEmail(emails, preferredHost, corporateOnly = false) {
+  const valid = Array.from(
+    new Set(
+      emails.map((e) => String(e || "").trim().toLowerCase()).filter((e) => isAllowedPublicEmail(e))
+    )
+  );
+  if (valid.length === 0) return null;
+  const filtered = corporateOnly ? valid.filter((e) => isCorporateEmailDomain(e)) : valid;
+  if (filtered.length === 0) return null;
+  const hostNorm = (preferredHost || "").replace(/^www\./i, "").toLowerCase();
+  const scored = filtered.map((email) => {
+    const [local, domain] = email.split("@");
+    let score = 0;
+    if (isCorporateEmailDomain(email)) score += 30;
+    if (domain.endsWith(".cl")) score += 10;
+    if (hostNorm && (domain === hostNorm || domain.endsWith(`.${hostNorm}`) || hostNorm.endsWith(`.${domain}`))) {
+      score += 40;
+    }
+    if (/^(contacto|info|ventas|hola|comercial|gerencia|alianzas|administracion|recepcion)$/i.test(local)) {
+      score += 8;
+    }
+    return { email, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.email || null;
 }
 function extractPublicEmailsFromHtml(html) {
   if (!html) return [];
   const found = [];
   const seen = /* @__PURE__ */ new Set();
   const push = (raw) => {
-    const clean = decodeHtmlEntities(raw).replace(/^mailto:/i, "").split("?")[0].trim().toLowerCase();
+    const clean = decodeHtmlEntities(raw).replace(/^mailto:/i, "").split("?")[0].replace(/[),;:.]+$/, "").trim().toLowerCase();
     if (!clean || seen.has(clean)) return;
     if (!isAllowedPublicEmail(clean)) return;
     seen.add(clean);
@@ -8440,11 +9190,49 @@ function extractPublicEmailsFromHtml(html) {
   for (const m of html.matchAll(/href\s*=\s*["']mailto:([^"'?#\s]+)["']/gi)) {
     push(m[1]);
   }
-  const visible = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const visible = decodeHtmlEntities(
+    html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+  );
   for (const m of visible.matchAll(/[a-zA-Z0-9._%+-]{2,}@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g)) {
     push(m[0]);
   }
+  for (const m of visible.matchAll(
+    /([a-zA-Z0-9._%+-]{2,})\s*(?:\[at\]|\(at\)|\[arroba\]|\(arroba\))\s*([a-zA-Z0-9.-]+\.[a-zA-Z]{2,10})/gi
+  )) {
+    push(`${m[1]}@${m[2]}`);
+  }
   return found;
+}
+function discoverContactUrlsFromHtml(html, baseUrl) {
+  if (!html) return [];
+  const candidates = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (rawHref) => {
+    try {
+      const resolved = new URL(rawHref, baseUrl);
+      if (resolved.origin !== baseUrl.origin) return;
+      if (resolved.pathname === baseUrl.pathname || resolved.pathname === "/") return;
+      const key = `${resolved.origin}${resolved.pathname}`.replace(/\/+$/, "");
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push(resolved.toString());
+    } catch {
+    }
+  };
+  for (const m of html.matchAll(/<a[^>]+href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = (m[1] || "").trim();
+    const label = decodeHtmlEntities((m[2] || "").replace(/<[^>]+>/g, " "));
+    const combined = normalizeText(`${href} ${label}`);
+    if (/(contact|contacten|escrib|nosotros|quienes-somos|equipo|ubicacion|sucursal)/.test(combined)) {
+      push(href);
+      if (candidates.length >= 3) break;
+    }
+  }
+  for (const path10 of ["/contacto", "/contact", "/contactenos", "/nosotros"]) {
+    if (candidates.length >= 4) break;
+    push(path10);
+  }
+  return candidates.slice(0, 3);
 }
 function parseAmarillasLocalBusinessJsonLd(html) {
   const results = [];
@@ -8492,23 +9280,304 @@ function parseAmarillasLocalBusinessJsonLd(html) {
   }
   return results;
 }
+function normalizeWebsiteCandidate(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(clean)) return `https://${clean}`;
+  return "";
+}
+function parseAmarillasApiResults(payload, corporateOnly = false) {
+  if (!payload || typeof payload !== "object") return { total: 0, listings: [] };
+  const obj = payload;
+  const total = Number(obj.total) || 0;
+  const rawResults = Array.isArray(obj.results) ? obj.results : [];
+  const listings = [];
+  for (const item of rawResults) {
+    if (!item || typeof item !== "object") continue;
+    const name = decodeHtmlEntities(String(item.name || "")).slice(0, 180);
+    if (name.length < 2) continue;
+    const addr = item.mainAddress;
+    const address = decodeHtmlEntities(
+      String(
+        addr?.localityToShow || addr?.localityForSEO || addr?.localidad || (addr?.addressLocality || "").replace(/\|/g, " - ")
+      )
+    ).slice(0, 140);
+    const webRaw = item.contactMap?.WEB?.[0] || addr?.contactMap?.WEB?.[0] || "";
+    const websiteUrl = normalizeWebsiteCandidate(webRaw);
+    const socialUrl = normalizeWebsiteCandidate(
+      item.contactMap?.INSTAGRAM?.[0] || addr?.contactMap?.INSTAGRAM?.[0] || item.contactMap?.FACEBOOK?.[0] || ""
+    );
+    let hostForPreference = "";
+    if (websiteUrl) {
+      try {
+        hostForPreference = new URL(websiteUrl).hostname;
+      } catch {
+        hostForPreference = "";
+      }
+    }
+    const emailPool = [
+      ...Array.isArray(item.emails) ? item.emails : [],
+      ...Array.isArray(addr?.emails) ? addr.emails : []
+    ];
+    const bestEmail = pickBestBusinessEmail(emailPool, hostForPreference, corporateOnly) || "";
+    const rawInfoUrl = String(item.infoUrl || "").trim();
+    const fichaUrl = rawInfoUrl ? rawInfoUrl.startsWith("http") ? rawInfoUrl : `https://www.amarillas.cl${rawInfoUrl.startsWith("/") ? "" : "/"}${rawInfoUrl}` : websiteUrl || socialUrl || "";
+    const description = decodeHtmlEntities(
+      [item.infoEmpresa, item.slogan, item.infoLine].filter(Boolean).join(" \xB7 ")
+    ).slice(0, 300);
+    listings.push({
+      name,
+      address,
+      email: bestEmail,
+      fichaUrl,
+      websiteUrl: websiteUrl || void 0,
+      description,
+      inChile: isInChileGeo(
+        addr ? { latitude: addr.latitude, longitude: addr.longitude } : void 0
+      )
+    });
+  }
+  return { total, listings };
+}
 function scoreCandidateRelevance(item, nicheProfile, targetCities) {
-  const haystack = normalizeText(`${item.name} ${item.description} ${item.email.split("@")[1] || ""}`);
+  const haystack = normalizeText(
+    `${item.name} ${item.description} ${item.email.split("@")[1] || ""} ${item.websiteUrl || ""}`
+  );
   const addrNorm = normalizeText(item.address);
-  const nicheHits = nicheProfile.relevanceKeywords.filter((kw) => haystack.includes(normalizeText(kw))).length;
+  const nicheHits = nicheProfile.relevanceKeywords.filter(
+    (kw) => haystack.includes(normalizeText(kw))
+  ).length;
   const regionMatched = targetCities.some((city) => {
     const normCity = normalizeText(city);
     return normCity.length >= 3 && (addrNorm.includes(normCity) || haystack.includes(normCity));
   });
   const nicheMatched = nicheHits > 0;
-  const domain = item.email.split("@")[1] || "";
-  const isWebmail = /^(gmail|hotmail|outlook|live|yahoo)\./i.test(domain);
-  let score = Math.min(20, nicheHits * 8) + (regionMatched ? 40 : 0);
-  if (!isWebmail) score += 8;
-  if (domain.endsWith(".cl")) score += 4;
-  return { nicheMatched, regionMatched, score };
+  const noisy = !nicheMatched && GLOBAL_SPONSORED_NOISE_RE.test(haystack);
+  const isCorp = item.email ? isCorporateEmailDomain(item.email) : Boolean(item.websiteUrl);
+  const domain = item.email ? item.email.split("@")[1] || "" : "";
+  let score = Math.min(32, nicheHits * 12) + (regionMatched ? 42 : 0);
+  if (isCorp) score += 18;
+  if (domain.endsWith(".cl")) score += 6;
+  if (item.websiteUrl) score += 5;
+  return { nicheMatched, regionMatched, noisy, score };
 }
-async function discoverFromAmarillas(params) {
+async function extractEmailFromCompanyWebsite(websiteUrl, options = {}) {
+  const normalizedUrl = normalizeWebsiteCandidate(websiteUrl);
+  if (!normalizedUrl) return null;
+  const safeBase = await assertSafePublicHttpUrl(normalizedUrl, options.lookupFn);
+  if (!safeBase) return null;
+  const homeRes = await fetchTextWithLimits(safeBase.toString(), {
+    headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
+    timeoutMs: 3600,
+    validateSsrf: true,
+    fetchFn: options.fetchFn,
+    lookupFn: options.lookupFn
+  });
+  if (!homeRes.ok || !homeRes.text) return null;
+  const homeEmails = extractPublicEmailsFromHtml(homeRes.text);
+  const bestHome = pickBestBusinessEmail(homeEmails, safeBase.hostname, options.corporateOnly);
+  if (bestHome) {
+    return { email: bestHome, verifiedUrl: homeRes.finalUrl };
+  }
+  const contactUrls = discoverContactUrlsFromHtml(homeRes.text, safeBase);
+  for (const contactUrl of contactUrls) {
+    const contactRes = await fetchTextWithLimits(contactUrl, {
+      headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
+      timeoutMs: 3200,
+      validateSsrf: true,
+      fetchFn: options.fetchFn,
+      lookupFn: options.lookupFn
+    });
+    if (contactRes.ok && contactRes.text) {
+      const contactEmails = extractPublicEmailsFromHtml(contactRes.text);
+      const bestContact = pickBestBusinessEmail(
+        contactEmails,
+        safeBase.hostname,
+        options.corporateOnly
+      );
+      if (bestContact) {
+        return { email: bestContact, verifiedUrl: contactRes.finalUrl };
+      }
+    }
+  }
+  return null;
+}
+async function discoverFromAmarillasApi(params) {
+  const candidates = [];
+  const websiteTargets = [];
+  const sources = [];
+  const seenEmail = /* @__PURE__ */ new Set();
+  const seenWebsite = /* @__PURE__ */ new Set();
+  const seenQueryKey = /* @__PURE__ */ new Set();
+  let scannedCount = 0;
+  let pagesScanned = 0;
+  let hadApiSuccess = false;
+  const pageSize = 30;
+  const maxPagesPerTerm = params.searchMode === "deep" ? 3 : 2;
+  const searchWords = params.nicheProfile.amarillasSearchWords.slice(
+    0,
+    params.searchMode === "deep" ? 4 : 3
+  );
+  const citiesForApi = params.targetCities.slice(0, params.searchMode === "deep" ? 4 : 3).map((c) => ({ display: c, api: stripAccentsForChileApi(c) })).filter((c) => c.api.length >= 2);
+  const runBatch = async (tasks) => {
+    const dedupTasks = tasks.filter((t) => {
+      const key = `${t.searchWord}|${t.locationWord}|${t.page}`;
+      if (seenQueryKey.has(key)) return false;
+      seenQueryKey.add(key);
+      return true;
+    });
+    if (dedupTasks.length === 0) return [];
+    const results = await Promise.all(
+      dedupTasks.map(async (task) => {
+        const url = `https://www.amarillas.cl/api/advertisements?searchWord=${encodeURIComponent(
+          task.searchWord
+        )}&locationWord=${encodeURIComponent(task.locationWord)}&page=${task.page}&size=${pageSize}`;
+        const res = await fetchTextWithLimits(url, {
+          headers: {
+            "User-Agent": REQUEST_UA,
+            Accept: "application/json",
+            "Accept-Language": "es-CL,es;q=0.9",
+            Referer: "https://www.amarillas.cl/"
+          },
+          timeoutMs: 5500,
+          maxBytes: 42e4,
+          fetchFn: params.fetchFn
+        });
+        if (!res.ok || !res.text || !res.text.trim().startsWith("{")) {
+          return { task, total: 0, listings: [], ok: false };
+        }
+        try {
+          const parsed = parseAmarillasApiResults(JSON.parse(res.text), params.corporateOnly);
+          return { task, total: parsed.total, listings: parsed.listings, ok: true };
+        } catch {
+          return { task, total: 0, listings: [], ok: false };
+        }
+      })
+    );
+    const paginatable = [];
+    for (const entry of results) {
+      if (!entry.ok) continue;
+      hadApiSuccess = true;
+      pagesScanned += 1;
+      scannedCount += entry.listings.length;
+      if (entry.listings.length > 0) {
+        const slug = slugifyEs(
+          entry.task.locationWord ? `${entry.task.searchWord} ${entry.task.locationWord}` : entry.task.searchWord
+        );
+        sources.push({
+          title: `Amarillas.cl \xB7 ${entry.task.searchWord}${entry.task.locationDisplay ? ` (${entry.task.locationDisplay})` : " (Chile)"}${entry.task.page > 0 ? ` \xB7 p.${entry.task.page + 1}` : ""}`,
+          url: `https://www.amarillas.cl/buscar/q/${slug}/`
+        });
+      }
+      if (entry.total > (entry.task.page + 1) * pageSize) {
+        paginatable.push({ task: entry.task, total: entry.total });
+      }
+      for (const item of entry.listings) {
+        if (item.inChile === false) continue;
+        const rel = scoreCandidateRelevance(item, params.nicheProfile, params.targetCities);
+        if (rel.noisy) continue;
+        if (entry.task.isBroadFallback && !rel.nicheMatched) continue;
+        if (!rel.nicheMatched && !rel.regionMatched && entry.task.locationWord) continue;
+        const cityLabel = item.address ? item.address.toLowerCase().includes("chile") ? item.address : `${item.address}, Chile` : entry.task.locationDisplay ? `${entry.task.locationDisplay}, Chile` : params.regiao;
+        if (item.email && isAllowedPublicEmail(item.email)) {
+          if (params.existingEmailsSet.has(item.email) || seenEmail.has(item.email)) continue;
+          if (params.corporateOnly && !isCorporateEmailDomain(item.email)) continue;
+          seenEmail.add(item.email);
+          candidates.push({
+            empresa: item.name,
+            responsavel: "Equipo Directivo",
+            regiao: cityLabel,
+            nicho: params.nicho,
+            email: item.email,
+            siteOuRede: item.websiteUrl || item.fichaUrl || "https://www.amarillas.cl/",
+            fonteVerificada: item.fichaUrl || item.websiteUrl || "https://www.amarillas.cl/",
+            _score: rel.score + (entry.task.isBroadFallback ? 0 : 12)
+          });
+        } else if (item.websiteUrl) {
+          const siteKey = item.websiteUrl.toLowerCase().replace(/\/+$/, "");
+          if (!seenWebsite.has(siteKey) && websiteTargets.length < 18) {
+            seenWebsite.add(siteKey);
+            websiteTargets.push({
+              name: item.name,
+              cityLabel,
+              websiteUrl: item.websiteUrl,
+              fichaUrl: item.fichaUrl || item.websiteUrl,
+              score: rel.score
+            });
+          }
+        }
+      }
+    }
+    return paginatable;
+  };
+  const wave1 = [];
+  for (const city of citiesForApi.slice(0, 3)) {
+    for (const sw of searchWords.slice(0, 2)) {
+      wave1.push({
+        searchWord: sw,
+        locationWord: city.api,
+        locationDisplay: city.display,
+        page: params.pageOffset,
+        isBroadFallback: false
+      });
+    }
+  }
+  const moreFromWave1 = await runBatch(wave1.slice(0, 6));
+  if (candidates.length < params.quantidade) {
+    const wave2 = [];
+    for (let step = 1; step < maxPagesPerTerm; step++) {
+      for (const p of moreFromWave1) {
+        if (p.total > (p.task.page + step) * pageSize) {
+          wave2.push({ ...p.task, page: p.task.page + step });
+        }
+      }
+    }
+    for (const sw of searchWords.slice(2)) {
+      for (const city of citiesForApi.slice(0, 2)) {
+        wave2.push({
+          searchWord: sw,
+          locationWord: city.api,
+          locationDisplay: city.display,
+          page: params.pageOffset,
+          isBroadFallback: false
+        });
+      }
+    }
+    if (citiesForApi[3]) {
+      wave2.push({
+        searchWord: searchWords[0],
+        locationWord: citiesForApi[3].api,
+        locationDisplay: citiesForApi[3].display,
+        page: params.pageOffset,
+        isBroadFallback: false
+      });
+    }
+    await runBatch(wave2.slice(0, 6));
+  }
+  if (candidates.length < params.quantidade) {
+    const wave3 = [];
+    for (const sw of searchWords.slice(0, 2)) {
+      wave3.push({
+        searchWord: sw,
+        locationWord: "",
+        locationDisplay: "",
+        page: params.pageOffset,
+        isBroadFallback: true
+      });
+      wave3.push({
+        searchWord: sw,
+        locationWord: "",
+        locationDisplay: "",
+        page: params.pageOffset + 1,
+        isBroadFallback: true
+      });
+    }
+    await runBatch(wave3.slice(0, 4));
+  }
+  return { candidates, websiteTargets, sources, scannedCount, pagesScanned, hadApiSuccess };
+}
+async function discoverFromAmarillasHtmlFallback(params) {
   const slugs = [];
   const pushSlug = (s) => {
     const clean = slugifyEs(s);
@@ -8525,6 +9594,7 @@ async function discoverFromAmarillas(params) {
   const sources = [];
   const seenKey = /* @__PURE__ */ new Set();
   const candidates = [];
+  let scannedCount = 0;
   const responses = await Promise.all(
     urls.map(async (url) => {
       const res = await fetchTextWithLimits(url, {
@@ -8541,6 +9611,7 @@ async function discoverFromAmarillas(params) {
   for (const { url, res } of responses) {
     if (!res.ok || !res.text) continue;
     const listings = parseAmarillasLocalBusinessJsonLd(res.text);
+    scannedCount += listings.length;
     if (listings.length > 0) {
       sources.push({
         title: `Amarillas.cl \xB7 ${url.split("/q/")[1]?.replace(/\/$/, "").replace(/-/g, " ") || params.nicho}`,
@@ -8551,11 +9622,11 @@ async function discoverFromAmarillas(params) {
       if (item.inChile === false) continue;
       if (!item.email || !isAllowedPublicEmail(item.email)) continue;
       if (params.existingEmailsSet.has(item.email)) continue;
+      if (params.corporateOnly && !isCorporateEmailDomain(item.email)) continue;
       const rel = scoreCandidateRelevance(item, params.nicheProfile, params.targetCities);
-      if (!rel.nicheMatched) continue;
-      const dedupeKey = `${item.email}`;
-      if (seenKey.has(dedupeKey)) continue;
-      seenKey.add(dedupeKey);
+      if (!rel.nicheMatched || rel.noisy) continue;
+      if (seenKey.has(item.email)) continue;
+      seenKey.add(item.email);
       const cityLabel = item.address ? `${item.address}, Chile` : params.regiao;
       candidates.push({
         empresa: item.name,
@@ -8569,59 +9640,26 @@ async function discoverFromAmarillas(params) {
       });
     }
   }
-  return { candidates, sources };
-}
-async function extractEmailFromCompanyWebsite(websiteUrl, options = {}) {
-  const normalizedUrl = /^https?:\/\//i.test(websiteUrl) ? websiteUrl.trim() : `https://${websiteUrl.trim()}`;
-  const safeBase = await assertSafePublicHttpUrl(normalizedUrl, options.lookupFn);
-  if (!safeBase) return null;
-  const homeRes = await fetchTextWithLimits(safeBase.toString(), {
-    headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
-    timeoutMs: 3800,
-    validateSsrf: true,
-    fetchFn: options.fetchFn,
-    lookupFn: options.lookupFn
-  });
-  if (homeRes.ok && homeRes.text) {
-    const homeEmails = extractPublicEmailsFromHtml(homeRes.text);
-    if (homeEmails.length > 0) {
-      return { email: homeEmails[0], verifiedUrl: homeRes.finalUrl };
-    }
-    try {
-      const contactUrl = new URL("/contacto", safeBase.origin).toString();
-      const contactRes = await fetchTextWithLimits(contactUrl, {
-        headers: { "User-Agent": REQUEST_UA, "Accept-Language": "es-CL,es;q=0.9" },
-        timeoutMs: 3500,
-        validateSsrf: true,
-        fetchFn: options.fetchFn,
-        lookupFn: options.lookupFn
-      });
-      if (contactRes.ok && contactRes.text) {
-        const contactEmails = extractPublicEmailsFromHtml(contactRes.text);
-        if (contactEmails.length > 0) {
-          return { email: contactEmails[0], verifiedUrl: contactRes.finalUrl };
-        }
-      }
-    } catch {
-    }
-  }
-  return null;
+  return { candidates, sources, scannedCount };
 }
 var OVERPASS_ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://overpass-api.de/api/interpreter"
+  "https://overpass.kumi.systems/api/interpreter"
 ];
 async function discoverFromOpenStreetMap(params) {
   const candidates = [];
   const sources = [];
-  if (params.needed <= 0) return { candidates, sources };
+  let scannedCount = 0;
+  let websitesEnriched = 0;
+  if (params.needed <= 0) return { candidates, sources, scannedCount, websitesEnriched };
   const primaryCity = params.targetCities[0] || "Santiago";
   const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=cl&limit=1&q=${encodeURIComponent(
     `${primaryCity}, Chile`
   )}`;
   const nomRes = await fetchTextWithLimits(nomUrl, {
     headers: { "User-Agent": OSM_UA, "Accept-Language": "es-CL,es;q=0.9" },
-    timeoutMs: 4500,
+    timeoutMs: 4200,
     fetchFn: params.fetchFn
   });
   let bbox = null;
@@ -8634,8 +9672,8 @@ async function discoverFromOpenStreetMap(params) {
         if ([south, north, west, east].every(Number.isFinite)) {
           const latMid = (south + north) / 2;
           const lonMid = (west + east) / 2;
-          const halfLat = Math.min(0.45, Math.max(0.08, (north - south) / 2));
-          const halfLon = Math.min(0.45, Math.max(0.08, (east - west) / 2));
+          const halfLat = Math.min(0.35, Math.max(0.08, (north - south) / 2));
+          const halfLon = Math.min(0.35, Math.max(0.08, (east - west) / 2));
           bbox = [latMid - halfLat, lonMid - halfLon, latMid + halfLat, lonMid + halfLon];
         }
       }
@@ -8643,10 +9681,28 @@ async function discoverFromOpenStreetMap(params) {
       bbox = null;
     }
   }
-  if (!bbox) return { candidates, sources };
-  const officePattern = params.nicheProfile.osmOffices.join("|") || "company";
+  if (!bbox) return { candidates, sources, scannedCount, websitesEnriched };
   const bbStr = bbox.map((n) => n.toFixed(4)).join(",");
-  const overpassQuery = `[out:json][timeout:8];(node["office"~"${officePattern}"]["name"](${bbStr});way["office"~"${officePattern}"]["name"](${bbStr}););out center tags 24;`;
+  const clauses = [];
+  if (params.nicheProfile.osmOffices.length > 0) {
+    const officePat = params.nicheProfile.osmOffices.join("|");
+    clauses.push(`node["office"~"${officePat}"]["name"](${bbStr});`);
+    clauses.push(`way["office"~"${officePat}"]["name"](${bbStr});`);
+  }
+  if (params.nicheProfile.osmShops.length > 0) {
+    const shopPat = params.nicheProfile.osmShops.join("|");
+    clauses.push(`node["shop"~"${shopPat}"]["name"](${bbStr});`);
+    clauses.push(`way["shop"~"${shopPat}"]["name"](${bbStr});`);
+  }
+  if (params.nicheProfile.osmAmenities.length > 0) {
+    const amPat = params.nicheProfile.osmAmenities.join("|");
+    clauses.push(`node["amenity"~"${amPat}"]["name"](${bbStr});`);
+    clauses.push(`way["amenity"~"${amPat}"]["name"](${bbStr});`);
+  }
+  if (clauses.length === 0) {
+    clauses.push(`node["office"="company"]["name"](${bbStr});`);
+  }
+  const overpassQuery = `[out:json][timeout:7];(${clauses.join("")});out center tags 40;`;
   let elements = [];
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const res = await fetchTextWithLimits(endpoint, {
@@ -8656,7 +9712,7 @@ async function discoverFromOpenStreetMap(params) {
         "User-Agent": OSM_UA
       },
       body: `data=${encodeURIComponent(overpassQuery)}`,
-      timeoutMs: 6500,
+      timeoutMs: 6e3,
       fetchFn: params.fetchFn
     });
     if (!res.ok || !res.text || !res.text.trim().startsWith("{")) continue;
@@ -8673,16 +9729,17 @@ async function discoverFromOpenStreetMap(params) {
     } catch {
     }
   }
-  if (elements.length === 0) return { candidates, sources };
+  if (elements.length === 0) return { candidates, sources, scannedCount, websitesEnriched };
+  scannedCount += elements.length;
   const withWebsiteOnly = [];
   for (const el of elements) {
     const tags = el.tags || {};
     const name = String(tags.name || "").trim().slice(0, 180);
     if (name.length < 2) continue;
     const city = String(tags["addr:city"] || primaryCity).trim();
-    const website = String(tags.website || tags["contact:website"] || "").trim();
+    const website = normalizeWebsiteCandidate(tags.website || tags["contact:website"] || "");
     const directEmail = String(tags.email || tags["contact:email"] || "").trim().toLowerCase();
-    if (directEmail && isAllowedPublicEmail(directEmail) && !params.existingEmailsSet.has(directEmail)) {
+    if (directEmail && isAllowedPublicEmail(directEmail) && !params.existingEmailsSet.has(directEmail) && (!params.corporateOnly || isCorporateEmailDomain(directEmail))) {
       candidates.push({
         empresa: name,
         responsavel: "Equipo Directivo",
@@ -8691,16 +9748,17 @@ async function discoverFromOpenStreetMap(params) {
         email: directEmail,
         siteOuRede: website || `https://www.openstreetmap.org/node/${el.id || ""}`,
         fonteVerificada: website || `https://www.openstreetmap.org/node/${el.id || ""}`,
-        _score: 28
+        _score: isCorporateEmailDomain(directEmail) ? 46 : 28
       });
-    } else if (website && withWebsiteOnly.length < 6) {
+    } else if (website && withWebsiteOnly.length < 10) {
       withWebsiteOnly.push({ name, city, website });
     }
   }
   if (candidates.length < params.needed && withWebsiteOnly.length > 0) {
     const scraped = await Promise.all(
-      withWebsiteOnly.slice(0, 5).map(async (entry) => {
+      withWebsiteOnly.slice(0, 8).map(async (entry) => {
         const found = await extractEmailFromCompanyWebsite(entry.website, {
+          corporateOnly: params.corporateOnly,
           fetchFn: params.fetchFn,
           lookupFn: params.lookupFn
         });
@@ -8709,6 +9767,7 @@ async function discoverFromOpenStreetMap(params) {
     );
     for (const item of scraped) {
       if (!item || params.existingEmailsSet.has(item.email)) continue;
+      websitesEnriched += 1;
       candidates.push({
         empresa: item.name,
         responsavel: "Equipo Directivo",
@@ -8717,7 +9776,7 @@ async function discoverFromOpenStreetMap(params) {
         email: item.email,
         siteOuRede: item.website,
         fonteVerificada: item.verifiedUrl,
-        _score: 30
+        _score: isCorporateEmailDomain(item.email) ? 50 : 32
       });
       sources.push({
         title: item.name,
@@ -8725,28 +9784,100 @@ async function discoverFromOpenStreetMap(params) {
       });
     }
   }
-  return { candidates, sources };
+  return { candidates, sources, scannedCount, websitesEnriched };
 }
 async function searchVerifiedChileB2BLeadsFree(params) {
   const regiao = params.regiao.trim().slice(0, 140);
   const nicho = params.nicho.trim().slice(0, 120);
-  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+  const quantidade = Math.min(25, Math.max(1, Math.round(params.quantidade || 8)));
+  const corporateOnly = Boolean(params.corporateOnly);
+  const searchMode = params.searchMode === "deep" ? "deep" : "fast";
+  const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(params.pageOffset) || 0)));
   if (regiao.length < 2 || nicho.length < 2) {
     throw new Error("Informe uma regi\xE3o/cidade no Chile e um nicho v\xE1lidos para a busca.");
   }
-  const existingEmailsSet = new Set(params.existingEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const existingEmailsSet = new Set(
+    params.existingEmails.map((e) => e.trim().toLowerCase()).filter(Boolean)
+  );
   const targetCities = extractTargetCitiesFromRegion(regiao);
   const nicheProfile = resolveNicheProfile(nicho);
-  const amarillasRes = await discoverFromAmarillas({
+  const combined = [];
+  const sources = [];
+  const sourcesUsed = /* @__PURE__ */ new Set();
+  let scannedCount = 0;
+  let pagesScanned = 0;
+  let websitesEnriched = 0;
+  const apiRes = await discoverFromAmarillasApi({
     regiao,
     nicho,
+    quantidade,
     targetCities,
     nicheProfile,
     existingEmailsSet,
+    corporateOnly,
+    searchMode,
+    pageOffset,
     fetchFn: params.fetchFn
   });
-  const combined = [...amarillasRes.candidates];
-  const sources = [...amarillasRes.sources];
+  combined.push(...apiRes.candidates);
+  sources.push(...apiRes.sources);
+  scannedCount += apiRes.scannedCount;
+  pagesScanned += apiRes.pagesScanned;
+  if (apiRes.candidates.length > 0 || apiRes.hadApiSuccess) {
+    sourcesUsed.add("Amarillas.cl API");
+  }
+  if (combined.length < quantidade && apiRes.websiteTargets.length > 0) {
+    const enrichLimit = searchMode === "deep" ? 12 : 6;
+    const targets = [...apiRes.websiteTargets].sort((a, b) => b.score - a.score).slice(0, enrichLimit);
+    const enriched = await Promise.all(
+      targets.map(async (target) => {
+        const found = await extractEmailFromCompanyWebsite(target.websiteUrl, {
+          corporateOnly,
+          fetchFn: params.fetchFn,
+          lookupFn: params.lookupFn
+        });
+        return found ? { ...target, ...found } : null;
+      })
+    );
+    const seenNow = new Set(combined.map((c) => String(c.email || "").toLowerCase()));
+    for (const item of enriched) {
+      if (!item || existingEmailsSet.has(item.email) || seenNow.has(item.email)) continue;
+      seenNow.add(item.email);
+      websitesEnriched += 1;
+      sourcesUsed.add("Sites Oficiais (.cl)");
+      combined.push({
+        empresa: item.name,
+        responsavel: "Equipo Directivo",
+        regiao: item.cityLabel,
+        nicho,
+        email: item.email,
+        siteOuRede: item.websiteUrl,
+        fonteVerificada: item.verifiedUrl,
+        _score: item.score + (isCorporateEmailDomain(item.email) ? 24 : 8)
+      });
+      sources.push({
+        title: `${item.name} (Site Oficial)`,
+        url: item.verifiedUrl
+      });
+    }
+  }
+  if (combined.length < quantidade && (!apiRes.hadApiSuccess || combined.length === 0)) {
+    const htmlRes = await discoverFromAmarillasHtmlFallback({
+      regiao,
+      nicho,
+      targetCities,
+      nicheProfile,
+      existingEmailsSet,
+      corporateOnly,
+      fetchFn: params.fetchFn
+    });
+    if (htmlRes.candidates.length > 0) {
+      sourcesUsed.add("Amarillas.cl Web");
+    }
+    combined.push(...htmlRes.candidates);
+    sources.push(...htmlRes.sources);
+    scannedCount += htmlRes.scannedCount;
+  }
   if (combined.length < quantidade) {
     const osmRes = await discoverFromOpenStreetMap({
       regiao,
@@ -8755,11 +9886,17 @@ async function searchVerifiedChileB2BLeadsFree(params) {
       nicheProfile,
       existingEmailsSet,
       needed: quantidade - combined.length,
+      corporateOnly,
       fetchFn: params.fetchFn,
       lookupFn: params.lookupFn
     });
+    if (osmRes.candidates.length > 0) {
+      sourcesUsed.add("OpenStreetMap");
+    }
     combined.push(...osmRes.candidates);
     sources.push(...osmRes.sources);
+    scannedCount += osmRes.scannedCount;
+    websitesEnriched += osmRes.websitesEnriched;
   }
   combined.sort((a, b) => b._score - a._score);
   const deduped = deduplicateProspectBatch(
@@ -8774,16 +9911,26 @@ async function searchVerifiedChileB2BLeadsFree(params) {
     if (!s.url || seenUrls.has(s.url)) continue;
     seenUrls.add(s.url);
     uniqueSources.push(s);
-    if (uniqueSources.length >= 12) break;
+    if (uniqueSources.length >= 16) break;
   }
+  const corporateCount = deduped.accepted.filter((l) => isCorporateEmailDomain(l.email)).length;
+  const usedList = Array.from(sourcesUsed);
   return {
     leads: deduped.accepted,
     discardedDuplicates: deduped.discardedDuplicates,
     discardedInvalid: deduped.discardedInvalid,
     groundingSources: uniqueSources,
-    model: "free-chile-web-v1",
+    model: "free-chile-web-v2",
     provider: "free_chile_web",
-    providerLabel: "Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap)"
+    providerLabel: usedList.length > 0 ? `Motor Chile Multi-Fonte (${usedList.join(" + ")})` : "Motor Chile Multi-Fonte (Amarillas.cl + Sites Oficiais + OpenStreetMap)",
+    searchStats: {
+      scannedCount,
+      websitesEnriched,
+      pagesScanned,
+      corporateCount,
+      sourcesUsed: usedList,
+      nextPageOffset: pageOffset + Math.max(1, searchMode === "deep" ? 2 : 1)
+    }
   };
 }
 
@@ -8811,7 +9958,7 @@ function getB2BEngineStatus(env = process.env) {
   const groq = altProviders.find((p) => p.id === "groq");
   const openrouter = altProviders.find((p) => p.id === "openrouter");
   const activeSearchEngine = geminiReady ? "gemini" : "free_chile_web";
-  const activeSearchLabel = geminiReady ? "Gemini + Google Search Grounding (com fallback p\xFAblico gratuito)" : "Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap \xB7 sem chave paga)";
+  const activeSearchLabel = geminiReady ? "H\xEDbrido: Gemini Search + Motor Chile Multi-Fonte (Amarillas.cl API + Sites + OSM)" : "Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap)";
   const activeDraftEngine = geminiReady ? "gemini" : groq ? "groq" : openrouter ? "openrouter" : "template_es";
   const activeDraftLabel = geminiReady ? "Gemini IA" : groq ? `Groq Gratuito (${groq.model})` : openrouter ? `OpenRouter Gratuito (${openrouter.model})` : "Motor Executivo em Espanhol (Gratuito)";
   return {
@@ -8863,11 +10010,28 @@ function extractGroundingSources(response) {
   }
   return sources.slice(0, 20);
 }
+function withTimeout2(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} expirou ap\xF3s ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 async function runGeminiGroundedSearch(params) {
   const { primary, fallback } = getB2BGeminiModels();
   const modelsToTry = primary === fallback ? [primary] : [primary, fallback];
-  const targetPool = Math.min(params.quantidade + 4, 15);
-  const excludeSnippet = params.existingEmails.length > 0 ? `N\xC3O inclua nenhum destes e-mails j\xE1 contatados anteriormente: ${params.existingEmails.slice(0, 60).join(", ")}.` : "";
+  const targetPool = Math.min(params.quantidade + 6, 25);
+  const corporateInstruction = params.corporateOnly ? "PRIORIDADE M\xC1XIMA: d\xEA prefer\xEAncia a empresas com dom\xEDnio corporativo pr\xF3prio (ex: @empresa.cl ou @empresa.com) e evite webmails (gmail/hotmail)." : "Prefira e-mails corporativos pr\xF3prios (.cl / .com), aceitando webmail p\xFAblico real apenas quando for o contato oficial divulgado.";
+  const pageHint = (params.pageOffset || 0) > 0 ? `Esta \xE9 a rodada de aprofundamento #${(params.pageOffset || 0) + 1}: priorize empresas diferentes das l\xEDderes \xF3bvias j\xE1 conhecidas (busque escrit\xF3rios independentes, boutiques locais e firmas regionais).` : "";
+  const excludeSnippet = params.existingEmails.length > 0 ? `N\xC3O inclua nenhum destes e-mails j\xE1 contatados anteriormente: ${params.existingEmails.slice(0, 80).join(", ")}.` : "";
   const prompt = `
 Voc\xEA \xE9 um analista de prospec\xE7\xE3o B2B da consultoria D&M Integra Chile.
 Use a ferramenta de busca na web (Google Search) para localizar at\xE9 ${targetPool} empresas REAIS, ATIVAS e VERIFICADAS no Chile que correspondam a:
@@ -8875,11 +10039,13 @@ Use a ferramenta de busca na web (Google Search) para localizar at\xE9 ${targetP
 - Nicho / Rubro: ${params.nicho}
 
 REGRAS OBRIGAT\xD3RIAS DE VERACIDADE:
-1. Retorne SOMENTE empresas reais cuja p\xE1gina oficial, diret\xF3rio comercial chileno ou rede social p\xFAblica contenha um E-MAIL COMERCIAL REAL publicado na web.
+1. Retorne SOMENTE empresas reais no Chile cuja p\xE1gina oficial ou diret\xF3rio comercial p\xFAblico apare\xE7a na busca.
 2. \xC9 STRICTAMENTE PROIBIDO inventar, adivinhar ou deduzir e-mails (nunca crie contacto@..., info@..., ventas@... se o endere\xE7o exato n\xE3o apareceu publicamente na busca).
-3. Se uma empresa n\xE3o tiver e-mail p\xFAblico confirmado, descarte-a e busque outra empresa real da mesma regi\xE3o/nicho.
-4. Inclua a URL real exata (https://...) onde o e-mail/contato foi verificado em "fonteVerificada" e o site/rede principal em "siteOuRede".
-5. ${excludeSnippet}
+3. Se uma empresa real tem site oficial verificado (https://...) mas o e-mail n\xE3o apareceu no snippet da busca, inclua-a com "email": "" e o "siteOuRede" oficial exato para que nosso verificador acesse a p\xE1gina de contato real.
+4. ${corporateInstruction}
+5. Inclua a URL real exata (https://...) onde a empresa/contato foi verificada em "fonteVerificada" e o site oficial em "siteOuRede".
+6. ${excludeSnippet}
+${pageHint ? `7. ${pageHint}` : ""}
 
 Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, sem markdown) neste formato exato:
 [
@@ -8888,9 +10054,9 @@ Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, 
     "responsavel": "Nome do respons\xE1vel/corretor p\xFAblico ou 'Equipo Directivo'",
     "regiao": "Cidade / Regi\xE3o no Chile",
     "nicho": "${params.nicho}",
-    "email": "email_real_publicado@dominio.cl",
-    "siteOuRede": "https://site-oficial-ou-instagram",
-    "fonteVerificada": "https://url-exata-onde-o-email-apareceu"
+    "email": "email_real_publicado@dominio.cl ou string vazia se precisar verificar no site",
+    "siteOuRede": "https://site-oficial.cl",
+    "fonteVerificada": "https://url-exata-da-busca"
   }
 ]
 `.trim();
@@ -8898,31 +10064,83 @@ Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, 
   for (const model of modelsToTry) {
     try {
       const isGemini4 = /^gemini-4-/i.test(model);
-      const response = await params.ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-          ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.MEDIUM } } : {}
-        }
-      });
+      const response = await withTimeout2(
+        params.ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.MEDIUM } } : {}
+          }
+        }),
+        22e3,
+        `Gemini Search (${model})`
+      );
       const text = (response.text || "").trim();
       const groundingSources = extractGroundingSources(response);
       const rawList = extractJsonArrayFromText(text);
+      const needsWebsiteEnrich = [];
+      const preparedList = rawList.map((item, idx) => {
+        const emailClean = String(item.email || "").trim().toLowerCase();
+        const hasValidEmail = isAllowedPublicEmail(emailClean) && (!params.corporateOnly || isCorporateEmailDomain(emailClean));
+        if (!hasValidEmail && item.siteOuRede && /^https?:\/\//i.test(item.siteOuRede)) {
+          if (needsWebsiteEnrich.length < (params.searchMode === "deep" ? 10 : 6)) {
+            needsWebsiteEnrich.push({ idx, site: item.siteOuRede });
+          }
+        }
+        return {
+          ...item,
+          email: hasValidEmail ? emailClean : ""
+        };
+      });
+      let websitesEnriched = 0;
+      if (needsWebsiteEnrich.length > 0) {
+        const enriched = await Promise.all(
+          needsWebsiteEnrich.map(async (entry) => {
+            const found = await extractEmailFromCompanyWebsite(entry.site, {
+              corporateOnly: params.corporateOnly
+            });
+            return found ? { idx: entry.idx, ...found } : null;
+          })
+        );
+        for (const item of enriched) {
+          if (!item) continue;
+          websitesEnriched += 1;
+          preparedList[item.idx] = {
+            ...preparedList[item.idx],
+            email: item.email,
+            fonteVerificada: item.verifiedUrl
+          };
+          groundingSources.push({
+            title: `${preparedList[item.idx].empresa || "Site Oficial"} (Verificado)`,
+            url: item.verifiedUrl
+          });
+        }
+      }
+      const filteredList = params.corporateOnly ? preparedList.filter((item) => item.email && isCorporateEmailDomain(item.email)) : preparedList;
       const deduped = deduplicateProspectBatch(
-        rawList,
+        filteredList,
         params.existingEmails,
         { regiao: params.regiao, nicho: params.nicho },
         params.quantidade
       );
+      const corporateCount = deduped.accepted.filter((l) => isCorporateEmailDomain(l.email)).length;
       return {
         leads: deduped.accepted,
         discardedDuplicates: deduped.discardedDuplicates,
         discardedInvalid: deduped.discardedInvalid,
-        groundingSources,
+        groundingSources: groundingSources.slice(0, 20),
         model,
         provider: "gemini",
-        providerLabel: `Gemini + Google Search (${model})`
+        providerLabel: `Gemini + Google Search (${model})`,
+        searchStats: {
+          scannedCount: rawList.length,
+          websitesEnriched,
+          pagesScanned: 1,
+          corporateCount,
+          sourcesUsed: websitesEnriched > 0 ? ["Gemini Search", "Sites Oficiais (.cl)"] : ["Gemini Search"],
+          nextPageOffset: (params.pageOffset || 0) + 1
+        }
       };
     } catch (err) {
       lastErr = err;
@@ -8933,42 +10151,89 @@ Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, 
 async function searchVerifiedChileB2BLeads(params) {
   const regiao = params.regiao.trim().slice(0, 140);
   const nicho = params.nicho.trim().slice(0, 120);
-  const quantidade = Math.min(12, Math.max(1, Math.round(params.quantidade || 5)));
+  const quantidade = Math.min(25, Math.max(1, Math.round(params.quantidade || 10)));
+  const corporateOnly = Boolean(params.corporateOnly);
+  const searchMode = params.searchMode === "deep" ? "deep" : "fast";
+  const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(params.pageOffset) || 0)));
   if (regiao.length < 2 || nicho.length < 2) {
     throw new Error("Informe uma regi\xE3o/cidade no Chile e um nicho v\xE1lidos para a busca.");
   }
   const ai = createGeminiClientIfConfigured();
   let geminiFallbackReason = "";
+  let geminiResult = null;
   if (ai) {
     try {
-      const geminiResult = await runGeminiGroundedSearch({
+      geminiResult = await runGeminiGroundedSearch({
         ai,
         regiao,
         nicho,
         quantidade,
-        existingEmails: params.existingEmails
+        existingEmails: params.existingEmails,
+        corporateOnly,
+        searchMode,
+        pageOffset
       });
-      if (geminiResult.leads.length > 0) {
+      if (geminiResult.leads.length >= quantidade) {
         return geminiResult;
       }
-      geminiFallbackReason = "Gemini n\xE3o retornou empresas in\xE9ditas com e-mail p\xFAblico neste lote; complementado pela Busca P\xFAblica Gratuita no Chile.";
+      if (geminiResult.leads.length === 0) {
+        geminiFallbackReason = "Gemini n\xE3o encontrou novas empresas com e-mail p\xFAblico neste nicho; lote preenchido automaticamente pelo Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap).";
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn("[B2B Search] Gemini indispon\xEDvel, ativando Busca P\xFAblica Gratuita do Chile:", msg.slice(0, 180));
-      geminiFallbackReason = "API Gemini indispon\xEDvel ou sem cota no momento \u2014 lote obtido automaticamente pela Busca P\xFAblica Gratuita (Diret\xF3rios Chile + OpenStreetMap).";
+      console.warn("[B2B Search] Gemini indispon\xEDvel, ativando Motor Chile Multi-Fonte:", msg.slice(0, 180));
+      geminiFallbackReason = "API Gemini indispon\xEDvel no momento \u2014 lote obtido pelo Motor Chile Multi-Fonte (Amarillas.cl API + Sites Oficiais + OpenStreetMap).";
     }
-  } else {
-    geminiFallbackReason = "Busca realizada no modo gratuito (Diret\xF3rios P\xFAblicos do Chile + OpenStreetMap), sem necessidade de GEMINI_API_KEY.";
   }
+  const remainingNeeded = geminiResult ? Math.max(1, quantidade - geminiResult.leads.length) : quantidade;
+  const combinedExclude = geminiResult ? [...params.existingEmails, ...geminiResult.leads.map((l) => l.email)] : params.existingEmails;
   const freeResult = await searchVerifiedChileB2BLeadsFree({
     regiao,
     nicho,
-    quantidade,
-    existingEmails: params.existingEmails
+    quantidade: remainingNeeded,
+    existingEmails: combinedExclude,
+    corporateOnly,
+    searchMode,
+    pageOffset
   });
+  if (geminiResult && geminiResult.leads.length > 0) {
+    const mergedLeads = [...geminiResult.leads, ...freeResult.leads].slice(0, quantidade);
+    const seenUrls = /* @__PURE__ */ new Set();
+    const mergedSources = [];
+    for (const s of [...geminiResult.groundingSources, ...freeResult.groundingSources]) {
+      if (!s.url || seenUrls.has(s.url)) continue;
+      seenUrls.add(s.url);
+      mergedSources.push(s);
+      if (mergedSources.length >= 20) break;
+    }
+    const sourcesUsed = Array.from(
+      /* @__PURE__ */ new Set([
+        ...geminiResult.searchStats?.sourcesUsed || ["Gemini Search"],
+        ...freeResult.searchStats.sourcesUsed
+      ])
+    );
+    return {
+      leads: mergedLeads,
+      discardedDuplicates: geminiResult.discardedDuplicates + freeResult.discardedDuplicates,
+      discardedInvalid: geminiResult.discardedInvalid + freeResult.discardedInvalid,
+      groundingSources: mergedSources,
+      model: `${geminiResult.model} + ${freeResult.model}`,
+      provider: "hybrid",
+      providerLabel: `H\xEDbrido (${sourcesUsed.join(" + ")})`,
+      fallbackNotice: freeResult.leads.length > 0 ? `Busca h\xEDbrida: ${geminiResult.leads.length} via Gemini + ${freeResult.leads.length} via Motor Chile Multi-Fonte.` : void 0,
+      searchStats: {
+        scannedCount: (geminiResult.searchStats?.scannedCount || 0) + freeResult.searchStats.scannedCount,
+        websitesEnriched: (geminiResult.searchStats?.websitesEnriched || 0) + freeResult.searchStats.websitesEnriched,
+        pagesScanned: (geminiResult.searchStats?.pagesScanned || 0) + freeResult.searchStats.pagesScanned,
+        corporateCount: mergedLeads.filter((l) => isCorporateEmailDomain(l.email)).length,
+        sourcesUsed,
+        nextPageOffset: freeResult.searchStats.nextPageOffset
+      }
+    };
+  }
   return {
     ...freeResult,
-    fallbackNotice: geminiFallbackReason
+    ...geminiFallbackReason ? { fallbackNotice: geminiFallbackReason } : {}
   };
 }
 async function generateDraftViaAlternativeProvider(provider, prompt, fallback, fetchFn = fetch) {
@@ -10108,7 +11373,13 @@ function createBoundedRateLimiter(options) {
     const limit = typeof options.maxReqs === "function" ? options.maxReqs(req) : options.maxReqs;
     const hits = (buckets.get(key) || []).filter((ts) => now - ts < options.windowMs);
     if (hits.length >= limit) {
-      res.status(429).json({ error: options.errorMessage });
+      const oldestHit = hits[0] ?? now;
+      const retryAfterSeconds = Math.max(1, Math.ceil((options.windowMs - (now - oldestHit)) / 1e3));
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      res.status(429).json({
+        error: options.errorMessage,
+        retryAfterSeconds
+      });
       return;
     }
     hits.push(now);
@@ -10141,6 +11412,12 @@ var publicDiagnosticoRateLimit = createBoundedRateLimiter({
   maxReqs: (req) => req.authUser?.uid ? 25 : 15,
   keyFn: (req) => req.authUser?.uid ? `uid:${req.authUser.uid}` : `ip:${req.ip || "anon_diag"}`,
   errorMessage: "Limite tempor\xE1rio de requisi\xE7\xF5es de IA atingido. Aguarde alguns minutos."
+});
+var photoCutoutRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1e3,
+  maxReqs: 40,
+  keyFn: (req) => req.authUser?.uid ? `uid:${req.authUser.uid}` : `ip:${req.ip || "anon_photo"}`,
+  errorMessage: "Muitas solicita\xE7\xF5es de recorte de fotografia em sequ\xEAncia. Aguarde alguns instantes."
 });
 var publicSynergyRateLimit = createBoundedRateLimiter({
   windowMs: 5 * 60 * 1e3,
@@ -10292,6 +11569,23 @@ app.use(
     }
   })
 );
+var MEDIAPIPE_WASM_DIR = path9.join(process.cwd(), "node_modules", "@mediapipe", "tasks-vision", "wasm");
+if (fs9.existsSync(MEDIAPIPE_WASM_DIR)) {
+  app.use(
+    "/assets/mediapipe/wasm",
+    express.static(MEDIAPIPE_WASM_DIR, {
+      maxAge: "365d",
+      setHeaders: (res, filePath) => {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        if (/\.wasm$/i.test(filePath)) {
+          res.setHeader("Content-Type", "application/wasm");
+        } else if (/\.js$/i.test(filePath)) {
+          res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+        }
+      }
+    })
+  );
+}
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, timestamp: (/* @__PURE__ */ new Date()).toISOString() });
 });
@@ -10327,183 +11621,6 @@ ${urlsXml}
   res.setHeader("Cache-Control", "public, max-age=3600");
   res.status(200).send(xml);
 });
-var FALLBACK_CHILE_INDICATORS = {
-  brlToClp: 186,
-  clpToBrl: Number((1 / 186).toFixed(6)),
-  clp1000ToBrl: Number((1e3 / 186).toFixed(2)),
-  ufClp: 39500,
-  usdClp: 1020,
-  usdBrl: 5.55,
-  changePct: null,
-  provider: "Refer\xEAncia base 2026",
-  isLive: false,
-  sources: ["Refer\xEAncia base 2026"],
-  marketDate: null
-};
-var chileIndicatorsCache = null;
-var lastForcedIndicatorRefreshMs = 0;
-var INDICATORS_CACHE_TTL_MS = 10 * 60 * 1e3;
-var INDICATORS_REFRESH_COOLDOWN_MS = 15 * 1e3;
-function isValidNumberInRange(val, min, max) {
-  return typeof val === "number" && Number.isFinite(val) && val >= min && val <= max;
-}
-function parseNumericStringInRange(val, min, max) {
-  const num = typeof val === "number" ? val : typeof val === "string" ? Number(val.replace(",", ".")) : NaN;
-  return isValidNumberInRange(num, min, max) ? num : null;
-}
-async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
-  try {
-    const resp = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!resp.ok) return null;
-    return await resp.json();
-  } catch {
-    return null;
-  }
-}
-async function loadLiveChileEconomicIndicators() {
-  const [awesomeFeed, brlFeed, clfFeed, dolarFeed] = await Promise.all([
-    fetchJsonWithTimeout("https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL"),
-    fetchJsonWithTimeout("https://open.er-api.com/v6/latest/BRL"),
-    fetchJsonWithTimeout("https://open.er-api.com/v6/latest/CLF"),
-    fetchJsonWithTimeout("https://cl.dolarapi.com/v1/cotizaciones/usd")
-  ]);
-  let brlToClp = FALLBACK_CHILE_INDICATORS.brlToClp;
-  let ufClp = FALLBACK_CHILE_INDICATORS.ufClp;
-  let usdClp = FALLBACK_CHILE_INDICATORS.usdClp;
-  let usdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
-  let changePct = null;
-  let provider = FALLBACK_CHILE_INDICATORS.provider;
-  const sources = [];
-  let marketDate = null;
-  let fxLive = false;
-  let liveHits = 0;
-  const awesomeBid = parseNumericStringInRange(awesomeFeed?.BRLCLP?.bid, 50, 500);
-  const awesomeAsk = parseNumericStringInRange(awesomeFeed?.BRLCLP?.ask, 50, 500);
-  const awesomeBrlClp = awesomeBid !== null && awesomeAsk !== null ? (awesomeBid + awesomeAsk) / 2 : awesomeBid ?? awesomeAsk;
-  if (awesomeBrlClp !== null) {
-    brlToClp = Number(awesomeBrlClp.toFixed(2));
-    fxLive = true;
-    liveHits += 1;
-    provider = "AwesomeAPI (Mercado Comercial)";
-    sources.push("AwesomeAPI (BRL/CLP)");
-    const pct = parseNumericStringInRange(awesomeFeed?.BRLCLP?.pctChange, -50, 50);
-    if (pct !== null) {
-      changePct = Number(pct.toFixed(2));
-    }
-    if (awesomeFeed?.BRLCLP?.create_date) {
-      marketDate = awesomeFeed.BRLCLP.create_date;
-    }
-  }
-  const awesomeUsdBrl = parseNumericStringInRange(awesomeFeed?.USDBRL?.bid, 2, 12);
-  if (awesomeUsdBrl !== null) {
-    usdBrl = Number(awesomeUsdBrl.toFixed(2));
-  }
-  if (brlFeed?.result === "success" && brlFeed.rates) {
-    const rawBrlClp = brlFeed.rates.CLP;
-    const rawBrlUsd = brlFeed.rates.USD;
-    if (!fxLive && isValidNumberInRange(rawBrlClp, 50, 500)) {
-      brlToClp = Number(rawBrlClp.toFixed(2));
-      fxLive = true;
-      liveHits += 1;
-      provider = "ExchangeRate API (Open ER)";
-      sources.push("ExchangeRate API (BRL/CLP)");
-    }
-    if (awesomeUsdBrl === null && isValidNumberInRange(rawBrlUsd, 0.05, 1) && isValidNumberInRange(1 / rawBrlUsd, 2, 12)) {
-      usdBrl = Number((1 / rawBrlUsd).toFixed(2));
-    }
-    if (!marketDate && brlFeed.time_last_update_utc) {
-      marketDate = brlFeed.time_last_update_utc;
-    }
-  }
-  if (!fxLive) {
-    const fawazFeed = await fetchJsonWithTimeout("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json");
-    const rawFawazClp = fawazFeed?.brl?.clp;
-    if (isValidNumberInRange(rawFawazClp, 50, 500)) {
-      brlToClp = Number(rawFawazClp.toFixed(2));
-      fxLive = true;
-      liveHits += 1;
-      provider = "Currency API (CDN P\xFAblico)";
-      sources.push("Currency API (BRL/CLP)");
-      if (!marketDate && fawazFeed?.date) {
-        marketDate = fawazFeed.date;
-      }
-    }
-  }
-  let ufLive = false;
-  if (clfFeed?.result === "success" && clfFeed.rates) {
-    const rawUfClp = clfFeed.rates.CLP;
-    if (isValidNumberInRange(rawUfClp, 25e3, 9e4)) {
-      ufClp = Math.round(rawUfClp);
-      ufLive = true;
-      liveHits += 1;
-      sources.push("UF Oficial (CLF/CLP)");
-    }
-    if (!marketDate && clfFeed.time_last_update_utc) {
-      marketDate = clfFeed.time_last_update_utc;
-    }
-  }
-  if (!ufLive) {
-    const mindicadorUf = await fetchJsonWithTimeout("https://mindicador.cl/api/uf", 3500);
-    const firstUf = mindicadorUf?.serie?.[0]?.valor;
-    if (isValidNumberInRange(firstUf, 25e3, 9e4)) {
-      ufClp = Math.round(firstUf);
-      ufLive = true;
-      liveHits += 1;
-      sources.push("Mindicador.cl (UF Banco Central)");
-    }
-  }
-  if (dolarFeed) {
-    const compra = dolarFeed.compra;
-    const venta = dolarFeed.venta;
-    const mid = isValidNumberInRange(compra, 400, 2e3) && isValidNumberInRange(venta, 400, 2e3) ? (compra + venta) / 2 : isValidNumberInRange(venta, 400, 2e3) ? venta : isValidNumberInRange(compra, 400, 2e3) ? compra : null;
-    if (mid !== null) {
-      usdClp = Math.round(mid);
-      liveHits += 1;
-      sources.push("DolarAPI Chile");
-      if (!marketDate && dolarFeed.fechaActualizacion) {
-        marketDate = dolarFeed.fechaActualizacion;
-      }
-    }
-  }
-  if (liveHits === 0 && chileIndicatorsCache?.data.isLive) {
-    return chileIndicatorsCache.data;
-  }
-  const clpToBrl = Number((1 / brlToClp).toFixed(6));
-  const clp1000ToBrl = Number((1e3 / brlToClp).toFixed(2));
-  return {
-    brlToClp,
-    clpToBrl,
-    clp1000ToBrl,
-    ufClp,
-    usdClp,
-    usdBrl,
-    changePct,
-    provider: liveHits > 0 ? provider : FALLBACK_CHILE_INDICATORS.provider,
-    isLive: liveHits > 0,
-    sources: liveHits > 0 ? sources : FALLBACK_CHILE_INDICATORS.sources,
-    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    marketDate
-  };
-}
-async function resolveChileEconomicIndicators(wantsRefresh) {
-  const now = Date.now();
-  if (chileIndicatorsCache && !wantsRefresh && now - chileIndicatorsCache.fetchedAtMs < INDICATORS_CACHE_TTL_MS) {
-    return chileIndicatorsCache.data;
-  }
-  if (wantsRefresh && chileIndicatorsCache && now - lastForcedIndicatorRefreshMs < INDICATORS_REFRESH_COOLDOWN_MS) {
-    return chileIndicatorsCache.data;
-  }
-  if (wantsRefresh) {
-    lastForcedIndicatorRefreshMs = now;
-  }
-  const data = await loadLiveChileEconomicIndicators();
-  chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
-  return data;
-}
 app.get("/api/chile-economic-indicators", asyncRoute(async (req, res) => {
   const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
   const data = await resolveChileEconomicIndicators(wantsRefresh);
@@ -10784,6 +11901,39 @@ app.post("/api/auth/check-admin", requireAuth, (req, res) => {
     email: req.authUser?.email || ""
   });
 });
+app.post(
+  "/api/sermig/remove-background",
+  optionalAuth,
+  photoCutoutRateLimit,
+  asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    if (typeof body.imageBase64 !== "string" || body.imageBase64.trim().length < 32) {
+      res.status(400).json({ error: "Envie uma imagem v\xE1lida em base64 para remo\xE7\xE3o de fundo." });
+      return;
+    }
+    const rawW = body.targetWidth ?? body.width;
+    const rawH = body.targetHeight ?? body.height;
+    const parsedW = typeof rawW === "number" && Number.isFinite(rawW) ? rawW : void 0;
+    const parsedH = typeof rawH === "number" && Number.isFinite(rawH) ? rawH : void 0;
+    try {
+      const result = await generateStudioPortraitAlphaMask({
+        imageBase64: body.imageBase64,
+        targetWidth: parsedW,
+        targetHeight: parsedH
+      });
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        ok: true,
+        ...result
+      });
+    } catch (err) {
+      const message = err instanceof Error && err.message ? err.message : "N\xE3o foi poss\xEDvel concluir a remo\xE7\xE3o de fundo de est\xFAdio.";
+      console.warn("[SERMIG Cutout API] Falha ao remover fundo:", message);
+      const status = /inválid|limite|obrigatóri/i.test(message) ? 400 : 422;
+      res.status(status).json({ error: message });
+    }
+  })
+);
 app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
   if (req.authUser?.status === "inativo") {
     res.status(403).json({ error: "Usu\xE1rio inativo. Contate o administrador." });
@@ -10815,7 +11965,8 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
       });
       return;
     }
-    if (isRasterImageUpload(req.file.mimetype, req.file.originalname)) {
+    const preserveFormat = String(req.query.preserveFormat || "").toLowerCase() === "1" || String(req.query.preserveFormat || "").toLowerCase() === "true";
+    if (!preserveFormat && isRasterImageUpload(req.file.mimetype, req.file.originalname)) {
       try {
         const processed = await preprocessUploadedImageToWebp({
           inputPath: req.file.path,
@@ -10844,6 +11995,27 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
         const msg = conversionErr instanceof Error ? conversionErr.message : "Falha ao pr\xE9-processar a imagem enviada para WebP.";
         res.status(400).json({ error: msg });
         return;
+      }
+    }
+    if (IS_VERCEL && req.file.size <= 620 * 1024) {
+      try {
+        const safePath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
+        const fileBuffer = fs9.readFileSync(safePath);
+        try {
+          if (fs9.existsSync(safePath)) fs9.unlinkSync(safePath);
+        } catch {
+        }
+        const safeMime = req.file.mimetype || "application/octet-stream";
+        res.json({
+          url: `data:${safeMime};base64,${fileBuffer.toString("base64")}`,
+          filename: req.file.originalname,
+          size: req.file.size,
+          mimeType: safeMime,
+          convertedToWebp: false,
+          storageBackend: "inline_data_url"
+        });
+        return;
+      } catch {
       }
     }
     res.json({
@@ -10915,14 +12087,26 @@ app.delete("/api/uploads/:filename", requireAuth, requireRole(["admin", "consult
   }
 });
 var b2bSearchRateLimit = createBoundedRateLimiter({
-  windowMs: 60 * 60 * 1e3,
-  maxReqs: 30,
+  windowMs: 10 * 60 * 1e3,
+  maxReqs: 120,
   keyFn: (req) => req.authUser?.uid || req.ip || "anon",
-  errorMessage: "Limite tempor\xE1rio de buscas B2B atingido. Aguarde alguns minutos e tente novamente."
+  errorMessage: "Muitas buscas B2B em sequ\xEAncia. Aguarde cerca de 1 minuto e tente novamente."
+});
+var b2bDraftRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1e3,
+  maxReqs: 300,
+  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+  errorMessage: "Muitas personaliza\xE7\xF5es de rascunho em sequ\xEAncia. Aguarde instantes e tente novamente."
+});
+var b2bUtilityRateLimit = createBoundedRateLimiter({
+  windowMs: 10 * 60 * 1e3,
+  maxReqs: 60,
+  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+  errorMessage: "Muitas a\xE7\xF5es de teste em sequ\xEAncia. Aguarde instantes e tente novamente."
 });
 var b2bSendRateLimit = createBoundedRateLimiter({
   windowMs: 60 * 60 * 1e3,
-  maxReqs: 80,
+  maxReqs: 200,
   keyFn: (req) => req.authUser?.uid || req.ip || "anon",
   errorMessage: "Limite hor\xE1rio de envios B2B atingido. Aguarde antes de continuar os disparos."
 });
@@ -10952,13 +12136,19 @@ app.post(
       const body = req.body || {};
       const regiao = typeof body.regiao === "string" ? body.regiao.trim() : "";
       const nicho = typeof body.nicho === "string" ? body.nicho.trim() : "";
-      const quantidade = Number(body.quantidade) || 5;
+      const quantidade = Math.min(25, Math.max(1, Math.round(Number(body.quantidade) || 10)));
       const existingEmails = Array.isArray(body.existingEmails) ? body.existingEmails.filter((item) => typeof item === "string").slice(0, 2e3) : [];
+      const corporateOnly = body.corporateOnly === true;
+      const searchMode = body.searchMode === "deep" ? "deep" : "fast";
+      const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(body.pageOffset) || 0)));
       const result = await searchVerifiedChileB2BLeads({
         regiao,
         nicho,
         quantidade,
-        existingEmails
+        existingEmails,
+        corporateOnly,
+        searchMode,
+        pageOffset
       });
       res.json({ ok: true, ...result });
     } catch (err) {
@@ -10971,7 +12161,7 @@ app.post(
   "/api/b2b/draft",
   requireAuth,
   requireRole(["admin"]),
-  b2bSearchRateLimit,
+  b2bDraftRateLimit,
   asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
@@ -11047,7 +12237,7 @@ app.post(
   "/api/b2b/test-mail",
   requireAuth,
   requireRole(["admin"]),
-  b2bSearchRateLimit,
+  b2bUtilityRateLimit,
   asyncRoute(async (req, res) => {
     try {
       const body = req.body || {};
@@ -11130,7 +12320,7 @@ app.post(
   "/api/b2b/tracking/test-open",
   requireAuth,
   requireRole(["admin"]),
-  b2bSearchRateLimit,
+  b2bUtilityRateLimit,
   (req, res) => {
     const body = req.body || {};
     const token = typeof body.token === "string" ? body.token.trim() : "";

@@ -32,6 +32,7 @@ import { SmartCaseIntakeBar } from '../components/diagnostic/SmartCaseIntakeBar'
 import { LegalBaseModal } from '../components/LegalBaseModal';
 import { useApp } from '../contexts/AppContext';
 import { useFirestore } from '../hooks/useFirestore';
+import { useLiveExchangeRate } from '../hooks/useLiveExchangeRate';
 import {
   callAiEndpoint,
   generateSecureSessionToken,
@@ -172,6 +173,8 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
     saveDiagnosticSession: saveDiagnosticSessionFirestore,
     getDiagnosticSession: getDiagnosticSessionFirestore,
   } = useFirestore({ realtime: false });
+
+  const { rate: liveExchangeRate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
   const [step, setStep] = useState(() => Math.min(TOTAL_STEPS, Math.max(1, initialDraft?.step || 1)));
   const [stepDirection, setStepDirection] = useState<1 | -1>(1);
@@ -350,10 +353,14 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
       custosPadrao: empresa.custosPadrao,
       honorariosMinBrl: activeDiagnosticRules.honorariosMinBrl ?? empresa.honorariosPadraoMinBrl,
       honorariosMaxBrl: activeDiagnosticRules.honorariosMaxBrl ?? empresa.honorariosPadraoMaxBrl,
-      taxaCambioBrlClp: activeDiagnosticRules.taxaCambioBrlClp ?? empresa.taxaCambioBrlClp,
-      taxaCambioUsdBrl: activeDiagnosticRules.taxaCambioUsdBrl ?? empresa.taxaCambioUsdBrl,
+      taxaCambioBrlClp: liveExchangeRate.isLive
+        ? liveExchangeRate.brlToClp
+        : activeDiagnosticRules.taxaCambioBrlClp ?? empresa.taxaCambioBrlClp ?? liveExchangeRate.brlToClp,
+      taxaCambioUsdBrl: liveExchangeRate.isLive
+        ? liveExchangeRate.usdBrl
+        : activeDiagnosticRules.taxaCambioUsdBrl ?? empresa.taxaCambioUsdBrl ?? liveExchangeRate.usdBrl,
     }),
-    [activeDiagnosticRules, empresa],
+    [activeDiagnosticRules, empresa, liveExchangeRate.isLive, liveExchangeRate.brlToClp, liveExchangeRate.usdBrl],
   );
 
   // Carregar query string (UTM + ?retomar=TOKEN) ao montar

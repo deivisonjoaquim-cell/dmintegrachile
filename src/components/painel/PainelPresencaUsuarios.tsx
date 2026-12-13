@@ -249,11 +249,8 @@ export const PainelPresencaUsuarios: React.FC<PainelPresencaUsuariosProps> = ({
             <h2 className="text-xl sm:text-2xl font-display font-bold tracking-tight text-[#0A192F] dark:text-[#F8FAFC]">
               Acessos, Cadastros &amp; Online ao Vivo
             </h2>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-              </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
               Tempo real
             </span>
           </div>

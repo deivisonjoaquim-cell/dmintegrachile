@@ -22,21 +22,63 @@ type QuickHouseholdProfile = 'solo' | 'couple';
 
 const FEATURED_CITIES: Array<{
   id: ChileCityId;
-  tagPt: string;
-  tagEs: string;
+  tag: Record<'pt-BR' | 'es-CL' | 'en-US' | 'fr-FR' | 'it-IT', string>;
 }> = [
-  { id: 'santiago_providencia', tagPt: 'Favorita de brasileiros', tagEs: 'Favorita de brasileños' },
-  { id: 'santiago_providencia_las_condes', tagPt: 'Polo corporativo', tagEs: 'Polo corporativo' },
-  { id: 'vina_valparaiso', tagPt: 'Litoral com qualidade', tagEs: 'Costa y calidad de vida' },
-  { id: 'puerto_varas', tagPt: 'Sul · Lagos e natureza', tagEs: 'Sur · Lagos y naturaleza' },
+  {
+    id: 'santiago_providencia',
+    tag: {
+      'pt-BR': 'Favorita de brasileiros',
+      'es-CL': 'Favorita de brasileños',
+      'en-US': 'Top choice for expats',
+      'fr-FR': 'Prisée des expatriés',
+      'it-IT': 'Scelta preferita',
+    },
+  },
+  {
+    id: 'santiago_providencia_las_condes',
+    tag: {
+      'pt-BR': 'Polo corporativo',
+      'es-CL': 'Polo corporativo',
+      'en-US': 'Corporate hub',
+      'fr-FR': 'Pôle corporatif',
+      'it-IT': 'Polo aziendale',
+    },
+  },
+  {
+    id: 'vina_valparaiso',
+    tag: {
+      'pt-BR': 'Litoral com qualidade',
+      'es-CL': 'Costa y calidad de vida',
+      'en-US': 'Coastal lifestyle',
+      'fr-FR': 'Côte et qualité de vie',
+      'it-IT': 'Costa e qualità di vita',
+    },
+  },
+  {
+    id: 'puerto_varas',
+    tag: {
+      'pt-BR': 'Sul · Lagos e natureza',
+      'es-CL': 'Sur · Lagos y naturaleza',
+      'en-US': 'South · Lakes & nature',
+      'fr-FR': 'Sud · Lacs et nature',
+      'it-IT': 'Sud · Laghi e natura',
+    },
+  },
 ];
 
 export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
   onNavigateAction,
 }) => {
-  const { isEsCL } = useLanguage();
+  const { pickLocale } = useLanguage();
   const { rate, loading, refresh } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [household, setHousehold] = useState<QuickHouseholdProfile>('solo');
+  const perMonthSuffix = pickLocale({
+    'pt-BR': '/mês',
+    'es-CL': '/mes',
+    'en-US': '/mo',
+    'fr-FR': '/mois',
+    'it-IT': '/mese',
+  });
 
   const cityPreviews = useMemo(() => {
     const isCouple = household === 'couple';
@@ -88,22 +130,34 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             <div className="flex items-center gap-2.5">
               <span aria-hidden="true" className="h-px w-6 bg-[#C9A86A]" />
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#C9A86A]">
-                {isEsCL
-                  ? 'Tipo de Cambio Real · Planificación Financiera'
-                  : 'Câmbio em Tempo Real · Planejamento Financeiro'}
+                {pickLocale({
+                  'pt-BR': 'Câmbio em Tempo Real · Planejamento Financeiro',
+                  'es-CL': 'Tipo de Cambio Real · Planificación Financiera',
+                  'en-US': 'Live Exchange Rate · Financial Planning',
+                  'fr-FR': 'Taux de Change en Direct · Planification Financière',
+                  'it-IT': 'Cambio in Tempo Reale · Pianificazione Finanziaria',
+                })}
               </p>
             </div>
 
             <h3 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-white leading-[1.15] text-balance">
-              {isEsCL
-                ? 'Cuánto cuesta vivir en Chile al tipo de cambio CLP/BRL de hoy'
-                : 'Quanto custa viver no Chile no câmbio CLP/BRL de hoje'}
+              {pickLocale({
+                'pt-BR': 'Quanto custa viver no Chile no câmbio CLP/BRL de hoje',
+                'es-CL': 'Cuánto cuesta vivir en Chile al tipo de cambio CLP/BRL de hoy',
+                'en-US': 'How much it costs to live in Chile at today’s CLP/BRL rate',
+                'fr-FR': 'Combien coûte la vie au Chili au taux CLP/BRL du jour',
+                'it-IT': 'Quanto costa vivere in Cile al cambio CLP/BRL di oggi',
+              })}
             </h3>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              {isEsCL
-                ? 'Actualizamos automáticamente el cambio CLP/BRL y el valor de la UF para que proyectes tu llegada con cifras reales.'
-                : 'Buscamos automaticamente a cotação CLP/BRL e a UF oficial para que você planeje sua mudança e reserva de chegada com valores reais.'}
+              {pickLocale({
+                'pt-BR': 'Buscamos automaticamente a cotação CLP/BRL e a UF oficial para que você planeje sua mudança e reserva de chegada com valores reais.',
+                'es-CL': 'Actualizamos automáticamente el cambio CLP/BRL y el valor de la UF para que proyectes tu llegada con cifras reales.',
+                'en-US': 'We automatically sync live CLP/BRL exchange rates and official Chilean UF so you plan your move and arrival reserve with real figures.',
+                'fr-FR': 'Nous actualisons automatiquement le change CLP/BRL et l’UF officielle pour budgéter votre installation avec des chiffres réels.',
+                'it-IT': 'Aggiorniamo automaticamente il cambio CLP/BRL e l’UF ufficiale per pianificare il trasferimento con valori reali.',
+              })}
             </p>
           </div>
 
@@ -113,12 +167,20 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
                 <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
                 {rate.isLive
-                  ? isEsCL
-                    ? 'Cotización en vivo'
-                    : 'Cotação ao vivo'
-                  : isEsCL
-                    ? 'Referencia base'
-                    : 'Referência base'}
+                  ? pickLocale({
+                      'pt-BR': 'Cotação ao vivo',
+                      'es-CL': 'Cotización en vivo',
+                      'en-US': 'Live market rate',
+                      'fr-FR': 'Cours en direct',
+                      'it-IT': 'Cambio in diretta',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Referência base',
+                      'es-CL': 'Referencia base',
+                      'en-US': 'Baseline reference',
+                      'fr-FR': 'Référence de base',
+                      'it-IT': 'Riferimento base',
+                    })}
               </span>
               <button
                 type="button"
@@ -128,12 +190,20 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               >
                 <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
                 {loading
-                  ? isEsCL
-                    ? 'Actualizando...'
-                    : 'Atualizando...'
-                  : isEsCL
-                    ? 'Actualizar'
-                    : 'Atualizar'}
+                  ? pickLocale({
+                      'pt-BR': 'Atualizando...',
+                      'es-CL': 'Actualizando...',
+                      'en-US': 'Refreshing...',
+                      'fr-FR': 'Mise à jour...',
+                      'it-IT': 'Aggiornamento...',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Atualizar',
+                      'es-CL': 'Actualizar',
+                      'en-US': 'Refresh',
+                      'fr-FR': 'Actualiser',
+                      'it-IT': 'Aggiorna',
+                    })}
               </button>
             </div>
 
@@ -141,7 +211,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               <div className="rounded-xl border border-white/12 bg-white/[0.04] p-3.5">
                 <div className="flex items-center justify-between gap-1">
                   <p className="text-[10px] uppercase tracking-[0.06em] text-slate-400 whitespace-nowrap">
-                    R$ 1,00 em CLP
+                    R$ 1,00 → CLP
                   </p>
                   {rate.changePct !== null && (
                     <span
@@ -162,7 +232,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] p-3.5">
                 <p className="text-[10px] uppercase tracking-[0.06em] text-slate-400 whitespace-nowrap">
-                  CLP 1.000 em BRL
+                  CLP 1.000 → BRL
                 </p>
                 <p className="font-mono text-lg sm:text-xl font-bold text-[#E5C77B] tabular-nums whitespace-nowrap mt-1">
                   R$ {rate.clp1000ToBrl.toFixed(2).replace('.', ',')}
@@ -174,7 +244,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             <div className="grid grid-cols-2 gap-2.5 pt-1 text-[11px]">
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
                 <p className="text-[10px] text-slate-400 truncate">
-                  {isEsCL ? 'UF Oficial · Arriendos' : 'UF Oficial · Aluguéis'}
+                  {pickLocale({
+                    'pt-BR': 'UF Oficial · Aluguéis',
+                    'es-CL': 'UF Oficial · Arriendos',
+                    'en-US': 'Official UF · Rentals',
+                    'fr-FR': 'UF Officielle · Loyers',
+                    'it-IT': 'UF Ufficiale · Affitti',
+                  })}
                 </p>
                 <p
                   className="font-mono font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
@@ -188,7 +264,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               </div>
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
                 <p className="text-[10px] text-slate-400 truncate">
-                  {isEsCL ? 'UTM · Multas SERMIG/SII' : 'UTM · Multas SERMIG/SII'}
+                  {pickLocale({
+                    'pt-BR': 'UTM · Multas SERMIG/SII',
+                    'es-CL': 'UTM · Multas SERMIG/SII',
+                    'en-US': 'UTM · SERMIG/SII Fees',
+                    'fr-FR': 'UTM · Taxes SERMIG/SII',
+                    'it-IT': 'UTM · Sanzioni SERMIG/SII',
+                  })}
                 </p>
                 <p
                   className="font-mono font-semibold text-white tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
@@ -202,7 +284,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               </div>
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
                 <p className="text-[10px] text-slate-400 truncate">
-                  {isEsCL ? 'Dólar y Euro en Chile' : 'Dólar e Euro no Chile'}
+                  {pickLocale({
+                    'pt-BR': 'Dólar e Euro no Chile',
+                    'es-CL': 'Dólar y Euro en Chile',
+                    'en-US': 'USD & EUR in Chile',
+                    'fr-FR': 'Dollar et Euro au Chili',
+                    'it-IT': 'Dollaro ed Euro in Cile',
+                  })}
                 </p>
                 <p className="font-mono font-semibold text-slate-200 tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="whitespace-nowrap">US$ {rate.usdClp.toLocaleString('pt-BR')}</span>
@@ -213,7 +301,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               </div>
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
                 <p className="text-[10px] text-slate-400 truncate">
-                  {isEsCL ? 'Sueldo Mínimo (IMM)' : 'Salário Mín. Chile (IMM)'}
+                  {pickLocale({
+                    'pt-BR': 'Salário Mín. Chile (IMM)',
+                    'es-CL': 'Sueldo Mínimo (IMM)',
+                    'en-US': 'Chile Min. Wage (IMM)',
+                    'fr-FR': 'Salaire Min. Chili (IMM)',
+                    'it-IT': 'Salario Min. Cile (IMM)',
+                  })}
                 </p>
                 <p className="font-mono font-semibold text-slate-200 tabular-nums mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                   <span className="whitespace-nowrap">{formatClp(rate.immClp)}</span>
@@ -244,9 +338,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {isEsCL
-                ? 'Explorar 16 Ciudades y Poder Adquisitivo'
-                : 'Explorar 16 Cidades e Poder de Compra'}
+              {pickLocale({
+                'pt-BR': 'Explorar 16 Cidades e Poder de Compra',
+                'es-CL': 'Explorar 16 Ciudades y Poder Adquisitivo',
+                'en-US': 'Explore 16 Cities & Purchasing Power',
+                'fr-FR': 'Explorer 16 Villes & Pouvoir d’Achat',
+                'it-IT': 'Esplora 16 Città e Potere d’Acquisto',
+              })}
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
@@ -257,24 +355,42 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                {isEsCL
-                  ? 'Referencia mensual estimada · Alquiler + vida diaria'
-                  : 'Estimativa mensal em tempo real · Moradia + rotina'}
+                {pickLocale({
+                  'pt-BR': 'Estimativa mensal em tempo real · Moradia + rotina',
+                  'es-CL': 'Referencia mensual estimada · Alquiler + vida diaria',
+                  'en-US': 'Live monthly estimate · Housing + daily expenses',
+                  'fr-FR': 'Estimation mensuelle en direct · Logement + quotidien',
+                  'it-IT': 'Stima mensile in tempo reale · Alloggio + spese quotidiane',
+                })}
               </p>
               <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
                 {household === 'solo'
-                  ? isEsCL
-                    ? 'Perfil 1 adulto · Studio / 1D · Plan equilibrado'
-                    : 'Perfil 1 adulto · Studio / 1 quarto · Padrão equilibrado'
-                  : isEsCL
-                    ? 'Perfil pareja (2 adultos) · Depto 2D · Plan equilibrado'
-                    : 'Perfil casal (2 adultos) · Apto 2 quartos · Padrão equilibrado'}
+                  ? pickLocale({
+                      'pt-BR': 'Perfil 1 adulto · Studio / 1 quarto · Padrão equilibrado',
+                      'es-CL': 'Perfil 1 adulto · Studio / 1D · Plan equilibrado',
+                      'en-US': '1 adult profile · Studio / 1BR · Balanced standard',
+                      'fr-FR': 'Profil 1 adulte · Studio / T2 · Standard équilibré',
+                      'it-IT': 'Profilo 1 adulto · Monolocale / 1 camera · Standard equilibrato',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Perfil casal (2 adultos) · Apto 2 quartos · Padrão equilibrado',
+                      'es-CL': 'Perfil pareja (2 adultos) · Depto 2D · Plan equilibrado',
+                      'en-US': 'Couple profile (2 adults) · 2BR apt · Balanced standard',
+                      'fr-FR': 'Profil couple (2 adultes) · Appt 2 ch. · Standard équilibré',
+                      'it-IT': 'Profilo coppia (2 adulti) · Appartamento 2 camere · Standard equilibrato',
+                    })}
               </p>
             </div>
 
             <div
               role="group"
-              aria-label={isEsCL ? 'Perfil de simulación rápida' : 'Perfil de simulação rápida'}
+              aria-label={pickLocale({
+                'pt-BR': 'Perfil de simulação rápida',
+                'es-CL': 'Perfil de simulación rápida',
+                'en-US': 'Quick simulation profile',
+                'fr-FR': 'Profil de simulation rapide',
+                'it-IT': 'Profilo di simulazione rapida',
+              })}
               className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 text-xs self-start sm:self-auto shrink-0"
             >
               <button
@@ -286,7 +402,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                     : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
                 }`}
               >
-                {isEsCL ? '1 persona' : '1 pessoa'}
+                {pickLocale({
+                  'pt-BR': '1 pessoa',
+                  'es-CL': '1 persona',
+                  'en-US': '1 adult',
+                  'fr-FR': '1 personne',
+                  'it-IT': '1 persona',
+                })}
               </button>
               <button
                 type="button"
@@ -297,7 +419,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                     : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
                 }`}
               >
-                {isEsCL ? 'Pareja (2D)' : 'Casal (2D)'}
+                {pickLocale({
+                  'pt-BR': 'Casal (2D)',
+                  'es-CL': 'Pareja (2D)',
+                  'en-US': 'Couple (2BR)',
+                  'fr-FR': 'Couple (2 ch.)',
+                  'it-IT': 'Coppia (2 cam.)',
+                })}
               </button>
             </div>
           </div>
@@ -314,7 +442,7 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                       {city.name}
                     </h4>
                     <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                      {isEsCL ? city.tagEs : city.tagPt}
+                      {pickLocale(city.tag)}
                     </p>
                   </div>
                   <span className="font-mono text-[11px] font-semibold text-[#8C6D14] dark:text-[#C9A86A] tabular-nums whitespace-nowrap shrink-0">
@@ -326,13 +454,20 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                   <p className="font-mono text-xl font-bold text-[#070E1C] dark:text-white tabular-nums leading-tight">
                     {formatBrl(city.monthlyBrl)}
                     <span className="text-[11px] font-sans font-normal text-[#64748B] dark:text-slate-400">
-                      /mês
+                      {perMonthSuffix}
                     </span>
                   </p>
                   <div className="flex items-center justify-between gap-2 mt-1 text-[11px] font-mono tabular-nums text-[#475569] dark:text-slate-400">
-                    <span>≈ {formatClpCompact(city.monthlyClp)}/mês</span>
+                    <span>≈ {formatClpCompact(city.monthlyClp)}{perMonthSuffix}</span>
                     <span>
-                      {isEsCL ? 'Llegada:' : 'Chegada:'} {formatBrl(city.arrivalBrl)}
+                      {pickLocale({
+                        'pt-BR': 'Chegada:',
+                        'es-CL': 'Llegada:',
+                        'en-US': 'Arrival:',
+                        'fr-FR': 'Arrivée :',
+                        'it-IT': 'Arrivo:',
+                      })}{' '}
+                      {formatBrl(city.arrivalBrl)}
                     </span>
                   </div>
                 </div>
@@ -342,9 +477,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] text-xs">
             <p className="text-[#64748B] dark:text-slate-400">
-              {isEsCL
-                ? 'En el Portal del Cliente personalizas 16 ciudades, hijos, Isapre/Fonasa y exportas todo en PDF.'
-                : 'No Portal do Cliente você personaliza 16 cidades, filhos, plano de saúde e exporta seu resumo em PDF.'}
+              {pickLocale({
+                'pt-BR': 'No Portal do Cliente você personaliza 16 cidades, filhos, plano de saúde e exporta seu resumo em PDF.',
+                'es-CL': 'En el Portal del Cliente personalizas 16 ciudades, hijos, Isapre/Fonasa y exportas todo en PDF.',
+                'en-US': 'Inside the Client Portal, customize 16 cities, dependents, Isapre/Fonasa health plans, and export a PDF summary.',
+                'fr-FR': 'Dans le Portail Client, personnalisez 16 villes, enfants, couverture santé et exportez votre synthèse en PDF.',
+                'it-IT': 'Nel Portale Clienti personalizzi 16 città, figli, piano sanitario ed esporti tutto in PDF.',
+              })}
             </p>
             <button
               type="button"
@@ -352,7 +491,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
               onClick={() => onNavigateAction('/diagnostico')}
               className="inline-flex items-center gap-1.5 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
-              {isEsCL ? 'Hacer diagnóstico gratuito' : 'Fazer diagnóstico gratuito'}
+              {pickLocale({
+                'pt-BR': 'Fazer diagnóstico gratuito',
+                'es-CL': 'Hacer diagnóstico gratuito',
+                'en-US': 'Take free diagnostic',
+                'fr-FR': 'Faire le diagnostic gratuit',
+                'it-IT': 'Fai la diagnosi gratuita',
+              })}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>

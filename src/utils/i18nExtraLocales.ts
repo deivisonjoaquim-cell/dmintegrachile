@@ -1066,6 +1066,12 @@ export const SEED_ES_CL_EXTRA_MAP: Record<string, string> = {
     '¿Planificamos tu visa y RUT en Chile con seguridad y cero improvisación?',
   'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.':
     'Completa tu diagnóstico gratuito en 2 minutos o escríbenos por WhatsApp sin compromiso.',
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.':
+    'D&M Integra Chile actúa exclusivamente en asesoría de inmigración hacia Chile — conduciendo Visas (SERMIG) y emisión de RUT con rigor jurídico, además de conectarte con aliados inmobiliarios y especialistas de confianza.',
+  'Atuação exclusiva em Visto e RUT · Ponte curada de parceiros':
+    'Actuación exclusiva en Visa y RUT · Red curada de aliados',
+  'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
+    'Te guiamos en el Estampado Electrónico y la emisión de tu Cédula de Identidad (RUT), ofreciendo derivación curada a aliados inmobiliarios y especialistas independientes.',
   'Iniciar Diagnóstico Gratuito': 'Iniciar Diagnóstico Gratuito',
   'Falar com um Especialista': 'Hablar con un Especialista',
   'Conhecer nossa história e como trabalhamos': 'Conocer nuestra historia y metodología',
@@ -1083,6 +1089,8 @@ export const SEED_EN_US_MAP: Record<string, string> = {
   'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.':
     'We prevent SERMIG errors, expired records, and unexpected notices — managing your Visa and RUT process while offering a transparent bridge to trusted local partners.',
   'Atuação exclusiva em imigração: Visto e RUT': 'Exclusive immigration scope: Visa & RUT',
+  'Atuação exclusiva em Visto e RUT · Ponte curada de parceiros':
+    'Exclusive Visa & RUT advisory · Curated partner bridge',
   'Atendimento humano e direto em português': 'Direct, human consultative support',
   'Indicação curada de parceiros imobiliários de confiança':
     'Curated referrals to trusted real-estate partners',
@@ -1114,6 +1122,8 @@ export const SEED_EN_US_MAP: Record<string, string> = {
     'Estampado Electrónico, RUT Issuance & Partner Bridge',
   'Orientamos o Estampado Electrónico e a emissão da Cédula (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
     'We guide your Estampado Electrónico and Chilean ID (RUT) issuance while offering curated referrals to independent real-estate and specialist partners.',
+  'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
+    'We guide your Estampado Electrónico and Chilean ID (RUT) issuance while offering curated referrals to independent real-estate and specialist partners.',
   'Por que brasileiros confiam sua regularização à D&M Integra Chile':
     'Why applicants trust D&M Integra Chile with their residency',
   'Você não precisa enfrentar a burocracia do SERMIG sozinho nem arriscar seu processo com informações desencontradas de grupos na internet.':
@@ -1138,6 +1148,8 @@ export const SEED_EN_US_MAP: Record<string, string> = {
     'Moving abroad involves your family, career, and savings. We guide every immigration step with clarity and close personal attention.',
   'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.':
     'D&M Integra Chile focuses exclusively on immigration advisory to Chile — managing your SERMIG Visa and Chilean RUT with legal rigor, plus curated referrals to trusted independent partners.',
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.':
+    'D&M Integra Chile focuses exclusively on immigration advisory to Chile — managing your SERMIG Visa and Chilean RUT with legal rigor, while connecting you with trusted independent real-estate and specialist partners.',
   'Parceiros de Confiança': 'Trusted Partners',
   'Parceiros de Confiança · Ponte de Indicação Curada': 'Trusted Partners · Curated Referral Bridge',
   'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.':
@@ -1189,6 +1201,8 @@ export const SEED_FR_FR_MAP: Record<string, string> = {
   'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.':
     'Nous évitons les erreurs SERMIG, les actes expirés et les blocages — en pilotant votre Visa et votre RUT avec une passerelle transparente vers des partenaires de confiance.',
   'Atuação exclusiva em imigração: Visto e RUT': 'Spécialiste exclusif : Visa & RUT',
+  'Atuação exclusiva em Visto e RUT · Ponte curada de parceiros':
+    'Conseil exclusif Visa & RUT · Réseau sélectionné de partenaires',
   'Atendimento humano e direto em português': 'Accompagnement humain et direct',
   'Indicação curada de parceiros imobiliários de confiança':
     'Mise en relation sélectionnée vers des partenaires immobiliers',
@@ -1219,6 +1233,8 @@ export const SEED_FR_FR_MAP: Record<string, string> = {
     'Estampado Electrónico, Carte RUT & Réseau Partenaire',
   'Orientamos o Estampado Electrónico e a emissão da Cédula (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
     'Nous guidons votre Estampado Electrónico et votre carte RUT, tout en recommandant des partenaires indépendants de confiance.',
+  'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
+    'Nous guidons votre Estampado Electrónico et votre carte RUT, tout en recommandant des partenaires immobiliers et spécialistes indépendants de confiance.',
   'Por que brasileiros confiam sua regularização à D&M Integra Chile':
     'Pourquoi nos clients confient leur régularisation à D&M Integra Chile',
   'Você não precisa enfrentar a burocracia do SERMIG sozinho nem arriscar seu processo com informações desencontradas de grupos na internet.':
@@ -1243,6 +1259,8 @@ export const SEED_FR_FR_MAP: Record<string, string> = {
     'Changer de pays engage votre famille, votre carrière et vos projets. Nous avançons à vos côtés avec clarté et proximité.',
   'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.':
     'D&M Integra Chile se consacre exclusivement au conseil migratoire vers le Chili — Visa SERMIG et carte RUT — avec mise en relation vers des partenaires indépendants fiables.',
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.':
+    'D&M Integra Chile se consacre exclusivement au conseil migratoire vers le Chili — Visa SERMIG et carte RUT — tout en vous connectant à des partenaires immobiliers et spécialistes indépendants fiables.',
   'Parceiros de Confiança': 'Partenaires de Confiance',
   'Parceiros de Confiança · Ponte de Indicação Curada': 'Partenaires de Confiance · Réseau Sélectionné',
   'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.':
@@ -1291,6 +1309,8 @@ export const SEED_IT_IT_MAP: Record<string, string> = {
   'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.':
     'Evitiamo errori al SERMIG, certificati scaduti e richieste impreviste — gestendo Visto e RUT con un ponte trasparente verso partner affidabili.',
   'Atuação exclusiva em imigração: Visto e RUT': 'Focus esclusivo: Visto e RUT',
+  'Atuação exclusiva em Visto e RUT · Ponte curada de parceiros':
+    'Consulenza esclusiva Visto & RUT · Rete selezionata di partner',
   'Atendimento humano e direto em português': 'Assistenza diretta e personalizzata',
   'Indicação curada de parceiros imobiliários de confiança':
     'Segnalazione selezionata di partner immobiliari affidabili',
@@ -1321,6 +1341,8 @@ export const SEED_IT_IT_MAP: Record<string, string> = {
     'Estampado Electrónico, Rilascio RUT e Rete Partner',
   'Orientamos o Estampado Electrónico e a emissão da Cédula (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
     'Ti guidiamo in Estampado Electrónico ed emissione della Cédula (RUT), offrendo segnalazioni verso partner indipendenti verificati.',
+  'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.':
+    'Ti guidiamo in Estampado Electrónico ed emissione della Cédula (RUT), offrendo segnalazioni verso partner immobiliari e specialisti indipendenti verificati.',
   'Por que brasileiros confiam sua regularização à D&M Integra Chile':
     'Perché i clienti affidano la loro regolarizzazione a D&M Integra Chile',
   'Você não precisa enfrentar a burocracia do SERMIG sozinho nem arriscar seu processo com informações desencontradas de grupos na internet.':
@@ -1345,6 +1367,8 @@ export const SEED_IT_IT_MAP: Record<string, string> = {
     'Cambiare Paese coinvolge famiglia, carriera e progetti. Gestiamo ogni fase migratoria con chiarezza e ascolto.',
   'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.':
     'D&M Integra Chile opera esclusivamente nella consulenza migratoria verso il Cile — Visto SERMIG e RUT — con segnalazione selezionata di partner indipendenti affidabili.',
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.':
+    'D&M Integra Chile opera esclusivamente nella consulenza migratoria verso il Cile — Visto SERMIG e RUT — collegandoti a partner immobiliari e specialisti indipendenti affidabili.',
   'Parceiros de Confiança': 'Partner di Fiducia',
   'Parceiros de Confiança · Ponte de Indicação Curada': 'Partner di Fiducia · Rete Selezionata',
   'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.':

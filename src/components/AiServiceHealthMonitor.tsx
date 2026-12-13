@@ -83,8 +83,8 @@ export const AiServiceHealthMonitor: React.FC<AiServiceHealthMonitorProps> = ({
         data-testid="ai-health-banner"
         className={`fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-50 rounded-xl border shadow-[0_14px_38px_rgba(11,22,40,0.18)] backdrop-blur-md transition-all ${
           isUnavailable
-            ? 'bg-white/95 dark:bg-[#1B1014]/95 border-red-300 dark:border-red-800/70 border-l-4 border-l-[#C82333] dark:border-l-red-500'
-            : 'bg-white/95 dark:bg-[#1A160B]/95 border-amber-300 dark:border-amber-700/70 border-l-4 border-l-amber-600 dark:border-l-amber-400'
+            ? 'bg-white/95 dark:bg-[#1B1014]/95 border-red-300 dark:border-red-800/70'
+            : 'bg-white/95 dark:bg-[#1A160B]/95 border-amber-300 dark:border-amber-700/70'
         } ${className}`}
       >
         <div className="px-4 py-3 flex items-start gap-3">

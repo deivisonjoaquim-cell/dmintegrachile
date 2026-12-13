@@ -81,6 +81,20 @@ describe('Multi-language i18n (5 locales) & Default Dark Mode', () => {
     assert.notEqual(translateSeedText(cta, 'en-US'), cta);
     assert.notEqual(translateSeedText(cta, 'fr-FR'), cta);
     assert.notEqual(translateSeedText(cta, 'it-IT'), cta);
+
+    const scopeHighlight = 'Atuação exclusiva em Visto e RUT · Ponte curada de parceiros';
+    assert.match(translateSeedText(scopeHighlight, 'es-CL'), /Visa y RUT/i);
+    assert.match(translateSeedText(scopeHighlight, 'en-US'), /Visa & RUT/i);
+    assert.match(translateSeedText(scopeHighlight, 'fr-FR'), /Visa & RUT/i);
+    assert.match(translateSeedText(scopeHighlight, 'it-IT'), /Visto & RUT/i);
+    assert.notEqual(translateSeedText('Acompanhamento transparente em 15 etapas', 'en-US'), scopeHighlight);
+
+    const rutServiceDesc =
+      'Orientamos o Estampado Electrónico e a emissão da Cédula de Identidade (RUT), oferecendo indicação curada de parceiros imobiliários e especialistas independentes.';
+    assert.notEqual(translateSeedText(rutServiceDesc, 'es-CL'), rutServiceDesc);
+    assert.notEqual(translateSeedText(rutServiceDesc, 'en-US'), rutServiceDesc);
+    assert.notEqual(translateSeedText(rutServiceDesc, 'fr-FR'), rutServiceDesc);
+    assert.notEqual(translateSeedText(rutServiceDesc, 'it-IT'), rutServiceDesc);
   });
 
   it('translates partner categories, macro groups, and countries across all 5 locales', () => {
