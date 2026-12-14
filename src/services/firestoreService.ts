@@ -22,6 +22,7 @@ import {
   shouldRetryPermissionError,
   shouldSuppressPermissionError,
 } from '../utils/firestorePermissionRecovery';
+import { shouldWriteUserClientLinkDoc } from '../utils/authSyncState';
 import {
   clearQuotaCooldown,
   hasCompletedSeedVersion,
@@ -735,6 +736,383 @@ export function subscribeClientCaseDocumentsLive(
         }
         console.warn(
           `[Portal] Falha na assinatura de caseDocuments para clientId=${clientId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        onError?.(err);
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
+}
+
+const CLIENT_VISIBLE_BUDGET_STATUSES: Budget['status'][] = [
+  'Enviado ao Cliente',
+  'Aprovado',
+  'Recusado',
+  'Parcialmente Faturado',
+];
+
+/**
+ * Escuta em tempo real os orçamentos enviados/aprovados de um cliente (`budgets`),
+ * permitindo que propostas apareçam imediatamente no Portal do Cliente sem esperar cache.
+ */
+export function subscribeClientBudgetsLive(
+  clientId: string,
+  onData: (budgets: Budget[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!clientId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortBudgets = (items: Budget[]): Budget[] =>
+    [...items].sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().budgets || []) as Budget[]).filter(
+        (b) => b.clientId === clientId && CLIENT_VISIBLE_BUDGET_STATUSES.includes(b.status),
+      );
+      onData(sortBudgets(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(
+      collection(db, 'budgets'),
+      where('clientId', '==', clientId),
+      where('status', 'in', CLIENT_VISIBLE_BUDGET_STATUSES),
+      limit(30),
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Budget, 'id'>) }) as Budget);
+        onData(sortBudgets(items));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverClientPortalSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de budgets para clientId=${clientId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        onError?.(err);
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
+}
+
+/**
+ * Escuta em tempo real contratos, procurações, recibos e termos liberados ao cliente (`generatedDocuments`).
+ */
+export function subscribeClientGeneratedDocumentsLive(
+  clientId: string,
+  onData: (docs: GeneratedDocument[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!clientId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortDocs = (items: GeneratedDocument[]): GeneratedDocument[] =>
+    [...items].sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().generatedDocuments || []) as GeneratedDocument[]).filter(
+        (gd) => gd.clientId === clientId && gd.liberadoAoCliente === true,
+      );
+      onData(sortDocs(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(
+      collection(db, 'generatedDocuments'),
+      where('clientId', '==', clientId),
+      where('liberadoAoCliente', '==', true),
+      limit(60),
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<GeneratedDocument, 'id'>) }) as GeneratedDocument,
+        );
+        onData(sortDocs(items));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverClientPortalSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de generatedDocuments para clientId=${clientId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        onError?.(err);
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
+}
+
+/**
+ * Escuta em tempo real parcelas e cobranças financeiras do cliente (`financialRecords`).
+ */
+export function subscribeClientFinancialRecordsLive(
+  clientId: string,
+  onData: (records: FinancialRecord[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!clientId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortRecords = (items: FinancialRecord[]): FinancialRecord[] =>
+    [...items].sort((a, b) => (a.vencimento || '').localeCompare(b.vencimento || ''));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().financialRecords || []) as FinancialRecord[]).filter(
+        (r) => r.clientId === clientId,
+      );
+      onData(sortRecords(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(collection(db, 'financialRecords'), where('clientId', '==', clientId), limit(60));
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<FinancialRecord, 'id'>) }) as FinancialRecord,
+        );
+        onData(sortRecords(items));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverClientPortalSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de financialRecords para clientId=${clientId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        onError?.(err);
+      },
+    );
+  };
+
+  attach();
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    activeUnsub = null;
+  };
+}
+
+/**
+ * Escuta em tempo real pareceres técnicos liberados ao cliente (`viabilityAssessments`).
+ */
+export function subscribeClientViabilityAssessmentsLive(
+  clientId: string,
+  onData: (assessments: ViabilityAssessment[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  if (!clientId) {
+    onData([]);
+    return () => undefined;
+  }
+
+  const sortAssessments = (items: ViabilityAssessment[]): ViabilityAssessment[] =>
+    [...items].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const emit = () => {
+      const list = ((getDevE2eDataset().viabilityAssessments || []) as ViabilityAssessment[]).filter(
+        (v) => v.clientId === clientId && v.liberadoAoCliente === true,
+      );
+      onData(sortAssessments(list));
+    };
+    emit();
+    return subscribeDevE2eChanges(emit);
+  }
+
+  if (!auth.currentUser || isQuotaCooldownActive()) {
+    return () => undefined;
+  }
+
+  let disposed = false;
+  let retriedAfterSync = false;
+  let activeUnsub: (() => void) | null = null;
+
+  const attach = () => {
+    if (disposed || !auth.currentUser || isQuotaCooldownActive()) return;
+    const q = query(
+      collection(db, 'viabilityAssessments'),
+      where('clientId', '==', clientId),
+      where('liberadoAoCliente', '==', true),
+      limit(20),
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const items = snap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<ViabilityAssessment, 'id'>) }) as ViabilityAssessment,
+        );
+        onData(sortAssessments(items));
+      },
+      (err) => {
+        if (isQuotaExceededError(err)) {
+          markQuotaExceeded(err instanceof Error ? err.message : String(err));
+          onError?.(err);
+          return;
+        }
+        if (shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+          return;
+        }
+        if (
+          !disposed &&
+          shouldRetryPermissionError({
+            err,
+            hasActiveAuthUser: Boolean(auth.currentUser),
+            alreadyRetried: retriedAfterSync,
+          })
+        ) {
+          retriedAfterSync = true;
+          activeUnsub?.();
+          activeUnsub = null;
+          void recoverClientPortalSessionOnce().finally(() => {
+            if (!disposed) attach();
+          });
+          return;
+        }
+        console.warn(
+          `[Portal] Falha na assinatura de viabilityAssessments para clientId=${clientId}:`,
           err instanceof Error ? err.message : String(err),
         );
         onError?.(err);
@@ -4808,7 +5186,12 @@ export async function linkGoogleUserToClientOrLead(
       updatedAt: now,
     });
 
-    if (options?.force || syncEval.needsUserDocUpdate || !persistedUserData) {
+    const didWriteUserDoc = shouldWriteUserClientLinkDoc({
+      hasPersistedUserDoc: Boolean(persistedUserData),
+      needsUserDocUpdate: syncEval.needsUserDocUpdate,
+    });
+
+    if (didWriteUserDoc) {
       const writeUserLink = async () => {
         if (!persistedUserData) {
           await setDoc(userRef, {
@@ -4840,7 +5223,7 @@ export async function linkGoogleUserToClientOrLead(
       role: 'cliente',
       clientId: matchedClient.id,
       status: syncEval.targetStatus,
-      updatedAt: now,
+      updatedAt: didWriteUserDoc ? now : persistedUserData?.updatedAt || user.updatedAt,
     };
   } catch (err) {
     // Log técnico silencioso para nunca disparar toast em loop de "Acesso restrito" durante sincronização de fundo
@@ -4852,39 +5235,62 @@ export async function linkGoogleUserToClientOrLead(
   return user;
 }
 
+const inFlightClientPortalSyncByUid = new Map<string, Promise<UserProfile | null>>();
+const lastClientPortalSyncAttemptByUid = new Map<string, { atMs: number; result: UserProfile | null }>();
+const CLIENT_PORTAL_SYNC_COOLDOWN_MS = 15_000;
+
 /**
  * Garante automaticamente que a conta cliente autenticada possua `users/{uid}.clientId` e `status: 'ativo'`
  * sincronizados no Firestore antes de repetir uma operação no Portal do Cliente.
+ * Deduplica chamadas concorrentes e aplica cooldown curto por UID para evitar rajadas de escrita/sincronização.
  */
 export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | null> {
   const fbUser = auth.currentUser;
   if (!fbUser) return null;
-  try {
-    const userRef = doc(db, 'users', fbUser.uid);
-    const snap = await getDocFromServer(userRef).catch(() => safeGetDoc(userRef)).catch(() => null);
-    const existing = snap?.exists() ? (snap.data() as Partial<UserProfile>) : null;
-    const rawRole = typeof existing?.role === 'string' && existing.role.trim()
-      ? existing.role.trim().toLowerCase()
-      : 'cliente';
-    if (rawRole !== 'cliente') return null;
-    const baseProfile: UserProfile = {
-      uid: fbUser.uid,
-      nome: existing?.nome || fbUser.displayName || (fbUser.email || 'Cliente').split('@')[0],
-      email: (existing?.email || fbUser.email || '').trim().toLowerCase(),
-      fotoUrl: existing?.fotoUrl ?? fbUser.photoURL ?? '',
-      role: 'cliente',
-      status:
-        existing?.status === 'ativo' || existing?.status === 'pendente' || existing?.status === 'inativo'
-          ? existing.status
-          : 'pendente',
-      clientId: existing?.clientId,
-      createdAt: existing?.createdAt,
-      updatedAt: existing?.updatedAt,
-    };
-    return await linkGoogleUserToClientOrLead(baseProfile, { force: true });
-  } catch {
-    return null;
+
+  const existing = inFlightClientPortalSyncByUid.get(fbUser.uid);
+  if (existing) return existing;
+
+  const cached = lastClientPortalSyncAttemptByUid.get(fbUser.uid);
+  if (cached && Date.now() - cached.atMs < CLIENT_PORTAL_SYNC_COOLDOWN_MS) {
+    return cached.result;
   }
+
+  const run = (async (): Promise<UserProfile | null> => {
+    try {
+      const userRef = doc(db, 'users', fbUser.uid);
+      const snap = await getDocFromServer(userRef).catch(() => safeGetDoc(userRef)).catch(() => null);
+      const existingData = snap?.exists() ? (snap.data() as Partial<UserProfile>) : null;
+      const rawRole = typeof existingData?.role === 'string' && existingData.role.trim()
+        ? existingData.role.trim().toLowerCase()
+        : 'cliente';
+      if (rawRole !== 'cliente') return null;
+      const baseProfile: UserProfile = {
+        uid: fbUser.uid,
+        nome: existingData?.nome || fbUser.displayName || (fbUser.email || 'Cliente').split('@')[0],
+        email: (existingData?.email || fbUser.email || '').trim().toLowerCase(),
+        fotoUrl: existingData?.fotoUrl ?? fbUser.photoURL ?? '',
+        role: 'cliente',
+        status:
+          existingData?.status === 'ativo' || existingData?.status === 'pendente' || existingData?.status === 'inativo'
+            ? existingData.status
+            : 'pendente',
+        clientId: existingData?.clientId,
+        createdAt: existingData?.createdAt,
+        updatedAt: existingData?.updatedAt,
+      };
+      const synced = await linkGoogleUserToClientOrLead(baseProfile, { force: true });
+      lastClientPortalSyncAttemptByUid.set(fbUser.uid, { atMs: Date.now(), result: synced });
+      return synced;
+    } catch {
+      return null;
+    } finally {
+      inFlightClientPortalSyncByUid.delete(fbUser.uid);
+    }
+  })();
+
+  inFlightClientPortalSyncByUid.set(fbUser.uid, run);
+  return run;
 }
 
 export async function syncOfficialLegalCatalog(

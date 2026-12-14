@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildClientLinkAttemptKey,
+  evaluateClientNotificationSnapshot,
   hasAuthPermissionDelta,
   isActiveStaffProfile,
   isStaffRole,
   resolveSafePortalStage,
   resolveUserProfileFromFirestoreData,
+  selectPrimaryClientCase,
   shouldAttemptClientAutoLink,
+  shouldShowBlockingPortalSyncLoading,
+  shouldWriteUserClientLinkDoc,
 } from './authSyncState';
 
 test('resolveUserProfileFromFirestoreData auto-provisions admin and cliente profiles on first login', () => {
@@ -129,4 +133,156 @@ test('resolveSafePortalStage never traps client in infinite loading when link at
     }),
     'contratado',
   );
+});
+
+test('hasAuthPermissionDelta ignores undefined vs empty string clientId to prevent re-sync loops', () => {
+  assert.equal(
+    hasAuthPermissionDelta(
+      { role: 'cliente', status: 'pendente', clientId: undefined },
+      { role: 'cliente', status: 'pendente', clientId: '' },
+    ),
+    false,
+  );
+  assert.equal(
+    hasAuthPermissionDelta(
+      { role: 'cliente', status: 'ativo', clientId: 'cli_1' },
+      { role: 'cliente', status: 'ativo', clientId: ' cli_1 ' },
+    ),
+    false,
+  );
+  assert.equal(
+    hasAuthPermissionDelta(
+      { role: 'cliente', status: 'ativo', clientId: 'cli_1' },
+      { role: 'cliente', status: 'ativo', clientId: 'cli_2' },
+    ),
+    true,
+  );
+});
+
+test('shouldShowBlockingPortalSyncLoading only blocks initial unsynced load for a UID', () => {
+  assert.equal(
+    shouldShowBlockingPortalSyncLoading({ uid: 'uid_1', lastSyncedUid: null, silent: false }),
+    true,
+  );
+  // Once synced for the same UID, background re-sync must NEVER flash blocking loading
+  assert.equal(
+    shouldShowBlockingPortalSyncLoading({ uid: 'uid_1', lastSyncedUid: 'uid_1', silent: false }),
+    false,
+  );
+  // Explicit silent mode never blocks even on first load
+  assert.equal(
+    shouldShowBlockingPortalSyncLoading({ uid: 'uid_2', lastSyncedUid: null, silent: true }),
+    false,
+  );
+  // Switching to a different UID allows initial blocking load when not silent
+  assert.equal(
+    shouldShowBlockingPortalSyncLoading({ uid: 'uid_2', lastSyncedUid: 'uid_1', silent: false }),
+    true,
+  );
+});
+
+test('shouldWriteUserClientLinkDoc skips redundant Firestore writes when user doc already matches', () => {
+  assert.equal(
+    shouldWriteUserClientLinkDoc({ hasPersistedUserDoc: true, needsUserDocUpdate: false }),
+    false,
+  );
+  assert.equal(
+    shouldWriteUserClientLinkDoc({ hasPersistedUserDoc: false, needsUserDocUpdate: false }),
+    true,
+  );
+  assert.equal(
+    shouldWriteUserClientLinkDoc({ hasPersistedUserDoc: true, needsUserDocUpdate: true }),
+    true,
+  );
+});
+
+test('evaluateClientNotificationSnapshot prevents cache-to-server refresh storms while catching fresh updates', () => {
+  const sessionStart = Date.parse('2026-12-14T10:00:00.000Z');
+  const seenIds = new Set<string>();
+
+  // 1) Initial empty cache snapshot must NOT mark initialLoaded so server snapshot won't look like new alerts
+  const step1 = evaluateClientNotificationSnapshot({
+    items: [],
+    fromCache: true,
+    initialLoaded: false,
+    seenIds,
+    sessionStartedAtMs: sessionStart,
+    lastRefreshAtMs: 0,
+    nowMs: sessionStart + 100,
+  });
+  assert.equal(step1.nextInitialLoaded, false);
+  assert.equal(step1.shouldRefreshPortal, false);
+
+  // 2) Initial server snapshot with historical unread notification seeds seenIds without triggering refresh
+  const step2 = evaluateClientNotificationSnapshot({
+    items: [{ id: 'n_old', lida: false, createdAt: '2026-12-10T08:00:00.000Z' }],
+    fromCache: false,
+    initialLoaded: step1.nextInitialLoaded,
+    seenIds,
+    sessionStartedAtMs: sessionStart,
+    lastRefreshAtMs: 0,
+    nowMs: sessionStart + 500,
+  });
+  assert.equal(step2.nextInitialLoaded, true);
+  assert.equal(step2.shouldRefreshPortal, false);
+  seenIds.add('n_old');
+
+  // 3) Later arrival of another stale historical notification does not trigger refresh
+  const step3 = evaluateClientNotificationSnapshot({
+    items: [
+      { id: 'n_old', lida: false, createdAt: '2026-12-10T08:00:00.000Z' },
+      { id: 'n_stale', lida: false, createdAt: '2026-12-13T10:00:00.000Z' },
+    ],
+    fromCache: false,
+    initialLoaded: step2.nextInitialLoaded,
+    seenIds,
+    sessionStartedAtMs: sessionStart,
+    lastRefreshAtMs: 0,
+    nowMs: sessionStart + 2000,
+  });
+  assert.equal(step3.shouldRefreshPortal, false);
+  seenIds.add('n_stale');
+
+  // 4) Genuine fresh notification triggers a silent refresh
+  const step4 = evaluateClientNotificationSnapshot({
+    items: [
+      { id: 'n_old', lida: false, createdAt: '2026-12-10T08:00:00.000Z' },
+      { id: 'n_fresh_1', lida: false, createdAt: '2026-12-14T10:00:05.000Z' },
+    ],
+    fromCache: false,
+    initialLoaded: step3.nextInitialLoaded,
+    seenIds,
+    sessionStartedAtMs: sessionStart,
+    lastRefreshAtMs: 0,
+    nowMs: sessionStart + 6000,
+  });
+  assert.equal(step4.shouldRefreshPortal, true);
+  assert.equal(step4.freshUnreadIds.length, 1);
+  step4.freshUnreadIds.forEach((id) => seenIds.add(id));
+
+  // 5) Burst notification 1s later is throttled
+  const step5 = evaluateClientNotificationSnapshot({
+    items: [
+      { id: 'n_fresh_1', lida: false, createdAt: '2026-12-14T10:00:05.000Z' },
+      { id: 'n_fresh_2', lida: false, createdAt: '2026-12-14T10:00:06.000Z' },
+    ],
+    fromCache: false,
+    initialLoaded: true,
+    seenIds,
+    sessionStartedAtMs: sessionStart,
+    lastRefreshAtMs: sessionStart + 6000,
+    nowMs: sessionStart + 7000,
+  });
+  assert.equal(step5.shouldRefreshPortal, false);
+});
+
+test('selectPrimaryClientCase prefers the case with documents over an empty case', () => {
+  const cases = [
+    { id: 'case_empty', updatedAt: '2026-12-14T12:00:00.000Z', createdAt: '2026-12-14T12:00:00.000Z' },
+    { id: 'case_with_docs', updatedAt: '2026-12-10T12:00:00.000Z', createdAt: '2026-12-10T12:00:00.000Z' },
+  ];
+  const docs = [{ caseId: 'case_with_docs' }, { caseId: 'case_with_docs' }];
+  const picked = selectPrimaryClientCase(cases, docs);
+  assert.equal(picked?.id, 'case_with_docs');
+  assert.equal(selectPrimaryClientCase([], []), null);
 });

@@ -30,12 +30,14 @@ import { translateAppError } from '../../services/errorService';
 import {
   cleanupServerUploadUrl,
   deleteDocumentAudited,
+  invalidateClientPortalCache,
   makeId,
   saveDocumentAudited,
   saveEmpresaConfigAdmin,
   setClientPortalAccessAudited,
   callAiEndpoint,
 } from '../../services/firestoreService';
+import { notifyClientProcessUpdate } from '../../services/notificationService';
 import { normalizePaidModality } from '../../utils/portalAccess';
 import {
   BUDGET_PRESET_TEMPLATES,
@@ -465,6 +467,12 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
       setErrorMsg('Adicione pelo menos 1 etapa ou item ao orçamento.');
       return;
     }
+    const resolvedClientId =
+      bClientId || (bCaseId ? cases.find((c) => c.id === bCaseId)?.clientId || '' : '');
+    if (bStatus === 'Enviado ao Cliente' && !resolvedClientId) {
+      setErrorMsg('Selecione o cliente para enviar o orçamento ao Portal do Cliente.');
+      return;
+    }
     setSavingBudget(true);
     setErrorMsg(null);
     try {
@@ -485,7 +493,7 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
         ...(existing || {}),
         id,
         numeroOrcamento,
-        clientId: bClientId || undefined,
+        clientId: resolvedClientId || undefined,
         caseId: bCaseId || undefined,
         titulo: bTitulo.trim(),
         modalidadeConsultoria: bModalidade,
@@ -513,11 +521,26 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
         existing ? 'editar_orcamento' : 'orcamento',
         existing,
       );
+      if (resolvedClientId) {
+        invalidateClientPortalCache(resolvedClientId);
+        if (bStatus === 'Enviado ao Cliente') {
+          void notifyClientProcessUpdate({
+            clientId: resolvedClientId,
+            caseId: bCaseId || undefined,
+            tipo: 'geral',
+            titulo: `Orçamento ${numeroOrcamento} disponível no Portal`,
+            mensagem: `O orçamento "${payload.titulo}" (${formatCurrency(totals.totalGeral, bMoeda)}) foi enviado para sua análise e aprovação no Portal do Cliente.`,
+            linkDestino: '/portal?tab=financeiro',
+            criadoPorUid: userProfile.uid,
+            criadoPorNome: userProfile.nome || userProfile.email,
+          }).catch(() => undefined);
+        }
+      }
       setBudgetModal(false);
       setFeedback(
         existing
-          ? `Orçamento ${numeroOrcamento} atualizado com sucesso.`
-          : `Orçamento ${numeroOrcamento} criado (${bStatus}).`,
+          ? `Orçamento ${numeroOrcamento} atualizado${bStatus === 'Enviado ao Cliente' && resolvedClientId ? ' e enviado ao Portal do Cliente' : ' com sucesso'}.`
+          : `Orçamento ${numeroOrcamento} criado (${bStatus})${bStatus === 'Enviado ao Cliente' && resolvedClientId ? ' e disponível no Portal do Cliente' : ''}.`,
       );
       await onRefresh();
     } catch (err) {
@@ -558,6 +581,10 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
 
   const handleUpdateBudgetStatus = async (b: Budget, nextStatus: Budget['status']) => {
     setErrorMsg(null);
+    if (nextStatus === 'Enviado ao Cliente' && !b.clientId) {
+      setErrorMsg('Este orçamento não está vinculado a nenhum cliente. Edite-o para vincular um cliente antes de enviar ao Portal.');
+      return;
+    }
     try {
       await saveDocumentAudited(
         'budgets',
@@ -573,7 +600,26 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
         'status_orcamento',
         b,
       );
-      setFeedback(`Status de ${b.numeroOrcamento} atualizado para "${nextStatus}".`);
+      if (b.clientId) {
+        invalidateClientPortalCache(b.clientId);
+        if (nextStatus === 'Enviado ao Cliente') {
+          void notifyClientProcessUpdate({
+            clientId: b.clientId,
+            caseId: b.caseId || undefined,
+            tipo: 'geral',
+            titulo: `Orçamento ${b.numeroOrcamento} enviado para aprovação`,
+            mensagem: `O orçamento "${b.titulo}" (${formatCurrency(b.totalGeral, b.moedaPrincipal)}) já está disponível no seu Portal do Cliente.`,
+            linkDestino: '/portal?tab=financeiro',
+            criadoPorUid: userProfile.uid,
+            criadoPorNome: userProfile.nome || userProfile.email,
+          }).catch(() => undefined);
+        }
+      }
+      setFeedback(
+        nextStatus === 'Enviado ao Cliente'
+          ? `Orçamento ${b.numeroOrcamento} enviado ao Portal do Cliente.`
+          : `Status de ${b.numeroOrcamento} atualizado para "${nextStatus}".`,
+      );
       await onRefresh();
     } catch (err) {
       setErrorMsg(translateAppError(err, { path: 'budgets' }).message);
@@ -1417,9 +1463,24 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                         </span>
                       </div>
                       <h2 className="text-lg font-bold text-slate-900 dark:text-white">{b.titulo}</h2>
-                      <p className="text-xs text-slate-600 dark:text-slate-300">
-                        Cliente: <strong className="text-slate-900 dark:text-white">{cl?.nomeCompleto || '—'}</strong>
-                        {linkedCase ? ` · Caso: ${linkedCase.titulo}` : ''}
+                      <p className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-2">
+                        <span>
+                          Cliente: <strong className="text-slate-900 dark:text-white">{cl?.nomeCompleto || '— (sem vínculo)'}</strong>
+                          {linkedCase ? ` · Caso: ${linkedCase.titulo}` : ''}
+                        </span>
+                        {b.status !== 'Rascunho' && cl ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 text-[10px] font-semibold">
+                            {cl.portalLiberado ? 'Visível no Portal do Cliente' : 'Visível no Portal Pré-Contratual'}
+                          </span>
+                        ) : b.status === 'Rascunho' ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                            Rascunho interno (não enviado ao Portal)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900 text-[10px] font-semibold">
+                            Vincule um cliente para exibir no Portal
+                          </span>
+                        )}
                       </p>
                     </div>
 
@@ -2043,9 +2104,24 @@ export const PainelFinanceiro: React.FC<PainelFinanceiroProps> = ({
                               role,
                               'liberar_doc_gerado',
                             );
+                            if (gd.clientId) {
+                              invalidateClientPortalCache(gd.clientId);
+                              if (nextLib) {
+                                void notifyClientProcessUpdate({
+                                  clientId: gd.clientId,
+                                  caseId: gd.caseId || undefined,
+                                  tipo: 'documento',
+                                  titulo: `Documento disponível no Portal: ${gd.titulo}`,
+                                  mensagem: `O documento "${gd.titulo}" foi liberado para consulta e assinatura no seu Portal do Cliente.`,
+                                  linkDestino: '/portal?tab=documentos',
+                                  criadoPorUid: userProfile.uid,
+                                  criadoPorNome: userProfile.nome || userProfile.email,
+                                }).catch(() => undefined);
+                              }
+                            }
                             if (nextLib && docClient && !docClient.portalLiberado) {
                               setFeedback(
-                                `Documento "${gd.titulo}" marcado como visível. Libere também o Portal de ${docClient.nomeCompleto}.`,
+                                `Documento "${gd.titulo}" enviado ao Portal Pré-Contratual de ${docClient.nomeCompleto} para leitura e assinatura.`,
                               );
                             } else {
                               setFeedback(

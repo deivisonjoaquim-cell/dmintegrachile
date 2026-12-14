@@ -151,6 +151,26 @@ service cloud.firestore {
         );
     }
 
+    function isActiveNonArchivedClientDoc(c) {
+      return !('arquivado' in c) || c.arquivado != true;
+    }
+
+    function isOwnedActiveClientDoc(c) {
+      return isActiveNonArchivedClientDoc(c)
+        && (
+          ('userId' in c && c.userId is string && c.userId == request.auth.uid) ||
+          ('email' in c && matchesSignedInEmail(c.email))
+        );
+    }
+
+    function hasActiveClientRecord(clientId) {
+      return isClientAuth()
+        && clientId is string
+        && isValidId(clientId)
+        && exists(/databases/$(database)/documents/clients/$(clientId))
+        && isOwnedActiveClientDoc(get(/databases/$(database)/documents/clients/$(clientId)).data);
+    }
+
     function hasUnlockedClientRecord(clientId) {
       return isClientAuth()
         && clientId is string
@@ -174,6 +194,13 @@ service cloud.firestore {
                 && matchesSignedInEmail(get(/databases/$(database)/documents/clients/$(clientId)).data.email))
             ))
         );
+    }
+
+    function hasActiveClientRecordForId(cid) {
+      return cid is string
+        && isValidId(cid)
+        && exists(/databases/$(database)/documents/clients/$(cid))
+        && isActiveNonArchivedClientDoc(get(/databases/$(database)/documents/clients/$(cid)).data);
     }
 
     function hasUnlockedClientPortalForId(cid) {
@@ -244,6 +271,36 @@ service cloud.firestore {
         && (
           (hasUserDoc() && isAuthorizedClientWithUser(userDoc(), clientId)) ||
           (!hasUserDoc() && hasUnlockedClientRecord(clientId))
+        );
+    }
+
+    function isClientListingOwnActiveClient(clientId) {
+      return isClientAuth() && (
+        (hasUserDoc()
+          && isNonInactiveClientUserData(userDoc())
+          && 'clientId' in userDoc()
+          && userDoc().clientId is string
+          && clientId == userDoc().clientId
+          && hasActiveClientRecordForId(userDoc().clientId)) ||
+        (clientId == request.auth.uid
+          && hasActiveClientRecordForId(request.auth.uid))
+      );
+    }
+
+    function isAuthorizedActiveClientWithUser(u, clientId) {
+      return isNonInactiveClientUserData(u) && (
+        ('clientId' in u && u.clientId == clientId && hasActiveClientRecordForId(clientId)) ||
+        hasActiveClientRecord(clientId)
+      );
+    }
+
+    function isAuthorizedActiveClientFor(clientId) {
+      return isClientAuth()
+        && clientId is string
+        && isValidId(clientId)
+        && (
+          (hasUserDoc() && isAuthorizedActiveClientWithUser(userDoc(), clientId)) ||
+          (!hasUserDoc() && hasActiveClientRecord(clientId))
         );
     }
 
@@ -1392,7 +1449,7 @@ service cloud.firestore {
       return isValidUserClientSelfLinkFields(data, uid)
         && (
           (data.status == 'ativo' && 'clientId' in data && hasUnlockedClientRecord(data.clientId)) ||
-          data.status == 'pendente'
+          (data.status == 'pendente' && (!('clientId' in data) || data.clientId == null || data.clientId == '' || hasActiveClientRecord(data.clientId)))
         );
     }
 
@@ -2004,9 +2061,9 @@ service cloud.firestore {
     match /budgets/{budgetId} {
       allow get: if isValidId(budgetId) && (
         isAdminOrConsultor() ||
-        ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'status' in existing() && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])
+        ('clientId' in existing() && isAuthorizedActiveClientFor(existing().clientId) && 'status' in existing() && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado'])
       );
-      allow list: if isAdminOrConsultor() || (isClientListingOwnPortal(existing().clientId) && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado']);
+      allow list: if isAdminOrConsultor() || (isClientListingOwnActiveClient(existing().clientId) && existing().status in ['Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado']);
       allow create: if isValidId(budgetId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidBudget(incoming()))
@@ -2015,7 +2072,7 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidBudget(incoming())) ||
         ('clientId' in existing()
-          && isAuthorizedClientFor(existing().clientId)
+          && isAuthorizedActiveClientFor(existing().clientId)
           && 'status' in existing()
           && existing().status == 'Enviado ao Cliente'
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'aprovadoEm', 'updatedAt'])
@@ -2064,9 +2121,9 @@ service cloud.firestore {
       allow get: if isValidId(genDocId) && (
         isAdminOrConsultor() ||
         (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) ||
-        ('clientId' in existing() && isAuthorizedClientFor(existing().clientId) && 'liberadoAoCliente' in existing() && existing().liberadoAoCliente == true)
+        ('clientId' in existing() && isAuthorizedActiveClientFor(existing().clientId) && 'liberadoAoCliente' in existing() && existing().liberadoAoCliente == true)
       );
-      allow list: if isAdminOrConsultor() || (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) || (isClientListingOwnPortal(existing().clientId) && existing().liberadoAoCliente == true);
+      allow list: if isAdminOrConsultor() || (isAssistente() && (!('financeiro' in existing()) || existing().financeiro == false)) || (isClientListingOwnActiveClient(existing().clientId) && existing().liberadoAoCliente == true);
       allow create: if isValidId(genDocId) && (
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidGeneratedDocument(incoming()))
@@ -2075,7 +2132,7 @@ service cloud.firestore {
         isBootstrappedAdmin() ||
         (isAdminOrConsultor() && isValidGeneratedDocument(incoming())) ||
         ('clientId' in existing()
-          && isAuthorizedClientFor(existing().clientId)
+          && isAuthorizedActiveClientFor(existing().clientId)
           && 'liberadoAoCliente' in existing()
           && existing().liberadoAoCliente == true
           && (!('canceladoEm' in existing()) || existing().canceladoEm == null || existing().canceladoEm == '')

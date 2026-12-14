@@ -69,11 +69,12 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
     assert.equal(calls, 2);
   });
 
-  it('keeps firestore.rules client-portal allow list aligned with isClientListingOwnPortal across all 12 collections', () => {
+  it('keeps firestore.rules client-portal allow list aligned with ownership helpers across all 12 collections', () => {
     const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
     assert.match(rules, /function isClientListingOwnPortal\(clientId\)/);
+    assert.match(rules, /function isClientListingOwnActiveClient\(clientId\)/);
 
-    const clientCollections = [
+    const unlockedPortalCollections = [
       'dependents',
       'cases',
       'caseFinancials',
@@ -82,19 +83,28 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
       'deadlines',
       'appointments',
       'viabilityAssessments',
-      'budgets',
       'financialRecords',
-      'generatedDocuments',
       'clientNotifications',
     ];
 
-    for (const col of clientCollections) {
+    for (const col of unlockedPortalCollections) {
       const matchBlock = rules.match(new RegExp(`match \\/${col}\\/\\{[^}]+\\} \\{[\\s\\S]*?allow list:[^;]+;`));
       assert.ok(matchBlock, `Expected allow list rule for collection ${col}`);
       assert.match(
         matchBlock[0],
         /isClientListingOwnPortal\(existing\(\)\.clientId\)/,
         `Collection ${col} allow list should use isClientListingOwnPortal(existing().clientId)`,
+      );
+    }
+
+    const preContractClientCollections = ['budgets', 'generatedDocuments'];
+    for (const col of preContractClientCollections) {
+      const matchBlock = rules.match(new RegExp(`match \\/${col}\\/\\{[^}]+\\} \\{[\\s\\S]*?allow list:[^;]+;`));
+      assert.ok(matchBlock, `Expected allow list rule for collection ${col}`);
+      assert.match(
+        matchBlock[0],
+        /isClientListingOwnActiveClient\(existing\(\)\.clientId\)/,
+        `Collection ${col} allow list should use isClientListingOwnActiveClient(existing().clientId)`,
       );
     }
   });

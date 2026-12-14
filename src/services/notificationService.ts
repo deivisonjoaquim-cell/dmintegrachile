@@ -610,11 +610,11 @@ export function subscribeForegroundFcm(
 
 export function subscribeClientNotifications(
   clientId: string,
-  onUpdate: (notifications: ClientNotification[]) => void,
+  onUpdate: (notifications: ClientNotification[], meta?: { fromCache: boolean }) => void,
   onError?: (err: unknown) => void,
 ): Unsubscribe {
   if (!clientId || !auth.currentUser || isQuotaCooldownActive()) {
-    onUpdate([]);
+    onUpdate([], { fromCache: false });
     return () => {};
   }
 
@@ -635,7 +635,7 @@ export function subscribeClientNotifications(
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<ClientNotification, 'id'>) }))
           .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-        onUpdate(list);
+        onUpdate(list, { fromCache: snap.metadata.fromCache });
       },
       (err) => {
         if (isQuotaExceededError(err)) {

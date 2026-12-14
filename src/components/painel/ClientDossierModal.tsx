@@ -29,6 +29,7 @@ import { normalizeDateInputValue } from '../../utils/dateUtils';
 import {
   archiveClientAudited,
   deleteClientCascadeAudited,
+  invalidateClientPortalCache,
   logSensitiveDocumentAccess,
   makeId,
   mergeClientsAudited,
@@ -36,6 +37,7 @@ import {
   setClientPortalAccessAudited,
   uploadFileToServer,
 } from '../../services/firestoreService';
+import { notifyClientProcessUpdate } from '../../services/notificationService';
 import { CONSULTANCY_PLANS, normalizePaidModality } from '../../utils/portalAccess';
 import {
   buildClientPortalInviteMessage,
@@ -437,8 +439,20 @@ export const ClientDossierModal: React.FC<ClientDossierModalProps> = ({
         versao: 1,
       };
       await saveDocumentAudited('caseDocuments', id, newDoc as unknown as Record<string, unknown>, true, role, 'doc_ficha_cliente');
+      invalidateClientPortalCache(client.id);
+      void notifyClientProcessUpdate({
+        clientId: client.id,
+        caseId: targetCase !== 'sem_caso' ? targetCase : undefined,
+        tipo: 'documento',
+        titulo: `Novo documento no Portal: ${newDoc.nomeDocumento}`,
+        mensagem: arquivoUrl
+          ? `O arquivo "${newDoc.nomeDocumento}" (${newDoc.pessoa}) foi disponibilizado no seu Portal do Cliente.`
+          : `O documento "${newDoc.nomeDocumento}" (${newDoc.pessoa}) foi solicitado no seu checklist do Portal do Cliente.`,
+        linkDestino: '/portal?tab=documentos',
+        criadoPorNome: userName,
+      }).catch(() => undefined);
       setDocForm((prev) => ({ ...prev, nomeDocumento: '', dataEmissao: '', orgaoEmissor: '' }));
-      setFeedback('Documento adicionado à ficha do cliente.');
+      setFeedback('Documento adicionado à ficha e disponibilizado no Portal do Cliente.');
       await onRefresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Falha ao adicionar documento.');

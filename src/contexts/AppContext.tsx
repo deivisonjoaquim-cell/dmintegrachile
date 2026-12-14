@@ -56,6 +56,7 @@ import {
   resolveSafePortalStage,
   resolveUserProfileFromFirestoreData,
   shouldAttemptClientAutoLink,
+  shouldShowBlockingPortalSyncLoading,
 } from '../utils/authSyncState';
 import {
   resolveClientPortalAccess,
@@ -679,7 +680,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const runClientPortalSync = useCallback(
-    async (profileInput: UserProfile | null): Promise<PortalAccessResolution | null> => {
+    async (
+      profileInput: UserProfile | null,
+      options?: { silent?: boolean },
+    ): Promise<PortalAccessResolution | null> => {
       const seq = ++portalSyncSeqRef.current;
       if (!profileInput || profileInput.role !== 'cliente') {
         lastSyncedPortalUidRef.current = null;
@@ -690,7 +694,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return null;
       }
 
-      setPortalAccessLoading(true);
+      const showBlockingLoading = shouldShowBlockingPortalSyncLoading({
+        uid: profileInput.uid,
+        lastSyncedUid: lastSyncedPortalUidRef.current,
+        silent: options?.silent,
+      });
+      if (showBlockingLoading) {
+        setPortalAccessLoading(true);
+      }
       try {
         let effectiveProfile = profileInput;
         const [matchedClient, leads] = await Promise.all([
@@ -713,8 +724,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             force: true,
             knownClient: matchedClient,
           });
+          const permChanged = hasAuthPermissionDelta(effectiveProfile, linked);
           effectiveProfile = linked;
-          if (seq === portalSyncSeqRef.current) {
+          if (seq === portalSyncSeqRef.current && permChanged) {
             setUserProfile(linked);
           }
           if (linked.clientId !== matchedClient.id) {
@@ -754,7 +766,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
         return null;
       } finally {
-        if (seq === portalSyncSeqRef.current) {
+        if (seq === portalSyncSeqRef.current && showBlockingLoading) {
           setPortalAccessLoading(false);
         }
       }
@@ -763,13 +775,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const syncClientPortalState = useCallback(
-    (profileInput: UserProfile | null): Promise<PortalAccessResolution | null> => {
+    (
+      profileInput: UserProfile | null,
+      options?: { silent?: boolean },
+    ): Promise<PortalAccessResolution | null> => {
       if (!profileInput || profileInput.role !== 'cliente') {
-        return runClientPortalSync(profileInput);
+        return runClientPortalSync(profileInput, options);
       }
       const existingPromise = inFlightPortalSyncRef.current.get(profileInput.uid);
       if (existingPromise) return existingPromise;
-      const promise = runClientPortalSync(profileInput).finally(() => {
+      const promise = runClientPortalSync(profileInput, options).finally(() => {
         inFlightPortalSyncRef.current.delete(profileInput.uid);
       });
       inFlightPortalSyncRef.current.set(profileInput.uid, promise);
@@ -795,7 +810,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const p = await syncUserDocument(auth.currentUser);
       setUserProfile(p);
       if (p.role === 'cliente') {
-        await syncClientPortalState(p);
+        await syncClientPortalState(p, { silent: lastSyncedPortalUidRef.current === p.uid });
       }
     } catch (err) {
       reportAppError(err, { source: 'auth-profile-refresh', path: `users/${auth.currentUser.uid}` });
@@ -808,13 +823,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (auth.currentUser) {
       try {
         const freshProfile = await syncUserDocument(auth.currentUser);
-        setUserProfile(freshProfile);
-        return await syncClientPortalState(freshProfile);
+        if (hasAuthPermissionDelta(userProfileRef.current, freshProfile) || userProfileRef.current?.uid !== freshProfile.uid) {
+          setUserProfile(freshProfile);
+        }
+        return await syncClientPortalState(freshProfile, {
+          silent: lastSyncedPortalUidRef.current === freshProfile.uid,
+        });
       } catch (err) {
         reportAppError(err, { source: 'portal-access-manual-refresh', path: `users/${auth.currentUser.uid}` });
       }
     }
-    return syncClientPortalState(userProfileRef.current);
+    const current = userProfileRef.current;
+    return syncClientPortalState(current, {
+      silent: Boolean(current && lastSyncedPortalUidRef.current === current.uid),
+    });
   }, [syncUserDocument, syncClientPortalState]);
 
   // Sincronização em tempo real de `users/{uid}` para TODOS os perfis autenticados
@@ -858,7 +880,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             'objetivoChile',
             'dataPrevistaMudanca',
             'fotoUrl',
-            'updatedAt',
           ];
           const basicChanged = basicKeys.some((k) => data[k] !== undefined && data[k] !== current[k]);
           if (basicChanged) {
@@ -886,7 +907,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ? data.status
             : current.status;
         const nextClientId =
-          typeof data.clientId === 'string' ? data.clientId : current.clientId;
+          typeof data.clientId === 'string' && data.clientId.trim()
+            ? data.clientId.trim()
+            : current.clientId;
 
         const updated: UserProfile = {
           ...current,
@@ -903,7 +926,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         setUserProfile(updated);
         if (nextRole === 'cliente') {
-          void syncClientPortalState(updated);
+          void syncClientPortalState(updated, {
+            silent: lastSyncedPortalUidRef.current === activeAuthUid,
+          });
         } else {
           lastSyncedPortalUidRef.current = null;
           setPortalClientIfChanged(null);
@@ -937,13 +962,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    // Aguarda onAuthStateChanged/login concluir para evitar disparo duplicado na entrada
+    if (authLoading) {
+      return;
+    }
+
     // Evita disparo redundante caso o login/onAuthStateChanged já tenha sincronizado este UID
     if (lastSyncedPortalUidRef.current === activeClientUid) {
       return;
     }
 
     void syncClientPortalState(userProfileRef.current);
-  }, [activeClientUid, syncClientPortalState, setPortalClientIfChanged]);
+  }, [activeClientUid, authLoading, syncClientPortalState, setPortalClientIfChanged]);
 
   useEffect(() => {
     if (!activeClientUid || !activeClientId) return;
@@ -966,18 +996,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (autoLinkCheck.shouldAttempt && current && autoLinkCheck.key) {
           attemptedClientLinkKeysRef.current.add(autoLinkCheck.key);
-          setPortalAccessLoading(true);
+          const showBlocking = shouldShowBlockingPortalSyncLoading({
+            uid: current.uid,
+            lastSyncedUid: lastSyncedPortalUidRef.current,
+            silent: true,
+          });
+          if (showBlocking) {
+            setPortalAccessLoading(true);
+          }
           void linkGoogleUserToClientOrLead(current, {
             force: true,
             knownClient: nextClient,
           })
             .then((linked) => {
-              setUserProfile(linked);
+              if (hasAuthPermissionDelta(userProfileRef.current, linked)) {
+                setUserProfile(linked);
+              }
               setPortalClientIfChanged(nextClient);
               setPortalLinkAttemptExhausted(linked.clientId !== nextClient.id);
             })
             .finally(() => {
-              setPortalAccessLoading(false);
+              if (showBlocking) {
+                setPortalAccessLoading(false);
+              }
             });
           return;
         }
@@ -1164,7 +1205,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (auth.currentUser?.uid !== user.uid) return;
         setUserProfile(p);
         if (p.role === 'cliente') {
-          await syncClientPortalState(p);
+          await syncClientPortalState(p, {
+            silent: lastSyncedPortalUidRef.current === user.uid,
+          });
         }
         setAuthError(null);
       } catch (err) {

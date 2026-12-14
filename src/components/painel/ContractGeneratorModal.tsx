@@ -37,11 +37,13 @@ import { reportAppError } from '../../services/errorService';
 import { BRAND_ASSETS } from '../../constants/brandAssets';
 import { BrandLogo, shouldUseInstitutionalMark } from '../BrandLogo';
 import {
+  invalidateClientPortalCache,
   makeId,
   saveDocumentAudited,
   setClientPortalAccessAudited,
   uploadFileToServer,
 } from '../../services/firestoreService';
+import { notifyClientProcessUpdate } from '../../services/notificationService';
 import type {
   Case,
   Client,
@@ -131,8 +133,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
   const [moeda, setMoeda] = useState<CurrencyCode>('BRL');
   const [formaPagamento, setFormaPagamento] = useState('50% na assinatura + 50% no protocolo SERMIG (Pix/Transferência)');
   const [conteudoHtml, setConteudoHtml] = useState('');
-  const [status, setStatus] = useState<GeneratedDocument['status']>('Rascunho');
-  const [liberadoAoCliente, setLiberadoAoCliente] = useState(false);
+  const [status, setStatus] = useState<GeneratedDocument['status']>('Enviado');
+  const [liberadoAoCliente, setLiberadoAoCliente] = useState(true);
   const [financeiro, setFinanceiro] = useState(true);
   const [autoSignDirector, setAutoSignDirector] = useState(true);
   const [directorModalOpen, setDirectorModalOpen] = useState(false);
@@ -324,8 +326,8 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     setSelectedDocId(null);
     setClientId(cid);
     setCaseId(csid);
-    setStatus('Rascunho');
-    setLiberadoAoCliente(false);
+    setStatus(tid === 'doc_recibo' ? 'Revisado' : 'Enviado');
+    setLiberadoAoCliente(true);
     setViewMode('editor');
     fillTemplate(tid, cid, csid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -359,7 +361,13 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
     try {
       const now = new Date().toISOString();
       const targetStatus = nextStatusOverride || status;
+      const effectiveLiberado =
+        liberadoAoCliente ||
+        nextStatusOverride === 'Enviado' ||
+        nextStatusOverride === 'Revisado' ||
+        nextStatusOverride === 'Assinado';
       const requiresDirector = doesDocumentRequireDirectorSignature(tipo);
+      let savedTitle = titulo.trim() || 'Documento Institucional';
       if (currentDoc) {
         const nextHist = [
           ...(currentDoc.historicoVersoes || []),
@@ -382,7 +390,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           status: targetStatus,
           codigoVerificacao: currentDoc.codigoVerificacao || generateVerificationCode('DOC'),
           historicoVersoes: nextHist,
-          liberadoAoCliente,
+          liberadoAoCliente: effectiveLiberado,
           financeiro,
           requerAssinaturaDiretor: currentDoc.requerAssinaturaDiretor ?? requiresDirector,
           assinaturaLinkExterno: externalSignLink || currentDoc.assinaturaLinkExterno,
@@ -401,16 +409,20 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           updated = { ...updated, ...dirPatch };
         }
         await saveDocumentAudited('generatedDocuments', currentDoc.id, updated as unknown as Record<string, unknown>, false, role, 'editar_doc_gerado', currentDoc);
+        savedTitle = updated.titulo;
         setStatus(targetStatus);
+        setLiberadoAoCliente(effectiveLiberado);
         setEditMotivo('');
-        setFeedback(`Documento atualizado para v${updated.versao} (${updated.status})${updated.diretorAssinadoEm ? ' · Assinado pelo Contratado (PF)' : ''}.`);
+        setFeedback(
+          `Documento atualizado para v${updated.versao} (${updated.status})${effectiveLiberado ? ' · Disponível no Portal do Cliente' : ''}${updated.diretorAssinadoEm ? ' · Assinado pelo Contratado (PF)' : ''}.`,
+        );
       } else {
         const id = makeId('gdoc');
         const code = generateVerificationCode(tipo === 'recibo' ? 'REC' : 'DOC');
         let record: GeneratedDocument = {
           id,
           tipo,
-          titulo: titulo.trim() || 'Documento Institucional',
+          titulo: savedTitle,
           clientId,
           caseId: caseId || undefined,
           conteudoHtml,
@@ -418,7 +430,7 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
           status: targetStatus,
           codigoVerificacao: code,
           historicoVersoes: [],
-          liberadoAoCliente,
+          liberadoAoCliente: effectiveLiberado,
           financeiro,
           requerAssinaturaDiretor: requiresDirector,
           assinaturaLinkExterno: externalSignLink || undefined,
@@ -441,9 +453,29 @@ export const ContractGeneratorModal: React.FC<ContractGeneratorModalProps> = ({
         await saveDocumentAudited('generatedDocuments', id, record as unknown as Record<string, unknown>, true, role, 'criar_doc_gerado');
         setSelectedDocId(id);
         setStatus(targetStatus);
+        setLiberadoAoCliente(effectiveLiberado);
         setFeedback(
-          `Documento "${record.titulo}" criado (${code})${record.diretorAssinadoEm ? ' com assinatura oficial do Contratado (PF)' : ''}.`,
+          `Documento "${record.titulo}" criado (${code})${effectiveLiberado ? ' e enviado ao Portal do Cliente' : ''}${record.diretorAssinadoEm ? ' com assinatura oficial do Contratado (PF)' : ''}.`,
         );
+      }
+      invalidateClientPortalCache(clientId);
+      if (effectiveLiberado) {
+        void notifyClientProcessUpdate({
+          clientId,
+          caseId: caseId || undefined,
+          tipo: 'documento',
+          titulo:
+            targetStatus === 'Enviado'
+              ? `Novo contrato/termo para assinatura: ${savedTitle}`
+              : `Documento disponível no Portal: ${savedTitle}`,
+          mensagem:
+            targetStatus === 'Enviado'
+              ? `O documento "${savedTitle}" foi enviado para o seu Portal do Cliente. Acesse para ler e assinar digitalmente.`
+              : `O documento "${savedTitle}" já está disponível para consulta no seu Portal do Cliente.`,
+          linkDestino: '/portal?tab=documentos',
+          criadoPorUid: userProfile.uid,
+          criadoPorNome: userProfile.nome || userProfile.email,
+        }).catch(() => undefined);
       }
       await onRefresh();
     } finally {

@@ -47,9 +47,11 @@ import {
 } from '../../utils/formatters';
 import { normalizePaidModality } from '../../utils/portalAccess';
 import {
+  invalidateClientPortalCache,
   saveDocumentAudited,
   setClientPortalAccessAudited,
 } from '../../services/firestoreService';
+import { notifyClientProcessUpdate } from '../../services/notificationService';
 import {
   getSignatureDocTypeMeta,
   matchesDocumentTypeGroup,
@@ -284,6 +286,19 @@ export const PainelAssinaturasContratos: React.FC<PainelAssinaturasContratosProp
         role,
         'liberar_doc_assinatura',
       );
+      if (row.doc.clientId) {
+        invalidateClientPortalCache(row.doc.clientId);
+        void notifyClientProcessUpdate({
+          clientId: row.doc.clientId,
+          caseId: row.doc.caseId || undefined,
+          tipo: 'documento',
+          titulo: `Contrato liberado para assinatura: ${row.doc.titulo}`,
+          mensagem: `O documento "${row.doc.titulo}" já está disponível no seu Portal do Cliente para leitura e assinatura digital.`,
+          linkDestino: '/portal?tab=documentos',
+          criadoPorUid: userProfile.uid,
+          criadoPorNome: userProfile.nome || userProfile.email,
+        }).catch(() => undefined);
+      }
       setFeedback(`Contrato "${row.doc.titulo}" liberado no Portal do Cliente para ${row.clientName}.`);
       await onRefresh();
     } catch (err) {

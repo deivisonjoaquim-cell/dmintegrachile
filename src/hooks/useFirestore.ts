@@ -158,12 +158,14 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
   const [error, setError] = useState<string | null>(null);
 
   const role: UserRole | undefined = userProfile?.role;
+  const activeUserUid = userProfile?.uid || '';
+  const activeUserEmail = (userProfile?.email || '').trim().toLowerCase();
   const isActiveStaff =
-    Boolean(userProfile) &&
+    Boolean(activeUserUid) &&
     userProfile?.status === 'ativo' &&
     (role === 'admin' || role === 'consultor' || role === 'assistente');
   const isActiveClient =
-    Boolean(userProfile) && userProfile?.status === 'ativo' && role === 'cliente';
+    Boolean(activeUserUid) && userProfile?.status === 'ativo' && role === 'cliente';
 
   const checkConnection = useCallback(async (): Promise<boolean> => {
     const ok = await testConnection();
@@ -193,7 +195,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       return subscribeDevE2eChanges(syncFromDevStore);
     }
 
-    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !userProfile || !auth.currentUser || isQuotaCooldownActive()) {
+    if (!realtime || authLoading || (!isActiveStaff && !isActiveClient) || !activeUserUid || !auth.currentUser || isQuotaCooldownActive()) {
       setLoadingClients(false);
       setLoadingDiagnostics(false);
       return;
@@ -204,10 +206,10 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
 
     const clientConstraints: QueryConstraint[] = isActiveStaff
       ? [limit(250)]
-      : [where('userId', '==', userProfile.uid), limit(25)];
+      : [where('userId', '==', activeUserUid), limit(25)];
     const leadConstraints: QueryConstraint[] = isActiveStaff
       ? [limit(250)]
-      : [where('email', '==', userProfile.email.toLowerCase()), limit(50)];
+      : [where('email', '==', activeUserEmail), limit(50)];
 
     const unsubClients = onSnapshot(
       query(collection(db, 'clients'), ...clientConstraints),
@@ -253,7 +255,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       unsubClients();
       unsubLeads();
     };
-  }, [realtime, authLoading, isActiveStaff, isActiveClient, userProfile]);
+  }, [realtime, authLoading, isActiveStaff, isActiveClient, activeUserUid, activeUserEmail]);
 
   const refresh = useCallback(async () => {
     if (import.meta.env.DEV && isDevE2eActive()) {
@@ -264,16 +266,16 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       setLoadingDiagnostics(false);
       return;
     }
-    if (authLoading || (!isActiveStaff && !isActiveClient) || !userProfile) return;
+    if (authLoading || (!isActiveStaff && !isActiveClient) || !activeUserUid) return;
     setLoadingClients(true);
     setLoadingDiagnostics(true);
     try {
       const clientQ = isActiveStaff
         ? query(collection(db, 'clients'), limit(250))
-        : query(collection(db, 'clients'), where('userId', '==', userProfile.uid), limit(25));
+        : query(collection(db, 'clients'), where('userId', '==', activeUserUid), limit(25));
       const leadQ = isActiveStaff
         ? query(collection(db, 'leads'), limit(250))
-        : query(collection(db, 'leads'), where('email', '==', userProfile.email.toLowerCase()), limit(50));
+        : query(collection(db, 'leads'), where('email', '==', activeUserEmail), limit(50));
 
       const [cSnap, lSnap] = await Promise.all([
         safeGetDocs(clientQ).catch((err) => handleFirestoreError(err, OperationType.LIST, 'clients')),
@@ -289,7 +291,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       setLoadingClients(false);
       setLoadingDiagnostics(false);
     }
-  }, [authLoading, isActiveStaff, isActiveClient, userProfile]);
+  }, [authLoading, isActiveStaff, isActiveClient, activeUserUid, activeUserEmail]);
 
   const createClient = useCallback(
     async (input: Omit<Client, 'id' | 'createdAt'> & { id?: string; createdAt?: string }): Promise<Client> => {

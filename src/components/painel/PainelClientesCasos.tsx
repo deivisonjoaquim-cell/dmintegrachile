@@ -63,6 +63,7 @@ import {
   deleteCaseDocumentAudited,
   deleteClientCascadeAudited,
   deleteDocumentAudited,
+  invalidateClientPortalCache,
   logSensitiveDocumentAccess,
   makeId,
   saveDocumentAudited,
@@ -1765,6 +1766,17 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
       versao: 1,
     };
     await saveDocumentAudited('caseDocuments', id, newDoc as unknown as Record<string, unknown>, true, role, 'doc_manual');
+    invalidateClientPortalCache(activeCase.clientId);
+    void notifyClientProcessUpdate({
+      clientId: activeCase.clientId,
+      caseId: activeCase.id,
+      tipo: 'documento',
+      titulo: `Novo documento no checklist: ${newDoc.nomeDocumento}`,
+      mensagem: `O item "${newDoc.nomeDocumento}" (${newDoc.pessoa}) foi adicionado ao seu checklist no Portal do Cliente.`,
+      linkDestino: '/portal?tab=documentos',
+      criadoPorUid: userProfile.uid,
+      criadoPorNome: userProfile.nome || userProfile.email,
+    }).catch(() => undefined);
     setNewDocName('');
     await onRefresh();
   };
@@ -1880,6 +1892,7 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
     };
     const prevDoc = caseDocs.find((d) => d.id === docId);
     await saveDocumentAudited('caseDocuments', docId, payload as unknown as Record<string, unknown>, isNew, role, 'documento_modal');
+    invalidateClientPortalCache(activeCase.clientId);
     if (payload.status !== prevDoc?.status && (payload.status === 'Aprovado' || payload.status === 'Reprovado')) {
       await emitClientProcessAlert({
         caseObj: activeCase,
@@ -1893,6 +1906,19 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
             ? `O documento "${payload.nomeDocumento}" (${payload.pessoa}) foi aprovado pela consultoria.`
             : `O documento "${payload.nomeDocumento}" (${payload.pessoa}) apresentou pendência${payload.motivoReprovacao ? `: ${payload.motivoReprovacao}` : '. Confira no Portal do Cliente.'}`,
       });
+    } else if (isNew || (payload.arquivoUrl && payload.arquivoUrl !== prevDoc?.arquivoUrl)) {
+      void notifyClientProcessUpdate({
+        clientId: activeCase.clientId,
+        caseId: activeCase.id,
+        tipo: 'documento',
+        titulo: isNew
+          ? `Novo documento adicionado: ${payload.nomeDocumento}`
+          : `Arquivo atualizado: ${payload.nomeDocumento}`,
+        mensagem: `O documento "${payload.nomeDocumento}" (${payload.pessoa}) já está disponível no seu Portal do Cliente.`,
+        linkDestino: '/portal?tab=documentos',
+        criadoPorUid: userProfile.uid,
+        criadoPorNome: userProfile.nome || userProfile.email,
+      }).catch(() => undefined);
     }
     setDocModalOpen(false);
     setEditingDoc(null);

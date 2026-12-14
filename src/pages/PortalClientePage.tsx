@@ -120,10 +120,18 @@ import {
   fetchClientPortalData,
   makeId,
   saveDocumentAudited,
+  subscribeClientBudgetsLive,
   subscribeClientCaseDocumentsLive,
+  subscribeClientFinancialRecordsLive,
+  subscribeClientGeneratedDocumentsLive,
+  subscribeClientViabilityAssessmentsLive,
   updateClientPortalDocAudited,
   uploadFileToServer,
 } from '../services/firestoreService';
+import {
+  evaluateClientNotificationSnapshot,
+  selectPrimaryClientCase,
+} from '../utils/authSyncState';
 import { reportAppError, translateAppError } from '../services/errorService';
 import {
   buildBudgetDecisionPatch,
@@ -222,7 +230,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     portalLeads,
     portalAccess,
     portalStage,
-    portalAccessLoading,
     empresa,
     partnersPublic,
     legalSources,
@@ -297,6 +304,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const pushPrefsRef = useRef<PushNotificationPreferences>({ ...DEFAULT_PUSH_PREFERENCES });
   const initialNotifLoadedRef = useRef(false);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const portalMountedAtMsRef = useRef<number>(Date.now());
+  const lastNotifRefreshMsRef = useRef<number>(0);
+  const loadedPortalClientIdRef = useRef<string | null>(null);
+  const portalLoadSeqRef = useRef<number>(0);
 
   pushActiveRef.current = pushActive;
   pushPrefsRef.current = pushPrefs;
@@ -383,6 +394,11 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       ? portalClient?.id || userProfile?.clientId || null
       : null;
 
+  const knownClientId =
+    portalStage === 'contratado' || portalStage === 'pendente'
+      ? portalClient?.id || userProfile?.clientId || null
+      : null;
+
   const hasActivePortalAuth = Boolean(firebaseUser);
 
   // Assinatura única em tempo real para o Chat Rápido (compartilhada entre o card e o drawer flutuante)
@@ -428,16 +444,27 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   portalClientRef.current = portalClient;
   portalLeadsRef.current = portalLeads;
 
-  const loadPortal = useCallback(async () => {
+  const loadPortal = useCallback(async (options?: { silent?: boolean; force?: boolean }) => {
     // Aguarda portalStage === 'contratado' (com users/{uid}.clientId já gravado no Firestore pelo AppContext)
     // antes de consultar coleções protegidas por isCliente().
     if (portalStage !== 'contratado' || !effectiveClientId) {
+      loadedPortalClientIdRef.current = null;
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const seq = ++portalLoadSeqRef.current;
+    const isInitialLoadForClient = loadedPortalClientIdRef.current !== effectiveClientId;
+    const showSpinner = !options?.silent && isInitialLoadForClient;
+    if (showSpinner) {
+      setLoading(true);
+    }
     try {
-      const data = await fetchClientPortalData(effectiveClientId, { skipCaseDocuments: true });
+      const data = await fetchClientPortalData(effectiveClientId, {
+        skipCaseDocuments: true,
+        force: Boolean(options?.force),
+      });
+      if (seq !== portalLoadSeqRef.current) return;
+      loadedPortalClientIdRef.current = effectiveClientId;
       const resolvedClient = data.client || portalClientRef.current;
       setClient(resolvedClient);
       setDependents(data.dependents);
@@ -447,15 +474,19 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       }
       setDeadlines(data.deadlines);
       setAppointments(data.appointments);
-      setAssessments(data.viabilityAssessments);
-      setBudgets(data.budgets);
-      setFinancials(data.financialRecords);
-      setGenDocs(data.generatedDocuments);
+      setAssessments((prev) => (data.viabilityAssessments.length > 0 || prev.length === 0 ? data.viabilityAssessments : prev));
+      setBudgets((prev) => (data.budgets.length > 0 || prev.length === 0 ? data.budgets : prev));
+      setFinancials((prev) => (data.financialRecords.length > 0 || prev.length === 0 ? data.financialRecords : prev));
+      setGenDocs((prev) => (data.generatedDocuments.length > 0 || prev.length === 0 ? data.generatedDocuments : prev));
       setClientLeads(data.leads.length > 0 ? data.leads : portalLeadsRef.current);
     } finally {
-      setLoading(false);
+      if (seq === portalLoadSeqRef.current && showSpinner) {
+        setLoading(false);
+      }
     }
   }, [portalStage, effectiveClientId]);
+
+  const refreshPortalSilent = useCallback(() => loadPortal({ silent: true, force: true }), [loadPortal]);
 
   const loadPortalRef = useRef(loadPortal);
   loadPortalRef.current = loadPortal;
@@ -481,6 +512,50 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       },
     );
     return () => unsub();
+  }, [hasActivePortalAuth, portalStage, effectiveClientId]);
+
+  // Monitoramento em tempo real de Orçamentos e Contratos/Documentos Oficiais (inclusive na fase pré-contratual pendente)
+  useEffect(() => {
+    if (!hasActivePortalAuth || !knownClientId) {
+      setBudgets([]);
+      setGenDocs([]);
+      return;
+    }
+    const unsubBudgets = subscribeClientBudgetsLive(
+      knownClientId,
+      (liveBudgets) => setBudgets(liveBudgets),
+      () => {},
+    );
+    const unsubGenDocs = subscribeClientGeneratedDocumentsLive(
+      knownClientId,
+      (liveGenDocs) => setGenDocs(liveGenDocs),
+      () => {},
+    );
+    return () => {
+      unsubBudgets();
+      unsubGenDocs();
+    };
+  }, [hasActivePortalAuth, knownClientId]);
+
+  // Monitoramento em tempo real de Parcelas Financeiras e Pareceres Técnicos liberados
+  useEffect(() => {
+    if (!hasActivePortalAuth || portalStage !== 'contratado' || !effectiveClientId) {
+      return;
+    }
+    const unsubFinancials = subscribeClientFinancialRecordsLive(
+      effectiveClientId,
+      (liveFinancials) => setFinancials(liveFinancials),
+      () => {},
+    );
+    const unsubAssessments = subscribeClientViabilityAssessmentsLive(
+      effectiveClientId,
+      (liveAssessments) => setAssessments(liveAssessments),
+      () => {},
+    );
+    return () => {
+      unsubFinancials();
+      unsubAssessments();
+    };
   }, [hasActivePortalAuth, portalStage, effectiveClientId]);
 
   // Monitoramento em tempo real dos documentos de identidade digitalizados (/users/{uid}/identityDocuments)
@@ -591,24 +666,30 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       })
       .catch(() => undefined);
 
+    portalMountedAtMsRef.current = Date.now();
     const unsubNotifs = subscribeClientNotifications(
       effectiveClientId,
-      (list) => {
+      (list, meta) => {
         if (!active) return;
         setNotifications(list);
 
-        if (!initialNotifLoadedRef.current) {
-          list.forEach((n) => seenNotifIdsRef.current.add(n.id));
-          initialNotifLoadedRef.current = true;
-          return;
-        }
+        const nowMs = Date.now();
+        const evaluation = evaluateClientNotificationSnapshot({
+          items: list,
+          fromCache: Boolean(meta?.fromCache),
+          initialLoaded: initialNotifLoadedRef.current,
+          seenIds: seenNotifIdsRef.current,
+          sessionStartedAtMs: portalMountedAtMsRef.current,
+          lastRefreshAtMs: lastNotifRefreshMsRef.current,
+          nowMs,
+        });
 
-        const freshUnread = list.filter((n) => !n.lida && !seenNotifIdsRef.current.has(n.id));
+        initialNotifLoadedRef.current = evaluation.nextInitialLoaded;
         list.forEach((n) => seenNotifIdsRef.current.add(n.id));
 
-        if (freshUnread.length > 0) {
-          const latest = freshUnread[0];
-          if (shouldDeliverNotificationForPreferences(latest.tipo, pushPrefsRef.current)) {
+        if (evaluation.shouldNotify && evaluation.freshUnreadIds.length > 0) {
+          const latest = list.find((n) => n.id === evaluation.freshUnreadIds[0]);
+          if (latest && shouldDeliverNotificationForPreferences(latest.tipo, pushPrefsRef.current)) {
             const targetTab = getPortalTabForNotification(latest.tipo, latest.linkDestino);
             setPushToast({ title: latest.titulo, body: latest.mensagem, tab: targetTab });
             if (pushActiveRef.current) {
@@ -620,7 +701,10 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
               });
             }
           }
-          void loadPortalRef.current();
+        }
+        if (evaluation.shouldRefreshPortal) {
+          lastNotifRefreshMsRef.current = nowMs;
+          void loadPortalRef.current({ silent: true, force: true });
         }
       },
     );
@@ -629,7 +713,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
       if (!active) return;
       const tipo = payload.data?.tipo;
       if (!shouldDeliverNotificationForPreferences(tipo, pushPrefsRef.current)) {
-        void loadPortalRef.current();
+        void loadPortalRef.current({ silent: true, force: true });
         return;
       }
       const notifId = payload.data?.notificationId;
@@ -648,7 +732,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           url: payload.data?.url || `/portal?tab=${targetTab}`,
         });
       }
-      void loadPortalRef.current();
+      void loadPortalRef.current({ silent: true, force: true });
     });
 
     return () => {
@@ -722,7 +806,100 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     [client, empresa, userProfile?.email, userProfile?.nome],
   );
 
-  if (portalStage === 'loading' || portalAccessLoading) {
+  const handleBudgetDecision = async (b: Budget, decision: 'Aprovado' | 'Recusado') => {
+    try {
+      await updateClientPortalDocAudited(
+        'budgets',
+        b.id,
+        buildBudgetDecisionPatch(decision),
+        'status',
+        b.status,
+      );
+      setFeedbackMsg(`Orçamento ${b.numeroOrcamento} marcado como ${decision}.`);
+      await loadPortalRef.current({ silent: true, force: true });
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'portal-budget' });
+      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+    }
+  };
+
+  const handleConfirmGenDocRead = async (gd: GeneratedDocument) => {
+    try {
+      const nowIso = new Date().toISOString();
+      const confirmedBy = (client || portalClient)?.nomeCompleto || userProfile?.nome || userProfile?.email || 'Cliente';
+      await updateClientPortalDocAudited(
+        'generatedDocuments',
+        gd.id,
+        buildGeneratedDocReadConfirmPatch(confirmedBy, nowIso),
+        'confirmadoLeituraEm',
+        gd.confirmadoLeituraEm,
+      );
+      setViewingGenDoc((prev) => (prev && prev.id === gd.id ? { ...prev, confirmadoLeituraEm: nowIso } : prev));
+      setFeedbackMsg(`Leitura de "${gd.titulo}" confirmada.`);
+      await loadPortalRef.current({ silent: true, force: true });
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'portal-gendoc-read' });
+      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+    }
+  };
+
+  const handleSignGenDocCanvas = async (
+    gd: GeneratedDocument,
+    dataUrl: string,
+    meta?: ClientSignaturePatchMeta,
+    nowIsoArg?: string,
+  ) => {
+    setSignBusy(true);
+    try {
+      const nowIso = nowIsoArg || new Date().toISOString();
+      await updateClientPortalDocAudited(
+        'generatedDocuments',
+        gd.id,
+        buildGeneratedDocCanvasSignaturePatch(dataUrl, nowIso, meta),
+        'assinatura_cliente',
+        gd.status,
+      );
+      setFeedbackMsg(`Documento "${gd.titulo}" assinado com sucesso e certificado gerado.`);
+      await loadPortalRef.current({ silent: true, force: true });
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'portal-gendoc-sign' });
+      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+      throw err;
+    } finally {
+      setSignBusy(false);
+    }
+  };
+
+  const handleUploadSignedGenDocPdf = async (
+    gd: GeneratedDocument,
+    file: File,
+    meta?: ClientSignaturePatchMeta,
+    nowIsoArg?: string,
+  ): Promise<string> => {
+    setSignBusy(true);
+    try {
+      const uploaded = await uploadFileToServer(file);
+      const nowIso = nowIsoArg || new Date().toISOString();
+      await updateClientPortalDocAudited(
+        'generatedDocuments',
+        gd.id,
+        buildGeneratedDocPdfSignaturePatch(uploaded.url, nowIso, meta),
+        'assinatura_pdf_cliente',
+        gd.status,
+      );
+      setFeedbackMsg(`Arquivo assinado de "${gd.titulo}" enviado com sucesso!`);
+      await loadPortalRef.current({ silent: true, force: true });
+      return uploaded.url;
+    } catch (err) {
+      const friendly = translateAppError(err, { source: 'portal-gendoc-upload' });
+      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+      throw err;
+    } finally {
+      setSignBusy(false);
+    }
+  };
+
+  if (portalStage === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 bg-[#F7F8FA] dark:bg-[#070B12]">
         <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden max-w-md w-full text-center shadow-[0_12px_36px_rgba(7,14,28,0.08)]">
@@ -1338,6 +1515,128 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
             </div>
           </div>
 
+          {/* Orçamentos e Contratos liberados na fase pré-contratual */}
+          {isPending && (budgets.length > 0 || genDocs.length > 0) && (
+            <div className="space-y-4" data-testid="precontract-budgets-contracts">
+              {budgets.length > 0 && (
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-3">
+                  <div>
+                    <p className="brand-kicker">Propostas Comerciais</p>
+                    <h2 className="font-display text-lg font-bold text-[#070E1C] dark:text-white mt-0.5">
+                      Orçamentos Enviados para Você ({budgets.length})
+                    </h2>
+                  </div>
+                  <div className="space-y-3">
+                    {budgets.map((b) => (
+                      <div key={b.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
+                              Nº {b.numeroOrcamento} · Validade {formatDateBR(b.validade)} · Status:{' '}
+                              <strong className="font-sans text-[#070E1C] dark:text-white">{b.status}</strong>
+                            </p>
+                            <h3 className="text-sm sm:text-base font-bold text-[#070E1C] dark:text-white">{b.titulo}</h3>
+                          </div>
+                          <p className="font-mono text-lg font-bold tabular-nums text-[#070E1C] dark:text-white">
+                            {formatCurrency(b.totalGeral, b.moedaPrincipal)}
+                          </p>
+                        </div>
+                        {b.condicoesPagamento && (
+                          <p className="text-xs text-[#475569] dark:text-slate-400">
+                            <strong className="text-[#070E1C] dark:text-slate-200">Condições:</strong> {b.condicoesPagamento}
+                          </p>
+                        )}
+                        {b.status === 'Enviado ao Cliente' && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleBudgetDecision(b, 'Aprovado')}
+                              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
+                            >
+                              Aprovar Orçamento
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleBudgetDecision(b, 'Recusado')}
+                              className="px-4 py-2 rounded-lg text-xs font-semibold border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#070E1C] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]"
+                            >
+                              Solicitar Revisão
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {genDocs.length > 0 && (
+                <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-3">
+                  <div>
+                    <p className="brand-kicker">Documentos Oficiais &amp; Assinatura</p>
+                    <h2 className="font-display text-lg font-bold text-[#070E1C] dark:text-white mt-0.5">
+                      Contratos, Termos e Recibos ({genDocs.length})
+                    </h2>
+                  </div>
+                  <div className="space-y-2.5">
+                    {genDocs.map((gd) => {
+                      const docMeta = getSignatureDocTypeMeta(gd.tipo);
+                      const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
+                      return (
+                        <div
+                          key={gd.id}
+                          className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
+                              {docMeta.shortLabel} ·{' '}
+                              <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+                                {gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível'}
+                              </span>
+                            </p>
+                            <p className="text-sm font-bold text-[#0B1628] dark:text-white break-words">{gd.titulo}</p>
+                            <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
+                              v{gd.versao} · {formatDateBR(gd.createdAt)}
+                              {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setViewingGenDoc(gd)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA]"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Ler
+                            </button>
+                            {!isSigned && !gd.canceladoEm && (
+                              <button
+                                type="button"
+                                onClick={() => setSigningGenDoc(gd)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1628] dark:bg-[#3B82F6] text-xs font-semibold text-white hover:opacity-95"
+                              >
+                                <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
+                                Assinar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void exportOfficialDocToPdf(gd)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA]"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              PDF
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Indicador visual de progresso da jornada migratória (Visto SERMIG e RUT em destaque) */}
           <ImmigrationJourneyStepper
             mode={isPending ? 'pendente' : 'gratuito'}
@@ -1599,6 +1898,103 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
           </Suspense>
         </main>
 
+        {viewingGenDoc && (
+          <div className="fixed inset-0 z-50 bg-[#071422]/80 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
+            <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+              <div className="px-4 sm:px-5 py-3.5 bg-[#0B1F33] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">{viewingGenDoc.titulo}</p>
+                  <p className="text-[11px] text-slate-300 font-mono tabular-nums">
+                    v{viewingGenDoc.versao} · {viewingGenDoc.codigoVerificacao || viewingGenDoc.id}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {viewingGenDoc.status !== 'Assinado' && !viewingGenDoc.canceladoEm && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = viewingGenDoc;
+                        setViewingGenDoc(null);
+                        setSigningGenDoc(target);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-xs font-bold text-[#0B1523] whitespace-nowrap"
+                    >
+                      <FileSignature className="w-3.5 h-3.5" />
+                      Assinar Contrato
+                    </button>
+                  )}
+                  {!viewingGenDoc.confirmadoLeituraEm && (
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmGenDocRead(viewingGenDoc)}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
+                    >
+                      Confirmar leitura
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void exportOfficialDocToPdf(viewingGenDoc)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs font-bold text-white hover:bg-white/20 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Baixar PDF A4
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Fechar visualização"
+                    onClick={() => setViewingGenDoc(null)}
+                    className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="p-4 sm:p-6 overflow-y-auto bg-[#F4F1EA] dark:bg-[#162238]">
+                <ContractDocumentSheet
+                  doc={viewingGenDoc}
+                  empresa={empresa}
+                  fallbackSigner={{
+                    nome: (client || portalClient)?.nomeCompleto || userProfile.nome,
+                    email: (client || portalClient)?.email || userProfile.email,
+                    documento:
+                      (client || portalClient)?.cpf ||
+                      (typeof (client || portalClient)?.passaporte?.numero === 'string'
+                        ? (client || portalClient)?.passaporte?.numero
+                        : undefined),
+                  }}
+                  showClauseNav
+                  showCertificate
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {signingGenDoc && (
+          <Suspense fallback={null}>
+            <ContractSignatureModal
+              doc={signingGenDoc}
+              empresa={empresa}
+              defaultSignerName={(client || portalClient)?.nomeCompleto || userProfile.nome || ''}
+              defaultSignerEmail={(client || portalClient)?.email || userProfile.email || ''}
+              defaultSignerDocument={
+                (client || portalClient)?.cpf ||
+                (typeof (client || portalClient)?.passaporte?.numero === 'string'
+                  ? (client || portalClient)?.passaporte?.numero
+                  : '')
+              }
+              busy={signBusy}
+              remainingPendingDocs={summarizeClientSignatureQueue(genDocs).pendingDocs}
+              onOpenNextPendingDoc={(nextDoc) => setSigningGenDoc(nextDoc)}
+              onClose={() => setSigningGenDoc(null)}
+              onSubmitDigitalSignature={handleSignGenDocCanvas}
+              onSubmitSignedFile={handleUploadSignedGenDocPdf}
+              onDownloadPdf={exportOfficialDocToPdf}
+            />
+          </Suspense>
+        )}
+
         {pdfPreview && (
           <Suspense fallback={null}>
             <PdfPreviewModal
@@ -1629,7 +2025,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     );
   }
 
-  const activeCase = cases[0] || null;
+  const activeCase = selectPrimaryClientCase(cases, docs);
   const resolvedClient = client || portalClient;
   const accessResolution =
     portalAccess?.kind === 'active_paid'
@@ -1646,7 +2042,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const isOrientativa = paidModality === 'orientativa';
 
   const activeCaseDocs = activeCase ? docs.filter((d) => d.caseId === activeCase.id) : docs;
-  const activeDocs = activeCaseDocs.length > 0 ? activeCaseDocs : docs;
+  const activeDocs = cases.length <= 1 ? docs : activeCaseDocs.length > 0 ? activeCaseDocs : docs;
   const primaryLead = clientLeads[0] || null;
   const releasedAssessments = assessments.filter((a) => a.liberadoAoCliente === true);
   const thermo = calcularTermometroDocumentos(activeDocs, empresa.bloqueioProtocoloMinimo || 100);
@@ -2040,26 +2436,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         'lgpdAceito',
         client.lgpdAceito,
       );
-      await loadPortal();
+      await refreshPortalSilent();
     } catch (err) {
       const friendly = translateAppError(err, { source: 'portal-lgpd' });
-      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-    }
-  };
-
-  const handleBudgetDecision = async (b: Budget, decision: 'Aprovado' | 'Recusado') => {
-    try {
-      await updateClientPortalDocAudited(
-        'budgets',
-        b.id,
-        buildBudgetDecisionPatch(decision),
-        'status',
-        b.status,
-      );
-      setFeedbackMsg(`Orçamento ${b.numeroOrcamento} marcado como ${decision}.`);
-      await loadPortal();
-    } catch (err) {
-      const friendly = translateAppError(err, { source: 'portal-budget' });
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
     }
   };
@@ -2075,7 +2454,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         fin.comprovanteUrl,
       );
       setFeedbackMsg('Comprovante enviado para conferência da consultoria.');
-      await loadPortal();
+      await refreshPortalSilent();
     } catch (err) {
       const friendly = translateAppError(err, { source: 'portal-comprovante' });
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
@@ -2110,82 +2489,6 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     }
   };
 
-  const handleConfirmGenDocRead = async (gd: GeneratedDocument) => {
-    try {
-      const nowIso = new Date().toISOString();
-      const confirmedBy = client?.nomeCompleto || userProfile?.nome || userProfile?.email || 'Cliente';
-      await updateClientPortalDocAudited(
-        'generatedDocuments',
-        gd.id,
-        buildGeneratedDocReadConfirmPatch(confirmedBy, nowIso),
-        'confirmadoLeituraEm',
-        gd.confirmadoLeituraEm,
-      );
-      setViewingGenDoc((prev) => (prev && prev.id === gd.id ? { ...prev, confirmadoLeituraEm: nowIso } : prev));
-      setFeedbackMsg(`Leitura de "${gd.titulo}" confirmada.`);
-      await loadPortal();
-    } catch (err) {
-      const friendly = translateAppError(err, { source: 'portal-gendoc-read' });
-      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-    }
-  };
-
-  const handleSignGenDocCanvas = async (
-    gd: GeneratedDocument,
-    dataUrl: string,
-    meta?: ClientSignaturePatchMeta,
-    nowIsoArg?: string,
-  ) => {
-    setSignBusy(true);
-    try {
-      const nowIso = nowIsoArg || new Date().toISOString();
-      await updateClientPortalDocAudited(
-        'generatedDocuments',
-        gd.id,
-        buildGeneratedDocCanvasSignaturePatch(dataUrl, nowIso, meta),
-        'assinatura_cliente',
-        gd.status,
-      );
-      setFeedbackMsg(`Documento "${gd.titulo}" assinado com sucesso e certificado gerado.`);
-      await loadPortal();
-    } catch (err) {
-      const friendly = translateAppError(err, { source: 'portal-gendoc-sign' });
-      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-      throw err;
-    } finally {
-      setSignBusy(false);
-    }
-  };
-
-  const handleUploadSignedGenDocPdf = async (
-    gd: GeneratedDocument,
-    file: File,
-    meta?: ClientSignaturePatchMeta,
-    nowIsoArg?: string,
-  ): Promise<string> => {
-    setSignBusy(true);
-    try {
-      const uploaded = await uploadFileToServer(file);
-      const nowIso = nowIsoArg || new Date().toISOString();
-      await updateClientPortalDocAudited(
-        'generatedDocuments',
-        gd.id,
-        buildGeneratedDocPdfSignaturePatch(uploaded.url, nowIso, meta),
-        'assinatura_pdf_cliente',
-        gd.status,
-      );
-      setFeedbackMsg(`Arquivo assinado de "${gd.titulo}" enviado com sucesso!`);
-      await loadPortal();
-      return uploaded.url;
-    } catch (err) {
-      const friendly = translateAppError(err, { source: 'portal-gendoc-upload' });
-      setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
-      throw err;
-    } finally {
-      setSignBusy(false);
-    }
-  };
-
   const handleSendNps = async () => {
     if (!activeCase) return;
     try {
@@ -2197,7 +2500,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
         { npsNota: activeCase.npsNota, npsComentario: activeCase.npsComentario },
       );
       setFeedbackMsg('Obrigado pela sua avaliação!');
-      await loadPortal();
+      await refreshPortalSilent();
     } catch (err) {
       const friendly = translateAppError(err, { source: 'portal-nps' });
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
@@ -3096,7 +3399,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                             activeCase={activeCase}
                             caseDocuments={activeDocs}
                             canEdit={Boolean(resolvedClient?.id)}
-                            onRefresh={loadPortal}
+                            onRefresh={refreshPortalSilent}
                             onFeedback={(msg) => setFeedbackMsg(msg)}
                           />
                         </div>
@@ -3448,7 +3751,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                     dependents={dependents}
                     visaRequirements={visaRequirements}
                     userProfile={userProfile}
-                    onDocumentUploaded={loadPortal}
+                    onDocumentUploaded={refreshPortalSilent}
                     onOpenBiblioteca={() => {
                       setHelpSection('biblioteca');
                       setTab('biblioteca');
@@ -3473,7 +3776,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       (activeCase.titulo || '').toLowerCase().includes('mercosul')
                     }
                     canEdit
-                    onRefresh={loadPortal}
+                    onRefresh={refreshPortalSilent}
                   />
                 )}
 
@@ -3506,7 +3809,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                         )}
                         <button
                           type="button"
-                          onClick={() => void loadPortal()}
+                          onClick={() => void refreshPortalSilent()}
                           className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-white dark:hover:bg-[#192842]"
                         >
                           Atualizar
@@ -4141,7 +4444,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                   }}
                   onSaved={async (msg) => {
                     setFeedbackMsg(msg);
-                    await loadPortal();
+                    await refreshPortalSilent();
                   }}
                 />
 
@@ -4292,7 +4595,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                       activeCase={activeCase}
                       caseDocuments={activeDocs}
                       canEdit={Boolean(resolvedClient?.id)}
-                      onRefresh={loadPortal}
+                      onRefresh={refreshPortalSilent}
                       onFeedback={(msg) => setFeedbackMsg(msg)}
                     />
                   </section>
@@ -4565,7 +4868,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
       {calendlyOpen && (
         <Suspense fallback={null}>
-          <CalendlyModal open={calendlyOpen} onClose={() => setCalendlyOpen(false)} clientId={client?.id} caseId={activeCase?.id} onConfirmed={loadPortal} />
+          <CalendlyModal open={calendlyOpen} onClose={() => setCalendlyOpen(false)} clientId={client?.id} caseId={activeCase?.id} onConfirmed={refreshPortalSilent} />
         </Suspense>
       )}
       {lawOpen && (
