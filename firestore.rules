@@ -279,15 +279,15 @@ service cloud.firestore {
       );
     }
 
+    function hasUnlockedClientForAuth(clientId) {
+      let hasU = hasUserDoc();
+      return (clientId == request.auth.uid && hasUnlockedClientPortalForId(request.auth.uid))
+        || (hasU && isAuthorizedClientWithUser(userDoc(), clientId))
+        || (!hasU && hasUnlockedClientRecord(clientId));
+    }
+
     function isAuthorizedClientFor(clientId) {
-      return isClientAuth()
-        && clientId is string
-        && isValidId(clientId)
-        && (
-          (hasUserDoc() && isAuthorizedClientWithUser(userDoc(), clientId)) ||
-          (!hasUserDoc() && hasUnlockedClientRecord(clientId)) ||
-          (clientId == request.auth.uid && hasUnlockedClientPortalForId(request.auth.uid))
-        );
+      return isClientAuth() && isValidId(clientId) && hasUnlockedClientForAuth(clientId);
     }
 
     function isClientListingOwnActiveClient(clientId) {
@@ -321,31 +321,35 @@ service cloud.firestore {
       );
     }
 
+    function hasActiveClientForAuth(clientId) {
+      let hasU = hasUserDoc();
+      return (clientId == request.auth.uid && hasActiveClientRecordForId(request.auth.uid))
+        || (hasU && isAuthorizedActiveClientWithUser(userDoc(), clientId))
+        || (!hasU && hasActiveClientRecord(clientId));
+    }
+
     function isAuthorizedActiveClientFor(clientId) {
-      return isClientAuth()
-        && clientId is string
-        && isValidId(clientId)
-        && (
-          (hasUserDoc() && isAuthorizedActiveClientWithUser(userDoc(), clientId)) ||
-          (!hasUserDoc() && hasActiveClientRecord(clientId)) ||
-          (clientId == request.auth.uid && hasActiveClientRecordForId(request.auth.uid))
-        );
+      return isClientAuth() && isValidId(clientId) && hasActiveClientForAuth(clientId);
     }
 
     function isOptString(data, field, maxLen) {
-      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+      let v = data.get(field, null);
+      return v == null || (v is string && v.size() <= maxLen);
     }
 
     function isReqString(data, field, minLen, maxLen) {
-      return field in data && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+      let v = data.get(field, null);
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
     }
 
     function isOptBool(data, field) {
-      return !(field in data) || data[field] == null || data[field] is bool;
+      let v = data.get(field, null);
+      return v == null || v is bool;
     }
 
     function isOptNum(data, field) {
-      return !(field in data) || data[field] == null || data[field] is number;
+      let v = data.get(field, null);
+      return v == null || v is number;
     }
 
     // =========================================================================
@@ -396,26 +400,26 @@ service cloud.firestore {
           'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca',
           'fotoUrl', 'authProvider', 'lastLoginAt', 'updatedAt'
         ])
-        && (!changed.hasAny(['nome']) || isReqString(data, 'nome', 1, 200))
-        && (!changed.hasAny(['whatsapp']) || isOptString(data, 'whatsapp', 40))
-        && (!changed.hasAny(['cpf']) || isOptString(data, 'cpf', 20))
-        && (!changed.hasAny(['dataNascimento']) || isOptString(data, 'dataNascimento', 30))
-        && (!changed.hasAny(['estadoCivil']) || isOptString(data, 'estadoCivil', 60))
-        && (!changed.hasAny(['nacionalidade']) || isOptString(data, 'nacionalidade', 80))
-        && (!changed.hasAny(['naturalidade']) || isOptString(data, 'naturalidade', 120))
-        && (!changed.hasAny(['profissao']) || isOptString(data, 'profissao', 160))
-        && (!changed.hasAny(['escolaridade']) || isOptString(data, 'escolaridade', 120))
-        && (!changed.hasAny(['enderecoCompleto']) || isOptString(data, 'enderecoCompleto', 300))
-        && (!changed.hasAny(['passaporteNumero']) || isOptString(data, 'passaporteNumero', 60))
-        && (!changed.hasAny(['passaporteValidade']) || isOptString(data, 'passaporteValidade', 30))
-        && (!changed.hasAny(['preferenciaContato']) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
-        && (!changed.hasAny(['contatoEmergencia']) || isOptString(data, 'contatoEmergencia', 200))
-        && (!changed.hasAny(['objetivoChile']) || isOptString(data, 'objetivoChile', 200))
-        && (!changed.hasAny(['dataPrevistaMudanca']) || isOptString(data, 'dataPrevistaMudanca', 40))
-        && (!changed.hasAny(['fotoUrl']) || isOptString(data, 'fotoUrl', 2000))
-        && (!changed.hasAny(['authProvider']) || data.authProvider == null || data.authProvider in ['google', 'password', 'other'])
-        && (!changed.hasAny(['lastLoginAt']) || isOptString(data, 'lastLoginAt', 64))
-        && (!changed.hasAny(['updatedAt']) || isOptString(data, 'updatedAt', 64));
+        && (!('nome' in changed) || isReqString(data, 'nome', 1, 200))
+        && (!('whatsapp' in changed) || isOptString(data, 'whatsapp', 40))
+        && (!('cpf' in changed) || isOptString(data, 'cpf', 20))
+        && (!('dataNascimento' in changed) || isOptString(data, 'dataNascimento', 30))
+        && (!('estadoCivil' in changed) || isOptString(data, 'estadoCivil', 60))
+        && (!('nacionalidade' in changed) || isOptString(data, 'nacionalidade', 80))
+        && (!('naturalidade' in changed) || isOptString(data, 'naturalidade', 120))
+        && (!('profissao' in changed) || isOptString(data, 'profissao', 160))
+        && (!('escolaridade' in changed) || isOptString(data, 'escolaridade', 120))
+        && (!('enderecoCompleto' in changed) || isOptString(data, 'enderecoCompleto', 300))
+        && (!('passaporteNumero' in changed) || isOptString(data, 'passaporteNumero', 60))
+        && (!('passaporteValidade' in changed) || isOptString(data, 'passaporteValidade', 30))
+        && (!('preferenciaContato' in changed) || data.get('preferenciaContato', null) in [null, '', 'WhatsApp', 'E-mail', 'Ligação'])
+        && (!('contatoEmergencia' in changed) || isOptString(data, 'contatoEmergencia', 200))
+        && (!('objetivoChile' in changed) || isOptString(data, 'objetivoChile', 200))
+        && (!('dataPrevistaMudanca' in changed) || isOptString(data, 'dataPrevistaMudanca', 40))
+        && (!('fotoUrl' in changed) || isOptString(data, 'fotoUrl', 2000))
+        && (!('authProvider' in changed) || data.get('authProvider', null) in [null, 'google', 'password', 'other'])
+        && (!('lastLoginAt' in changed) || isOptString(data, 'lastLoginAt', 64))
+        && (!('updatedAt' in changed) || isOptString(data, 'updatedAt', 64));
     }
 
     function isValidEmpresaConfig(data) {
@@ -1483,26 +1487,32 @@ service cloud.firestore {
 
     function isValidClientSelfUpdate(data, prev) {
       let changed = data.diff(prev).affectedKeys();
-      return (!changed.hasAny(['nomeCompleto']) || isReqString(data, 'nomeCompleto', 2, 200))
-        && (!changed.hasAny(['whatsapp']) || isOptString(data, 'whatsapp', 40))
-        && (!changed.hasAny(['cpf']) || isOptString(data, 'cpf', 20))
-        && (!changed.hasAny(['dataNascimento']) || isOptString(data, 'dataNascimento', 30))
-        && (!changed.hasAny(['estadoCivil']) || isOptString(data, 'estadoCivil', 60))
-        && (!changed.hasAny(['nacionalidade']) || isOptString(data, 'nacionalidade', 80))
-        && (!changed.hasAny(['naturalidade']) || isOptString(data, 'naturalidade', 120))
-        && (!changed.hasAny(['enderecoCompleto']) || isOptString(data, 'enderecoCompleto', 300))
-        && (!changed.hasAny(['profissao']) || isOptString(data, 'profissao', 160))
-        && (!changed.hasAny(['escolaridade']) || isOptString(data, 'escolaridade', 120))
-        && (!changed.hasAny(['passaporte']) || isValidPassaporteValue(data))
-        && (!changed.hasAny(['preferenciaContato']) || !('preferenciaContato' in data) || data.preferenciaContato == null || data.preferenciaContato == '' || data.preferenciaContato in ['WhatsApp', 'E-mail', 'Ligação'])
-        && (!changed.hasAny(['contatoEmergencia']) || isOptString(data, 'contatoEmergencia', 200))
-        && (!changed.hasAny(['objetivoChile']) || isOptString(data, 'objetivoChile', 200))
-        && (!changed.hasAny(['dataPrevistaMudanca']) || isOptString(data, 'dataPrevistaMudanca', 40))
-        && (!changed.hasAny(['lgpdAceito']) || isOptBool(data, 'lgpdAceito'))
-        && (!changed.hasAny(['lgpdAceitoEm']) || isOptString(data, 'lgpdAceitoEm', 64))
-        && (!changed.hasAny(['lgpdVersao']) || isOptString(data, 'lgpdVersao', 30))
-        && (!changed.hasAny(['documentosExtrasPlanejados']) || isValidExtraDocumentsList(data))
-        && (!changed.hasAny(['updatedAt']) || isOptString(data, 'updatedAt', 64));
+      return changed.hasOnly([
+          'nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade',
+          'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte',
+          'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca',
+          'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'documentosExtrasPlanejados', 'updatedAt'
+        ])
+        && (!('nomeCompleto' in changed) || isReqString(data, 'nomeCompleto', 2, 200))
+        && (!('whatsapp' in changed) || isOptString(data, 'whatsapp', 40))
+        && (!('cpf' in changed) || isOptString(data, 'cpf', 20))
+        && (!('dataNascimento' in changed) || isOptString(data, 'dataNascimento', 30))
+        && (!('estadoCivil' in changed) || isOptString(data, 'estadoCivil', 60))
+        && (!('nacionalidade' in changed) || isOptString(data, 'nacionalidade', 80))
+        && (!('naturalidade' in changed) || isOptString(data, 'naturalidade', 120))
+        && (!('enderecoCompleto' in changed) || isOptString(data, 'enderecoCompleto', 300))
+        && (!('profissao' in changed) || isOptString(data, 'profissao', 160))
+        && (!('escolaridade' in changed) || isOptString(data, 'escolaridade', 120))
+        && (!('passaporte' in changed) || isValidPassaporteValue(data))
+        && (!('preferenciaContato' in changed) || data.get('preferenciaContato', null) in [null, '', 'WhatsApp', 'E-mail', 'Ligação'])
+        && (!('contatoEmergencia' in changed) || isOptString(data, 'contatoEmergencia', 200))
+        && (!('objetivoChile' in changed) || isOptString(data, 'objetivoChile', 200))
+        && (!('dataPrevistaMudanca' in changed) || isOptString(data, 'dataPrevistaMudanca', 40))
+        && (!('lgpdAceito' in changed) || isOptBool(data, 'lgpdAceito'))
+        && (!('lgpdAceitoEm' in changed) || isOptString(data, 'lgpdAceitoEm', 64))
+        && (!('lgpdVersao' in changed) || isOptString(data, 'lgpdVersao', 30))
+        && (!('documentosExtrasPlanejados' in changed) || isValidExtraDocumentsList(data))
+        && (!('updatedAt' in changed) || isOptString(data, 'updatedAt', 64));
     }
 
     function isValidCaseClientNpsUpdate(data) {
@@ -1551,20 +1561,20 @@ service cloud.firestore {
           'assinaturaHashSha256', 'assinaturaUserAgent', 'assinaturaAceiteTermo',
           'updatedAt'
         ])
-        && (!changed.hasAny(['confirmadoLeituraEm']) || isOptString(data, 'confirmadoLeituraEm', 64))
-        && (!changed.hasAny(['confirmadoLeituraPor']) || isOptString(data, 'confirmadoLeituraPor', 200))
-        && (!changed.hasAny(['status']) || data.status == 'Assinado')
-        && (!changed.hasAny(['assinaturaUrl']) || isOptString(data, 'assinaturaUrl', 900000))
-        && (!changed.hasAny(['assinaturaDataUrl']) || isOptString(data, 'assinaturaDataUrl', 900000))
-        && (!changed.hasAny(['assinadoEm']) || isOptString(data, 'assinadoEm', 64))
-        && (!changed.hasAny(['assinaturaMetodo']) || data.assinaturaMetodo == null || data.assinaturaMetodo == '' || data.assinaturaMetodo in ['desenhada', 'tipografica', 'pdf_anexado', 'externa'])
-        && (!changed.hasAny(['assinadoPorNome']) || isOptString(data, 'assinadoPorNome', 200))
-        && (!changed.hasAny(['assinadoPorEmail']) || isOptString(data, 'assinadoPorEmail', 200))
-        && (!changed.hasAny(['assinadoPorDocumento']) || isOptString(data, 'assinadoPorDocumento', 80))
-        && (!changed.hasAny(['assinaturaHashSha256']) || isOptString(data, 'assinaturaHashSha256', 128))
-        && (!changed.hasAny(['assinaturaUserAgent']) || isOptString(data, 'assinaturaUserAgent', 300))
-        && (!changed.hasAny(['assinaturaAceiteTermo']) || isOptBool(data, 'assinaturaAceiteTermo'))
-        && (!changed.hasAny(['updatedAt']) || isOptString(data, 'updatedAt', 64));
+        && (!('confirmadoLeituraEm' in changed) || isOptString(data, 'confirmadoLeituraEm', 64))
+        && (!('confirmadoLeituraPor' in changed) || isOptString(data, 'confirmadoLeituraPor', 200))
+        && (!('status' in changed) || data.status == 'Assinado')
+        && (!('assinaturaUrl' in changed) || isOptString(data, 'assinaturaUrl', 900000))
+        && (!('assinaturaDataUrl' in changed) || isOptString(data, 'assinaturaDataUrl', 900000))
+        && (!('assinadoEm' in changed) || isOptString(data, 'assinadoEm', 64))
+        && (!('assinaturaMetodo' in changed) || data.get('assinaturaMetodo', null) in [null, '', 'desenhada', 'tipografica', 'pdf_anexado', 'externa'])
+        && (!('assinadoPorNome' in changed) || isOptString(data, 'assinadoPorNome', 200))
+        && (!('assinadoPorEmail' in changed) || isOptString(data, 'assinadoPorEmail', 200))
+        && (!('assinadoPorDocumento' in changed) || isOptString(data, 'assinadoPorDocumento', 80))
+        && (!('assinaturaHashSha256' in changed) || isOptString(data, 'assinaturaHashSha256', 128))
+        && (!('assinaturaUserAgent' in changed) || isOptString(data, 'assinaturaUserAgent', 300))
+        && (!('assinaturaAceiteTermo' in changed) || isOptBool(data, 'assinaturaAceiteTermo'))
+        && (!('updatedAt' in changed) || isOptString(data, 'updatedAt', 64));
     }
 
     function isValidClientNotificationClientUpdate(data) {
@@ -1598,13 +1608,9 @@ service cloud.firestore {
         (!('email' in existing()) || !isPrimaryAdminEmail(existing().email) || (incoming().role == 'admin' && incoming().status == 'ativo' && incoming().uid == uid))
       ) && (
         isBootstrappedAdmin() ||
-        (isSignedIn() && isValidUser(incoming()) && (
-          isValidatedAdmin() ||
-          (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt']))
-        )) ||
         (isClientAuth()
           && request.auth.uid == uid
-          && (!('status' in existing()) || existing().status == null || existing().status == '' || (existing().status is string && existing().status.lower() != 'inativo'))
+          && isNotInactiveUserData(existing())
           && isValidUserSelfBasicProfileUpdate(incoming(), existing())) ||
         (isClientAuth()
           && request.auth.uid == uid
@@ -1618,7 +1624,11 @@ service cloud.firestore {
               && 'clientId' in incoming()
               && incoming().clientId == existing().clientId
               && hasUnlockedClientPortalForId(incoming().clientId))
-          ))
+          )) ||
+        (isSignedIn() && (
+          (isValidatedAdmin() && isValidUser(incoming())) ||
+          (isConsultor() && isNonInactiveClientUserData(existing()) && incoming().role == 'cliente' && incoming().uid == uid && incoming().email == existing().email && incoming().status in ['ativo', 'pendente'] && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'status', 'updatedAt']) && isValidUser(incoming()))
+        ))
       );
       allow delete: if isSignedIn() && isValidId(uid) && isValidatedAdmin() && (!('email' in existing()) || !isPrimaryAdminEmail(existing().email));
 
@@ -1875,7 +1885,14 @@ service cloud.firestore {
       );
       allow update: if isValidId(clientId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && isValidClient(incoming())) ||
+        (isClientAuth()
+          && (!hasUserDoc() || isNotInactiveUserData(userDoc()))
+          && (
+            ('userId' in existing() && existing().userId == request.auth.uid) ||
+            (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
+            ('email' in existing() && matchesSignedInEmail(existing().email))
+          )
+          && isValidClientSelfUpdate(incoming(), existing())) ||
         (isClientAuth()
           && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'updatedAt'])
           && 'userId' in incoming()
@@ -1886,15 +1903,7 @@ service cloud.firestore {
             (hasUserDoc() && isNonInactiveClientUserData(userDoc()) && 'clientId' in userDoc() && userDoc().clientId == clientId)
           )
           && isOptString(incoming(), 'updatedAt', 64)) ||
-        (isClientAuth()
-          && (!hasUserDoc() || isNonInactiveClientUserData(userDoc()))
-          && (
-            ('userId' in existing() && existing().userId == request.auth.uid) ||
-            (hasUserDoc() && 'clientId' in userDoc() && userDoc().clientId == clientId) ||
-            ('email' in existing() && matchesSignedInEmail(existing().email))
-          )
-          && incoming().diff(existing()).affectedKeys().hasOnly(['nomeCompleto', 'whatsapp', 'cpf', 'dataNascimento', 'estadoCivil', 'nacionalidade', 'naturalidade', 'enderecoCompleto', 'profissao', 'escolaridade', 'passaporte', 'preferenciaContato', 'contatoEmergencia', 'objetivoChile', 'dataPrevistaMudanca', 'lgpdAceito', 'lgpdAceitoEm', 'lgpdVersao', 'documentosExtrasPlanejados', 'updatedAt'])
-          && isValidClientSelfUpdate(incoming(), existing()))
+        (isAdminOrConsultor() && isValidClient(incoming()))
       );
       allow delete: if isAdminOrConsultor() && isValidId(clientId);
     }
@@ -2174,17 +2183,17 @@ service cloud.firestore {
       );
       allow update: if isValidId(genDocId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && (
-          isValidGeneratedDocumentClientUpdate(incoming(), existing()) ||
-          isValidGeneratedDocument(incoming())
-        )) ||
         ('clientId' in existing()
-          && isAuthorizedActiveClientFor(existing().clientId)
           && 'liberadoAoCliente' in existing()
           && existing().liberadoAoCliente == true
           && (!('canceladoEm' in existing()) || existing().canceladoEm == null || existing().canceladoEm == '')
           && (!('status' in existing()) || existing().status != 'Cancelado')
-          && isValidGeneratedDocumentClientUpdate(incoming(), existing()))
+          && isValidGeneratedDocumentClientUpdate(incoming(), existing())
+          && isAuthorizedActiveClientFor(existing().clientId)) ||
+        (isAdminOrConsultor() && (
+          isValidGeneratedDocumentClientUpdate(incoming(), existing()) ||
+          isValidGeneratedDocument(incoming())
+        ))
       );
       allow delete: if isAdminOrConsultor() && isValidId(genDocId);
     }

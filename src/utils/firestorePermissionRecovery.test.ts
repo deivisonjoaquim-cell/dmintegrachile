@@ -147,7 +147,7 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
     const diffCalls = clientUpdateHelper.match(/data\.diff\(prev\)/g) || [];
     assert.equal(diffCalls.length, 1, 'isValidGeneratedDocumentClientUpdate should compute data.diff(prev) exactly once');
     assert.match(clientUpdateHelper, /changed\.hasOnly\(\[/);
-    assert.match(clientUpdateHelper, /\(!changed\.hasAny\(\['status'\]\) \|\| data\.status == 'Assinado'\)/);
+    assert.match(clientUpdateHelper, /\(!\('status' in changed\) \|\| data\.status == 'Assinado'\)/);
 
     const clientSelfUpdateHelper = rules.slice(
       rules.indexOf('function isValidClientSelfUpdate(data, prev)'),
@@ -156,13 +156,50 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
     const selfDiffCalls = clientSelfUpdateHelper.match(/data\.diff\(prev\)/g) || [];
     assert.equal(selfDiffCalls.length, 1, 'isValidClientSelfUpdate should compute data.diff(prev) exactly once');
 
+    const userSelfUpdateHelper = rules.slice(
+      rules.indexOf('function isValidUserSelfBasicProfileUpdate(data, prev)'),
+      rules.indexOf('function isValidEmpresaConfig(data)'),
+    );
+    const userSelfDiffCalls = userSelfUpdateHelper.match(/data\.diff\(prev\)/g) || [];
+    assert.equal(userSelfDiffCalls.length, 1, 'isValidUserSelfBasicProfileUpdate should compute data.diff(prev) exactly once');
+
+    // Keep primitive validators low-expression (single map.get lookup) to stay well below Firestore's 1,000 CEL expression runtime limit
+    assert.match(rules, /function isOptString\(data, field, maxLen\) \{\s*let v = data\.get\(field, null\);/);
+
+    // Keep client self-update / signing branches evaluated BEFORE staff/admin full-schema checks so clients never exhaust CEL budget
+    const usersBlock = rules.slice(
+      rules.indexOf('match /users/{uid}'),
+      rules.indexOf('match /config/{docId}'),
+    );
+    const usersUpdateBlock = usersBlock.slice(usersBlock.indexOf('allow update:'));
+    assert.ok(
+      usersUpdateBlock.indexOf('isValidUserSelfBasicProfileUpdate') < usersUpdateBlock.indexOf('isValidUser(incoming())'),
+      'users allow update must check isValidUserSelfBasicProfileUpdate before isValidUser(incoming())',
+    );
+
+    const clientsBlock = rules.slice(
+      rules.indexOf('match /clients/{clientId}'),
+      rules.indexOf('match /dependents/{depId}'),
+    );
+    const clientsUpdateBlock = clientsBlock.slice(clientsBlock.indexOf('allow update:'));
+    assert.ok(
+      clientsUpdateBlock.indexOf('isValidClientSelfUpdate') < clientsUpdateBlock.indexOf('isAdminOrConsultor()'),
+      'clients allow update must check isValidClientSelfUpdate before isAdminOrConsultor()',
+    );
+
+    const genDocsUpdateBlock = genDocsBlock.slice(genDocsBlock.indexOf('allow update:'));
+    assert.ok(
+      genDocsUpdateBlock.indexOf('isValidGeneratedDocumentClientUpdate') < genDocsUpdateBlock.indexOf('isAdminOrConsultor()'),
+      'generatedDocuments allow update must check client signing branch before isAdminOrConsultor()',
+    );
+
     assert.match(
       rules,
-      /function isAuthorizedActiveClientFor\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasActiveClientRecordForId\(request\.auth\.uid\)/,
+      /function hasActiveClientForAuth\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasActiveClientRecordForId\(request\.auth\.uid\)/,
     );
     assert.match(
       rules,
-      /function isAuthorizedClientFor\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasUnlockedClientPortalForId\(request\.auth\.uid\)/,
+      /function hasUnlockedClientForAuth\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasUnlockedClientPortalForId\(request\.auth\.uid\)/,
     );
 
     const modalSource = readFileSync(
