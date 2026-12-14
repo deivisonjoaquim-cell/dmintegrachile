@@ -32,6 +32,7 @@ import {
 } from '../../utils/contractSignature';
 import type { ClientSignaturePatchMeta } from '../../utils/clientPortalPatches';
 import { getSignatureDocTypeMeta } from '../../utils/multiDocumentPackage';
+import { translateAppError } from '../../services/errorService';
 
 export interface ContractSignatureSubmitResult {
   assinaturaDataUrl?: string;
@@ -235,7 +236,10 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
       assinaturaHashSha256: resolvedHash,
       assinaturaUserAgent: ua || undefined,
       assinaturaAceiteTermo: true,
-      confirmadoLeituraPor: doc.confirmadoLeituraPor || identityCheck.normalizedNome,
+      confirmadoLeituraPor:
+        typeof doc.confirmadoLeituraPor === 'string' && doc.confirmadoLeituraPor.trim()
+          ? doc.confirmadoLeituraPor.trim().slice(0, 200)
+          : identityCheck.normalizedNome,
     };
 
     if (signMode === 'desenhar') {
@@ -296,9 +300,13 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
     setSubmitting(true);
 
     const nowIso = new Date().toISOString();
+    const safeConfirmadoLeituraEm =
+      typeof doc.confirmadoLeituraEm === 'string' && doc.confirmadoLeituraEm.trim()
+        ? doc.confirmadoLeituraEm.trim().slice(0, 64)
+        : nowIso;
     const meta: ClientSignaturePatchMeta = {
       ...pendingConfirm.meta,
-      confirmadoLeituraEm: doc.confirmadoLeituraEm || nowIso,
+      confirmadoLeituraEm: safeConfirmadoLeituraEm,
     };
 
     try {
@@ -330,10 +338,14 @@ export const ContractSignatureModal: React.FC<ContractSignatureModalProps> = ({
         });
       }
     } catch (err) {
+      const friendly = translateAppError(err, {
+        source: 'portal-gendoc-sign',
+        path: `generatedDocuments/${doc.id}`,
+        operation: 'update',
+      });
       setConfirmError(
-        err instanceof Error
-          ? err.message
-          : 'Não foi possível concluir a assinatura agora. Seus dados foram preservados; tente novamente.',
+        [friendly.message, friendly.actionHint].filter(Boolean).join(' ') ||
+          'Não foi possível concluir a assinatura agora. Seus dados foram preservados; tente novamente.',
       );
     } finally {
       setSubmitting(false);

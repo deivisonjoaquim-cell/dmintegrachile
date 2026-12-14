@@ -127,5 +127,49 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
     assert.match(rules, /function isAuthorizedActiveClientWithUser\(u, clientId\)[\s\S]*?isNotInactiveUserData\(u\)[\s\S]*?hasActiveClientRecord\(clientId\)/);
     assert.match(rules, /data\.modalidadeConsultoria == '' \|\| data\.modalidadeConsultoria in \['orientativa', 'completa'\]/);
   });
+
+  it('keeps generatedDocuments client signing rules aligned with list access, single-diff validation, and safe error translation', () => {
+    const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const genDocsBlock = rules.slice(
+      rules.indexOf('match /generatedDocuments/{genDocId}'),
+      rules.indexOf('match /fcmTokens/{tokenId}'),
+    );
+
+    assert.match(genDocsBlock, /isAuthorizedActiveClientFor\(existing\(\)\.clientId\)/);
+    assert.match(genDocsBlock, /isValidGeneratedDocumentClientUpdate\(incoming\(\), existing\(\)\)/);
+    assert.doesNotMatch(genDocsBlock, /motivoCancelamento/);
+    assert.doesNotMatch(genDocsBlock, /isStaff\(\)/);
+
+    const clientUpdateHelper = rules.slice(
+      rules.indexOf('function isValidGeneratedDocumentClientUpdate(data, prev)'),
+      rules.indexOf('function isValidClientNotificationClientUpdate(data)'),
+    );
+    const diffCalls = clientUpdateHelper.match(/data\.diff\(prev\)/g) || [];
+    assert.equal(diffCalls.length, 1, 'isValidGeneratedDocumentClientUpdate should compute data.diff(prev) exactly once');
+    assert.match(clientUpdateHelper, /changed\.hasOnly\(\[/);
+    assert.match(clientUpdateHelper, /\(!changed\.hasAny\(\['status'\]\) \|\| data\.status == 'Assinado'\)/);
+
+    const clientSelfUpdateHelper = rules.slice(
+      rules.indexOf('function isValidClientSelfUpdate(data, prev)'),
+      rules.indexOf('function isValidCaseClientNpsUpdate(data)'),
+    );
+    const selfDiffCalls = clientSelfUpdateHelper.match(/data\.diff\(prev\)/g) || [];
+    assert.equal(selfDiffCalls.length, 1, 'isValidClientSelfUpdate should compute data.diff(prev) exactly once');
+
+    assert.match(
+      rules,
+      /function isAuthorizedActiveClientFor\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasActiveClientRecordForId\(request\.auth\.uid\)/,
+    );
+    assert.match(
+      rules,
+      /function isAuthorizedClientFor\(clientId\)[\s\S]*?clientId == request\.auth\.uid && hasUnlockedClientPortalForId\(request\.auth\.uid\)/,
+    );
+
+    const modalSource = readFileSync(
+      resolve(process.cwd(), 'src/components/contracts/ContractSignatureModal.tsx'),
+      'utf8',
+    );
+    assert.match(modalSource, /translateAppError\(err,/);
+  });
 });
 

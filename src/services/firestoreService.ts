@@ -2356,17 +2356,31 @@ export async function updateClientPortalDocAudited(
         await performPatch();
         return;
       } catch (retryErr) {
-        if (
-          collectionName === 'budgets' &&
-          typeof cleanPatch.status === 'string' &&
-          isFirestorePermissionError(retryErr)
-        ) {
-          const latestSnap = await getDocFromServer(doc(db, collectionName, id)).catch(() => null);
-          const latestStatus = latestSnap?.exists() ? (latestSnap.data() as { status?: unknown }).status : null;
-          if (latestStatus === cleanPatch.status) {
-            patchCachedWorkspacesUpsert(collectionName, id, cleanPatch, true);
-            invalidateClientPortalCache();
-            return;
+        if (isFirestorePermissionError(retryErr)) {
+          if (collectionName === 'budgets' && typeof cleanPatch.status === 'string') {
+            const latestSnap = await getDocFromServer(doc(db, collectionName, id)).catch(() => null);
+            const latestStatus = latestSnap?.exists() ? (latestSnap.data() as { status?: unknown }).status : null;
+            if (latestStatus === cleanPatch.status) {
+              patchCachedWorkspacesUpsert(collectionName, id, cleanPatch, true);
+              invalidateClientPortalCache();
+              return;
+            }
+          } else if (collectionName === 'generatedDocuments') {
+            const latestSnap = await getDocFromServer(doc(db, collectionName, id)).catch(() => null);
+            const latestData = latestSnap?.exists()
+              ? (latestSnap.data() as { status?: unknown; confirmadoLeituraEm?: unknown })
+              : null;
+            const alreadySigned = cleanPatch.status === 'Assinado' && latestData?.status === 'Assinado';
+            const alreadyRead =
+              !('status' in cleanPatch) &&
+              typeof cleanPatch.confirmadoLeituraEm === 'string' &&
+              typeof latestData?.confirmadoLeituraEm === 'string' &&
+              latestData.confirmadoLeituraEm.length > 0;
+            if (alreadySigned || alreadyRead) {
+              patchCachedWorkspacesUpsert(collectionName, id, cleanPatch, true);
+              invalidateClientPortalCache();
+              return;
+            }
           }
         }
         handleFirestoreError(retryErr, OperationType.UPDATE, pathStr);

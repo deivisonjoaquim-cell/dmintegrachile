@@ -364,6 +364,9 @@ export function buildGeneratedDocPdfSignaturePatch(
   if (!clean) {
     throw new Error('Arquivo assinado inválido.');
   }
+  if (clean.length > 900_000) {
+    throw new Error('O arquivo assinado excede o limite de armazenamento direto (620 KB). Comprima o PDF ou assine diretamente na tela.');
+  }
   return appendSignatureMeta(
     {
       assinaturaUrl: clean,

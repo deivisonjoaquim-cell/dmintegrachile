@@ -838,14 +838,22 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     try {
       const nowIso = new Date().toISOString();
       const confirmedBy = (client || portalClient)?.nomeCompleto || userProfile?.nome || userProfile?.email || 'Cliente';
+      const patch = buildGeneratedDocReadConfirmPatch(confirmedBy, nowIso);
       await updateClientPortalDocAudited(
         'generatedDocuments',
         gd.id,
-        buildGeneratedDocReadConfirmPatch(confirmedBy, nowIso),
+        patch,
         'confirmadoLeituraEm',
         gd.confirmadoLeituraEm,
       );
-      setViewingGenDoc((prev) => (prev && prev.id === gd.id ? { ...prev, confirmadoLeituraEm: nowIso } : prev));
+      setGenDocs((prev) =>
+        prev.map((item) =>
+          item.id === gd.id ? { ...item, ...(patch as Partial<GeneratedDocument>) } : item,
+        ),
+      );
+      setViewingGenDoc((prev) =>
+        prev && prev.id === gd.id ? { ...prev, ...(patch as Partial<GeneratedDocument>) } : prev,
+      );
       setFeedbackMsg(`Leitura de "${gd.titulo}" confirmada.`);
       await loadPortalRef.current({ silent: true, force: true });
     } catch (err) {
@@ -863,12 +871,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     setSignBusy(true);
     try {
       const nowIso = nowIsoArg || new Date().toISOString();
+      const patch = buildGeneratedDocCanvasSignaturePatch(dataUrl, nowIso, meta);
       await updateClientPortalDocAudited(
         'generatedDocuments',
         gd.id,
-        buildGeneratedDocCanvasSignaturePatch(dataUrl, nowIso, meta),
+        patch,
         'assinatura_cliente',
         gd.status,
+      );
+      setGenDocs((prev) =>
+        prev.map((item) =>
+          item.id === gd.id ? { ...item, ...(patch as Partial<GeneratedDocument>) } : item,
+        ),
       );
       setFeedbackMsg(`Documento "${gd.titulo}" assinado com sucesso e certificado gerado.`);
       await loadPortalRef.current({ silent: true, force: true });
@@ -891,12 +905,18 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     try {
       const uploaded = await uploadFileToServer(file);
       const nowIso = nowIsoArg || new Date().toISOString();
+      const patch = buildGeneratedDocPdfSignaturePatch(uploaded.url, nowIso, meta);
       await updateClientPortalDocAudited(
         'generatedDocuments',
         gd.id,
-        buildGeneratedDocPdfSignaturePatch(uploaded.url, nowIso, meta),
+        patch,
         'assinatura_pdf_cliente',
         gd.status,
+      );
+      setGenDocs((prev) =>
+        prev.map((item) =>
+          item.id === gd.id ? { ...item, ...(patch as Partial<GeneratedDocument>) } : item,
+        ),
       );
       setFeedbackMsg(`Arquivo assinado de "${gd.titulo}" enviado com sucesso!`);
       await loadPortalRef.current({ silent: true, force: true });
