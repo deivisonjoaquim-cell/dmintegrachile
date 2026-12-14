@@ -216,9 +216,13 @@ service cloud.firestore {
         && hasUnlockedClientPortalForId(userDoc().clientId);
     }
 
+    function isNotInactiveUserData(u) {
+      return !('status' in u) || u.status == null || u.status == '' || (u.status is string && u.status.lower() != 'inativo');
+    }
+
     function isNonInactiveClientUserData(u) {
       return (!('role' in u) || u.role == null || u.role == '' || (u.role is string && u.role.lower() == 'cliente'))
-        && (!('status' in u) || u.status == null || u.status == '' || (u.status is string && u.status.lower() != 'inativo'));
+        && isNotInactiveUserData(u);
     }
 
     function isActiveClientAccountData(u) {
@@ -252,15 +256,26 @@ service cloud.firestore {
           && userDoc().clientId is string
           && clientId == userDoc().clientId
           && hasUnlockedClientPortalForId(userDoc().clientId)) ||
+        (hasUserDoc()
+          && isNotInactiveUserData(userDoc())
+          && 'clientId' in userDoc()
+          && userDoc().clientId is string
+          && clientId == userDoc().clientId
+          && hasUnlockedClientRecord(userDoc().clientId)) ||
         (clientId == request.auth.uid
           && hasUnlockedClientPortalForId(request.auth.uid))
       );
     }
 
     function isAuthorizedClientWithUser(u, clientId) {
-      return isNonInactiveClientUserData(u) && (
-        ('clientId' in u && u.clientId == clientId && hasUnlockedClientPortalForId(clientId)) ||
-        hasUnlockedClientRecord(clientId)
+      return (
+        isNonInactiveClientUserData(u)
+        && 'clientId' in u
+        && u.clientId == clientId
+        && hasUnlockedClientPortalForId(clientId)
+      ) || (
+        isNotInactiveUserData(u)
+        && hasUnlockedClientRecord(clientId)
       );
     }
 
@@ -282,15 +297,26 @@ service cloud.firestore {
           && userDoc().clientId is string
           && clientId == userDoc().clientId
           && hasActiveClientRecordForId(userDoc().clientId)) ||
+        (hasUserDoc()
+          && isNotInactiveUserData(userDoc())
+          && 'clientId' in userDoc()
+          && userDoc().clientId is string
+          && clientId == userDoc().clientId
+          && hasActiveClientRecord(userDoc().clientId)) ||
         (clientId == request.auth.uid
           && hasActiveClientRecordForId(request.auth.uid))
       );
     }
 
     function isAuthorizedActiveClientWithUser(u, clientId) {
-      return isNonInactiveClientUserData(u) && (
-        ('clientId' in u && u.clientId == clientId && hasActiveClientRecordForId(clientId)) ||
-        hasActiveClientRecord(clientId)
+      return (
+        isNonInactiveClientUserData(u)
+        && 'clientId' in u
+        && u.clientId == clientId
+        && hasActiveClientRecordForId(clientId)
+      ) || (
+        isNotInactiveUserData(u)
+        && hasActiveClientRecord(clientId)
       );
     }
 
@@ -1087,7 +1113,7 @@ service cloud.firestore {
         && isReqString(data, 'titulo', 1, 250)
         && data.moedaPrincipal in ['BRL', 'CLP', 'USD']
         && data.status in ['Rascunho', 'Enviado ao Cliente', 'Aprovado', 'Recusado', 'Parcialmente Faturado']
-        && (!('modalidadeConsultoria' in data) || data.modalidadeConsultoria == null || data.modalidadeConsultoria in ['orientativa', 'completa']);
+        && (!('modalidadeConsultoria' in data) || data.modalidadeConsultoria == null || data.modalidadeConsultoria == '' || data.modalidadeConsultoria in ['orientativa', 'completa']);
     }
 
     function isValidFinancialRecord(data) {
@@ -2070,11 +2096,18 @@ service cloud.firestore {
       );
       allow update: if isValidId(budgetId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && isValidBudget(incoming())) ||
+        (isAdminOrConsultor() && (
+          isValidBudget(incoming()) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'aprovadoEm', 'updatedAt'])
+            && isValidBudgetClientUpdate(incoming()))
+        )) ||
         ('clientId' in existing()
           && isAuthorizedActiveClientFor(existing().clientId)
           && 'status' in existing()
-          && existing().status == 'Enviado ao Cliente'
+          && (
+            existing().status in ['Enviado ao Cliente', 'Recusado'] ||
+            (existing().status == incoming().status && incoming().status in ['Aprovado', 'Recusado'])
+          )
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'aprovadoEm', 'updatedAt'])
           && isValidBudgetClientUpdate(incoming()))
       );
@@ -2130,7 +2163,11 @@ service cloud.firestore {
       );
       allow update: if isValidId(genDocId) && (
         isBootstrappedAdmin() ||
-        (isAdminOrConsultor() && isValidGeneratedDocument(incoming())) ||
+        (isAdminOrConsultor() && (
+          isValidGeneratedDocument(incoming()) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['confirmadoLeituraEm', 'confirmadoLeituraPor', 'status', 'assinaturaUrl', 'assinaturaDataUrl', 'assinadoEm', 'assinaturaMetodo', 'assinadoPorNome', 'assinadoPorEmail', 'assinadoPorDocumento', 'assinaturaHashSha256', 'assinaturaUserAgent', 'assinaturaAceiteTermo', 'updatedAt'])
+            && isValidGeneratedDocumentClientUpdate(incoming(), existing()))
+        )) ||
         ('clientId' in existing()
           && isAuthorizedActiveClientFor(existing().clientId)
           && 'liberadoAoCliente' in existing()

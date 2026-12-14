@@ -279,6 +279,7 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   const [viewingGenDoc, setViewingGenDoc] = useState<GeneratedDocument | null>(null);
   const [signingGenDoc, setSigningGenDoc] = useState<GeneratedDocument | null>(null);
   const [signBusy, setSignBusy] = useState(false);
+  const [submittingBudgetId, setSubmittingBudgetId] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<ClientNotification[]>([]);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
@@ -807,19 +808,29 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
   );
 
   const handleBudgetDecision = async (b: Budget, decision: 'Aprovado' | 'Recusado') => {
+    if (submittingBudgetId === b.id) return;
+    setSubmittingBudgetId(b.id);
     try {
+      const nowIso = new Date().toISOString();
       await updateClientPortalDocAudited(
         'budgets',
         b.id,
-        buildBudgetDecisionPatch(decision),
+        buildBudgetDecisionPatch(decision, nowIso),
         'status',
         b.status,
+      );
+      setBudgets((prev) =>
+        prev.map((item) =>
+          item.id === b.id ? { ...item, status: decision, aprovadoEm: nowIso, updatedAt: nowIso } : item,
+        ),
       );
       setFeedbackMsg(`Orçamento ${b.numeroOrcamento} marcado como ${decision}.`);
       await loadPortalRef.current({ silent: true, force: true });
     } catch (err) {
       const friendly = translateAppError(err, { source: 'portal-budget' });
       setFeedbackMsg(`${friendly.title}: ${friendly.message}`);
+    } finally {
+      setSubmittingBudgetId((curr) => (curr === b.id ? null : curr));
     }
   };
 
@@ -1550,15 +1561,17 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           <div className="flex flex-wrap gap-2 pt-1">
                             <button
                               type="button"
+                              disabled={submittingBudgetId === b.id}
                               onClick={() => void handleBudgetDecision(b, 'Aprovado')}
-                              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
+                              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                              Aprovar Orçamento
+                              {submittingBudgetId === b.id ? 'Salvando...' : 'Aprovar Orçamento'}
                             </button>
                             <button
                               type="button"
+                              disabled={submittingBudgetId === b.id}
                               onClick={() => void handleBudgetDecision(b, 'Recusado')}
-                              className="px-4 py-2 rounded-lg text-xs font-semibold border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#070E1C] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842]"
+                              className="px-4 py-2 rounded-lg text-xs font-semibold border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#070E1C] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                               Solicitar Revisão
                             </button>
@@ -4080,15 +4093,17 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                           <div className="flex flex-wrap gap-2 pt-1">
                             <button
                               type="button"
-                              onClick={() => handleBudgetDecision(b, 'Aprovado')}
-                              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
+                              disabled={submittingBudgetId === b.id}
+                              onClick={() => void handleBudgetDecision(b, 'Aprovado')}
+                              className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                              Aprovar orçamento
+                              {submittingBudgetId === b.id ? 'Salvando...' : 'Aprovar orçamento'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleBudgetDecision(b, 'Recusado')}
-                              className="px-4 py-2 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
+                              disabled={submittingBudgetId === b.id}
+                              onClick={() => void handleBudgetDecision(b, 'Recusado')}
+                              className="px-4 py-2 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B] disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                               Recusar
                             </button>

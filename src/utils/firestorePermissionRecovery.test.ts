@@ -108,4 +108,24 @@ describe('firestorePermissionRecovery — permission detection, suppression, and
       );
     }
   });
+
+  it('keeps budgets update resilient to idempotent retries, legacy modality, and direct non-inactive client owners while blocking assistente', () => {
+    const rules = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const budgetsBlock = rules.slice(
+      rules.indexOf('match /budgets/{budgetId}'),
+      rules.indexOf('match /financialRecords/{recordId}'),
+    );
+
+    assert.doesNotMatch(budgetsBlock, /isStaff\(\)/);
+    assert.match(budgetsBlock, /isAdminOrConsultor\(\)/);
+    assert.match(budgetsBlock, /isAuthorizedActiveClientFor\(existing\(\)\.clientId\)/);
+    assert.match(budgetsBlock, /existing\(\)\.status in \['Enviado ao Cliente', 'Recusado'\]/);
+    assert.match(budgetsBlock, /existing\(\)\.status == incoming\(\)\.status && incoming\(\)\.status in \['Aprovado', 'Recusado'\]/);
+    assert.match(budgetsBlock, /isValidBudgetClientUpdate\(incoming\(\)\)/);
+
+    assert.match(rules, /function isNotInactiveUserData\(u\)/);
+    assert.match(rules, /function isAuthorizedActiveClientWithUser\(u, clientId\)[\s\S]*?isNotInactiveUserData\(u\)[\s\S]*?hasActiveClientRecord\(clientId\)/);
+    assert.match(rules, /data\.modalidadeConsultoria == '' \|\| data\.modalidadeConsultoria in \['orientativa', 'completa'\]/);
+  });
 });
+

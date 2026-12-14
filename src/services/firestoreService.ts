@@ -557,7 +557,7 @@ const recoverClientPortalSessionOnce = createDeduplicatedRecoveryRunner(async ()
   const currentUser = auth.currentUser;
   if (!currentUser) return false;
   await currentUser.getIdToken(true).catch(() => undefined);
-  await ensureSignedInClientPortalSynced();
+  await ensureSignedInClientPortalSynced({ force: true });
   return Boolean(auth.currentUser);
 });
 
@@ -2356,6 +2356,19 @@ export async function updateClientPortalDocAudited(
         await performPatch();
         return;
       } catch (retryErr) {
+        if (
+          collectionName === 'budgets' &&
+          typeof cleanPatch.status === 'string' &&
+          isFirestorePermissionError(retryErr)
+        ) {
+          const latestSnap = await getDocFromServer(doc(db, collectionName, id)).catch(() => null);
+          const latestStatus = latestSnap?.exists() ? (latestSnap.data() as { status?: unknown }).status : null;
+          if (latestStatus === cleanPatch.status) {
+            patchCachedWorkspacesUpsert(collectionName, id, cleanPatch, true);
+            invalidateClientPortalCache();
+            return;
+          }
+        }
         handleFirestoreError(retryErr, OperationType.UPDATE, pathStr);
       }
     }
@@ -5244,7 +5257,7 @@ const CLIENT_PORTAL_SYNC_COOLDOWN_MS = 15_000;
  * sincronizados no Firestore antes de repetir uma operação no Portal do Cliente.
  * Deduplica chamadas concorrentes e aplica cooldown curto por UID para evitar rajadas de escrita/sincronização.
  */
-export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | null> {
+export async function ensureSignedInClientPortalSynced(options?: { force?: boolean }): Promise<UserProfile | null> {
   const fbUser = auth.currentUser;
   if (!fbUser) return null;
 
@@ -5252,7 +5265,7 @@ export async function ensureSignedInClientPortalSynced(): Promise<UserProfile | 
   if (existing) return existing;
 
   const cached = lastClientPortalSyncAttemptByUid.get(fbUser.uid);
-  if (cached && Date.now() - cached.atMs < CLIENT_PORTAL_SYNC_COOLDOWN_MS) {
+  if (!options?.force && cached && Date.now() - cached.atMs < CLIENT_PORTAL_SYNC_COOLDOWN_MS) {
     return cached.result;
   }
 
