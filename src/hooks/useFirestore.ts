@@ -13,7 +13,13 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { auth, db, handleFirestoreError, OperationType, testConnection } from '../firebase';
 import { translateAppError } from '../services/errorService';
-import { makeId } from '../services/firestoreService';
+import {
+  deleteClientCascadeAudited,
+  makeId,
+  syncWorkspaceDelete,
+  syncWorkspaceUpsert,
+} from '../services/firestoreService';
+import { shouldRetryDiagnosticLeadAsFreshCreate } from '../utils/clientCascadeCleanup';
 import { shouldSuppressPermissionError } from '../utils/firestorePermissionRecovery';
 import {
   isQuotaCooldownActive,
@@ -292,6 +298,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       try {
         const sanitized = sanitizeClientPayload({ ...input, id }, { isNew: true });
         await setDoc(doc(db, 'clients', id), sanitized);
+        syncWorkspaceUpsert('clients', id, sanitized as unknown as Record<string, unknown>, false);
         if (role) {
           await registrarAuditoria('Criar', 'clients', id, 'cliente', null, sanitized, role);
         }
@@ -311,6 +318,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
         const mergedInput = { ...(base || {}), ...patch, id: clientId } as Partial<Client> & { id: string };
         const sanitized = sanitizeClientPayload(mergedInput, { isNew: false });
         await setDoc(doc(db, 'clients', clientId), sanitized, { merge: true });
+        syncWorkspaceUpsert('clients', clientId, sanitized as unknown as Record<string, unknown>, true);
         if (role) {
           await registrarAuditoria('Atualizar', 'clients', clientId, 'cliente', base ?? null, sanitized, role);
         }
@@ -341,30 +349,21 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
 
   const deleteClient = useCallback(
     async (client: Client): Promise<void> => {
-      if (role !== 'admin') {
-        throw new Error('Somente administradores podem excluir um cliente.');
-      }
-      if (import.meta.env.DEV && isDevE2eActive()) {
-        devE2eDeleteDocument('clients', client.id);
-        return;
+      if (role !== 'admin' && role !== 'consultor') {
+        throw new Error('Somente administradores ou consultores podem excluir um cliente.');
       }
       const pathStr = `clients/${client.id}`;
       try {
-        await deleteDoc(doc(db, 'clients', client.id));
-        await registrarAuditoria(
-          'Excluir',
-          'clients',
-          client.id,
-          'cliente',
-          { nomeCompleto: client.nomeCompleto, email: client.email },
-          null,
+        await deleteClientCascadeAudited({
+          client,
+          leads: diagnostics,
           role,
-        );
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.DELETE, pathStr);
       }
     },
-    [role],
+    [role, diagnostics],
   );
 
   const saveDiagnostic = useCallback(
@@ -399,6 +398,7 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
 
         if (import.meta.env.DEV && isDevE2eActive()) {
           devE2eSaveDocument('leads', id, sanitized as unknown as Record<string, unknown>, isNew);
+          syncWorkspaceUpsert('leads', id, sanitized as unknown as Record<string, unknown>, !isNew);
           return sanitized;
         }
 
@@ -409,19 +409,51 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
           delete writeDoc.createdAt;
         }
 
-        await setDoc(doc(db, 'leads', id), writeDoc, { merge: !isNew });
-        if (isActiveStaff && role) {
-          await registrarAuditoria(
-            isNew ? 'Criar' : 'Atualizar',
-            'leads',
-            id,
-            'diagnostico_lead',
-            null,
-            sanitized,
-            role,
-          );
+        try {
+          await setDoc(doc(db, 'leads', id), writeDoc, { merge: !isNew });
+          syncWorkspaceUpsert('leads', id, sanitized as unknown as Record<string, unknown>, !isNew);
+          if (isActiveStaff && role) {
+            await registrarAuditoria(
+              isNew ? 'Criar' : 'Atualizar',
+              'leads',
+              id,
+              'diagnostico_lead',
+              null,
+              sanitized,
+              role,
+            );
+          }
+          return sanitized;
+        } catch (writeErr) {
+          // Se falhar ao atualizar um leadId antigo (ex.: lead excluído, já convertido ou token divergente),
+          // cria automaticamente um novo lead para que o diagnóstico sempre gere lead no CRM.
+          if (!isNew && shouldRetryDiagnosticLeadAsFreshCreate(writeErr)) {
+            const freshId = makeId('lead');
+            const freshSanitized = sanitizeDiagnosticLeadPayload(
+              {
+                ...input,
+                id: freshId,
+                createdAt: undefined,
+              },
+              { isNew: true, forcePublicCreate: true },
+            );
+            await setDoc(doc(db, 'leads', freshId), { ...freshSanitized });
+            syncWorkspaceUpsert('leads', freshId, freshSanitized as unknown as Record<string, unknown>, false);
+            if (isActiveStaff && role) {
+              await registrarAuditoria(
+                'Criar',
+                'leads',
+                freshId,
+                'diagnostico_lead',
+                null,
+                freshSanitized,
+                role,
+              );
+            }
+            return freshSanitized;
+          }
+          throw writeErr;
         }
-        return sanitized;
       } catch (err) {
         handleFirestoreError(err, isNew ? OperationType.CREATE : OperationType.UPDATE, pathStr);
       }
@@ -438,9 +470,11 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
         const sanitized = sanitizeDiagnosticLeadPayload(merged, { isNew: false });
         if (import.meta.env.DEV && isDevE2eActive()) {
           devE2eSaveDocument('leads', leadId, sanitized as unknown as Record<string, unknown>, false);
+          syncWorkspaceUpsert('leads', leadId, sanitized as unknown as Record<string, unknown>, true);
           return sanitized;
         }
         await setDoc(doc(db, 'leads', leadId), sanitized, { merge: true });
+        syncWorkspaceUpsert('leads', leadId, sanitized as unknown as Record<string, unknown>, true);
         if (role) {
           await registrarAuditoria('Atualizar', 'leads', leadId, 'diagnostico_lead', base ?? null, sanitized, role);
         }
@@ -459,11 +493,13 @@ export function useFirestore(options: UseFirestoreOptions = {}): UseFirestoreRes
       }
       if (import.meta.env.DEV && isDevE2eActive()) {
         devE2eDeleteDocument('leads', leadId);
+        syncWorkspaceDelete('leads', leadId);
         return;
       }
       const pathStr = `leads/${leadId}`;
       try {
         await deleteDoc(doc(db, 'leads', leadId));
+        syncWorkspaceDelete('leads', leadId);
         await registrarAuditoria(
           'Excluir',
           'leads',

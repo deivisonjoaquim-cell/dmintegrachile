@@ -107,6 +107,7 @@ import {
   fetchAllSiteContentStaff,
   fetchStaffWorkspaceData,
   makeId,
+  markWorkspaceCollectionsDirty,
   saveDocumentAudited,
   setClientPortalAccessAudited,
 } from '../services/firestoreService';
@@ -172,6 +173,7 @@ import {
   loadPanelRouteSnapshot,
   loadRecentCases,
   PANEL_KEYBOARD_SHORTCUTS,
+  pruneDeletedRecentCases,
   pushRecentCase as pushRecentCaseRecord,
   sanitizePanelRouteForRole,
   savePanelRouteSnapshot,
@@ -388,6 +390,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const siteContentRef = useRef(siteContent);
   siteContentRef.current = siteContent;
   const hasLoadedWorkspaceRef = useRef(false);
+  const lastLeadsSyncMsRef = useRef<number>(0);
 
   const loadWorkspace = useCallback(
     async (options?: { silent?: boolean; force?: boolean; incremental?: boolean }) => {
@@ -413,6 +416,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         setWorkspace(ws);
         setStaffSiteContent(cms);
         const now = new Date();
+        lastLeadsSyncMsRef.current = now.getTime();
         setLastSyncedAt(now);
         if (canManagePartners) {
           setProposalsLiveSyncedAt(now);
@@ -431,6 +435,32 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  // Garante que novos leads vindos de outros dispositivos/abas apareçam rapidamente ao abrir a aba Leads
+  useEffect(() => {
+    if (authLoading || !isStaff || !hasLoadedWorkspaceRef.current) return;
+    if (activeHub !== 'leads') return;
+    const elapsedMs = Date.now() - lastLeadsSyncMsRef.current;
+    if (elapsedMs < 60_000) return;
+    markWorkspaceCollectionsDirty(['leads']);
+    void loadWorkspace({ silent: true, incremental: true });
+  }, [activeHub, authLoading, isStaff, loadWorkspace]);
+
+  // Evita seleção órfã e limpa atalhos recentes caso o processo ou cliente tenha sido excluído em cascata
+  useEffect(() => {
+    if (!workspace) return;
+    const validCaseIds = new Set(workspace.cases.map((c) => c.id));
+    if (selectedCaseId && !validCaseIds.has(selectedCaseId)) {
+      setSelectedCaseId(null);
+    }
+    setRecents((prev) => {
+      const pruned = pruneDeletedRecentCases(prev, validCaseIds);
+      if (pruned !== prev) {
+        saveRecentCases(pruned);
+      }
+      return pruned;
+    });
+  }, [selectedCaseId, workspace]);
 
   const needsLiveChat = activeHub === 'hoje' || activeHub === 'processos';
   const needsLivePresence = activeHub === 'hoje' || (activeHub === 'config' && configTab === 'presenca');

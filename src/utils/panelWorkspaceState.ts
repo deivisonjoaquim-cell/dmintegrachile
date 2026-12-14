@@ -234,6 +234,14 @@ export function pushRecentCase(
   return [entry, ...deduped].slice(0, limit);
 }
 
+export function pruneDeletedRecentCases(
+  current: RecentCaseRecord[],
+  validCaseIds: Set<string>,
+): RecentCaseRecord[] {
+  const filtered = current.filter((item) => validCaseIds.has(item.caseId));
+  return filtered.length === current.length ? current : filtered;
+}
+
 export function matchesCommandScope(category: string, scope: CommandPaletteScope): boolean {
   if (scope === 'todos') return true;
   if (scope === 'acoes') {

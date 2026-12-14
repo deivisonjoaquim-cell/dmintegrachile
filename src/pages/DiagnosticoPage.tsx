@@ -285,6 +285,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
   const [stepError, setStepError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<DiagnosticResult | null>(null);
+  const [leadSyncStatus, setLeadSyncStatus] = useState<'idle' | 'synced' | 'pending_retry' | 'retrying'>('idle');
+  const [leadSyncError, setLeadSyncError] = useState<string | null>(null);
+  const lastLeadPayloadRef = useRef<Parameters<typeof saveDiagnosticFirestore>[0] | null>(null);
   const [calendlyOpen, setCalendlyOpen] = useState(false);
   const [lawOpen, setLawOpen] = useState(false);
   const [lgpdOpen, setLgpdOpen] = useState(false);
@@ -433,11 +436,20 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               faixaRendaMensalUsd: decoded.faixaRendaMensalUsd,
             },
           );
+          const freshToken = generateSecureSessionToken();
+          savedLeadIdRef.current = null;
+          leadCreatedAtRef.current = undefined;
+          sessionCreatedAtRef.current = undefined;
+          sessionTokenRef.current = freshToken;
+          setSavedLeadId(null);
+          setLeadCreatedAt(undefined);
+          setSessionCreatedAt(undefined);
+          setSessionToken(freshToken);
           setAnswers(restoredShared);
           setStep(2);
           setMaxStepReached((prev) => Math.max(prev, 2));
           setResumeBanner(
-            `Diagnóstico compartilhado carregado (Código ${decoded.code}). Revise o perfil migratório com sua família ou avance para concluir o relatório.`,
+            `Diagnóstico compartilhado carregado (Código ${decoded.code}). Revise o perfil com sua família; ao finalizar, informe seu e-mail e WhatsApp na Etapa 1 para gerar seu atendimento.`,
           );
         } else {
           setResumeBanner('Link compartilhado inválido ou incompleto. Você pode iniciar um novo diagnóstico abaixo.');
@@ -704,6 +716,18 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
   const handleDiscardDraft = () => {
     clearDiagnosticDraft();
     restoredFromDraftOnMountRef.current = false;
+    const freshToken = generateSecureSessionToken();
+    savedLeadIdRef.current = null;
+    leadCreatedAtRef.current = undefined;
+    sessionCreatedAtRef.current = undefined;
+    sessionTokenRef.current = freshToken;
+    setSavedLeadId(null);
+    setLeadCreatedAt(undefined);
+    setSessionCreatedAt(undefined);
+    setSessionToken(freshToken);
+    setLeadSyncStatus('idle');
+    setLeadSyncError(null);
+    lastLeadPayloadRef.current = null;
     setStep(1);
     setMaxStepReached(1);
     setResumeBanner(null);
@@ -740,6 +764,20 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (honeypot.trim() !== '') {
+      return;
+    }
+    // Revalida os dados de contato da Etapa 1 (ex.: usuário entrou por link ?compartilhar= ou editou etapas)
+    const step1Error = validateDiagnosticStep(1, answers);
+    if (step1Error) {
+      navigateToStep(1);
+      setStepError(`${step1Error} Preencha seus dados de contato na Etapa 1 para gerar o relatório e registrar seu atendimento.`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!isValidWhatsApp(answers.whatsapp)) {
+      navigateToStep(1);
+      setStepError('Informe um WhatsApp válido com DDD na Etapa 1 (ex.: +55 (11) 99999-0000 ou +56 9 8888 5566) para registrar seu diagnóstico.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (!validateStep()) return;
@@ -808,6 +846,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           lgpdVersao: empresa.termoLgpdVersao || '1.0',
           lgpdData: submittedIso,
         };
+        lastLeadPayloadRef.current = leadDataPayload;
         try {
           if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             throw new Error('offline');
@@ -826,8 +865,18 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             setLeadCreatedAt(saved.createdAt);
           }
           savedToCloud = true;
-        } catch {
+          setLeadSyncStatus('synced');
+          setLeadSyncError(null);
+        } catch (syncErr) {
           savedToCloud = false;
+          setLeadSyncStatus('pending_retry');
+          const reason =
+            typeof navigator !== 'undefined' && navigator.onLine === false
+              ? 'Você parece estar sem conexão com a internet no momento.'
+              : syncErr instanceof Error && syncErr.message
+                ? syncErr.message.slice(0, 180)
+                : 'Não foi possível confirmar o envio imediato à nossa equipe.';
+          setLeadSyncError(reason);
         }
 
         const expDays = Math.max(1, empresa.diasExpiracaoLinkDiagnostico || 30);
@@ -1089,6 +1138,39 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
     }
   };
 
+  const handleRetryLeadSync = async () => {
+    const payload = lastLeadPayloadRef.current;
+    if (!payload || leadSyncStatus === 'retrying') return;
+    setLeadSyncStatus('retrying');
+    setLeadSyncError(null);
+    try {
+      const saved = await saveDiagnosticFirestore(payload);
+      savedLeadIdRef.current = saved.id;
+      setSavedLeadId(saved.id);
+      if (saved.createdAt) {
+        leadCreatedAtRef.current = saved.createdAt;
+        setLeadCreatedAt(saved.createdAt);
+      }
+      setLeadSyncStatus('synced');
+      if (result) {
+        saveDiagnosticResultCache({
+          answers,
+          result,
+          savedLeadId: saved.id,
+          resumeUrl: resumeUrlSaved || '',
+          clearDraft: true,
+        });
+      }
+    } catch (retryErr) {
+      setLeadSyncStatus('pending_retry');
+      setLeadSyncError(
+        retryErr instanceof Error && retryErr.message
+          ? retryErr.message.slice(0, 180)
+          : 'Ainda não foi possível sincronizar. Tente novamente em instantes.',
+      );
+    }
+  };
+
   const handleRestart = () => {
     clearAiDraftCache(aiCacheKey);
     setResult(null);
@@ -1104,6 +1186,9 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
     setLeadCreatedAt(undefined);
     setSessionCreatedAt(undefined);
     setSessionToken(freshToken);
+    setLeadSyncStatus('idle');
+    setLeadSyncError(null);
+    lastLeadPayloadRef.current = null;
     setResumeUrlSaved(null);
     setResumeBanner(null);
     setStep(1);
@@ -1181,6 +1266,29 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {leadSyncStatus === 'pending_retry' && (
+            <div
+              role="alert"
+              className="no-print rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="text-xs text-amber-950 dark:text-amber-200 space-y-0.5">
+                <p className="font-semibold">
+                  Seu relatório foi gerado, mas o envio automático do atendimento ainda está pendente.
+                </p>
+                <p className="text-[11px] text-amber-800 dark:text-amber-300/90">
+                  {leadSyncError || 'Os dados foram guardados neste dispositivo e serão enviados assim que a conexão normalizar.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRetryLeadSync()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors"
+              >
+                Tentar sincronizar agora
+              </button>
             </div>
           )}
 

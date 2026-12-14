@@ -60,6 +60,16 @@ import {
   isDevE2eActive,
   subscribeDevE2eChanges,
 } from '../utils/devE2eBridge';
+import { sanitizeDiagnosticLeadPayload } from '../utils/firestorePayloads';
+import {
+  buildUnlinkedLeadPatchAfterCaseDelete,
+  buildUnlinkedLeadPatchAfterClientDelete,
+  collectClientCascadeDeletionPlan,
+  evaluateUserCleanupAfterClientDelete,
+  purgeCaseFromWorkspaceSnapshot,
+  purgeClientFromWorkspaceSnapshot,
+  shouldRetryDiagnosticLeadAsFreshCreate,
+} from '../utils/clientCascadeCleanup';
 import {
   BRAND_ASSETS,
   isLegacyOrBrokenBrandUrl,
@@ -1306,29 +1316,59 @@ export async function submitDiagnosticLeadPublic(
   payload: Omit<Lead, 'id' | 'createdAt' | 'statusFunil'>,
   options?: { existingLeadId?: string; createdAt?: string },
 ): Promise<{ leadId: string; createdAt?: string }> {
-  const now = new Date().toISOString();
-  const existingId = options?.existingLeadId && options.existingLeadId !== 'local-preview' ? options.existingLeadId : '';
-  const id = existingId || makeId('lead');
-  const createdAt = options?.createdAt || (existingId ? undefined : now);
-  const docPayload: Record<string, unknown> = stripUndefined({
-    ...payload,
-    id,
-    statusFunil: 'Novo',
-    createdAt,
-    updatedAt: now,
-  });
+  const existingId =
+    options?.existingLeadId && options.existingLeadId !== 'local-preview' ? options.existingLeadId : '';
+  const initialId = existingId || makeId('lead');
+  const isNew = !existingId;
+
+  const sanitized = sanitizeDiagnosticLeadPayload(
+    {
+      ...payload,
+      id: initialId,
+      createdAt: options?.createdAt,
+    },
+    { isNew, forcePublicCreate: true },
+  );
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    devE2eSaveDocument('leads', initialId, sanitized as unknown as Record<string, unknown>, isNew);
+    syncWorkspaceUpsert('leads', initialId, sanitized as unknown as Record<string, unknown>, !isNew);
+    return { leadId: initialId, createdAt: sanitized.createdAt };
+  }
+
+  const writeDoc: Record<string, unknown> = { ...sanitized };
+  if (existingId) {
+    // Nunca sobrescreve notas nem createdAt original ao atualizar publicamente (exigido pelas regras Firestore)
+    delete writeDoc.notas;
+    delete writeDoc.createdAt;
+  }
+
   try {
-    if (existingId) {
-      // Nunca sobrescreve notas nem createdAt original ao atualizar publicamente (exigido pelas regras Firestore)
-      delete docPayload.notas;
-      delete docPayload.createdAt;
-      await setDoc(doc(db, 'leads', id), docPayload, { merge: true });
-    } else {
-      await setDoc(doc(db, 'leads', id), docPayload);
-    }
-    return { leadId: id, createdAt };
+    await setDoc(doc(db, 'leads', initialId), writeDoc, { merge: Boolean(existingId) });
+    syncWorkspaceUpsert('leads', initialId, sanitized as unknown as Record<string, unknown>, Boolean(existingId));
+    return { leadId: initialId, createdAt: sanitized.createdAt };
   } catch (err) {
-    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `leads/${id}`);
+    // Se a atualização de um lead antigo falhar (ex.: lead excluído, convertido ou token divergente),
+    // cria automaticamente um novo lead para que nenhum diagnóstico concluído se perca.
+    if (existingId && shouldRetryDiagnosticLeadAsFreshCreate(err)) {
+      const freshId = makeId('lead');
+      const freshSanitized = sanitizeDiagnosticLeadPayload(
+        {
+          ...payload,
+          id: freshId,
+          createdAt: undefined,
+        },
+        { isNew: true, forcePublicCreate: true },
+      );
+      try {
+        await setDoc(doc(db, 'leads', freshId), { ...freshSanitized });
+        syncWorkspaceUpsert('leads', freshId, freshSanitized as unknown as Record<string, unknown>, false);
+        return { leadId: freshId, createdAt: freshSanitized.createdAt };
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.CREATE, `leads/${freshId}`);
+      }
+    }
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `leads/${initialId}`);
   }
 }
 
@@ -2432,77 +2472,449 @@ export async function mergeClientsAudited(params: {
   return movedCount;
 }
 
+async function queryCollectionDocsSafe<T>(
+  colName: string,
+  field: string,
+  value: string,
+): Promise<Array<T & { id: string }>> {
+  if (!value) return [];
+  try {
+    const snap = await getDocs(query(collection(db, colName), where(field, '==', value)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as unknown as T) }));
+  } catch {
+    return [];
+  }
+}
+
+async function deleteDocSafeIgnoreMissing(colName: string, docId: string): Promise<boolean> {
+  if (!docId) return false;
+  try {
+    await deleteDoc(doc(db, colName, docId));
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    if (msg.includes('not-found') || msg.includes('not_found')) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+function mergeUniqueById<T extends { id?: string }>(...lists: Array<T[] | undefined>): Array<T & { id: string }> {
+  const map = new Map<string, T & { id: string }>();
+  for (const list of lists) {
+    if (!list) continue;
+    for (const item of list) {
+      if (item && item.id) {
+        map.set(item.id, item as T & { id: string });
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+function purgeClientFromAllWorkspaceCaches(
+  deletedClient: Pick<Client, 'id' | 'userId'>,
+  deletedCaseIds: Set<string>,
+  unlinkedLeadMap: Map<string, Lead>,
+): void {
+  const rolesToPatch: UserRole[] = ['admin', 'consultor', 'assistente'];
+  for (const r of rolesToPatch) {
+    const memEntry = staffWorkspaceMemoryCache.get(r);
+    if (memEntry) {
+      const purged = purgeClientFromWorkspaceSnapshot(
+        memEntry.data as unknown as WorkspaceDataShape,
+        deletedClient,
+        deletedCaseIds,
+        unlinkedLeadMap,
+      ) as unknown as StaffWorkspaceData;
+      staffWorkspaceMemoryCache.set(r, { fetchedAtMs: memEntry.fetchedAtMs, data: purged });
+      saveStaffWorkspaceCache(r, purged);
+      continue;
+    }
+    const diskEntry = loadStaffWorkspaceCache<StaffWorkspaceData>(r);
+    if (diskEntry?.data) {
+      const purged = purgeClientFromWorkspaceSnapshot(
+        diskEntry.data as unknown as WorkspaceDataShape,
+        deletedClient,
+        deletedCaseIds,
+        unlinkedLeadMap,
+      ) as unknown as StaffWorkspaceData;
+      saveStaffWorkspaceCache(r, purged);
+    }
+  }
+}
+
+function purgeCaseFromAllWorkspaceCaches(
+  deletedCaseId: string,
+  unlinkedLeadMap: Map<string, Lead>,
+): void {
+  const rolesToPatch: UserRole[] = ['admin', 'consultor', 'assistente'];
+  for (const r of rolesToPatch) {
+    const memEntry = staffWorkspaceMemoryCache.get(r);
+    if (memEntry) {
+      const purged = purgeCaseFromWorkspaceSnapshot(
+        memEntry.data as unknown as WorkspaceDataShape,
+        deletedCaseId,
+        unlinkedLeadMap,
+      ) as unknown as StaffWorkspaceData;
+      staffWorkspaceMemoryCache.set(r, { fetchedAtMs: memEntry.fetchedAtMs, data: purged });
+      saveStaffWorkspaceCache(r, purged);
+      continue;
+    }
+    const diskEntry = loadStaffWorkspaceCache<StaffWorkspaceData>(r);
+    if (diskEntry?.data) {
+      const purged = purgeCaseFromWorkspaceSnapshot(
+        diskEntry.data as unknown as WorkspaceDataShape,
+        deletedCaseId,
+        unlinkedLeadMap,
+      ) as unknown as StaffWorkspaceData;
+      saveStaffWorkspaceCache(r, purged);
+    }
+  }
+}
+
 export async function deleteClientCascadeAudited(params: {
   client: Client;
-  dependents: Dependent[];
-  cases: Case[];
-  caseFinancials: CaseFinancialSummary[];
-  caseDocuments: CaseDocument[];
-  tasks: Task[];
-  deadlines: Deadline[];
-  appointments: Appointment[];
-  communicationLogs: CommunicationLog[];
-  viabilityAssessments: ViabilityAssessment[];
-  budgets: Budget[];
-  financialRecords: FinancialRecord[];
-  generatedDocuments: GeneratedDocument[];
+  dependents?: Dependent[];
+  cases?: Case[];
+  caseFinancials?: CaseFinancialSummary[];
+  caseDocuments?: CaseDocument[];
+  tasks?: Task[];
+  deadlines?: Deadline[];
+  appointments?: Appointment[];
+  communicationLogs?: CommunicationLog[];
+  viabilityAssessments?: ViabilityAssessment[];
+  budgets?: Budget[];
+  financialRecords?: FinancialRecord[];
+  generatedDocuments?: GeneratedDocument[];
+  leads?: Lead[];
   role: UserRole;
   lgpdJustification?: string;
 }): Promise<number> {
   const {
     client,
-    dependents,
-    cases,
-    caseFinancials,
-    caseDocuments,
-    tasks,
-    deadlines,
-    appointments,
-    communicationLogs,
-    viabilityAssessments,
-    budgets,
-    financialRecords,
-    generatedDocuments,
+    dependents = [],
+    cases = [],
+    caseFinancials = [],
+    caseDocuments = [],
+    tasks = [],
+    deadlines = [],
+    appointments = [],
+    communicationLogs = [],
+    viabilityAssessments = [],
+    budgets = [],
+    financialRecords = [],
+    generatedDocuments = [],
+    leads = [],
     role,
     lgpdJustification,
   } = params;
   if (role !== 'admin' && role !== 'consultor') {
     throw new Error('Apenas administradores ou consultores podem excluir definitivamente um cliente.');
   }
-  const caseIds = new Set(cases.filter((c) => c.clientId === client.id).map((c) => c.id));
+
+  const nowIso = new Date().toISOString();
+
+  // DEV E2E mode: executa exatamente a mesma limpeza completa em cascata no dataset E2E
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const ds = getDevE2eDataset();
+    const dsList = <T,>(k: string): T[] => (ds[k] || []) as T[];
+    const plan = collectClientCascadeDeletionPlan({
+      client,
+      cases: mergeUniqueById(cases, dsList<Case>('cases')),
+      dependents: mergeUniqueById(dependents, dsList<Dependent>('dependents')),
+      caseFinancials: [
+        ...caseFinancials,
+        ...dsList<CaseFinancialSummary>('caseFinancials'),
+      ],
+      caseDocuments: mergeUniqueById(caseDocuments, dsList<CaseDocument>('caseDocuments')),
+      tasks: mergeUniqueById(tasks, dsList<Task>('tasks')),
+      deadlines: mergeUniqueById(deadlines, dsList<Deadline>('deadlines')),
+      appointments: mergeUniqueById(appointments, dsList<Appointment>('appointments')),
+      communicationLogs: mergeUniqueById(communicationLogs, dsList<CommunicationLog>('communicationLogs')),
+      viabilityAssessments: mergeUniqueById(viabilityAssessments, dsList<ViabilityAssessment>('viabilityAssessments')),
+      budgets: mergeUniqueById(budgets, dsList<Budget>('budgets')),
+      financialRecords: mergeUniqueById(financialRecords, dsList<FinancialRecord>('financialRecords')),
+      generatedDocuments: mergeUniqueById(generatedDocuments, dsList<GeneratedDocument>('generatedDocuments')),
+      clientNotifications: dsList<{ id: string; clientId?: string; caseId?: string }>('clientNotifications'),
+      fcmTokens: dsList<{ id: string; clientId?: string; uid?: string }>('fcmTokens'),
+    });
+
+    const delList = (col: string, ids: string[]): number => {
+      for (const id of ids) {
+        devE2eDeleteDocument(col, id);
+      }
+      return ids.length;
+    };
+
+    const deletedCount =
+      delList('dependents', plan.dependentIds) +
+      delList('caseDocuments', plan.caseDocumentIds) +
+      delList('tasks', plan.taskIds) +
+      delList('deadlines', plan.deadlineIds) +
+      delList('appointments', plan.appointmentIds) +
+      delList('communicationLogs', plan.communicationLogIds) +
+      delList('viabilityAssessments', plan.viabilityAssessmentIds) +
+      delList('budgets', plan.budgetIds) +
+      delList('financialRecords', plan.financialRecordIds) +
+      delList('generatedDocuments', plan.generatedDocumentIds) +
+      delList('clientNotifications', plan.clientNotificationIds) +
+      delList('fcmTokens', plan.fcmTokenIds) +
+      delList('caseFinancials', plan.caseFinancialIds) +
+      delList('cases', plan.caseIds);
+
+    const caseIdSet = new Set(plan.caseIds);
+    const unlinkedLeadMap = new Map<string, Lead>();
+    for (const lead of mergeUniqueById(leads, dsList<Lead>('leads'))) {
+      const patch = buildUnlinkedLeadPatchAfterClientDelete(lead, client, caseIdSet, nowIso);
+      if (patch) {
+        devE2eSaveDocument('leads', patch.leadId, patch.patchedLead as unknown as Record<string, unknown>, false);
+        unlinkedLeadMap.set(patch.leadId, patch.patchedLead);
+      }
+    }
+
+    for (const userDoc of dsList<UserProfile>('users')) {
+      const decision = evaluateUserCleanupAfterClientDelete(userDoc, client);
+      if (decision?.shouldUnlinkUserDoc) {
+        devE2eSaveDocument(
+          'users',
+          decision.uid,
+          {
+            ...userDoc,
+            clientId: '',
+            ...(decision.nextStatus ? { status: decision.nextStatus } : {}),
+            updatedAt: nowIso,
+          } as unknown as Record<string, unknown>,
+          false,
+        );
+        if (decision.shouldCleanupPresenceAndSubcollections) {
+          devE2eDeleteDocument('userPresence', decision.uid);
+        }
+      }
+    }
+
+    devE2eDeleteDocument('clients', client.id);
+    purgeClientFromAllWorkspaceCaches(client, caseIdSet, unlinkedLeadMap);
+    return deletedCount;
+  }
+
+  // 1) Consulta direta no Firestore para descobrir TODOS os registros vinculados (mesmo fora do limite do workspace em memória)
+  const [
+    dbCases,
+    dbDependents,
+    dbCaseFinancialsByClient,
+    dbCaseDocumentsByClient,
+    dbTasksByClient,
+    dbDeadlinesByClient,
+    dbAppointmentsByClient,
+    dbCommLogsByClient,
+    dbCommLogsByUserId,
+    dbViabilityByClient,
+    dbBudgetsByClient,
+    dbFinancialsByClient,
+    dbGenDocsByClient,
+    dbNotificationsByClient,
+    dbFcmByClient,
+    dbFcmByUid,
+  ] = await Promise.all([
+    queryCollectionDocsSafe<Case>('cases', 'clientId', client.id),
+    queryCollectionDocsSafe<Dependent>('dependents', 'clientId', client.id),
+    queryCollectionDocsSafe<CaseFinancialSummary & { id: string }>('caseFinancials', 'clientId', client.id),
+    queryCollectionDocsSafe<CaseDocument>('caseDocuments', 'clientId', client.id),
+    queryCollectionDocsSafe<Task>('tasks', 'clientId', client.id),
+    queryCollectionDocsSafe<Deadline>('deadlines', 'clientId', client.id),
+    queryCollectionDocsSafe<Appointment>('appointments', 'clientId', client.id),
+    queryCollectionDocsSafe<CommunicationLog>('communicationLogs', 'clientId', client.id),
+    client.userId ? queryCollectionDocsSafe<CommunicationLog>('communicationLogs', 'clientId', client.userId) : Promise.resolve([]),
+    queryCollectionDocsSafe<ViabilityAssessment>('viabilityAssessments', 'clientId', client.id),
+    queryCollectionDocsSafe<Budget>('budgets', 'clientId', client.id),
+    queryCollectionDocsSafe<FinancialRecord>('financialRecords', 'clientId', client.id),
+    queryCollectionDocsSafe<GeneratedDocument>('generatedDocuments', 'clientId', client.id),
+    queryCollectionDocsSafe<{ id: string; clientId?: string; caseId?: string }>('clientNotifications', 'clientId', client.id),
+    queryCollectionDocsSafe<{ id: string; clientId?: string; uid?: string }>('fcmTokens', 'clientId', client.id),
+    client.userId ? queryCollectionDocsSafe<{ id: string; clientId?: string; uid?: string }>('fcmTokens', 'uid', client.userId) : Promise.resolve([]),
+  ]);
+
+  const allCases = mergeUniqueById(cases, dbCases);
+  const discoveredCaseIds = Array.from(new Set(allCases.filter((c) => c.clientId === client.id).map((c) => c.id)));
+
+  // 2) Consulta secundária por `caseId` para pegar documentos legados sem `clientId` preenchido
+  const perCaseQueries = await Promise.all(
+    discoveredCaseIds.map(async (cid) => {
+      const [
+        cDocs,
+        cTasks,
+        cDeadlines,
+        cAppts,
+        cLogs,
+        cAssess,
+        cBudgets,
+        cFins,
+        cGenDocs,
+        cNotifs,
+      ] = await Promise.all([
+        queryCollectionDocsSafe<CaseDocument>('caseDocuments', 'caseId', cid),
+        queryCollectionDocsSafe<Task>('tasks', 'caseId', cid),
+        queryCollectionDocsSafe<Deadline>('deadlines', 'caseId', cid),
+        queryCollectionDocsSafe<Appointment>('appointments', 'caseId', cid),
+        queryCollectionDocsSafe<CommunicationLog>('communicationLogs', 'caseId', cid),
+        queryCollectionDocsSafe<ViabilityAssessment>('viabilityAssessments', 'caseId', cid),
+        queryCollectionDocsSafe<Budget>('budgets', 'caseId', cid),
+        queryCollectionDocsSafe<FinancialRecord>('financialRecords', 'caseId', cid),
+        queryCollectionDocsSafe<GeneratedDocument>('generatedDocuments', 'caseId', cid),
+        queryCollectionDocsSafe<{ id: string; clientId?: string; caseId?: string }>('clientNotifications', 'caseId', cid),
+      ]);
+      return { cDocs, cTasks, cDeadlines, cAppts, cLogs, cAssess, cBudgets, cFins, cGenDocs, cNotifs };
+    }),
+  );
+
+  const plan = collectClientCascadeDeletionPlan({
+    client,
+    cases: allCases,
+    dependents: mergeUniqueById(dependents, dbDependents),
+    caseFinancials: [...caseFinancials, ...dbCaseFinancialsByClient],
+    caseDocuments: mergeUniqueById(caseDocuments, dbCaseDocumentsByClient, ...perCaseQueries.map((x) => x.cDocs)),
+    tasks: mergeUniqueById(tasks, dbTasksByClient, ...perCaseQueries.map((x) => x.cTasks)),
+    deadlines: mergeUniqueById(deadlines, dbDeadlinesByClient, ...perCaseQueries.map((x) => x.cDeadlines)),
+    appointments: mergeUniqueById(appointments, dbAppointmentsByClient, ...perCaseQueries.map((x) => x.cAppts)),
+    communicationLogs: mergeUniqueById(
+      communicationLogs,
+      dbCommLogsByClient,
+      dbCommLogsByUserId,
+      ...perCaseQueries.map((x) => x.cLogs),
+    ),
+    viabilityAssessments: mergeUniqueById(
+      viabilityAssessments,
+      dbViabilityByClient,
+      ...perCaseQueries.map((x) => x.cAssess),
+    ),
+    budgets: mergeUniqueById(budgets, dbBudgetsByClient, ...perCaseQueries.map((x) => x.cBudgets)),
+    financialRecords: mergeUniqueById(
+      financialRecords,
+      dbFinancialsByClient,
+      ...perCaseQueries.map((x) => x.cFins),
+    ),
+    generatedDocuments: mergeUniqueById(
+      generatedDocuments,
+      dbGenDocsByClient,
+      ...perCaseQueries.map((x) => x.cGenDocs),
+    ),
+    clientNotifications: mergeUniqueById(dbNotificationsByClient, ...perCaseQueries.map((x) => x.cNotifs)),
+    fcmTokens: mergeUniqueById(dbFcmByClient, dbFcmByUid),
+  });
+
   let deleted = 0;
 
-  const delCol = async <T extends { id: string; clientId?: string; caseId?: string }>(col: string, list: T[]) => {
-    for (const item of list.filter((i) => i.clientId === client.id || (i.caseId && caseIds.has(i.caseId)))) {
-      await deleteDoc(doc(db, col, item.id));
-      deleted += 1;
+  // 3) Remove arquivos enviados associados aos documentos do cliente (best-effort)
+  if (plan.caseDocumentUploadUrls.length > 0) {
+    await Promise.all(plan.caseDocumentUploadUrls.map((url) => cleanupServerUploadUrl(url)));
+  }
+
+  const delIds = async (col: string, ids: string[], ignoreErrors = false) => {
+    for (const id of ids) {
+      try {
+        const removed = await deleteDocSafeIgnoreMissing(col, id);
+        if (removed) deleted += 1;
+      } catch (err) {
+        if (!ignoreErrors) throw err;
+      }
     }
   };
 
   await Promise.all([
-    delCol('dependents', dependents),
-    delCol('caseDocuments', caseDocuments),
-    delCol('tasks', tasks),
-    delCol('deadlines', deadlines),
-    delCol('appointments', appointments),
-    delCol('communicationLogs', communicationLogs),
-    delCol('viabilityAssessments', viabilityAssessments),
-    delCol('budgets', budgets),
-    delCol('financialRecords', financialRecords),
-    delCol('generatedDocuments', generatedDocuments),
-    ...caseFinancials
-      .filter((cf) => cf.clientId === client.id || caseIds.has(cf.caseId))
-      .map(async (cf) => {
-        await deleteDoc(doc(db, 'caseFinancials', cf.caseId));
-        deleted += 1;
-      }),
-    ...Array.from(caseIds).map(async (cid) => {
-      await deleteDoc(doc(db, 'cases', cid));
-      deleted += 1;
-    }),
+    delIds('dependents', plan.dependentIds),
+    delIds('caseDocuments', plan.caseDocumentIds),
+    delIds('tasks', plan.taskIds),
+    delIds('deadlines', plan.deadlineIds),
+    delIds('appointments', plan.appointmentIds),
+    delIds('communicationLogs', plan.communicationLogIds),
+    delIds('viabilityAssessments', plan.viabilityAssessmentIds),
+    delIds('budgets', plan.budgetIds),
+    delIds('financialRecords', plan.financialRecordIds),
+    delIds('generatedDocuments', plan.generatedDocumentIds),
+    delIds('clientNotifications', plan.clientNotificationIds, true),
+    delIds('fcmTokens', plan.fcmTokenIds, true),
+    delIds('caseFinancials', plan.caseFinancialIds, true),
+    delIds('cases', plan.caseIds),
   ]);
 
-  await deleteDoc(doc(db, 'clients', client.id));
+  // 4) Desvincula leads convertidos para eliminar inconsistências ("lead fechado sem ficha")
+  const caseIdSet = new Set(plan.caseIds);
+  const [dbLeadsByClientId, dbLeadsByEmail, ...dbLeadsByCaseIds] = await Promise.all([
+    queryCollectionDocsSafe<Lead>('leads', 'convertedClientId', client.id),
+    client.email ? queryCollectionDocsSafe<Lead>('leads', 'email', client.email.trim().toLowerCase()) : Promise.resolve([]),
+    ...plan.caseIds.map((cid) => queryCollectionDocsSafe<Lead>('leads', 'convertedCaseId', cid)),
+  ]);
+  const cachedLeads = Array.from(staffWorkspaceMemoryCache.values()).flatMap((entry) => entry.data.leads || []);
+  const candidateLeads = mergeUniqueById(leads, cachedLeads, dbLeadsByClientId, dbLeadsByEmail, ...dbLeadsByCaseIds);
+  const unlinkedLeadMap = new Map<string, Lead>();
+
+  for (const lead of candidateLeads) {
+    const patch = buildUnlinkedLeadPatchAfterClientDelete(lead, client, caseIdSet, nowIso);
+    if (!patch) continue;
+    try {
+      await updateDoc(doc(db, 'leads', patch.leadId), {
+        statusFunil: patch.nextStatusFunil,
+        notas: patch.nextNotas,
+        convertedClientId: deleteField(),
+        convertedCaseId: deleteField(),
+        updatedAt: patch.updatedAt,
+      });
+      unlinkedLeadMap.set(patch.leadId, patch.patchedLead);
+    } catch {
+      // Non-blocking: mantém integridade mesmo se lead já foi excluído
+    }
+  }
+
+  // 5) Desvincula conta de portal (users/{uid}) e limpa presença/subcoleções órfãs do cliente
+  const [dbUsersByClientId, dbUsersByEmail, directUserSnap] = await Promise.all([
+    queryCollectionDocsSafe<UserProfile>('users', 'clientId', client.id),
+    client.email ? queryCollectionDocsSafe<UserProfile>('users', 'email', client.email.trim().toLowerCase()) : Promise.resolve([]),
+    client.userId ? getDoc(doc(db, 'users', client.userId)).catch(() => null) : Promise.resolve(null),
+  ]);
+  const userCandidatesMap = new Map<string, UserProfile>();
+  for (const u of [...dbUsersByClientId, ...dbUsersByEmail]) {
+    const uid = u.uid || u.id;
+    if (uid) userCandidatesMap.set(uid, { ...u, uid });
+  }
+  if (directUserSnap && directUserSnap.exists()) {
+    const data = directUserSnap.data() as UserProfile;
+    userCandidatesMap.set(directUserSnap.id, { ...data, uid: data.uid || directUserSnap.id });
+  }
+
+  let unlinkedUsersCount = 0;
+  for (const userDoc of userCandidatesMap.values()) {
+    const decision = evaluateUserCleanupAfterClientDelete(userDoc, client);
+    if (!decision) continue;
+    if (decision.shouldUnlinkUserDoc) {
+      try {
+        await updateDoc(doc(db, 'users', decision.uid), {
+          clientId: '',
+          ...(decision.nextStatus ? { status: decision.nextStatus } : {}),
+          updatedAt: nowIso,
+        });
+        unlinkedUsersCount += 1;
+      } catch {
+        // Non-blocking para consultor sem permissão em perfil específico
+      }
+    }
+    if (decision.shouldCleanupPresenceAndSubcollections && role === 'admin') {
+      await Promise.all([
+        deleteDocSafeIgnoreMissing('userPresence', decision.uid).catch(() => false),
+        getDocs(collection(db, 'users', decision.uid, 'identityDocuments'))
+          .then((snap) => Promise.all(snap.docs.map((d) => deleteDoc(d.ref).catch(() => undefined))))
+          .catch(() => undefined),
+        getDocs(collection(db, 'users', decision.uid, 'costSimulations'))
+          .then((snap) => Promise.all(snap.docs.map((d) => deleteDoc(d.ref).catch(() => undefined))))
+          .catch(() => undefined),
+      ]);
+    }
+  }
+
+  // 6) Exclui o registro principal do cliente e limpa todos os caches imediatamente
+  await deleteDocSafeIgnoreMissing('clients', client.id);
+  purgeClientFromAllWorkspaceCaches(client, caseIdSet, unlinkedLeadMap);
   markWorkspaceCollectionsDirty([
     'clients',
     'dependents',
@@ -2517,6 +2929,8 @@ export async function deleteClientCascadeAudited(params: {
     'budgets',
     'financialRecords',
     'generatedDocuments',
+    'leads',
+    'staffUsers',
   ]);
   await registrarAuditoria(
     lgpdJustification ? 'Exclusão LGPD Cliente' : 'Exclusão em Cascata Cliente',
@@ -2524,7 +2938,12 @@ export async function deleteClientCascadeAudited(params: {
     client.id,
     'exclusao_cliente',
     { nome: client.nomeCompleto, email: client.email },
-    { deletedRelatedCount: deleted, lgpdJustification: lgpdJustification || 'Confirmado no painel' },
+    {
+      deletedRelatedCount: deleted,
+      unlinkedLeadsCount: unlinkedLeadMap.size,
+      unlinkedUsersCount,
+      lgpdJustification: lgpdJustification || 'Confirmado no painel',
+    },
     role,
   );
   return deleted;
@@ -2542,6 +2961,7 @@ export async function deleteCaseCascadeAudited(params: {
   budgets?: Budget[];
   financialRecords?: FinancialRecord[];
   generatedDocuments?: GeneratedDocument[];
+  leads?: Lead[];
   role: UserRole;
 }): Promise<number> {
   const {
@@ -2556,6 +2976,7 @@ export async function deleteCaseCascadeAudited(params: {
     budgets = [],
     financialRecords = [],
     generatedDocuments = [],
+    leads = [],
     role,
   } = params;
 
@@ -2563,34 +2984,138 @@ export async function deleteCaseCascadeAudited(params: {
     throw new Error('Apenas administradores ou consultores podem excluir casos.');
   }
 
+  const nowIso = new Date().toISOString();
+
+  if (import.meta.env.DEV && isDevE2eActive()) {
+    const ds = getDevE2eDataset();
+    const dsList = <T,>(k: string): T[] => (ds[k] || []) as T[];
+    const delByCase = <T extends { id: string; caseId?: string }>(col: string, memList: T[]): number => {
+      const merged = mergeUniqueById(memList, dsList<T>(col)).filter((i) => i.caseId === caseItem.id);
+      for (const item of merged) {
+        devE2eDeleteDocument(col, item.id);
+      }
+      return merged.length;
+    };
+    const deletedCount =
+      delByCase('caseDocuments', caseDocuments) +
+      delByCase('tasks', tasks) +
+      delByCase('deadlines', deadlines) +
+      delByCase('appointments', appointments) +
+      delByCase('communicationLogs', communicationLogs) +
+      delByCase('viabilityAssessments', viabilityAssessments) +
+      delByCase('budgets', budgets) +
+      delByCase('financialRecords', financialRecords) +
+      delByCase('generatedDocuments', generatedDocuments) +
+      delByCase('clientNotifications', []);
+
+    devE2eDeleteDocument('caseFinancials', caseItem.id);
+    devE2eDeleteDocument('cases', caseItem.id);
+
+    const unlinkedLeadMap = new Map<string, Lead>();
+    for (const lead of mergeUniqueById(leads, dsList<Lead>('leads'))) {
+      const patch = buildUnlinkedLeadPatchAfterCaseDelete(lead, caseItem.id, nowIso);
+      if (patch) {
+        devE2eSaveDocument('leads', patch.leadId, patch.patchedLead as unknown as Record<string, unknown>, false);
+        unlinkedLeadMap.set(patch.leadId, patch.patchedLead);
+      }
+    }
+    purgeCaseFromAllWorkspaceCaches(caseItem.id, unlinkedLeadMap);
+    return deletedCount;
+  }
+
+  const [
+    dbDocs,
+    dbTasks,
+    dbDeadlines,
+    dbAppts,
+    dbLogs,
+    dbAssess,
+    dbBudgets,
+    dbFins,
+    dbGenDocs,
+    dbNotifs,
+    dbLeads,
+  ] = await Promise.all([
+    queryCollectionDocsSafe<CaseDocument>('caseDocuments', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<Task>('tasks', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<Deadline>('deadlines', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<Appointment>('appointments', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<CommunicationLog>('communicationLogs', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<ViabilityAssessment>('viabilityAssessments', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<Budget>('budgets', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<FinancialRecord>('financialRecords', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<GeneratedDocument>('generatedDocuments', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<{ id: string; caseId?: string }>('clientNotifications', 'caseId', caseItem.id),
+    queryCollectionDocsSafe<Lead>('leads', 'convertedCaseId', caseItem.id),
+  ]);
+
   let deleted = 0;
 
-  const delColByCase = async <T extends { id: string; caseId?: string }>(col: string, list: T[]) => {
-    for (const item of list.filter((i) => i.caseId === caseItem.id)) {
-      await deleteDoc(doc(db, col, item.id));
-      deleted += 1;
+  const allCaseDocs = mergeUniqueById(caseDocuments, dbDocs).filter((i) => i.caseId === caseItem.id);
+  await Promise.all(
+    allCaseDocs
+      .map((d) => d.arquivoUrl)
+      .filter((u): u is string => Boolean(u && u.trim()))
+      .map((u) => cleanupServerUploadUrl(u)),
+  );
+
+  const delColByCase = async <T extends { id: string; caseId?: string }>(
+    col: string,
+    memList: T[],
+    dbList: T[],
+    ignoreErrors = false,
+  ) => {
+    const merged = mergeUniqueById(memList, dbList).filter((i) => i.caseId === caseItem.id);
+    for (const item of merged) {
+      try {
+        const removed = await deleteDocSafeIgnoreMissing(col, item.id);
+        if (removed) deleted += 1;
+      } catch (err) {
+        if (!ignoreErrors) throw err;
+      }
     }
   };
 
+  const caseFinIds = new Set<string>([caseItem.id]);
+  for (const cf of caseFinancials) {
+    if (cf.caseId === caseItem.id) caseFinIds.add(cf.caseId);
+  }
+
   await Promise.all([
-    delColByCase('caseDocuments', caseDocuments),
-    delColByCase('tasks', tasks),
-    delColByCase('deadlines', deadlines),
-    delColByCase('appointments', appointments),
-    delColByCase('communicationLogs', communicationLogs),
-    delColByCase('viabilityAssessments', viabilityAssessments),
-    delColByCase('budgets', budgets),
-    delColByCase('financialRecords', financialRecords),
-    delColByCase('generatedDocuments', generatedDocuments),
-    ...caseFinancials
-      .filter((cf) => cf.caseId === caseItem.id)
-      .map(async (cf) => {
-        await deleteDoc(doc(db, 'caseFinancials', cf.caseId));
-        deleted += 1;
-      }),
+    delColByCase('caseDocuments', caseDocuments, dbDocs),
+    delColByCase('tasks', tasks, dbTasks),
+    delColByCase('deadlines', deadlines, dbDeadlines),
+    delColByCase('appointments', appointments, dbAppts),
+    delColByCase('communicationLogs', communicationLogs, dbLogs),
+    delColByCase('viabilityAssessments', viabilityAssessments, dbAssess),
+    delColByCase('budgets', budgets, dbBudgets),
+    delColByCase('financialRecords', financialRecords, dbFins),
+    delColByCase('generatedDocuments', generatedDocuments, dbGenDocs),
+    delColByCase('clientNotifications', [], dbNotifs, true),
+    ...Array.from(caseFinIds).map(async (cfId) => {
+      const removed = await deleteDocSafeIgnoreMissing('caseFinancials', cfId).catch(() => false);
+      if (removed) deleted += 1;
+    }),
   ]);
 
-  await deleteDoc(doc(db, 'cases', caseItem.id));
+  const unlinkedLeadMap = new Map<string, Lead>();
+  const cachedLeads = Array.from(staffWorkspaceMemoryCache.values()).flatMap((entry) => entry.data.leads || []);
+  for (const lead of mergeUniqueById(leads, cachedLeads, dbLeads)) {
+    const patch = buildUnlinkedLeadPatchAfterCaseDelete(lead, caseItem.id, nowIso);
+    if (!patch) continue;
+    try {
+      await updateDoc(doc(db, 'leads', patch.leadId), {
+        convertedCaseId: deleteField(),
+        updatedAt: patch.updatedAt,
+      });
+      unlinkedLeadMap.set(patch.leadId, patch.patchedLead);
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  await deleteDocSafeIgnoreMissing('cases', caseItem.id);
+  purgeCaseFromAllWorkspaceCaches(caseItem.id, unlinkedLeadMap);
   markWorkspaceCollectionsDirty([
     'cases',
     'caseFinancials',
@@ -2603,6 +3128,7 @@ export async function deleteCaseCascadeAudited(params: {
     'budgets',
     'financialRecords',
     'generatedDocuments',
+    'leads',
   ]);
   await registrarAuditoria(
     'Excluir Caso',
@@ -2777,13 +3303,26 @@ export function markWorkspaceCollectionsDirty(collectionNames: string[]): void {
   workspaceDirtyTracker.markMany(collectionNames);
 }
 
+export function syncWorkspaceUpsert(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>,
+  merge: boolean,
+): void {
+  patchCachedWorkspacesUpsert(collectionName, docId, data, merge);
+}
+
+export function syncWorkspaceDelete(collectionName: string, docId: string): void {
+  patchCachedWorkspacesDelete(collectionName, docId);
+}
+
 function patchCachedWorkspacesUpsert(
   collectionName: string,
   docId: string,
   data: Record<string, unknown>,
   merge: boolean,
 ): void {
-  let patchedAny = false;
+  let patchedMemory = false;
   for (const [cachedRole, entry] of staffWorkspaceMemoryCache.entries()) {
     const updated = applyWorkspaceDocumentUpsert(
       entry.data as unknown as WorkspaceDataShape,
@@ -2795,16 +3334,32 @@ function patchCachedWorkspacesUpsert(
     if (updated !== entry.data) {
       staffWorkspaceMemoryCache.set(cachedRole, { fetchedAtMs: entry.fetchedAtMs, data: updated });
       saveStaffWorkspaceCache(cachedRole, updated);
-      patchedAny = true;
+      patchedMemory = true;
     }
   }
-  if (!patchedAny) {
+  // Atualiza também caches persistidos em localStorage (ex.: diagnóstico concluído antes de abrir /painel)
+  for (const diskRole of ['admin', 'consultor', 'assistente'] as const) {
+    if (staffWorkspaceMemoryCache.has(diskRole)) continue;
+    const diskEntry = loadStaffWorkspaceCache<StaffWorkspaceData>(diskRole);
+    if (!diskEntry?.data) continue;
+    const updated = applyWorkspaceDocumentUpsert(
+      diskEntry.data as unknown as WorkspaceDataShape,
+      collectionName,
+      docId,
+      data,
+      { merge },
+    ) as unknown as StaffWorkspaceData;
+    if (updated !== diskEntry.data) {
+      saveStaffWorkspaceCache(diskRole, updated);
+    }
+  }
+  if (!patchedMemory) {
     workspaceDirtyTracker.mark(collectionName);
   }
 }
 
 function patchCachedWorkspacesDelete(collectionName: string, docId: string): void {
-  let patchedAny = false;
+  let patchedMemory = false;
   for (const [cachedRole, entry] of staffWorkspaceMemoryCache.entries()) {
     const updated = applyWorkspaceDocumentDelete(
       entry.data as unknown as WorkspaceDataShape,
@@ -2814,10 +3369,23 @@ function patchCachedWorkspacesDelete(collectionName: string, docId: string): voi
     if (updated !== entry.data) {
       staffWorkspaceMemoryCache.set(cachedRole, { fetchedAtMs: entry.fetchedAtMs, data: updated });
       saveStaffWorkspaceCache(cachedRole, updated);
-      patchedAny = true;
+      patchedMemory = true;
     }
   }
-  if (!patchedAny) {
+  for (const diskRole of ['admin', 'consultor', 'assistente'] as const) {
+    if (staffWorkspaceMemoryCache.has(diskRole)) continue;
+    const diskEntry = loadStaffWorkspaceCache<StaffWorkspaceData>(diskRole);
+    if (!diskEntry?.data) continue;
+    const updated = applyWorkspaceDocumentDelete(
+      diskEntry.data as unknown as WorkspaceDataShape,
+      collectionName,
+      docId,
+    ) as unknown as StaffWorkspaceData;
+    if (updated !== diskEntry.data) {
+      saveStaffWorkspaceCache(diskRole, updated);
+    }
+  }
+  if (!patchedMemory) {
     workspaceDirtyTracker.mark(collectionName);
   }
 }
@@ -2880,10 +3448,10 @@ export async function fetchStaffWorkspaceData(
     }
   }
 
-  // Incremental refresh after a panel save/delete:
+  // Incremental refresh after a panel save/delete OR when collections were marked dirty outside /painel (ex.: novo diagnóstico):
   // If cache was already patched in-place and no extra dirty collections exist -> 0 Firestore reads!
   // Otherwise, fetch ONLY the 1-3 mutated collections instead of all 21 collections.
-  if (options?.incremental && !options?.force && memCached) {
+  if (!options?.force && memCached && (options?.incremental || workspaceDirtyTracker.size() > 0)) {
     const dirtyKeys = workspaceDirtyTracker.consume();
     if (dirtyKeys.length === 0) {
       return memCached.data;
