@@ -21,6 +21,7 @@ import {
   readStoredToolsSharedProfile,
   saveStoredToolsSharedProfile,
 } from '../../utils/toolsSharedProfile';
+import { BrlClpHistoryChart } from '../exchange/BrlClpHistoryChart';
 
 interface HomeLiveChileCostBandProps {
   onNavigateAction: (dest: string) => void;
@@ -817,6 +818,11 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Interactive Recharts Historical BRL × CLP Chart */}
+      <div className="border-t border-[#E5E7EB] dark:border-[#1E293B]">
+        <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} />
       </div>
     </div>
   );

@@ -156,7 +156,7 @@ export const TOOLS_CATALOG: ToolCatalogEntry[] = [
     labelEn: 'SERMIG Risk Check',
     labelFr: 'Vérifier les Risques SERMIG',
     labelIt: 'Controllo Rischi SERMIG',
-    shortDescPt: 'Verifique se algo pode travar ou negar seu visto',
+    shortDescPt: 'Verifique se há impedimentos da Ley Nº 21.325 que podem atrasar ou travar seu pedido antes de pagar taxas',
     shortDescEs: 'Verifica si algo puede frenar o rechazar tu visa',
     shortDescEn: 'Check if anything could delay or block your visa',
     shortDescFr: 'Vérifiez si un point peut bloquer votre visa',

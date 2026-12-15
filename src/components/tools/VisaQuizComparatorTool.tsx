@@ -35,11 +35,11 @@ interface VisaQuizComparatorToolProps {
 }
 
 const GOAL_OPTIONS: Array<{ id: VisaQuizAnswers['mainGoal']; label: string; sub: string }> = [
-  { id: 'morar_trabalhar', label: 'Morar e trabalhar no Chile', sub: 'Mercado local ou liberdade total' },
+  { id: 'morar_trabalhar', label: 'Morar e trabalhar no Chile', sub: 'Mercado local ou atuação autônoma' },
   { id: 'trabalho_remoto', label: 'Trabalhar remoto (R$ / USD)', sub: 'Renda externa ou prestação de serviços' },
-  { id: 'aposentadoria_renda', label: 'Viver de renda / aposentadoria', sub: 'Renda passiva ou benefício INSS' },
-  { id: 'empreender', label: 'Empreender / abrir empresa', sub: 'SII, SpA, comércio ou consultoria' },
-  { id: 'estudar', label: 'Estudar (graduação / pós)', sub: 'Universidade ou curso reconhecido MINEDUC' },
+  { id: 'aposentadoria_renda', label: 'Viver de renda / aposentadoria', sub: 'Renda passiva ou benefício do INSS' },
+  { id: 'empreender', label: 'Empreender / abrir empresa', sub: 'Empresa no Chile (SpA, SII ou consultoria)' },
+  { id: 'estudar', label: 'Estudar (graduação / pós)', sub: 'Universidade ou curso reconhecido pelo MINEDUC' },
 ];
 
 export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
@@ -149,7 +149,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
             Qual visto combina melhor com o seu perfil?
           </h2>
           <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-            Compare 5 subcategorias da Ley Nº 21.325 com taxa de reciprocidade brasileira (US$ 90/adulto, menores isentos).
+            Compare 5 subcategorias da Ley Nº 21.325 com estimativa de referência (taxa de reciprocidade brasileira de US$ 90/adulto; menores de 18 isentos).
           </p>
         </div>
 
@@ -287,9 +287,9 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               className="mt-0.5 rounded accent-[#0F3D91]"
             />
             <span className="text-xs font-medium text-[#0B1628] dark:text-slate-200 leading-snug">
-              Tenho vínculo familiar direto com chileno(a) ou residente definitivo{' '}
-              <span className="text-[11px] text-[#64748B] dark:text-slate-400">
-                (exceção Art. 69 Ley 21.325)
+              Tenho vínculo familiar direto com chileno(a) ou residente definitivo
+              <span className="block text-[11px] font-normal text-[#64748B] dark:text-slate-400 mt-0.5">
+                Exceção do Art. 69 da Ley Nº 21.325 (permite solicitar de dentro do Chile)
               </span>
             </span>
           </label>
@@ -349,10 +349,12 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               <p className="text-[11px] text-slate-400 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#E5C77B]" /> Prazo estimado
               </p>
-              <p className="text-sm font-bold text-white mt-0.5">{topChoice.estimatedMonthsLabel}</p>
+              <p className="text-xs sm:text-sm font-bold text-white mt-0.5 leading-snug">
+                {topChoice.estimatedMonthsLabel}
+              </p>
             </div>
             <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-              <p className="text-[11px] text-slate-400">Ref. taxa SERMIG + cartório</p>
+              <p className="text-[11px] text-slate-400">Estimativa taxa SERMIG + cartório</p>
               <p className="text-sm font-bold text-white font-mono tabular-nums mt-0.5">
                 {formatBrl(topChoice.estimatedTotalBrl)}
               </p>
@@ -365,6 +367,10 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               <p className="text-xs font-semibold text-emerald-300 mt-0.5">{topChoice.allowsWork}</p>
             </div>
           </div>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais. Estimativa de referência sujeita a variação cambial, número de requerentes e taxas oficiais.
+          </p>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
@@ -413,21 +419,26 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
 
         {/* Full 5-Route Comparison Cards */}
         <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-              Comparativo Lado a Lado (5 Categorias SERMIG)
-            </h4>
-            <div className="flex items-center gap-3 text-[11px] font-mono text-[#64748B] dark:text-slate-400 tabular-nums">
-              <span>1 BRL = CLP {rate.brlToClp.toFixed(2).replace('.', ',')}</span>
-              <button
-                type="button"
-                onClick={() => onNavigate('/diagnostico')}
-                className="font-sans font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1"
-              >
-                Diagnóstico completo
-                <ArrowRight className="w-3 h-3" />
-              </button>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
+                Comparativo Lado a Lado (5 Categorias SERMIG)
+              </h4>
+              <div className="flex items-center gap-3 text-[11px] font-mono text-[#64748B] dark:text-slate-400 tabular-nums">
+                <span>1 BRL = CLP {rate.brlToClp.toFixed(2).replace('.', ',')}</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/diagnostico')}
+                  className="font-sans font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1"
+                >
+                  Diagnóstico completo
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
+            <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+              Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais · Valores em R$ são estimativas de referência sujeitas a variação cambial, número de requerentes e taxas oficiais.
+            </p>
           </div>
 
           <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E2E47]">

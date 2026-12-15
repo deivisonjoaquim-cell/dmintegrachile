@@ -213,79 +213,79 @@ export const OFFICE_OPERATIONS_SLIDES: OfficeOperationSlide[] = [
   {
     id: 'consultoria-alinhamento',
     imageUrl: '/src/assets/images/founder_office_client_call_1795706903356.jpg',
-    alt: 'Reunião individual de consultoria migratória por vídeo no escritório da D&M Integra Chile',
-    title: 'Atendimento consultivo e desenho do plano migratório',
+    alt: 'Reunião individual de consultoria migratória por vídeo na operação online da D&M Integra Chile',
+    title: 'Atendimento consultivo online e desenho do plano migratório',
     description:
-      'Conversas individuais para entender o momento da sua família, comparar os caminhos legais disponíveis e definir um cronograma realista antes da passagem.',
+      'Conversas individuais por vídeo para entender o momento da sua família, comparar os caminhos legais disponíveis e definir um cronograma realista ainda no Brasil.',
     routineTag: 'Enquadramento & Estratégia',
-    locationLabel: 'Brasil — Chile',
+    locationLabel: 'Atendimento Online · Brasil → Chile',
   },
   {
     id: 'auditoria-documental',
     imageUrl: '/src/assets/images/founder_office_document_review_1795706904668.jpg',
-    alt: 'Conferência técnica de certidões, Apostilas de Haia e contratos no escritório',
+    alt: 'Conferência técnica de certidões, Apostilas de Haia e comprovantes na rotina consultiva',
     title: 'Auditoria documental folha a folha antes do protocolo',
     description:
-      'Revisão minuciosa de certidões brasileiras, Apostilas de Haia, traduções juramentadas e comprovantes para eliminar exigências e retrabalhos no SERMIG.',
+      'Revisão digital de certidões brasileiras, Apostilas de Haia, validades e comprovantes para evitar exigências e retrabalhos no portal do SERMIG.',
     routineTag: 'Conformidade Documental',
-    locationLabel: 'Pré-Protocolo',
+    locationLabel: 'Auditoria Digital · Pré-Protocolo',
   },
   {
     id: 'gestao-sermig',
     imageUrl: '/src/assets/images/founder_office_desk_work_1795706900230.jpg',
-    alt: 'Acompanhamento digital de processos migratórios no portal do SERMIG no escritório',
+    alt: 'Acompanhamento digital de processos migratórios no portal do SERMIG',
     title: 'Gestão contínua de prazos e protocolos no SERMIG',
     description:
-      'Monitoramento ativo de cada movimentação do visto, emissão da Cédula de Identidade (RUT), mantendo o cliente informado sem surpresas.',
+      'Monitoramento digital de cada etapa do visto, liberação do Estampado Electrónico e orientação clara para o registro na PDI e emissão da Cédula (RUT) no Chile.',
     routineTag: 'SERMIG · Visto & RUT',
-    locationLabel: 'Operação Diária',
+    locationLabel: 'Operação Online · Portal SERMIG',
   },
   {
     id: 'rede-parceiros-indicados',
     imageUrl: '/src/assets/images/advisory_boardroom_minimal_1795699453098.jpg',
-    alt: 'Sala executiva utilizada para curadoria e conexão com profissionais parceiros no Brasil e no Chile',
-    title: 'Curadoria e indicação de profissionais parceiros',
+    alt: 'Curadoria e conexão com profissionais parceiros independentes no Brasil e no Chile',
+    title: 'Curadoria e indicação de parceiros independentes',
     description:
-      'Nossa atuação direta vai até Visto e RUT. Para imóveis, traduções juramentadas, cartórios, contabilidade ou seguros, conectamos você a parceiros independentes avaliados.',
+      'Nossa consultoria atua até Visto e RUT. Para imóveis, câmbio, traduções juramentadas, cartórios ou contabilidade, conectamos você a parceiros independentes avaliados.',
     routineTag: 'Rede de Parceiros Indicados',
-    locationLabel: 'Brasil & Chile',
+    locationLabel: 'Curadoria · Brasil & Chile',
   },
   {
     id: 'dossie-lgpd',
     imageUrl: '/src/assets/images/consultancy_atelier_desk_1795635434902.jpg',
-    alt: 'Mesa de trabalho com organização de dossiês físicos e digitais de clientes em mudança ao Chile',
-    title: 'Dossiês organizados e sigilo absoluto em cada etapa',
+    alt: 'Organização digital de dossiês de clientes no Portal do Cliente sob proteção da LGPD',
+    title: 'Dossiês organizados e sigilo em cada etapa no Portal',
     description:
-      'Centralização dos documentos aprovados no Portal do Cliente sob rigorosa proteção de dados (LGPD), garantindo clareza do planejamento no Brasil à emissão do seu RUT no Chile.',
+      'Centralização digital dos documentos aprovados no Portal do Cliente sob rigorosa proteção de dados (LGPD), com histórico transparente do Brasil até a emissão do seu RUT.',
     routineTag: 'Portal do Cliente · LGPD',
-    locationLabel: 'Governança',
+    locationLabel: 'Operação Digital · Governança',
   },
 ];
 
 export const CURATED_ABOUT_TESTIMONIALS: AboutTestimonial[] = [
   {
-    id: 'curated-camila-rafael',
-    nome: 'Camila & Rafael Nogueira',
-    origemDestino: 'Curitiba → Providencia, Santiago',
-    rotaServico: 'Residência Mercosul · Visto & RUT',
+    id: 'cenario-familia-filhos',
+    nome: 'Família com filhos',
+    origemDestino: 'Atendimento online no Brasil · Destino: todo o Chile',
+    rotaServico: 'Acordo Mercosul · Titular + Dependentes',
     depoimento:
-      'Chegamos ao Chile com duas crianças e muito receio de errar na papelada do SERMIG. A D&M organizou cada apostila ainda no Brasil, conduziu nosso visto e RUT com precisão e ainda nos indicou parceiros sérios para as demais etapas.',
+      'Organizamos a sequência de certidões de nascimento, casamento, apostilamentos e antecedentes de cada integrante ainda no Brasil, evitando documentos vencidos antes do protocolo no SERMIG.',
   },
   {
-    id: 'curated-eduardo-vasconcelos',
-    nome: 'Eduardo Vasconcelos',
-    origemDestino: 'São Paulo → Las Condes, Santiago',
-    rotaServico: 'Residência Temporal · Visto & RUT',
+    id: 'cenario-profissional-remoto',
+    nome: 'Profissional em transição ou trabalho remoto',
+    origemDestino: 'Atendimento online no Brasil · Destino: todo o Chile',
+    rotaServico: 'Residência Temporal · Visto SERMIG & RUT',
     depoimento:
-      'O diferencial foi falar com quem realmente domina as regras chilenas e explica tudo sem juridiquês. Acompanhei cada etapa pelo portal com previsibilidade total e tirei meu visto e meu RUT dentro do prazo da minha empresa.',
+      'Avaliamos a subcategoria mais aderente sob a Ley Nº 21.325, alinhamos a rota para quem mantém renda em reais ou dólares e acompanhamos o processo até a orientação final para o RUT.',
   },
   {
-    id: 'curated-fernanda-alencar',
-    nome: 'Fernanda Alencar',
-    origemDestino: 'Belo Horizonte → Viña del Mar',
-    rotaServico: 'Planejamento Migratório · Indicação de Parceiros',
+    id: 'cenario-planejamento-viagem',
+    nome: 'Planejamento antes da viagem',
+    origemDestino: 'Atendimento online no Brasil · Suporte para todo o Chile',
+    rotaServico: 'Diagnóstico Migratório · Indicação de Parceiros',
     depoimento:
-      'Tentei pesquisar tudo sozinha e quase desisti com tantas informações desencontradas sobre SERMIG e prazos de certidões. A clareza da equipe sobre o que eles conduzem e os profissionais parceiros que indicam trouxe total segurança.',
+      'Antes de emitir passagens ou assumir contratos, validamos prazos, custos oficiais e elegibilidade, conectando você a parceiros independentes de confiança para moradia, câmbio e traduções.',
   },
 ];
 

@@ -235,6 +235,16 @@ function isLegacyDefaultContractText(text?: string): boolean {
   );
 }
 
+function isLegacyQuemSomosTimeline(items?: EmpresaConfig['quemSomosMarcoHistorico']): boolean {
+  if (!Array.isArray(items) || items.length === 0) return true;
+  return items.some(
+    (item) =>
+      item?.ano?.trim() === '2018' ||
+      (item?.titulo || '').includes('Início da atuação na ponte Brasil–Chile') ||
+      (item?.descricao || '').includes('profissionais e famílias brasileiras em Santiago'),
+  );
+}
+
 function normalizeEmpresaConfig(data: Partial<EmpresaConfig>): EmpresaConfig {
   const textoContratoPadrao = isLegacyDefaultContractText(data.textoContratoPadrao)
     ? DEFAULT_CONTRATO_TEMPLATE
@@ -278,6 +288,9 @@ function normalizeEmpresaConfig(data: Partial<EmpresaConfig>): EmpresaConfig {
       !data.endereco_cidade || LEGACY_ENDERECO_CIDADES.has(data.endereco_cidade.trim())
         ? CURRENT_ENDERECO_CIDADE
         : data.endereco_cidade,
+    quemSomosMarcoHistorico: isLegacyQuemSomosTimeline(data.quemSomosMarcoHistorico)
+      ? DEFAULT_EMPRESA_CONFIG.quemSomosMarcoHistorico
+      : data.quemSomosMarcoHistorico,
     textoContratoPadrao,
     termoLgpd,
     layoutConfig: {

@@ -180,9 +180,9 @@ export const ExplainerVideoStage: React.FC<ExplainerVideoStageProps> = ({
               <span className="font-mono font-semibold text-[#E5C77B] tabular-nums">
                 EP. {epNumber} · {isEs ? categoryMeta.es : categoryMeta.pt}
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-300">
                 <Clock className="w-3.5 h-3.5 text-[#E5C77B]" />
-                {isEs ? `Guía breve · ~${episode.duracaoSegundos}s` : `Guia breve · ~${episode.duracaoSegundos}s`}
+                {isEs ? 'Video en producción' : 'Vídeo em produção'}
               </span>
             </div>
 
@@ -223,14 +223,18 @@ export const ExplainerVideoStage: React.FC<ExplainerVideoStageProps> = ({
             <span className="font-medium text-[#0B1628] dark:text-slate-200">
               {isEs ? categoryMeta.es : categoryMeta.pt}
             </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">{formatDurationLabel(episode.duracaoSegundos)}</span>
+            {playable && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{formatDurationLabel(episode.duracaoSegundos)}</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span className={playable ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-[#6B7280] dark:text-slate-400'}>
               {playable
                 ? isEs
-                  ? 'Video publicado'
-                  : 'Vídeo publicado'
+                  ? 'Video disponible'
+                  : 'Vídeo disponível'
                 : isEs
                   ? 'Resumen normativo disponible · Video en producción'
                   : 'Resumo normativo disponível · Vídeo em produção'}

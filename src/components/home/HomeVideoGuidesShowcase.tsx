@@ -161,7 +161,8 @@ export const HomeVideoGuidesShowcase: React.FC<HomeVideoGuidesShowcaseProps> = (
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="text-[11px] font-mono text-[#6B7280] dark:text-slate-400 tabular-nums">
-                        EP. {epNum} · {isEs ? cat.es : cat.pt} · {formatDurationLabel(ep.duracaoSegundos)}
+                        EP. {epNum} · {isEs ? cat.es : cat.pt}
+                        {playable ? ` · ${formatDurationLabel(ep.duracaoSegundos)}` : ''}
                       </p>
                       <p
                         className={`text-xs sm:text-[13px] font-semibold leading-snug line-clamp-2 ${
@@ -175,8 +176,8 @@ export const HomeVideoGuidesShowcase: React.FC<HomeVideoGuidesShowcaseProps> = (
                       <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
                         {playable
                           ? isEs
-                            ? 'Video listo para reproducir'
-                            : 'Vídeo pronto para assistir'
+                            ? 'Video disponible'
+                            : 'Vídeo disponível'
                           : isEs
                             ? 'Resumen normativo disponible · Video en producción'
                             : 'Resumo normativo disponível · Vídeo em produção'}

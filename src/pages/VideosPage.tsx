@@ -187,15 +187,15 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
               <p className="text-xs sm:text-sm lg:text-base text-slate-300 leading-relaxed max-w-2xl">
                 {pickLocale({
                   'pt-BR':
-                    'Explicações diretas com o especialista para orientar cada etapa da sua residência — da escolha do visto à emissão da Cédula (RUT) no Chile.',
+                    'Explicações diretas e sem juridiquês sobre vistos, prazos, protocolo no SERMIG e emissão do RUT — para quem está no Brasil ou no Chile.',
                   'es-CL':
-                    'Explicaciones claras directamente con el especialista para orientar cada etapa de tu residencia antes y después de viajar a Chile.',
+                    'Explicaciones claras y directas sobre visas, plazos, postulación en el SERMIG y emisión del RUT — para quienes están en Brasil o en Chile.',
                   'en-US':
-                    'Clear, direct explanations from our specialist covering every step of your residency — from visa selection to Chilean ID (RUT) issuance.',
+                    'Clear, direct explanations on visas, deadlines, SERMIG filing, and RUT issuance — whether you are planning from Brazil or already in Chile.',
                   'fr-FR':
-                    'Explications directes avec notre spécialiste pour chaque étape de votre résidence — du choix du visa à l’émission du RUT au Chili.',
+                    'Explications simples et directes sur les visas, délais, dépôt SERMIG et obtention du RUT — depuis le Brésil ou déjà au Chili.',
                   'it-IT':
-                    'Spiegazioni chiare con lo specialista per ogni fase della residenza — dalla scelta del visto al rilascio del RUT in Cile.',
+                    'Spiegazioni chiare e dirette su visti, scadenze, protocollo SERMIG e rilascio del RUT — dal Brasile o già in Cile.',
                 })}
               </p>
             </div>
@@ -404,11 +404,11 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                   <span className="font-mono text-xs text-[#6B7280] dark:text-slate-400 tabular-nums">
                     {filteredEpisodes.length}{' '}
                     {pickLocale({
-                      'pt-BR': 'item(ns)',
-                      'es-CL': 'resultado(s)',
-                      'en-US': 'item(s)',
-                      'fr-FR': 'élément(s)',
-                      'it-IT': 'elemento/i',
+                      'pt-BR': filteredEpisodes.length === 1 ? 'episódio' : 'episódios',
+                      'es-CL': filteredEpisodes.length === 1 ? 'episodio' : 'episodios',
+                      'en-US': filteredEpisodes.length === 1 ? 'episode' : 'episodes',
+                      'fr-FR': filteredEpisodes.length === 1 ? 'épisode' : 'épisodes',
+                      'it-IT': filteredEpisodes.length === 1 ? 'episodio' : 'episodi',
                     })}
                   </span>
                 </div>
@@ -451,7 +451,8 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="text-[11px] font-mono text-[#6B7280] dark:text-slate-400 tabular-nums">
-                            EP. {epNum} · {categoryLabel} · {formatDurationLabel(ep.duracaoSegundos)}
+                            EP. {epNum} · {categoryLabel}
+                            {playable ? ` · ${formatDurationLabel(ep.duracaoSegundos)}` : ''}
                           </p>
                           <p
                             className={`text-xs sm:text-[13px] font-semibold leading-snug ${
@@ -508,11 +509,11 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {pickLocale({
-                    'pt-BR': 'Faça o diagnóstico gratuito em menos de 3 minutos ou fale direto com nossa equipe em português.',
-                    'es-CL': 'Responde el diagnóstico gratuito en menos de 3 minutos o conversa directamente con nuestro equipo.',
-                    'en-US': 'Complete the free diagnostic in under 3 minutes or speak directly with our advisory team.',
-                    'fr-FR': 'Complétez le diagnostic gratuit en moins de 3 minutes ou parlez directement à notre équipe.',
-                    'it-IT': 'Completa la diagnosi gratuita in meno di 3 minuti o parla direttamente con il nostro team.',
+                    'pt-BR': 'Faça o diagnóstico gratuito em 2 minutos ou fale diretamente com nossa equipe pelo WhatsApp.',
+                    'es-CL': 'Completa el diagnóstico gratuito en 2 minutos o habla directamente con nuestro equipo por WhatsApp.',
+                    'en-US': 'Complete the free diagnostic in 2 minutes or speak directly with our team on WhatsApp.',
+                    'fr-FR': 'Complétez le diagnostic gratuit en 2 minutes ou parlez directement à notre équipe sur WhatsApp.',
+                    'it-IT': 'Completa la diagnosi gratuita in 2 minuti o parla direttamente con il nostro team su WhatsApp.',
                   })}
                 </p>
                 <div className="flex flex-col gap-2.5 pt-1">

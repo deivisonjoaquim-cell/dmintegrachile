@@ -24,6 +24,16 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const meta = (quemSomos?.metadados || {}) as Record<string, string>;
   const timeline = empresa.quemSomosMarcoHistorico || [];
 
+  const hasAuthorizedTestimonials = useMemo(
+    () =>
+      Boolean(
+        empresa.depoimentosAutorizados?.some(
+          (item) => item?.autorizado && item.nome?.trim() && item.depoimento?.trim(),
+        ),
+      ),
+    [empresa.depoimentosAutorizados],
+  );
+
   const testimonials = useMemo(
     () => mergeAboutTestimonials(empresa.depoimentosAutorizados, 3),
     [empresa.depoimentosAutorizados],
@@ -52,7 +62,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
       'pt-BR':
         quemSomos?.seoDescricao ||
         quemSomos?.subtitulo ||
-        'Conheça nossa equipe e como atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
+        'Conheça a direção técnica, o método de trabalho e os critérios jurídicos da D&M Integra Chile para processos de Visto no SERMIG e emissão do RUT.',
       'es-CL':
         'Conoce a nuestro equipo y nuestra asesoría exclusiva en inmigración (Visa SERMIG y RUT), con derivación curada de aliados de confianza en Chile.',
       'en-US':
@@ -432,11 +442,11 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                 <div className="space-y-1.5">
                   <p className="font-mono text-[11px] text-[#C9A86A]">
                     {pickLocale({
-                      'pt-BR': '01. Escopo Exclusivo · Imigração',
-                      'es-CL': '01. Alcance Exclusivo · Inmigración',
-                      'en-US': '01. Dedicated Scope · Immigration',
-                      'fr-FR': '01. Périmètre Exclusif · Immigration',
-                      'it-IT': '01. Ambito Esclusivo · Immigrazione',
+                      'pt-BR': '01. Foco Técnico · Imigração',
+                      'es-CL': '01. Enfoque Técnico · Inmigración',
+                      'en-US': '01. Technical Focus · Immigration',
+                      'fr-FR': '01. Focus Technique · Immigration',
+                      'it-IT': '01. Focus Tecnico · Immigrazione',
                     })}
                   </p>
                   <p className="text-sm font-semibold text-white">
@@ -605,7 +615,7 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 4. Depoimentos Curtos & Histórias Reais */}
+      {/* 4. Perfis e Cenários Atendidos (ou Depoimentos Autorizados quando cadastrados) */}
       <section
         data-testid="quem-somos-testimonials"
         className="bg-[#F7F8FA] dark:bg-[#070B12] border-b border-[#E5E7EB] dark:border-[#1E293B] py-20 lg:py-24"
@@ -614,48 +624,78 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-2.5">
               <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#0F3D91] dark:text-[#60A5FA]">
-                {pickLocale({
-                  'pt-BR': 'Histórias Reais · Confiança Construída na Prática',
-                  'es-CL': 'Historias Reales · Confianza Construida en la Práctica',
-                  'en-US': 'Real Stories · Trust Built in Practice',
-                  'fr-FR': 'Histoires Réelles · Confiance Bâtie sur le Terrain',
-                  'it-IT': 'Storie Reali · Fiducia Costruita sul Campo',
-                })}
+                {hasAuthorizedTestimonials
+                  ? pickLocale({
+                      'pt-BR': 'Depoimentos Autorizados · Confiança na Prática',
+                      'es-CL': 'Testimonios Autorizados · Confianza en la Práctica',
+                      'en-US': 'Authorized Testimonials · Trust in Practice',
+                      'fr-FR': 'Témoignages Autorisés · Confiance sur le Terrain',
+                      'it-IT': 'Testimonianze Autorizzate · Fiducia sul Campo',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Perfis e Cenários Atendidos · Método Aplicado',
+                      'es-CL': 'Perfiles y Escenarios Atendidos · Método Aplicado',
+                      'en-US': 'Profiles & Relocation Scenarios · Applied Method',
+                      'fr-FR': 'Profils & Scénarios Accompagnés · Méthode Appliquée',
+                      'it-IT': 'Profili e Scenari Seguiti · Metodo Applicato',
+                    })}
               </p>
               <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#0B1628] dark:text-white leading-[1.12] text-balance">
-                {pickLocale({
-                  'pt-BR': 'Quem confiou o plano de mudança à nossa equipe',
-                  'es-CL': 'Quienes confiaron su plan de mudanza a nuestro equipo',
-                  'en-US': 'Clients who entrusted their relocation plan to our team',
-                  'fr-FR': 'Celles et ceux qui ont confié leur projet à notre équipe',
-                  'it-IT': 'Chi ha affidato il proprio piano di trasferimento al nostro team',
-                })}
+                {hasAuthorizedTestimonials
+                  ? pickLocale({
+                      'pt-BR': 'Relatos autorizados de clientes atendidos',
+                      'es-CL': 'Relatos autorizados de clientes atendidos',
+                      'en-US': 'Authorized stories from our clients',
+                      'fr-FR': 'Retours autorisés de nos clients',
+                      'it-IT': 'Racconti autorizzati dei nostri clienti',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Como estruturamos cada perfil do Brasil até o Chile',
+                      'es-CL': 'Cómo estructuramos cada perfil desde Brasil hasta Chile',
+                      'en-US': 'How we structure each profile from Brazil to Chile',
+                      'fr-FR': 'Comment nous structurons chaque profil du Brésil au Chili',
+                      'it-IT': 'Come strutturiamo ogni profilo dal Brasile al Cile',
+                    })}
               </h2>
             </div>
             <p className="text-sm text-[#4B5563] dark:text-slate-400 max-w-sm">
-              {pickLocale({
-                'pt-BR': 'Relatos objetivos de brasileiros que regularizaram seu Visto e RUT com nossa assessoria exclusiva de imigração e contaram com nossas indicações curadas de parceiros no Chile.',
-                'es-CL': 'Relatos directos de brasileños que regularizaron su Visa y RUT con nuestra asesoría exclusiva y contaron con nuestra red curada de aliados en Chile.',
-                'en-US': 'First-hand stories from clients who secured their Visa and RUT through our immigration advisory and leveraged our vetted partner network in Chile.',
-                'fr-FR': 'Témoignages directs de clients ayant obtenu leur Visa et RUT grâce à notre accompagnement et à notre réseau de partenaires vérifiés au Chili.',
-                'it-IT': 'Racconti diretti di chi ha ottenuto Visto e RUT con la nostra consulenza e si è affidato alla nostra rete selezionata di partner in Cile.',
-              })}
+              {hasAuthorizedTestimonials
+                ? pickLocale({
+                    'pt-BR': 'Depoimentos reais publicados somente mediante autorização expressa do titular.',
+                    'es-CL': 'Testimonios reales publicados únicamente con autorización expresa del titular.',
+                    'en-US': 'Verified testimonials published only with explicit client consent.',
+                    'fr-FR': 'Témoignages réels publiés uniquement avec l’accord exprès du client.',
+                    'it-IT': 'Testimonianze reali pubblicate solo con autorizzazione espressa del cliente.',
+                  })
+                : pickLocale({
+                    'pt-BR': 'Exemplos práticos de como nossa consultoria online conduz o planejamento migratório do Brasil com suporte para todo o Chile.',
+                    'es-CL': 'Ejemplos prácticos de cómo nuestra consultoría online conduce la planificación migratoria desde Brasil con soporte para todo Chile.',
+                    'en-US': 'Practical examples of how our online advisory guides immigration planning from Brazil with support across Chile.',
+                    'fr-FR': 'Exemples concrets de la façon dont notre conseil en ligne accompagne votre projet depuis le Brésil vers tout le Chili.',
+                    'it-IT': 'Esempi pratici di come la nostra consulenza online guida la pianificazione migratoria dal Brasile verso tutto il Cile.',
+                  })}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-            {testimonials.map((item) => (
+            {testimonials.map((item, idx) => (
               <article
                 key={item.id}
                 className="rounded-2xl bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] p-7 flex flex-col justify-between gap-6"
               >
                 <div className="space-y-4">
-                  <Quote
-                    className="w-5 h-5 text-[#B08D57] dark:text-[#C9A86A]"
-                    aria-hidden="true"
-                  />
+                  {hasAuthorizedTestimonials ? (
+                    <Quote
+                      className="w-5 h-5 text-[#B08D57] dark:text-[#C9A86A]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span className="font-mono text-xs font-semibold text-[#0F3D91] dark:text-[#C9A86A]">
+                      {String(idx + 1).padStart(2, '0')}.
+                    </span>
+                  )}
                   <p className="text-sm sm:text-[15px] text-[#1F2937] dark:text-slate-200 leading-relaxed">
-                    “{item.depoimento}”
+                    {hasAuthorizedTestimonials ? `“${item.depoimento}”` : item.depoimento}
                   </p>
                 </div>
 
@@ -701,20 +741,20 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
             </p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white text-balance">
               {pickLocale({
-                'pt-BR': 'Pronto para planejar sua mudança ao Chile com clareza e respaldo?',
-                'es-CL': '¿Listo para planificar tu mudanza a Chile con claridad y respaldo?',
-                'en-US': 'Ready to plan your move to Chile with clarity and legal backing?',
-                'fr-FR': 'Prêt à préparer votre installation au Chili avec clarté et sécurité ?',
-                'it-IT': 'Pronto a pianificare il tuo trasferimento in Cile con chiarezza e tutela?',
+                'pt-BR': 'Pronto para organizar sua mudança para o Chile com clareza e método?',
+                'es-CL': '¿Listo para organizar tu mudanza a Chile con claridad y método?',
+                'en-US': 'Ready to organize your move to Chile with clarity and method?',
+                'fr-FR': 'Prêt à organiser votre projet au Chili avec clarté et méthode ?',
+                'it-IT': 'Pronto a organizzare il tuo trasferimento in Cile con chiarezza e metodo?',
               })}
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
               {pickLocale({
-                'pt-BR': 'Faça seu diagnóstico gratuito em 2 minutos ou converse diretamente com nossa equipe pelo WhatsApp para tirar dúvidas sem compromisso.',
-                'es-CL': 'Completa tu diagnóstico gratuito en 2 minutos o conversa directamente con nuestro equipo por WhatsApp sin compromiso.',
-                'en-US': 'Complete your free 2-minute diagnosis or chat directly with our team on WhatsApp with no obligation.',
-                'fr-FR': 'Réalisez votre diagnostic gratuit en 2 minutes ou discutez directement avec notre équipe sur WhatsApp sans engagement.',
-                'it-IT': 'Completa la diagnosi gratuita in 2 minuti o scrivi direttamente al nostro team su WhatsApp senza impegno.',
+                'pt-BR': 'Faça o diagnóstico gratuito em 2 minutos ou fale diretamente conosco pelo WhatsApp para tirar as suas dúvidas.',
+                'es-CL': 'Completa el diagnóstico gratuito en 2 minutos o escríbenos directamente por WhatsApp para resolver tus dudas.',
+                'en-US': 'Take the free 2-minute diagnosis or message us directly on WhatsApp to ask your questions.',
+                'fr-FR': 'Faites le diagnostic gratuit en 2 minutes ou contactez-nous directement sur WhatsApp pour poser vos questions.',
+                'it-IT': 'Completa la diagnosi gratuita in 2 minuti o scrivici direttamente su WhatsApp per chiarire ogni dubbio.',
               })}
             </p>
           </div>

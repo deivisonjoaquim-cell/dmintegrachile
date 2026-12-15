@@ -73,6 +73,7 @@ import {
   TotalMoveCapitalSimulator,
   VisaQuizComparatorTool,
 } from '../components/tools';
+import { BrlClpHistoryChart } from '../components/exchange/BrlClpHistoryChart';
 
 interface FerramentasPageProps {
   onNavigate: (path: string) => void;
@@ -341,56 +342,67 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             {/* Compact Live Indicators Strip */}
             <div
               data-testid="tools-live-indicators-strip"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs shrink-0"
+              className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs shrink-0 space-y-1"
             >
-              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium whitespace-nowrap">
-                <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
-                <span className="font-mono font-bold text-white tabular-nums">
-                  {formatBrlToClpLabel(rate.brlToClp)}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium whitespace-nowrap">
+                  <TrendingUp className="w-3.5 h-3.5 text-[#E5C77B]" aria-hidden="true" />
+                  <span className="font-mono font-bold text-white tabular-nums">
+                    {formatBrlToClpLabel(rate.brlToClp)}
+                  </span>
                 </span>
-              </span>
-              <span className="text-white/20" aria-hidden="true">
-                |
-              </span>
-              <span className="font-mono text-[#E5C77B] tabular-nums whitespace-nowrap">
-                1 UF = {formatClp(rate.ufClp)}
-              </span>
-              <span className="hidden md:inline text-white/20" aria-hidden="true">
-                |
-              </span>
-              <span className="hidden md:inline font-mono text-slate-200 tabular-nums whitespace-nowrap">
-                1 UTM = {formatClp(rate.utmClp)}
-              </span>
-              <span className="hidden xl:inline text-white/20" aria-hidden="true">
-                |
-              </span>
-              <span className="hidden xl:inline font-mono text-slate-300 tabular-nums whitespace-nowrap">
-                US$ 1 = {formatClp(rate.usdClp)}
-              </span>
-              <span className="hidden sm:inline text-white/20" aria-hidden="true">
-                |
-              </span>
-              <span className="hidden sm:inline font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
-                {formatExchangeRateUpdatedLabel(rate.updatedAt)}
-              </span>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void refresh()}
-                aria-label="Atualizar câmbio"
-                className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white font-semibold disabled:opacity-50 whitespace-nowrap"
-              >
-                <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-                <span className="sr-only sm:not-sr-only">
-                  {pickLocale({
-                    'pt-BR': 'Atualizar',
-                    'es-CL': 'Actualizar',
-                    'en-US': 'Refresh',
-                    'fr-FR': 'Actualiser',
-                    'it-IT': 'Aggiorna',
-                  })}
+                <span className="text-white/20" aria-hidden="true">
+                  |
                 </span>
-              </button>
+                <span className="font-mono text-[#E5C77B] tabular-nums whitespace-nowrap">
+                  1 UF = {formatClp(rate.ufClp)}
+                </span>
+                <span className="hidden md:inline text-white/20" aria-hidden="true">
+                  |
+                </span>
+                <span className="hidden md:inline font-mono text-slate-200 tabular-nums whitespace-nowrap">
+                  1 UTM = {formatClp(rate.utmClp)}
+                </span>
+                <span className="hidden xl:inline text-white/20" aria-hidden="true">
+                  |
+                </span>
+                <span className="hidden xl:inline font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                  US$ 1 = {formatClp(rate.usdClp)}
+                </span>
+                <span className="hidden sm:inline text-white/20" aria-hidden="true">
+                  |
+                </span>
+                <span className="hidden sm:inline font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                  {formatExchangeRateUpdatedLabel(rate.updatedAt)}
+                </span>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void refresh()}
+                  aria-label="Atualizar câmbio"
+                  className="inline-flex items-center gap-1 text-[#E5C77B] hover:text-white font-semibold disabled:opacity-50 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                  <span className="sr-only sm:not-sr-only">
+                    {pickLocale({
+                      'pt-BR': 'Atualizar',
+                      'es-CL': 'Actualizar',
+                      'en-US': 'Refresh',
+                      'fr-FR': 'Actualiser',
+                      'it-IT': 'Aggiorna',
+                    })}
+                  </span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {pickLocale({
+                  'pt-BR': 'UF (Unidade de Fomento) · Índice de aluguéis e imóveis · UTM · Referência de taxas oficiais',
+                  'es-CL': 'UF (Unidad de Fomento) · Índice de arriendos e inmuebles · UTM · Referencia de tasas',
+                  'en-US': 'UF (Unidad de Fomento) · Chilean rent & property index · UTM · Official fee index',
+                  'fr-FR': 'UF (Unidad de Fomento) · Indice loyers et immobilier · UTM · Indice taxes',
+                  'it-IT': 'UF (Unidad de Fomento) · Indice affitti e immobili · UTM · Indice tariffe',
+                })}
+              </p>
             </div>
           </div>
 
@@ -983,6 +995,9 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 onSelectTool={handleSelectTool}
               />
             )}
+            {activePillarId === 'financas_cambio' && (
+              <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+            )}
           </>
         )}
 
@@ -1048,25 +1063,25 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
             </p>
             <h2 className="font-display text-2xl font-bold text-[#0B1628] dark:text-white leading-snug">
               {pickLocale({
-                'pt-BR': 'Quer transformar sua simulação em um plano oficial de visto e RUT?',
-                'es-CL': '¿Quieres convertir tu simulación en un plan oficial de visa y RUT?',
-                'en-US': 'Ready to turn your simulation into an official visa and RUT plan?',
-                'fr-FR': 'Prêt à transformer votre simulation en plan officiel de visa et RUT ?',
-                'it-IT': 'Pronto a trasformare la simulazione in un piano ufficiale per visto e RUT?',
+                'pt-BR': 'Quer transformar a sua simulação num plano de visto e RUT?',
+                'es-CL': '¿Quieres convertir tu simulación en un plan de visa y RUT?',
+                'en-US': 'Ready to turn your simulation into a visa and RUT plan?',
+                'fr-FR': 'Prêt à transformer votre simulation en plan de visa et RUT ?',
+                'it-IT': 'Pronto a trasformare la simulazione in un piano per visto e RUT?',
               })}
             </h2>
             <p className="text-sm text-[#4B5563] dark:text-slate-300">
               {pickLocale({
                 'pt-BR':
-                  'No Diagnóstico Gratuito avaliamos seu perfil completo (incluindo dependentes e documentos extras) e liberamos seu acesso ao Portal do Cliente.',
+                  'No Diagnóstico Gratuito analisamos o seu perfil (incluindo dependentes e documentos) e indicamos o caminho mais seguro antes de avançar.',
                 'es-CL':
-                  'En el Diagnóstico Gratuito evaluamos tu perfil completo (incluyendo dependientes y documentos extras) y liberamos tu Portal del Cliente.',
+                  'En el Diagnóstico Gratuito analizamos tu perfil (incluyendo dependientes y documentos) e indicamos el camino más seguro antes de avanzar.',
                 'en-US':
-                  'In our Free Diagnosis we evaluate your full profile (including dependents and extra documents) and unlock your Client Portal.',
+                  'In our Free Diagnosis we review your profile (including dependents and documents) and recommend the safest route before you proceed.',
                 'fr-FR':
-                  'Lors du Diagnostic Gratuit, nous évaluons votre profil complet et ouvrons votre Portail Client.',
+                  'Lors du Diagnostic Gratuit, nous analysons votre profil (y compris personnes à charge et documents) et indiquons la voie la plus sûre avant d’avancer.',
                 'it-IT':
-                  'Con la Diagnosi Gratuita valutiamo il tuo profilo completo e attiviamo il Portale Cliente.',
+                  'Con la Diagnosi Gratuita analizziamo il tuo profilo (inclusi familiari e documenti) e indichiamo il percorso più sicuro prima di procedere.',
               })}
             </p>
           </div>

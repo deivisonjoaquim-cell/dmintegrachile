@@ -1,5 +1,10 @@
 import type { ClientCostSimulation } from '../types/domain';
 import { clpToBrl } from '../utils/chileCostOfLiving';
+import {
+  buildAnchoredFallbackHistory,
+  type ExchangeHistoryPayload,
+  type ExchangeHistoryRange,
+} from '../utils/exchangeRateHistory';
 
 export interface LiveClpBrlRate {
   pair: 'CLP/BRL';
@@ -486,4 +491,40 @@ export function formatPctSigned(pct: number | null): string {
   if (pct === null || !Number.isFinite(pct)) return '—';
   const sign = pct > 0 ? '+' : '';
   return `${sign}${pct.toFixed(2).replace('.', ',')}%`;
+}
+
+const HISTORY_CLIENT_CACHE_TTL_MS = 15 * 60 * 1000;
+const historyClientCache = new Map<
+  ExchangeHistoryRange,
+  { data: ExchangeHistoryPayload; fetchedAtMs: number }
+>();
+
+/**
+ * Fetches daily BRL × CLP historical exchange rates for interactive Recharts plotting.
+ * 1. Server-side proxy `/api/exchange-rate/clp-brl/history?range=...` (zero browser CORS issues)
+ * 2. Smooth anchored fallback series based on current live BRL/CLP rate when offline/static
+ */
+export async function fetchClpBrlHistory(
+  range: ExchangeHistoryRange,
+  currentBrlToClp: number = FALLBACK_BRL_TO_CLP,
+  fetchImpl: typeof fetch | undefined = typeof fetch !== 'undefined' ? fetch : undefined,
+): Promise<ExchangeHistoryPayload> {
+  const cached = historyClientCache.get(range);
+  if (cached && Date.now() - cached.fetchedAtMs < HISTORY_CLIENT_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  if (fetchImpl) {
+    const backendData = await fetchJsonSafe<ExchangeHistoryPayload>(
+      fetchImpl,
+      `/api/exchange-rate/clp-brl/history?range=${encodeURIComponent(range)}`,
+      5500,
+    );
+    if (backendData && Array.isArray(backendData.points) && backendData.points.length >= 4) {
+      historyClientCache.set(range, { data: backendData, fetchedAtMs: Date.now() });
+      return backendData;
+    }
+  }
+
+  return buildAnchoredFallbackHistory(currentBrlToClp, range);
 }

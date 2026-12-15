@@ -107,17 +107,17 @@ export const DEFAULT_EXPLAINER_VIDEOS: ExplainerVideoEpisode[] = [
     speakerRolePt: 'Especialista em Imigração Brasil–Chile · D&M Integra Chile',
     speakerRoleEs: 'Especialista en Inmigración Brasil–Chile · D&M Integra Chile',
     pt: {
-      titulo: 'Principais vistos para brasileiros no Chile: Mercosul, Estudante e Nômade Digital',
+      titulo: 'Principais vistos para brasileiros no Chile: Mercosul, Estudante e Trabalho Remoto / Nômade Digital',
       subtitulo: 'Entenda em segundos qual rota migratória faz mais sentido para morar e trabalhar legalmente no Chile.',
       resumo:
-        'O Acordo de Residência Mercosul é hoje a porta de entrada mais direta para cidadãos brasileiros viverem e trabalharem no Chile sem exigir oferta prévia de emprego, ao lado das rotas específicas de Estudante e trabalho remoto.',
+        'O Acordo de Residência Mercosul é a porta de entrada mais direta e flexível para cidadãos brasileiros viverem e trabalharem no Chile sem oferta prévia de emprego — em contraste com o Visto de Estudante e as rotas específicas de Trabalho Remoto / Nômade Digital.',
       transcricao:
-        'Para o Chile existem alguns vistos bem comuns. O principal para brasileiros é o acordo Mercosul, que permite morar e trabalhar com facilidade, além dos vistos de estudante e nômade digital.',
+        'Para o Chile existem alguns vistos bem comuns. O principal para brasileiros é o Acordo Mercosul, que permite morar e trabalhar com mais flexibilidade, além do visto de Estudante e das opções voltadas a Trabalho Remoto / Nômade Digital.',
       pontosChave: [
-        'Acordo Mercosul permite morar e trabalhar no Chile sem depender de contrato prévio de empresa chilena.',
-        'Visto de Estudante exige carta de aceitação de instituição reconhecida e comprovação de sustento.',
-        'Profissionais remotos precisam alinhar enquadramento fiscal e migratório antes de protocolar no SERMIG.',
-        'A escolha correta da subcategoria evita exigências extras e meses de atraso na aprovação.',
+        'Acordo Mercosul: permite morar e trabalhar no Chile sem depender de contrato prévio de empresa chilena.',
+        'Visto de Estudante: exige carta de aceitação de instituição reconhecida e comprovação de sustento financeiro.',
+        'Trabalho Remoto / Nômade Digital: para brasileiros, o Acordo Mercosul costuma ser mais flexível, exigindo apenas alinhamento migratório e fiscal antes de protocolar no SERMIG.',
+        'A escolha correta da subcategoria desde o início evita exigências extras e meses de atraso na aprovação.',
       ],
       referenciaLegal: 'Lei Nº 21.325 · Acordo de Residência Mercosul (Decreto Nº 177/2022)',
       ctaTexto: 'Descobrir meu visto ideal',

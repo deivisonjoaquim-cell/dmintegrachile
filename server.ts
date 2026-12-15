@@ -44,6 +44,14 @@ import {
   type SermigSourceCheckInput,
 } from './server/sermigLegalService.ts';
 import { resolveChileEconomicIndicators } from './server/economicIndicatorsService.ts';
+import {
+  buildAnchoredFallbackHistory,
+  getDaysForHistoryRange,
+  normalizeExchangeHistoryRange,
+  parseAwesomeApiDailyHistory,
+  type ExchangeHistoryPayload,
+  type ExchangeHistoryRange,
+} from './src/utils/exchangeRateHistory.ts';
 import { generateStudioPortraitAlphaMask } from './server/sermigPhotoCutoutService.ts';
 import { loadFirebaseServerConfig } from './server/firebaseServerConfig.ts';
 import {
@@ -698,6 +706,54 @@ app.get('/api/exchange-rate/clp-brl', asyncRoute(async (req, res) => {
     pair: 'CLP/BRL',
     ...data,
   });
+}));
+
+const exchangeHistoryCache = new Map<
+  ExchangeHistoryRange,
+  { payload: ExchangeHistoryPayload; fetchedAtMs: number }
+>();
+const EXCHANGE_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
+
+app.get('/api/exchange-rate/clp-brl/history', asyncRoute(async (req, res) => {
+  const range = normalizeExchangeHistoryRange(String(req.query.range || '30d'));
+  const cached = exchangeHistoryCache.get(range);
+  if (cached && Date.now() - cached.fetchedAtMs < EXCHANGE_HISTORY_CACHE_TTL_MS) {
+    res.setHeader('Cache-Control', 'public, max-age=900');
+    return res.json(cached.payload);
+  }
+
+  const days = getDaysForHistoryRange(range);
+  try {
+    const resp = await fetch(`https://economia.awesomeapi.com.br/json/daily/BRL-CLP/${days}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (resp.ok) {
+      const raw = await resp.json();
+      const points = parseAwesomeApiDailyHistory(raw, range);
+      if (points.length >= 4) {
+        const payload: ExchangeHistoryPayload = {
+          range,
+          points,
+          provider: 'AwesomeAPI (Histórico Diário BRL/CLP)',
+          isLive: true,
+          updatedAt: new Date().toISOString(),
+        };
+        exchangeHistoryCache.set(range, { payload, fetchedAtMs: Date.now() });
+        res.setHeader('Cache-Control', 'public, max-age=900');
+        return res.json(payload);
+      }
+    }
+  } catch {
+    // Fall through cleanly to anchored reference history
+  }
+
+  const live = await resolveChileEconomicIndicators(false);
+  const fallback = buildAnchoredFallbackHistory(live.brlToClp, range);
+  exchangeHistoryCache.set(range, { payload: fallback, fetchedAtMs: Date.now() - 20 * 60 * 1000 });
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.json(fallback);
 }));
 
 app.get('/api/ai/status', publicAiStatusRateLimit, (_req: Request, res: Response) => {

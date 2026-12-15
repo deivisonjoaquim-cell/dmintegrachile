@@ -169,19 +169,22 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   depoimentosAutorizados: [],
   quemSomosMarcoHistorico: [
     {
-      ano: '2018',
-      titulo: 'Início da atuação na ponte Brasil–Chile',
-      descricao: 'Apoio jurídico-operacional focado em profissionais e famílias brasileiras em Santiago.',
+      ano: 'Marco 01',
+      titulo: 'Base Jurídica e Aprofundamento Migratório',
+      descricao:
+        'Formação em Direito, pós-graduação em Direito Penal e Processo Penal e aprofundamento nas normas migratórias do Chile (Ley Nº 21.325 e Decreto Nº 177/2022).',
     },
     {
-      ano: '2022',
-      titulo: 'Adequação integral à Ley Nº 21.325 e Decreto 177',
-      descricao: 'Padronização do diagnóstico normativo e do cronograma reverso de certidões e apostilas.',
+      ano: 'Marco 02',
+      titulo: 'Diagnóstico Migratório e Cronograma Reverso',
+      descricao:
+        'Estruturação do diagnóstico migratório, regras de apostilamento (Convenção da Haia / Decreto Nº 5.852/2006) e cronograma reverso de documentos.',
     },
     {
       ano: '2026',
-      titulo: 'Plataforma digital transparente com Portal do Cliente',
-      descricao: 'Acompanhamento de 15 etapas, Base Legal auditada e esteira documental com validação técnica por critérios.',
+      titulo: 'Lançamento da Plataforma D&M Integra Chile',
+      descricao:
+        'Ferramentas gratuitas, Base Legal consultiva, Portal do Cliente e assessoria focada em Visto (SERMIG), RUT e indicação curada de parceiros independentes.',
     },
   ],
 };

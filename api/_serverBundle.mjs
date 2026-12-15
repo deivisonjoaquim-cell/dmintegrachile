@@ -5282,6 +5282,126 @@ async function resolveChileEconomicIndicators(wantsRefresh, fetchImpl = fetch) {
   return data;
 }
 
+// src/utils/exchangeRateHistory.ts
+var EXCHANGE_HISTORY_RANGES = [
+  { id: "7d", days: 7, labelPt: "7D", labelEs: "7D", labelEn: "7D" },
+  { id: "30d", days: 30, labelPt: "30D", labelEs: "30D", labelEn: "30D" },
+  { id: "90d", days: 90, labelPt: "90D", labelEs: "90D", labelEn: "90D" },
+  { id: "1y", days: 365, labelPt: "1A", labelEs: "1A", labelEn: "1Y" }
+];
+function normalizeExchangeHistoryRange(raw) {
+  const clean = (raw || "").trim().toLowerCase();
+  if (clean === "7d" || clean === "30d" || clean === "90d" || clean === "1y") {
+    return clean;
+  }
+  return "30d";
+}
+function getDaysForHistoryRange(range) {
+  const match = EXCHANGE_HISTORY_RANGES.find((item) => item.id === range);
+  return match ? match.days : 30;
+}
+var SHORT_MONTHS_PT = [
+  "jan",
+  "fev",
+  "mar",
+  "abr",
+  "mai",
+  "jun",
+  "jul",
+  "ago",
+  "set",
+  "out",
+  "nov",
+  "dez"
+];
+function formatDateParts(date, range) {
+  const year = date.getUTCFullYear();
+  const monthIdx = date.getUTCMonth();
+  const month = String(monthIdx + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const iso = `${year}-${month}-${day}`;
+  const fullDate = `${day}/${month}/${year}`;
+  const label = range === "1y" ? `${SHORT_MONTHS_PT[monthIdx]}/${String(year).slice(-2)}` : `${day}/${month}`;
+  return { iso, label, fullDate };
+}
+function makeHistoryPoint(date, brlToClpRaw, range) {
+  const safeRate = Number(Math.max(50, Math.min(500, brlToClpRaw)).toFixed(2));
+  const { iso, label, fullDate } = formatDateParts(date, range);
+  return {
+    date: iso,
+    label,
+    fullDate,
+    brlToClp: safeRate,
+    clp1000ToBrl: Number((1e3 / safeRate).toFixed(2))
+  };
+}
+function parseAwesomeApiDailyHistory(raw, range) {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const byIsoDate = /* @__PURE__ */ new Map();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const bid = Number(String(entry.bid ?? "").replace(",", "."));
+    const ask = Number(String(entry.ask ?? "").replace(",", "."));
+    const validBid = Number.isFinite(bid) && bid >= 50 && bid <= 500 ? bid : null;
+    const validAsk = Number.isFinite(ask) && ask >= 50 && ask <= 500 ? ask : null;
+    const mid = validBid !== null && validAsk !== null ? (validBid + validAsk) / 2 : validBid ?? validAsk;
+    if (mid === null) continue;
+    let dateObj = null;
+    const tsNum = Number(entry.timestamp);
+    if (Number.isFinite(tsNum) && tsNum > 1e9) {
+      dateObj = new Date(tsNum * 1e3);
+    } else if (typeof entry.create_date === "string" && entry.create_date.trim()) {
+      const parsed = Date.parse(entry.create_date.replace(" ", "T") + "Z");
+      if (Number.isFinite(parsed)) {
+        dateObj = new Date(parsed);
+      }
+    }
+    if (!dateObj || Number.isNaN(dateObj.getTime())) continue;
+    const point = makeHistoryPoint(dateObj, mid, range);
+    if (!byIsoDate.has(point.date)) {
+      byIsoDate.set(point.date, point);
+    }
+  }
+  const sorted = Array.from(byIsoDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  if (range === "1y" && sorted.length > 65) {
+    const step = Math.ceil(sorted.length / 52);
+    const sampled = [];
+    for (let i = 0; i < sorted.length; i += step) {
+      sampled.push(sorted[i]);
+    }
+    const last = sorted[sorted.length - 1];
+    if (sampled[sampled.length - 1]?.date !== last.date) {
+      sampled.push(last);
+    }
+    return sampled;
+  }
+  return sorted;
+}
+function buildAnchoredFallbackHistory(currentBrlToClp, range, nowMs = Date.now()) {
+  const anchor = typeof currentBrlToClp === "number" && Number.isFinite(currentBrlToClp) && currentBrlToClp >= 50 && currentBrlToClp <= 500 ? Number(currentBrlToClp.toFixed(2)) : 180.05;
+  const totalDays = getDaysForHistoryRange(range);
+  const sampleCount = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 30 : 26;
+  const stepDays = totalDays / Math.max(1, sampleCount - 1);
+  const amplitude = range === "7d" ? 0.012 : range === "30d" ? 0.025 : range === "90d" ? 0.038 : 0.055;
+  const points = [];
+  for (let i = 0; i < sampleCount; i++) {
+    const daysAgo = Math.round((sampleCount - 1 - i) * stepDays);
+    const d = new Date(nowMs - daysAgo * 864e5);
+    const progress = i / Math.max(1, sampleCount - 1);
+    const fadeToAnchor = 1 - Math.pow(progress, 2.2);
+    const wave = Math.sin(i * 0.65 + totalDays * 0.07) * 0.6 + Math.cos(i * 1.15 - 0.8) * 0.4;
+    const rateVal = i === sampleCount - 1 ? anchor : anchor * (1 + wave * amplitude * fadeToAnchor);
+    points.push(makeHistoryPoint(d, rateVal, range));
+  }
+  return {
+    range,
+    points,
+    provider: "S\xE9rie de refer\xEAncia ancorada \xE0 cota\xE7\xE3o atual",
+    isLive: false,
+    updatedAt: new Date(nowMs).toISOString()
+  };
+}
+
 // server/sermigPhotoCutoutService.ts
 import sharp from "sharp";
 var cachedRemoveBackground = null;
@@ -11686,6 +11806,46 @@ app.get("/api/exchange-rate/clp-brl", asyncRoute(async (req, res) => {
     pair: "CLP/BRL",
     ...data
   });
+}));
+var exchangeHistoryCache = /* @__PURE__ */ new Map();
+var EXCHANGE_HISTORY_CACHE_TTL_MS = 30 * 60 * 1e3;
+app.get("/api/exchange-rate/clp-brl/history", asyncRoute(async (req, res) => {
+  const range = normalizeExchangeHistoryRange(String(req.query.range || "30d"));
+  const cached = exchangeHistoryCache.get(range);
+  if (cached && Date.now() - cached.fetchedAtMs < EXCHANGE_HISTORY_CACHE_TTL_MS) {
+    res.setHeader("Cache-Control", "public, max-age=900");
+    return res.json(cached.payload);
+  }
+  const days = getDaysForHistoryRange(range);
+  try {
+    const resp = await fetch(`https://economia.awesomeapi.com.br/json/daily/BRL-CLP/${days}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(5e3)
+    });
+    if (resp.ok) {
+      const raw = await resp.json();
+      const points = parseAwesomeApiDailyHistory(raw, range);
+      if (points.length >= 4) {
+        const payload = {
+          range,
+          points,
+          provider: "AwesomeAPI (Hist\xF3rico Di\xE1rio BRL/CLP)",
+          isLive: true,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        exchangeHistoryCache.set(range, { payload, fetchedAtMs: Date.now() });
+        res.setHeader("Cache-Control", "public, max-age=900");
+        return res.json(payload);
+      }
+    }
+  } catch {
+  }
+  const live = await resolveChileEconomicIndicators(false);
+  const fallback = buildAnchoredFallbackHistory(live.brlToClp, range);
+  exchangeHistoryCache.set(range, { payload: fallback, fetchedAtMs: Date.now() - 20 * 60 * 1e3 });
+  res.setHeader("Cache-Control", "public, max-age=300");
+  return res.json(fallback);
 }));
 app.get("/api/ai/status", publicAiStatusRateLimit, (_req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
