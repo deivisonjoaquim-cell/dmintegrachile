@@ -173,7 +173,7 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
                   onClick={() => onNavigateAction('/diagnostico')}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-xs font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] dark:bg-white hover:bg-[#16233B] dark:hover:bg-slate-200 transition-colors whitespace-nowrap"
                 >
-                  {isEs ? 'Iniciar por el Diagnóstico' : 'Simular Meu Plano Migratório'}
+                  {isEs ? 'Iniciar Diagnóstico Gratuito' : 'Iniciar Diagnóstico Gratuito'}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
                 <button
@@ -183,15 +183,6 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 whitespace-nowrap"
                 >
                   {isEs ? 'Conocer el Portal del Cliente' : 'Conhecer o Portal do Cliente'}
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onMouseEnter={() => prefetchRouteChunk('/parceiros')}
-                  onClick={() => onNavigateAction('/parceiros')}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B5563] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white transition-colors whitespace-nowrap"
-                >
-                  {isEs ? 'Ver Red de Aliados Indicados' : 'Ver Parceiros Indicados'}
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -210,12 +201,12 @@ export const InteractiveJourneyShowcase: React.FC<InteractiveJourneyShowcaseProp
             </div>
             <div className="rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#111A2B] p-4 space-y-1">
               <p className="text-[11px] font-mono font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                {isEs ? 'ALCANCE EXCLUSIVO DE INMIGRACIÓN' : 'ATUAÇÃO EXCLUSIVA EM IMIGRAÇÃO'}
+                {isEs ? 'SEGUIMIENTO TRANSPARENTE EN LÍNEA' : 'ACOMPANHAMENTO TRANSPARENTE'}
               </p>
               <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
                 {isEs
-                  ? 'Actuamos exclusivamente en asesoría migratoria (Visa SERMIG y RUT) y ofrecemos indicación curada a aliados inmobiliarios y especialistas de confianza.'
-                  : 'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e oferecemos indicação curada de parceiros imobiliários e especialistas de confiança.'}
+                  ? 'Cada hito, comprobante del SERMIG y fecha límite queda registrado en tu Portal del Cliente con alertas preventivas.'
+                  : 'Cada marco, comprovante do SERMIG e prazo crítico fica registrado no Portal do Cliente com checklists e alertas preventivos.'}
               </p>
             </div>
           </div>

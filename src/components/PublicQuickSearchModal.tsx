@@ -34,7 +34,11 @@ import {
   parseLiveCurrencyQuery,
   searchChileCitiesIntelligent,
 } from '../utils/interactiveIntelligenceEngine';
-import { translatePartnerCategory, translatePartnerCountry } from '../utils/partnerHelpers';
+import {
+  localizePartnerPublicDescription,
+  translatePartnerCategory,
+  translatePartnerCountry,
+} from '../utils/partnerHelpers';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { TOOLS_CATALOG, TOOL_PILLARS } from '../utils/toolsCatalog';
 import {
@@ -341,14 +345,15 @@ export const PublicQuickSearchModal: React.FC<PublicQuickSearchModalProps> = ({
     const partnerItems: SearchItem[] = partnersPublic.map((p) => {
       const catLabel = translatePartnerCategory(p.categoria, locale);
       const countryLabel = translatePartnerCountry(p.pais, locale);
+      const localizedDesc = localizePartnerPublicDescription(p.descricaoPublica, p.nome, locale);
       return {
         id: `partner_${p.id}`,
         group: 'parceiro',
         title: p.nome,
-        subtitle: p.descricaoPublica || `${catLabel} · ${p.cidadeRegiao || countryLabel}`,
+        subtitle: localizedDesc || `${catLabel} · ${p.cidadeRegiao || countryLabel}`,
         meta: `${catLabel} · ${p.cidadeRegiao || countryLabel}`,
         path: `/parceiros?parceiro=${encodeURIComponent(p.id)}`,
-        keywords: `${p.nome} ${p.categoria} ${catLabel} ${p.pais} ${p.cidadeRegiao || ''} ${p.descricaoPublica || ''} parceiro aliado`,
+        keywords: `${p.nome} ${p.categoria} ${catLabel} ${p.pais} ${p.cidadeRegiao || ''} ${localizedDesc} parceiro aliado`,
       };
     });
 

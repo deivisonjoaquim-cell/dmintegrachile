@@ -58,6 +58,7 @@ import { ExtraDocumentsLegalizationSection } from '../components/shared/ExtraDoc
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ContractDocumentSheet } from '../components/contracts/ContractDocumentSheet';
 import { SignatureCertificateCard } from '../components/contracts/SignatureCertificateCard';
+import { localizePartnerPublicDescription } from '../utils/partnerHelpers';
 import { SkeletonBlock, UiButton } from '../components/ui/DesignSystem';
 import { reportActiveClientPortalTab } from '../services/presenceService';
 import {
@@ -4442,7 +4443,9 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
                             <div key={p.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
                               <p className="text-xs font-semibold text-[#9A7B3E] dark:text-[#C9A86A]">{p.categoria} · {p.pais}</p>
                               <p className="text-sm font-bold text-[#070E1C] dark:text-white mt-1">{p.nome}</p>
-                              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">{p.descricaoPublica}</p>
+                              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
+                                {localizePartnerPublicDescription(p.descricaoPublica, p.nome, 'pt-BR')}
+                              </p>
                             </div>
                           ))}
                         </div>

@@ -178,8 +178,8 @@ export const HomeVideoGuidesShowcase: React.FC<HomeVideoGuidesShowcaseProps> = (
                             ? 'Video listo para reproducir'
                             : 'Vídeo pronto para assistir'
                           : isEs
-                            ? 'Guía escrita oficial · En grabación'
-                            : 'Guia escrito oficial · Em gravação'}
+                            ? 'Resumen normativo disponible · Video en producción'
+                            : 'Resumo normativo disponível · Vídeo em produção'}
                       </p>
                     </div>
                   </button>

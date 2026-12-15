@@ -472,11 +472,11 @@ export const VideosPage: React.FC<VideosPageProps> = ({ onNavigate }) => {
                                   'it-IT': 'Video disponibile',
                                 })
                               : pickLocale({
-                                  'pt-BR': 'Guia escrito oficial · Vídeo em produção',
-                                  'es-CL': 'Guía escrita oficial · Video en producción',
-                                  'en-US': 'Official written guide · Video in production',
-                                  'fr-FR': 'Guide écrit officiel · Vidéo en production',
-                                  'it-IT': 'Guida scritta ufficiale · Video in produzione',
+                                  'pt-BR': 'Resumo normativo disponível · Vídeo em produção',
+                                  'es-CL': 'Resumen normativo disponible · Video en producción',
+                                  'en-US': 'Regulatory summary available · Video in production',
+                                  'fr-FR': 'Résumé réglementaire disponible · Vidéo en production',
+                                  'it-IT': 'Sintesi normativa disponibile · Video in produzione',
                                 })}
                           </p>
                         </div>

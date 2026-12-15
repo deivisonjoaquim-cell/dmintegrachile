@@ -205,7 +205,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
         translateText(meta.ctaSecundario as string | undefined) || t.hero.defaultSecondaryCta;
 
       const DEFAULT_HERO_TITLE =
-        'Conquiste seu visto e RUT no Chile com segurança jurídica e zero dor de cabeça burocrática.';
+        'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.';
       const rawHeroTitle = !sec.titulo ? DEFAULT_HERO_TITLE : sec.titulo;
 
       return (
@@ -696,11 +696,11 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="text-slate-300">
                           {pickLocale({
-                            'pt-BR': 'Assessoria Jurídica & Relocation',
-                            'es-CL': 'Asesoría Jurídica y Relocation',
-                            'en-US': 'Immigration & Relocation Advisory',
-                            'fr-FR': 'Conseil Juridique & Mobilité',
-                            'it-IT': 'Consulenza Legale & Relocation',
+                            'pt-BR': 'Direção Técnica & Consultoria Migratória',
+                            'es-CL': 'Dirección Técnica y Consultoría Migratoria',
+                            'en-US': 'Technical Direction & Immigration Advisory',
+                            'fr-FR': 'Direction Technique & Conseil Migratoire',
+                            'it-IT': 'Direzione Tecnica & Consulenza Migratoria',
                           })}
                         </span>
                         <span className="font-mono text-[#C9A86A] whitespace-nowrap shrink-0">

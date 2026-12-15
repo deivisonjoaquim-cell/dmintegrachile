@@ -364,11 +364,11 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                   </p>
                   <p className="text-xs text-[#6B7280] dark:text-slate-400">
                     {pickLocale({
-                      'pt-BR': 'Direção Técnica · Assessoria Migratória Brasil–Chile',
-                      'es-CL': 'Dirección Técnica · Asesoría Migratoria Brasil–Chile',
-                      'en-US': 'Technical Direction · Brazil–Chile Immigration Advisory',
-                      'fr-FR': 'Direction Technique · Conseil Migratoire Brésil–Chili',
-                      'it-IT': 'Direzione Tecnica · Consulenza Migratoria Brasile–Cile',
+                      'pt-BR': 'Direção Técnica & Consultoria Migratória',
+                      'es-CL': 'Dirección Técnica y Consultoría Migratoria',
+                      'en-US': 'Technical Direction & Immigration Advisory',
+                      'fr-FR': 'Direction Technique & Conseil Migratoire',
+                      'it-IT': 'Direzione Tecnica & Consulenza Migratoria',
                     })}
                   </p>
                 </div>
@@ -419,11 +419,11 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
                 </h2>
                 <p className="text-sm sm:text-base text-[#4B5563] dark:text-slate-300 leading-relaxed">
                   {pickLocale({
-                    'pt-BR': 'Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Atuamos exclusivamente na assessoria de imigração — do Brasil até a aprovação do seu visto no SERMIG e emissão do RUT no Chile — com transparência total sobre nosso escopo.',
-                    'es-CL': 'Mudarse de país involucra carrera, patrimonio y la tranquilidad de quienes amas. Actuamos exclusivamente en asesoría de inmigración — desde Brasil hasta la aprobación de tu visa SERMIG y emisión del RUT en Chile — con total transparencia sobre nuestro alcance.',
-                    'en-US': 'Moving abroad involves your career, assets, and your family’s peace of mind. We operate exclusively in immigration advisory — from initial preparation to SERMIG approval and RUT issuance — with full transparency on our scope.',
-                    'fr-FR': 'Changer de pays engage votre carrière, votre patrimoine et la sérénité de vos proches. Nous intervenons exclusivement en conseil migratoire — de la préparation initiale jusqu’à l’approbation SERMIG et au RUT — en toute transparence.',
-                    'it-IT': 'Cambiare paese coinvolge carriera, patrimonio e la serenità dei tuoi cari. Operiamo esclusivamente nella consulenza migratoria — dalla preparazione fino all’approvazione SERMIG e al rilascio del RUT — con piena trasparenza.',
+                    'pt-BR': 'Mudar de país envolve carreira, patrimônio e a tranquilidade de quem você ama. Conduzimos sua regularização migratória com método, clareza de prazos e transparência total em cada decisão.',
+                    'es-CL': 'Mudarse de país involucra carrera, patrimonio y la tranquilidad de quienes amas. Conducimos tu regularización migratoria con método, claridad de plazos y total transparencia en cada decisión.',
+                    'en-US': 'Moving abroad involves your career, assets, and your family’s peace of mind. We manage your immigration process with clear milestones, strict deadline control, and complete transparency.',
+                    'fr-FR': 'Changer de pays engage votre carrière, votre patrimoine et la sérénité de vos proches. Nous pilotons votre régularisation avec méthode, maîtrise des délais et totale transparence.',
+                    'it-IT': 'Cambiare paese coinvolge carriera, patrimonio e la serenità dei tuoi cari. Gestiamo la tua regolarizzazione con metodo, chiarezza sulle scadenze e piena trasparenza.',
                   })}
                 </p>
               </div>

@@ -151,7 +151,7 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
             </div>
 
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
                   onClick={() => onNavigate(recommendation.primaryAction.path)}
@@ -164,27 +164,12 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
                   href={buildWhatsAppUrl(whatsapp, recommendation.whatsappText)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:text-[#E5C77B] transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-[#E5C77B]" />
-                  WhatsApp
+                  {isEs ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
                 </a>
               </div>
-
-              {recommendation.secondaryActions.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 border-t border-white/10 text-xs text-slate-300">
-                  {recommendation.secondaryActions.map((act) => (
-                    <button
-                      key={act.path + act.label}
-                      type="button"
-                      onClick={() => onNavigate(act.path)}
-                      className="hover:text-[#E5C77B] hover:underline transition-colors"
-                    >
-                      {act.label} →
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

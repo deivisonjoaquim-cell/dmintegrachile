@@ -158,7 +158,7 @@ const PROFILES_ES: HeroQuickProfile[] = [
 const JOURNEY_PT: JourneyPhaseItem[] = [
   {
     code: '01',
-    title: 'Plano de Mudança & Visto Certo',
+    title: 'Diagnóstico & Rota Legal (No Brasil)',
     subtitle: 'Escolhemos a rota mais segura e econômica antes de você gastar com cartórios ou passagens.',
     timeframe: 'Dia 1 ao Dia 3',
     deadlineGuard: 'Evitamos o erro clássico de embarcar como turista sem poder pedir o visto de dentro do Chile.',
@@ -171,7 +171,7 @@ const JOURNEY_PT: JourneyPhaseItem[] = [
   },
   {
     code: '02',
-    title: 'Documentos Blindados no Brasil',
+    title: 'Certidões & Apostila de Haia (No Brasil)',
     subtitle: 'Organizamos cada certidão na ordem certa para nada vencer nem travar no SERMIG.',
     timeframe: 'Semanas 1 a 3',
     deadlineGuard: 'Protegemos a validade curta de 60 dias dos Antecedentes da Polícia Federal com cronograma reverso.',
@@ -184,7 +184,7 @@ const JOURNEY_PT: JourneyPhaseItem[] = [
   },
   {
     code: '03',
-    title: 'Protocolo SERMIG & Visto Aprovado',
+    title: 'Protocolo SERMIG & Estampado (Portal SERMIG)',
     subtitle: 'Envio sem erros e acompanhamento de perto até o seu Estampado Electrónico.',
     timeframe: 'Acompanhamento contínuo',
     deadlineGuard: 'Monitoramos cada notificação para responder em tempo hábil caso o SERMIG peça algum complemento.',
@@ -197,15 +197,15 @@ const JOURNEY_PT: JourneyPhaseItem[] = [
   },
   {
     code: '04',
-    title: 'Chegada ao Chile e Cédula (RUT)',
-    subtitle: 'Encerramos sua regularização migratória nos primeiros 30 dias e indicamos parceiros confiáveis para outras demandas.',
+    title: 'Emissão da Cédula / RUT (No Chile)',
+    subtitle: 'Concluímos sua regularização migratória nos primeiros 30 dias e indicamos parceiros confiáveis para outras demandas.',
     timeframe: 'Primeiros 30 dias no Chile',
     deadlineGuard: 'Cuidamos da janela obrigatória de 30 dias após a chegada para solicitação da Cédula de Identidade (RUT).',
     portalView: 'Roteiro pós-chegada (Visto e RUT) + acesso direto à Rede de Parceiros Indicados',
     deliverables: [
-      'Orientação completa para agendamento no Registro Civil e emissão do RUT',
-      'Agendamento e conferência documental para emissão da Cédula de Identidade (RUT) no Registro Civil',
-      'Indicação de profissionais parceiros independentes para moradia/imóveis, contabilidade, traduções, seguros e escolas',
+      'Orientação completa para chegada ao Chile e agendamento no Registro Civil',
+      'Conferência documental para emissão da Cédula de Identidade (RUT)',
+      'Indicação de parceiros independentes para moradia, câmbio, traduções, contabilidade e seguros',
     ],
   },
 ];

@@ -33,6 +33,7 @@ import {
   filterAndSortPublicPartners,
   getPartnerMacroGroupLabel,
   isRecruitmentPartner,
+  localizePartnerPublicDescription,
   matchesPartnerMacroGroup,
   normalizePartnerExternalUrl,
   PARTNER_MACRO_GROUPS,
@@ -822,7 +823,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
             </div>
 
             <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-              {partner.descricaoPublica}
+              {localizePartnerPublicDescription(partner.descricaoPublica, partner.nome, locale)}
             </p>
           </div>
         </div>
@@ -1577,7 +1578,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                     </div>
 
                     <p className="text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                      {selectedPartner.descricaoPublica}
+                      {localizePartnerPublicDescription(selectedPartner.descricaoPublica, selectedPartner.nome, locale)}
                     </p>
 
                     <div className="rounded-xl bg-[#F7F8FA] dark:bg-[#111A2B] border border-[#E5E7EB] dark:border-[#1E293B] p-4 space-y-1.5">
@@ -1758,7 +1759,7 @@ export const AccreditedPartnersTab: React.FC<AccreditedPartnersTabProps> = ({
                     </div>
 
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-200 dark:border-slate-800 pt-3">
-                      {partner.descricaoPublica}
+                      {localizePartnerPublicDescription(partner.descricaoPublica, partner.nome, locale)}
                     </p>
                   </div>
 

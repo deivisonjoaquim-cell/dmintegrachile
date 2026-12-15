@@ -40,49 +40,49 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
     imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8_90bf3286.jpeg',
     objectPosition: 'object-center',
     locationLabel: {
-      'pt-BR': 'Santiago · Chile',
-      'es-CL': 'Santiago · Chile',
-      'en-US': 'Santiago · Chile',
-      'fr-FR': 'Santiago · Chili',
-      'it-IT': 'Santiago · Cile',
+      'pt-BR': 'Etapa 01 · No Brasil',
+      'es-CL': 'Etapa 01 · En Brasil',
+      'en-US': 'Stage 01 · In Brazil',
+      'fr-FR': 'Étape 01 · Au Brésil',
+      'it-IT': 'Fase 01 · In Brasile',
     },
     milestoneLabel: {
-      'pt-BR': 'Processo Finalizado · Assessoria Concluída',
-      'es-CL': 'Proceso Finalizado · Asesoría Concluida',
-      'en-US': 'Case Finalized · Advisory Completed',
-      'fr-FR': 'Dossier Finalisé · Accompagnement Achevé',
-      'it-IT': 'Pratica Conclusa · Consulenza Completata',
+      'pt-BR': 'Pré-embarque · No Brasil',
+      'es-CL': 'Previaje · En Brasil',
+      'en-US': 'Pre-Departure · In Brazil',
+      'fr-FR': 'Avant départ · Au Brésil',
+      'it-IT': 'Pre-partenza · In Brasile',
     },
     title: {
-      'pt-BR': 'Encerramento do atendimento e entrega do dossiê final',
-      'es-CL': 'Cierre de la asesoría y entrega del expediente final',
-      'en-US': 'Closing the advisory case and reviewing the final dossier',
-      'fr-FR': 'Clôture de l’accompagnement et remise du dossier final',
-      'it-IT': 'Chiusura della consulenza e revisione del fascicolo finale',
+      'pt-BR': '01. Planejamento & Dossiê Blindado',
+      'es-CL': '01. Planificación y Expediente Blindado',
+      'en-US': '01. Planning & Bulletproof Dossier',
+      'fr-FR': '01. Planification & Dossier Blindé',
+      'it-IT': '01. Pianificazione & Fascicolo Blindato',
     },
     caption: {
       'pt-BR':
-        'Conclusão do processo junto à nossa consultoria: conferência dos comprovantes do SERMIG, encerramento do dossiê e orientações finais para a nova fase no Chile.',
+        'Enquadramento na Ley 21.325, conferência de certidões apostiladas e controle rigoroso da janela de 60 dias dos Antecedentes da PF.',
       'es-CL':
-        'Cierre del proceso junto a nuestra consultoría: revisión de comprobantes del SERMIG, conclusión del expediente y orientaciones finales para esta nueva etapa.',
+        'Encuadre en la Ley 21.325, revisión de certificados apostillados y control estricto de la vigencia de 60 días de los Antecedentes Penales.',
       'en-US':
-        'Closing milestone with our consultancy: reviewing SERMIG confirmations, wrapping up the immigration dossier, and aligning final guidance for life in Chile.',
+        'Route framing under Law 21.325, apostilled certificate review, and strict control of the 60-day criminal record window.',
       'fr-FR':
-        'Clôture du parcours avec notre cabinet : vérification des justificatifs SERMIG, finalisation du dossier et conseils pour cette nouvelle étape au Chili.',
+        'Cadrage sous la Loi 21.325, contrôle des actes apostillés et suivi rigoureux du délai de 60 jours du casier judiciaire.',
       'it-IT':
-        'Conclusione del percorso con la nostra consulenza: verifica delle ricevute SERMIG, chiusura del fascicolo e orientamento finale per la nuova vita in Cile.',
+        'Inquadramento secondo la Legge 21.325, verifica dei certificati apostillati e controllo rigoroso della finestra di 60 giorni del casellario.',
     },
     alt: {
       'pt-BR':
-        'Consultor da D&M Integra Chile revisando os documentos finais do processo com cliente sorridente no escritório da consultoria',
+        'Planejamento migratório e revisão de certidões apostiladas pela equipe D&M Integra Chile',
       'es-CL':
-        'Consultor de D&M Integra Chile revisando la documentación final del proceso junto a un cliente sonriente en la oficina',
+        'Planificación migratoria y revisión de certificados apostillados junto al equipo de D&M Integra Chile',
       'en-US':
-        'D&M Integra Chile advisor reviewing final case paperwork with a smiling client at the consultancy office',
+        'Immigration planning and apostilled document verification with the D&M Integra Chile advisory team',
       'fr-FR':
-        'Conseiller de D&M Integra Chile passant en revue le dossier final avec un client souriant au bureau du cabinet',
+        'Planification migratoire et vérification des actes apostillés avec l’équipe D&M Integra Chile',
       'it-IT':
-        'Consulente di D&M Integra Chile rivede i documenti finali della pratica con un cliente sorridente in ufficio',
+        'Pianificazione migratoria e verifica dei certificati apostillati con il team D&M Integra Chile',
     },
   },
   {
@@ -90,49 +90,49 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
     imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8__3__aa5d5f7f.jpeg',
     objectPosition: 'object-center',
     locationLabel: {
-      'pt-BR': 'Atendimento Presencial · Chile',
-      'es-CL': 'Atención Presencial · Chile',
-      'en-US': 'In-Person Advisory · Chile',
-      'fr-FR': 'Rendez-vous au Bureau · Chili',
-      'it-IT': 'Consulenza in Ufficio · Cile',
+      'pt-BR': 'Etapa 02 · Portal SERMIG',
+      'es-CL': 'Etapa 02 · Portal SERMIG',
+      'en-US': 'Stage 02 · SERMIG Portal',
+      'fr-FR': 'Étape 02 · Portail SERMIG',
+      'it-IT': 'Fase 02 · Portale SERMIG',
     },
     milestoneLabel: {
-      'pt-BR': 'Etapa Concluída · Atendimento Individualizado',
-      'es-CL': 'Etapa Concluida · Atención Personalizada',
-      'en-US': 'Milestone Reached · Personal Advisory',
-      'fr-FR': 'Étape Franchie · Suivi Personnalisé',
-      'it-IT': 'Traguardo Raggiunto · Assistenza Dedicata',
+      'pt-BR': 'Tramitação · Portal SERMIG',
+      'es-CL': 'Tramitación · Portal SERMIG',
+      'en-US': 'Official Filing · SERMIG Portal',
+      'fr-FR': 'Instruction · Portail SERMIG',
+      'it-IT': 'Istruttoria · Portale SERMIG',
     },
     title: {
-      'pt-BR': 'Processo concluído com clareza e acompanhamento direto',
-      'es-CL': 'Proceso concluido con claridad y acompañamiento directo',
-      'en-US': 'Immigration process completed with clear, direct guidance',
-      'fr-FR': 'Démarche migratoire achevée avec un suivi clair et direct',
-      'it-IT': 'Percorso migratorio concluso con guida chiara e diretta',
+      'pt-BR': '02. Protocolo SERMIG & Estampado',
+      'es-CL': '02. Postulación SERMIG y Estampado',
+      'en-US': '02. SERMIG Filing & Estampado',
+      'fr-FR': '02. Dépôt SERMIG & Estampado',
+      'it-IT': '02. Protocollo SERMIG & Estampado',
     },
     caption: {
       'pt-BR':
-        'Atendimento próximo e transparente em cada etapa: conferência das certidões, acompanhamento no SERMIG e encerramento seguro da assessoria com nossa equipe.',
+        'Envio oficial no portal do SERMIG, acompanhamento de exigências e liberação segura do Estampado Electrónico.',
       'es-CL':
-        'Atención cercana y transparente en cada paso: revisión de certificados, seguimiento ante el SERMIG y cierre seguro de la asesoría junto a nuestro equipo.',
+        'Envío oficial en el portal del SERMIG, seguimiento de subsanaciones y liberación segura del Estampado Electrónico.',
       'en-US':
-        'Close, transparent support through every stage: certificate verification, SERMIG tracking, and a smooth wrap-up of the advisory process with our team.',
+        'Official submission on the SERMIG portal, tracking of any authority requests, and secure release of the Estampado Electrónico.',
       'fr-FR':
-        'Un accompagnement proche et transparent à chaque étape : vérification des actes, suivi auprès du SERMIG et clôture sereine du dossier avec notre équipe.',
+        'Dépôt officiel sur le portail du SERMIG, suivi des demandes complémentaires et délivrance sécurisée de l’Estampado Electrónico.',
       'it-IT':
-        'Supporto vicino e trasparente in ogni fase: controllo dei certificati, monitoraggio SERMIG e conclusione serena della consulenza con il nostro team.',
+        'Invio ufficiale sul portale SERMIG, monitoraggio di eventuali integrazioni e rilascio sicuro dell’Estampado Electrónico.',
     },
     alt: {
       'pt-BR':
-        'Cliente sorridente celebrando a conclusão do seu processo migratório em reunião de encerramento na D&M Integra Chile',
+        'Acompanhamento do protocolo oficial no SERMIG e liberação do Estampado Electrónico pela D&M Integra Chile',
       'es-CL':
-        'Clienta sonriente celebrando el cierre de su proceso migratorio durante una reunión en la oficina de D&M Integra Chile',
+        'Seguimiento de la postulación oficial en el SERMIG y emisión del Estampado Electrónico con D&M Integra Chile',
       'en-US':
-        'Smiling client celebrating the completion of her immigration process during a wrap-up meeting at D&M Integra Chile',
+        'Official SERMIG application tracking and Estampado Electrónico release with D&M Integra Chile',
       'fr-FR':
-        'Cliente souriante célébrant la fin de son processus migratoire lors d’un rendez-vous de clôture chez D&M Integra Chile',
+        'Suivi du dépôt officiel au SERMIG et obtention de l’Estampado Electrónico avec D&M Integra Chile',
       'it-IT':
-        'Cliente sorridente celebra la conclusione del proprio percorso migratorio durante un incontro presso D&M Integra Chile',
+        'Monitoraggio del protocollo ufficiale SERMIG e rilascio dell’Estampado Electrónico con D&M Integra Chile',
     },
   },
   {
@@ -140,49 +140,49 @@ export const CLIENT_RESULTS_PHOTOS: ClientResultPhoto[] = [
     imageUrl: '/assets/aistudio/Gemini_Generated_Image_81o8s581o8s581o8__2__25cf1bfa.jpeg',
     objectPosition: 'object-center',
     locationLabel: {
-      'pt-BR': 'Escritório D&M · Chile',
-      'es-CL': 'Oficina D&M · Chile',
-      'en-US': 'D&M Office · Chile',
-      'fr-FR': 'Bureau D&M · Chili',
-      'it-IT': 'Ufficio D&M · Cile',
+      'pt-BR': 'Etapa 03 · No Chile',
+      'es-CL': 'Etapa 03 · En Chile',
+      'en-US': 'Stage 03 · In Chile',
+      'fr-FR': 'Étape 03 · Au Chili',
+      'it-IT': 'Fase 03 · In Cile',
     },
     milestoneLabel: {
-      'pt-BR': 'Jornada Concluída · Novo Começo no Chile',
-      'es-CL': 'Proceso Concluido · Nueva Etapa en Chile',
-      'en-US': 'Journey Completed · Fresh Start in Chile',
-      'fr-FR': 'Parcours Achevé · Nouveau Départ au Chili',
-      'it-IT': 'Percorso Concluso · Nuovo Inizio in Cile',
+      'pt-BR': 'Regularização · No Chile',
+      'es-CL': 'Regularización · En Chile',
+      'en-US': 'Local Registration · In Chile',
+      'fr-FR': 'Régularisation · Au Chili',
+      'it-IT': 'Regolarizzazione · In Cile',
     },
     title: {
-      'pt-BR': 'Revisão final do dossiê e celebração da conquista',
-      'es-CL': 'Revisión final del expediente y cierre de etapa',
-      'en-US': 'Final dossier review and celebrating a completed case',
-      'fr-FR': 'Vérification finale du dossier et célébration du parcours',
-      'it-IT': 'Revisione finale del fascicolo e celebrazione del traguardo',
+      'pt-BR': '03. Chegada ao Chile & Emissão do RUT',
+      'es-CL': '03. Llegada a Chile y Emisión del RUT',
+      'en-US': '03. Arrival in Chile & RUT Issuance',
+      'fr-FR': '03. Arrivée au Chili & Émission du RUT',
+      'it-IT': '03. Arrivo in Cile & Rilascio del RUT',
     },
     caption: {
       'pt-BR':
-        'Conferência final dos registros e orientações práticas no encerramento da consultoria, garantindo tranquilidade documental para trabalhar, estudar e viver no Chile.',
+        'Orientação passo a passo para registro na PDI, agendamento no Registro Civil e emissão da Cédula de Identidade.',
       'es-CL':
-        'Revisión final de antecedentes y orientaciones prácticas al cerrar la consultoría, brindando tranquilidad documental para trabajar, estudiar y vivir en Chile.',
+        'Orientación paso a paso para registro en PDI, agendamiento en el Registro Civil y emisión de la Cédula de Identidad.',
       'en-US':
-        'Final checklist review and practical guidance as our consultancy engagement concludes, ensuring documentary peace of mind to work, study, and live in Chile.',
+        'Step-by-step guidance for PDI registration, Registro Civil appointment scheduling, and issuance of your Chilean ID card (RUT).',
       'fr-FR':
-        'Revue finale des pièces et conseils pratiques à la fin de notre accompagnement, pour travailler, étudier et vivre au Chili en toute sérénité.',
+        'Accompagnement pas à pas pour l’enregistrement PDI, le rendez-vous au Registro Civil et l’émission de la carte d’identité (RUT).',
       'it-IT':
-        'Verifica finale dei documenti e consigli pratici a chiusura della consulenza, per lavorare, studiare e vivere in Cile con piena tranquillità.',
+        'Guida passo passo per la registrazione PDI, la prenotazione al Registro Civil e il rilascio della Carta d’Identità cilena (RUT).',
     },
     alt: {
       'pt-BR':
-        'Consultor da D&M Integra Chile finalizando o acompanhamento documental com cliente sorridente no escritório',
+        'Orientação para chegada ao Chile, registro na PDI, Registro Civil e emissão da Cédula de Identidade (RUT)',
       'es-CL':
-        'Consultor de D&M Integra Chile cerrando la revisión documental junto a una clienta sonriente en la oficina',
+        'Orientación para la llegada a Chile, registro en PDI, Registro Civil y emisión de la Cédula de Identidad (RUT)',
       'en-US':
-        'D&M Integra Chile advisor concluding final case review with a smiling client at the office',
+        'Guidance for arrival in Chile, PDI registration, Registro Civil scheduling, and Chilean ID (RUT) issuance',
       'fr-FR':
-        'Conseiller de D&M Integra Chile finalisant le dossier avec une cliente souriante au bureau',
+        'Accompagnement à l’arrivée au Chili, enregistrement PDI, Registro Civil et émission de la carte d’identité (RUT)',
       'it-IT':
-        'Consulente di D&M Integra Chile conclude la revisione finale del fascicolo con una cliente sorridente in ufficio',
+        'Supporto all’arrivo in Cile, registrazione PDI, Registro Civil e rilascio della Carta d’Identità (RUT)',
     },
   },
 ];

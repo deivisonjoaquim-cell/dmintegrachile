@@ -1182,7 +1182,19 @@ export const SEED_EN_US_MAP: Record<string, string> = {
     'Ready to plan your visa and RUT in Chile with zero guesswork?',
   'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.':
     'Complete your free 2-minute diagnostic or message our team on WhatsApp with no obligation.',
-  'Brasil · Atendimento para todo o Chile': 'Brazil · Advisory Across All of Chile',
+  'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.':
+    'Chile immigration advisory: from SERMIG filing to your Chilean RUT.',
+  'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.':
+    'We guide your immigration process with technical precision and connect you with trusted independent partners for housing, currency exchange, translations, and local services.',
+  'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.':
+    'Curated network of independent professionals in Brazil and Chile for housing, currency exchange, sworn translations, notaries, and local services.',
+  'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.':
+    'Complete your free 2-minute diagnostic or ask our team your questions directly on WhatsApp.',
+  'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.':
+    'Specialized Brazil–Chile immigration consultancy (SERMIG & RUT), with a vetted network of independent partners.',
+  'Brasil · Atendimento para todo o Chile': 'Online advisory across Brazil and support throughout Chile',
+  'Atendimento online para todo o Brasil e suporte para todo o Chile':
+    'Online advisory across Brazil and support throughout Chile',
   'Atuação como Pessoa Física · Marca própria D&M Integra Chile':
     'Independent Advisory Practice · D&M Integra Chile',
   'Todos os direitos reservados.': 'All rights reserved.',
@@ -1292,7 +1304,19 @@ export const SEED_FR_FR_MAP: Record<string, string> = {
     'Prêt à planifier votre visa et votre RUT au Chili sans improvisation ?',
   'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.':
     'Complétez votre diagnostic gratuit en 2 minutes ou contactez notre équipe sur WhatsApp sans engagement.',
-  'Brasil · Atendimento para todo o Chile': 'Brésil · Accompagnement dans tout le Chili',
+  'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.':
+    'Conseil en immigration pour le Chili : du dépôt SERMIG à la carte RUT.',
+  'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.':
+    'Nous pilotons votre régularisation migratoire avec rigueur technique et vous connectons à des partenaires indépendants de confiance pour le logement, le change, les traductions et les services locaux.',
+  'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.':
+    'Réseau sélectionné de professionnels indépendants au Brésil et au Chili pour le logement, le change, les traductions assermentées, les notaires et les services locaux.',
+  'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.':
+    'Complétez votre diagnostic gratuit en 2 minutes ou posez vos questions directement à notre équipe sur WhatsApp.',
+  'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.':
+    'Cabinet spécialisé en immigration Brésil–Chili (SERMIG et RUT), avec un réseau indépendant de partenaires vérifiés.',
+  'Brasil · Atendimento para todo o Chile': 'Accompagnement en ligne au Brésil et support dans tout le Chili',
+  'Atendimento online para todo o Brasil e suporte para todo o Chile':
+    'Accompagnement en ligne au Brésil et support dans tout le Chili',
   'Todos os direitos reservados.': 'Tous droits réservés.',
   'Conhecer nossa história e como trabalhamos': 'Découvrir notre histoire et notre méthode',
 };
@@ -1400,7 +1424,19 @@ export const SEED_IT_IT_MAP: Record<string, string> = {
     'Pronto a pianificare visto e RUT in Cile con sicurezza e zero improvvisazione?',
   'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.':
     'Completa la diagnosi gratuita in 2 minuti o scrivi al nostro team su WhatsApp senza impegno.',
-  'Brasil · Atendimento para todo o Chile': 'Brasile · Consulenza in tutto il Cile',
+  'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.':
+    'Consulenza di immigrazione per il Cile: dal protocollo SERMIG al rilascio del RUT.',
+  'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.':
+    'Gestiamo la tua regolarizzazione migratoria con rigore tecnico e ti colleghiamo a partner indipendenti di fiducia per alloggio, cambio valuta, traduzioni e servizi locali.',
+  'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.':
+    'Rete selezionata di professionisti indipendenti in Brasile e in Cile per alloggio, cambio, traduzioni giurate, notai e servizi locali.',
+  'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.':
+    'Completa la diagnosi gratuita in 2 minuti o scrivi direttamente al nostro team su WhatsApp.',
+  'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.':
+    'Consulenza specializzata in immigrazione Brasile–Cile (SERMIG e RUT), con rete indipendente di partner verificati.',
+  'Brasil · Atendimento para todo o Chile': 'Assistenza online in tutto il Brasile e supporto in tutto il Cile',
+  'Atendimento online para todo o Brasil e suporte para todo o Chile':
+    'Assistenza online in tutto il Brasile e supporto in tutto il Cile',
   'Todos os direitos reservados.': 'Tutti i diritti riservati.',
   'Conhecer nossa história e como trabalhamos': 'Scopri la nostra storia e il nostro metodo',
 };

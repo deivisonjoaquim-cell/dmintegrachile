@@ -114,8 +114,8 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
       {
         step: '03',
         stageTag: 'No Chile',
-        title: 'Emissão da Cédula (RUT)',
-        desc: 'Orientação completa para registro na PDI, agendamento no Registro Civil e emissão do seu RUT.',
+        title: 'Emissão da Cédula / RUT',
+        desc: 'Orientação completa para chegada ao Chile, agendamento no Registro Civil e obtenção do seu RUT.',
         actionLabel: 'Explorar rede parceira',
         actionPath: '/parceiros',
       },

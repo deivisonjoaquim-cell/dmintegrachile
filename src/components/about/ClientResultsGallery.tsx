@@ -52,41 +52,32 @@ export const ClientResultsGallery: React.FC<ClientResultsGalleryProps> = ({
   const activePhoto = lightboxIndex !== null ? photos[lightboxIndex] || null : null;
 
   const eyebrow = pickLocale({
-    'pt-BR': 'Clientes Atendidos · Conclusão de Processos Migratórios',
-    'es-CL': 'Clientes Atendidos · Cierre de Procesos Migratorios',
-    'en-US': 'Clients Served · Completed Immigration Journeys',
-    'fr-FR': 'Clients Accompagnés · Clôture des Dossiers Migratoires',
-    'it-IT': 'Clienti Seguiti · Conclusione delle Pratiche Migratorie',
+    'pt-BR': 'Jornadas Migratórias · Como Conduzimos Cada Etapa',
+    'es-CL': 'Jornadas Migratorias · Cómo Conducimos Cada Etapa',
+    'en-US': 'Immigration Journeys · How We Guide Each Stage',
+    'fr-FR': 'Parcours Migratoires · Comment Nous Pilotons Chaque Étape',
+    'it-IT': 'Percorsi Migratori · Come Guidiamo Ogni Fase',
   });
 
-  const heading =
-    variant === 'compact'
-      ? pickLocale({
-          'pt-BR': 'Clientes finalizando seus processos com a nossa consultoria',
-          'es-CL': 'Clientes finalizando sus procesos con nuestra consultoría',
-          'en-US': 'Clients concluding their immigration processes with our consultancy',
-          'fr-FR': 'Nos clients finalisant leur démarche avec notre cabinet',
-          'it-IT': 'Clienti che concludono la loro pratica con la nostra consulenza',
-        })
-      : pickLocale({
-          'pt-BR': 'Resultados reais: clientes concluindo sua jornada migratória conosco',
-          'es-CL': 'Resultados reales: clientes concluyendo su proceso migratorio con nosotros',
-          'en-US': 'Real outcomes: clients concluding their immigration journey with us',
-          'fr-FR': 'Résultats concrets : nos clients achevant leur parcours migratoire avec nous',
-          'it-IT': 'Risultati reali: clienti che concludono il percorso migratorio con noi',
-        });
+  const heading = pickLocale({
+    'pt-BR': 'Exemplos práticos de acompanhamento do Brasil até a regularização no Chile',
+    'es-CL': 'Ejemplos prácticos de acompañamiento desde Brasil hasta la regularización en Chile',
+    'en-US': 'Practical examples of guided support from Brazil to regularization in Chile',
+    'fr-FR': 'Exemples concrets d’accompagnement du Brésil jusqu’à la régularisation au Chili',
+    'it-IT': 'Esempi pratici di accompagnamento dal Brasile fino alla regolarizzazione in Cile',
+  });
 
   const subtitle = pickLocale({
     'pt-BR':
-      'Cada registro marca o encerramento de um atendimento conduzido com transparência — da organização documental no Brasil à conclusão do processo junto à nossa consultoria no Chile.',
+      'Cada etapa segue um protocolo claro — da conferência documental no Brasil ao protocolo no SERMIG e emissão da Cédula de Identidade no Chile.',
     'es-CL':
-      'Cada imagen refleja el cierre de un acompañamiento transparente — desde la preparación documental inicial hasta la conclusión del proceso junto a nuestra consultoría en Chile.',
+      'Cada etapa sigue un protocolo claro — desde la revisión documental inicial hasta la postulación en el SERMIG y la emisión de la Cédula de Identidad en Chile.',
     'en-US':
-      'Every photograph marks the close of a transparent, guided process — from initial document preparation to wrapping up the immigration case with our consultancy in Chile.',
+      'Each stage follows a clear protocol — from document verification in Brazil to SERMIG submission and Chilean ID card issuance.',
     'fr-FR':
-      'Chaque photo immortalise l’aboutissement d’un accompagnement transparent — de la préparation documentaire jusqu’à la clôture du dossier avec notre cabinet au Chili.',
+      'Chaque étape suit un protocole clair — de la vérification documentaire au Brésil jusqu’au dépôt SERMIG et à la carte d’identité au Chili.',
     'it-IT':
-      'Ogni foto testimonia la conclusione di un percorso trasparente — dalla preparazione documentale fino alla chiusura della pratica insieme alla nostra consulenza in Cile.',
+      'Ogni fase segue un protocollo chiaro — dalla verifica documentale in Brasile all’invio al SERMIG fino alla Carta d’Identità in Cile.',
   });
 
   const openPhotoLabel = pickLocale({
@@ -180,7 +171,6 @@ export const ClientResultsGallery: React.FC<ClientResultsGalleryProps> = ({
             <figcaption className="p-5 sm:p-6 space-y-2.5 flex-1 flex flex-col justify-between border-t border-[#E5E7EB] dark:border-[#1E293B]">
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-[11px] font-medium text-[#0F3D91] dark:text-[#C9A86A]">
-                  <span className="font-mono font-semibold tabular-nums">{photo.indexLabel}</span>
                   <span>{photo.milestoneLabel}</span>
                 </div>
                 <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1628] dark:text-white leading-snug tracking-tight">

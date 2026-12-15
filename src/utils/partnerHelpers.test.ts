@@ -6,11 +6,13 @@ import {
   extractPartnerWebsiteFromMessage,
   filterAndSortPublicPartners,
   getPartnerMacroGroupLabel,
+  localizePartnerPublicDescription,
   matchesPartnerMacroGroup,
   normalizePartnerExternalUrl,
   PARTNER_CATEGORIES,
   PARTNER_MACRO_GROUPS,
   sanitizePartnerImageUrl,
+  sanitizePartnerPublicDescription,
   translatePartnerCategory,
   validatePartnerProposalInput,
 } from './partnerHelpers';
@@ -248,6 +250,49 @@ describe('partnerHelpers — URL safety, filtering, sorting & metrics', () => {
       locale: 'pt-BR',
     });
     assert.equal(botTrap.ok, false);
+  });
+
+  it('sanitizes stray brackets, handles multiline text, and translates accredited Chilean partner descriptions to PT-BR', () => {
+    const rawNicotrad =
+      '[Traducciones Padilla — Traducción certificada y trámites documentales\nLlevamos más de 15 años traduciendo documentos personales, académicos, laborales y jurídicos. Contamos con perito judicial de las Cortes de Chile (2026–2028) y entrega en papel apostillable.';
+    const fixedEs = localizePartnerPublicDescription(rawNicotrad, 'Nicotrad Limitada', 'es-CL');
+    assert.equal(fixedEs.startsWith('['), false);
+    assert.equal(fixedEs.includes('Traducciones Padilla'), false);
+    assert.ok(fixedEs.startsWith('Nicotrad Limitada — Traducción certificada'));
+
+    const fixedPt = localizePartnerPublicDescription(rawNicotrad, 'Nicotrad Limitada', 'pt-BR');
+    assert.ok(fixedPt.startsWith('Nicotrad Limitada — Traduções certificadas'));
+    assert.equal(fixedPt.includes('Traducciones Padilla'), false);
+    assert.equal(fixedPt.includes('['), false);
+
+    const chileInvestmentsPt = localizePartnerPublicDescription(
+      'Soy consultor inmobiliario inglés y trabajo en Chile desde 2007. Asesoro a inversionistas internacionales interesados en adquirir propiedades.',
+      'Chile Investments',
+      'pt-BR',
+    );
+    assert.match(chileInvestmentsPt, /Consultoria imobiliária atuando no Chile desde 2007/i);
+
+    const movicorpPt = localizePartnerPublicDescription(
+      'Mudanzas Movicorp, somos una compañía de Nivel Premium. Nosotros nos encargamos absolutamente de todo, desde un simple embalaje hasta la organización completa de toda tu propiedad.',
+      'Transportes y Mudanzas Movicorp',
+      'pt-BR',
+    );
+    assert.match(movicorpPt, /Empresa de mudanças de nível premium/i);
+
+    const normal = sanitizePartnerPublicDescription(
+      'Traduções juramentadas português–espanhol com entrega digital válida para apostilamento.',
+      'Andes Traduções Juramentadas',
+    );
+    assert.equal(
+      normal,
+      'Traduções juramentadas português–espanhol com entrega digital válida para apostilamento.',
+    );
+
+    const matchingBrand = sanitizePartnerPublicDescription(
+      '[Nicotrad Limitada — Traduções oficiais com entrega rápida]',
+      'Nicotrad Limitada',
+    );
+    assert.equal(matchingBrand, 'Nicotrad Limitada — Traduções oficiais com entrega rápida');
   });
 });
 

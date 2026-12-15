@@ -438,14 +438,28 @@ export const HomeLegalizationGuideSection: React.FC<HomeLegalizationGuideSection
               'it-IT': 'Nella nostra Diagnosi Gratuita selezioni diplomi, certificati e date di nascita dei familiari per generare la tua matrice personalizzata in PDF.',
             })}
           </p>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => onNavigateAction('/diagnostico')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B1628] hover:bg-[#152847] dark:bg-[#E5C77B] dark:hover:bg-[#F0D692] text-xs font-semibold text-white dark:text-[#070E1C] transition-colors whitespace-nowrap"
+            >
+              {pickLocale({
+                'pt-BR': 'Iniciar Diagnóstico Gratuito',
+                'es-CL': 'Iniciar Diagnóstico Gratuito',
+                'en-US': 'Start Free Diagnostic',
+                'fr-FR': 'Lancer le Diagnostic Gratuit',
+                'it-IT': 'Inizia Diagnosi Gratuita',
+              })}
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
             {onOpenLawModal && (
               <button
                 type="button"
                 onClick={onOpenLawModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 transition-colors whitespace-nowrap"
               >
-                <BookOpen className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                 {pickLocale({
                   'pt-BR': 'Consultar Base Legal Completa',
                   'es-CL': 'Consultar Base Legal Completa',
@@ -455,20 +469,6 @@ export const HomeLegalizationGuideSection: React.FC<HomeLegalizationGuideSection
                 })}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onNavigateAction('/diagnostico')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0B1628] hover:bg-[#152847] dark:bg-[#E5C77B] dark:hover:bg-[#F0D692] text-xs font-semibold text-white dark:text-[#070E1C] transition-colors whitespace-nowrap"
-            >
-              {pickLocale({
-                'pt-BR': 'Montar minha matriz no Diagnóstico',
-                'es-CL': 'Armar mi matriz en el Diagnóstico',
-                'en-US': 'Build my matrix in Diagnostic',
-                'fr-FR': 'Créer ma matrice dans le Diagnostic',
-                'it-IT': 'Crea la mia matrice nella Diagnosi',
-              })}
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
           </div>
         </div>
       </div>

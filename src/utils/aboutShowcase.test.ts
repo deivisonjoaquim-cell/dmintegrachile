@@ -45,7 +45,7 @@ test('OFFICE_OPERATIONS_SLIDES contains 5 complete daily office scenes', () => {
   }
 });
 
-test('CLIENT_RESULTS_PHOTOS exposes all 3 client process-completion photos localized across all 5 locales without claiming ID card handover', () => {
+test('CLIENT_RESULTS_PHOTOS exposes 3 differentiated client journey milestones across all 5 locales without repetitive copy', () => {
   assert.equal(CLIENT_RESULTS_PHOTOS.length, 3);
   const ids = new Set(CLIENT_RESULTS_PHOTOS.map((item) => item.id));
   assert.equal(ids.size, 3);
@@ -64,12 +64,24 @@ test('CLIENT_RESULTS_PHOTOS exposes all 3 client process-completion photos local
       assert.ok(item.alt.length > 25);
       assert.ok(item.milestoneLabel.length > 8);
       assert.ok(item.locationLabel.length > 5);
+      assert.notEqual(item.milestoneLabel, item.title);
       const combined = `${item.milestoneLabel} ${item.title} ${item.caption}`.toLowerCase();
-      assert.equal(combined.includes('cédula'), false);
       assert.equal(combined.includes('rut handover'), false);
       assert.equal(combined.includes('entrega do rut'), false);
     }
   }
+
+  // Verify PT-BR cards present the 3 distinct immigration journey stages clearly
+  const ptItems = getLocalizedClientResults('pt-BR');
+  assert.equal(ptItems[0].title, '01. Planejamento & Dossiê Blindado');
+  assert.match(ptItems[0].caption, /Ley 21\.325/i);
+  assert.match(ptItems[0].caption, /60 dias/i);
+  assert.equal(ptItems[1].title, '02. Protocolo SERMIG & Estampado');
+  assert.match(ptItems[1].caption, /SERMIG/i);
+  assert.match(ptItems[1].caption, /Estampado Electrónico/i);
+  assert.equal(ptItems[2].title, '03. Chegada ao Chile & Emissão do RUT');
+  assert.match(ptItems[2].caption, /Registro Civil/i);
+  assert.match(ptItems[2].caption, /Cédula de Identidade/i);
 });
 
 test('mergeAboutTestimonials prioritizes authorized Firestore testimonials and supplements cleanly', () => {

@@ -637,3 +637,134 @@ export function validatePartnerProposalInput(
 
   return { ok: true, normalizedSite, sanitizedLogo };
 }
+
+/**
+ * Normalizes public partner descriptions coming from Firestore or admin imports:
+ * - Removes stray unmatched leading/trailing brackets (e.g. "[Traducciones Padilla — ...").
+ * - Unifies mismatched leading brand prefixes ("Other Brand — ...") with the card's
+ *   canonical partnerName (e.g. "Nicotrad Limitada") so the partner card stays consistent.
+ */
+export function sanitizePartnerPublicDescription(
+  descricaoPublica: string | undefined | null,
+  partnerName?: string | null,
+): string {
+  const raw = (descricaoPublica || '').trim();
+  if (!raw) return '';
+
+  let cleaned = raw;
+
+  // Strip stray unmatched leading '[' (and trailing ']' if it only closed the leading bracket)
+  if (cleaned.startsWith('[')) {
+    const closeIdx = cleaned.indexOf(']');
+    if (closeIdx === -1) {
+      cleaned = cleaned.slice(1).trim();
+    } else if (closeIdx === cleaned.length - 1) {
+      cleaned = cleaned.slice(1, -1).trim();
+    } else {
+      // Example: "[Traducciones Padilla] — ..." -> "Traducciones Padilla — ..."
+      const inside = cleaned.slice(1, closeIdx).trim();
+      const after = cleaned.slice(closeIdx + 1).trim();
+      cleaned = after ? `${inside} ${after}`.trim() : inside;
+    }
+  }
+
+  // Strip stray trailing unmatched ']'
+  if (cleaned.endsWith(']') && !cleaned.includes('[')) {
+    cleaned = cleaned.slice(0, -1).trim();
+  }
+
+  const canonicalName = (partnerName || '').trim();
+  if (canonicalName) {
+    // Detect leading "<Some Brand Name> — <rest>" or "<Some Brand Name> - <rest>" (including multiline descriptions)
+    const prefixMatch = cleaned.match(/^([^—–\-:|]{3,70}?)\s*(?:—|–|\s-\s)\s*([\s\S]+)$/);
+    if (prefixMatch) {
+      const leadingLabel = prefixMatch[1].trim();
+      const rest = prefixMatch[2].trim();
+      const norm = (v: string) =>
+        v
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+
+      const normLead = norm(leadingLabel);
+      const normCanonical = norm(canonicalName);
+
+      // If the leading prefix looks like a proper brand/company name (capitalized words)
+      // that conflicts with the card's canonical partnerName, unify it to canonicalName.
+      const leadWords = leadingLabel.split(/\s+/).filter(Boolean);
+      const looksLikeProperName =
+        leadWords.length >= 1 &&
+        leadWords.length <= 5 &&
+        /^[A-ZÁÉÍÓÚÀÂÊÔÃÕÇ]/.test(leadingLabel) &&
+        !/^(atendimento|assessoria|servi[cç]o|suporte|consultoria|escrit[oó]rio|orienta[cç][aã]o|profissionais|especialista|especialistas|solu[cç][oõ]es)/i.test(
+          leadingLabel,
+        );
+
+      const sharesCoreToken =
+        normCanonical.length > 0 &&
+        normLead
+          .split(' ')
+          .filter((tok) => tok.length >= 4 && !/^(limitada|ltda|spa|chile|brasil|traducciones|traducoes)$/.test(tok))
+          .some((tok) => normCanonical.includes(tok));
+
+      if (looksLikeProperName && !sharesCoreToken && rest.length >= 12) {
+        cleaned = `${canonicalName} — ${rest}`;
+      }
+    }
+  }
+
+  return cleaned.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Sanitizes and localizes public partner descriptions so Brazilian visitors (`pt-BR`)
+ * read accredited Chilean partner descriptions cleanly in Portuguese, while keeping
+ * sanitized Spanish for `es-CL` and preserving custom edits intact.
+ */
+export function localizePartnerPublicDescription(
+  descricaoPublica: string | undefined | null,
+  partnerName?: string | null,
+  locale: SiteLocale = 'pt-BR',
+): string {
+  const sanitized = sanitizePartnerPublicDescription(descricaoPublica, partnerName);
+  if (!sanitized) return '';
+
+  if (locale !== 'pt-BR') {
+    return sanitized;
+  }
+
+  const normalized = sanitized
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  // Chile Investments (Imobiliária)
+  if (
+    normalized.includes('consultor inmobiliario ingles') ||
+    (normalized.includes('chile investments') && normalized.includes('inversionistas'))
+  ) {
+    return 'Consultoria imobiliária atuando no Chile desde 2007, especializada em assessorar investidores internacionais na compra de imóveis residenciais e comerciais, vinícolas e propriedades rurais no Vale Central e na Patagônia. Uma das empresas mais tradicionais do Chile no atendimento a compradores estrangeiros.';
+  }
+
+  // Transportes y Mudanzas Movicorp
+  if (
+    normalized.includes('mudanzas movicorp') ||
+    (normalized.includes('nivel premium') && normalized.includes('embalaje'))
+  ) {
+    return 'Empresa de mudanças de nível premium em Santiago e Região Metropolitana. Cuida de todas as etapas da sua mudança — da embalagem profissional à organização completa do seu novo imóvel.';
+  }
+
+  // Nicotrad Limitada (Tradutor Juramentado — formerly containing "[Traducciones Padilla — ...")
+  if (
+    normalized.includes('traduccion certificada y tramites documentales') ||
+    (normalized.includes('perito judicial de las cortes de chile') && normalized.includes('apostillable'))
+  ) {
+    const label = (partnerName || 'Nicotrad Limitada').trim();
+    return `${label} — Traduções certificadas e trâmites documentais há mais de 15 anos para documentos pessoais, acadêmicos, trabalhistas e jurídicos. Atendimento online e presencial em todo o Chile, com tradutores de português registrados em tribunais do Brasil e perito judicial nas Cortes do Chile. Entrega em PDF com Assinatura Eletrônica Avançada e QR Code ou em papel apostilável, além de suporte para apostilas, legalizações e cartório. Idiomas: português, inglês, francês, alemão, italiano e japonês. Atendimento 24/7.`;
+  }
+
+  return sanitized;
+}
+

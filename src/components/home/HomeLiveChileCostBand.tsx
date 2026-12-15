@@ -442,13 +442,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
             {/* Indicadores Oficiais Chile-Brasil com Contexto Prático */}
             <div className="grid grid-cols-2 gap-2.5 pt-1 text-[11px]">
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
-                <p className="text-[10px] text-slate-400 truncate">
+                <p className="text-[10px] text-slate-400 leading-snug">
                   {pickLocale({
-                    'pt-BR': 'UF Oficial · Aluguéis',
-                    'es-CL': 'UF Oficial · Arriendos',
-                    'en-US': 'Official UF · Rentals',
-                    'fr-FR': 'UF Officielle · Loyers',
-                    'it-IT': 'UF Ufficiale · Affitti',
+                    'pt-BR': 'UF (Unidade de Fomento) · Base oficial de aluguéis e imóveis',
+                    'es-CL': 'UF (Unidad de Fomento) · Base oficial de arriendos e inmuebles',
+                    'en-US': 'UF (Unidad de Fomento) · Official rent & real-estate index',
+                    'fr-FR': 'UF (Unité de Fomento) · Indice officiel des loyers et biens',
+                    'it-IT': 'UF (Unidad de Fomento) · Indice ufficiale affitti e immobili',
                   })}
                 </p>
                 <p
@@ -462,13 +462,13 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
                 </p>
               </div>
               <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2 min-w-0">
-                <p className="text-[10px] text-slate-400 truncate">
+                <p className="text-[10px] text-slate-400 leading-snug">
                   {pickLocale({
-                    'pt-BR': 'UTM · Multas SERMIG/SII',
-                    'es-CL': 'UTM · Multas SERMIG/SII',
-                    'en-US': 'UTM · SERMIG/SII Fees',
-                    'fr-FR': 'UTM · Taxes SERMIG/SII',
-                    'it-IT': 'UTM · Sanzioni SERMIG/SII',
+                    'pt-BR': 'UTM (Unidade Tributária Mensal) · Base para multas e taxas SERMIG/SII',
+                    'es-CL': 'UTM (Unidad Tributaria Mensual) · Base para multas y tasas SERMIG/SII',
+                    'en-US': 'UTM (Monthly Tax Unit) · Basis for SERMIG/SII fines & fees',
+                    'fr-FR': 'UTM (Unité Fiscale Mensuelle) · Base des amendes SERMIG/SII',
+                    'it-IT': 'UTM (Unità Tributaria Mensile) · Base per sanzioni SERMIG/SII',
                   })}
                 </p>
                 <p

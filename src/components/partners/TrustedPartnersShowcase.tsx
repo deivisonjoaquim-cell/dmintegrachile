@@ -19,6 +19,7 @@ import type { PartnerPublic } from '../../types/domain';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   getPartnerMacroGroupLabel,
+  localizePartnerPublicDescription,
   matchesPartnerMacroGroup,
   PARTNER_MACRO_GROUPS,
   sanitizePartnerImageUrl,
@@ -95,12 +96,12 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
 
   const copy = pickLocaleCopy(locale, {
     'pt-BR': {
-      defaultEyebrow: 'Parceiros de Confiança · Ponte de Indicação Curada',
+      defaultEyebrow: 'Parceiros de Confiança · Indicação Curada',
       defaultTitle:
-        'Parceiros de Confiança: atuamos exclusivamente em imigração e conectamos você a especialistas validados',
+        'Parceiros de Confiança no Brasil e no Chile',
       defaultSubtitle:
-        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e especialistas de confiança.',
-      mapBtn: 'Mapa no Chile',
+        'Rede curada de profissionais e empresas independentes para moradia, câmbio, traduções juramentadas, cartórios e serviços locais — com contratação direta.',
+      mapBtn: 'Ver mapa no Chile',
       exploreCta: 'Explorar Parceiros de Confiança',
       filterAria: 'Filtrar parceiros cadastrados por área',
       showingOf: (v: number, t: number) => `Exibindo ${v} de ${t} parceiros homologados`,
@@ -233,16 +234,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
         </div>
 
         {variant === 'home' && onNavigate && (
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onMouseEnter={() => prefetchRouteChunk('/parceiros')}
-              onClick={() => onNavigate('/parceiros?secao=mapa')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] bg-white dark:bg-[#0D1422] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:border-[#0B1628] dark:hover:border-white transition-colors whitespace-nowrap"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-              {copy.mapBtn}
-            </button>
+          <div className="flex flex-wrap items-center gap-4 shrink-0">
             <button
               type="button"
               onMouseEnter={() => prefetchRouteChunk('/parceiros')}
@@ -251,6 +243,15 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
             >
               {ctaLabel || copy.exploreCta}
               <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onMouseEnter={() => prefetchRouteChunk('/parceiros')}
+              onClick={() => onNavigate('/parceiros?secao=mapa')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              {copy.mapBtn}
             </button>
           </div>
         )}
@@ -382,7 +383,7 @@ export const TrustedPartnersShowcase: React.FC<TrustedPartnersShowcaseProps> = (
                       </div>
 
                       <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-3">
-                        {p.descricaoPublica}
+                        {localizePartnerPublicDescription(p.descricaoPublica, p.nome, locale)}
                       </p>
 
                       {seals.length > 1 && (

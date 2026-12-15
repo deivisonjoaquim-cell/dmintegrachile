@@ -202,8 +202,13 @@ const LEGACY_EXPERIENCIA_VALUES = new Set([
 const CURRENT_EXPERIENCIA_TITULO = 'Especialização e Escopo de Atuação';
 const CURRENT_EXPERIENCIA_TEXT =
   'Com base e atendimento no Brasil, prestamos assessoria completa e fundamentada na legislação migratória vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar e Relocation em qualquer região do Chile.\nAtuação pautada pela análise criteriosa de requisitos, preparação documental prévia à mudança e mitigação de riscos administrativos.';
-const LEGACY_ENDERECO_CIDADE = 'Santiago, Chile · Atendimento Brasil & Chile';
-const CURRENT_ENDERECO_CIDADE = 'Brasil · Atendimento para todo o Chile';
+const LEGACY_ENDERECO_CIDADES = new Set([
+  'Santiago, Chile · Atendimento Brasil & Chile',
+  'Brasil · Atendimento para todo o Chile',
+  'Atendimento em todo Brasil',
+  'Atendimento em todo o Brasil',
+]);
+const CURRENT_ENDERECO_CIDADE = 'Atendimento online para todo o Brasil e suporte para todo o Chile';
 const LEGACY_RAZAO_SOCIAIS = new Set([
   'D&M Integra Consultoria Ltda. · CNPJ/RUT a configurar',
   'Atuação como Pessoa Física · Marca própria D&M Integra Chile',
@@ -270,7 +275,7 @@ function normalizeEmpresaConfig(data: Partial<EmpresaConfig>): EmpresaConfig {
         ? DEFAULT_EMPRESA_CONFIG.diretorTecnicoDocumento
         : data.diretorTecnicoDocumento,
     endereco_cidade:
-      !data.endereco_cidade || data.endereco_cidade === LEGACY_ENDERECO_CIDADE
+      !data.endereco_cidade || LEGACY_ENDERECO_CIDADES.has(data.endereco_cidade.trim())
         ? CURRENT_ENDERECO_CIDADE
         : data.endereco_cidade,
     textoContratoPadrao,
@@ -1352,7 +1357,7 @@ export async function runIdempotentSeedsIfAdmin(
       if (!existingData.diretorTecnicoDocumento || !existingData.diretorTecnicoDocumento.trim()) {
         cfgPatch.diretorTecnicoDocumento = DEFAULT_EMPRESA_CONFIG.diretorTecnicoDocumento;
       }
-      if (existingData.endereco_cidade === LEGACY_ENDERECO_CIDADE) {
+      if (existingData.endereco_cidade && LEGACY_ENDERECO_CIDADES.has(existingData.endereco_cidade.trim())) {
         cfgPatch.endereco_cidade = CURRENT_ENDERECO_CIDADE;
       }
       if (isLegacyDefaultContractText(existingData.textoContratoPadrao)) {

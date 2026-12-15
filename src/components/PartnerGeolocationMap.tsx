@@ -35,6 +35,7 @@ import {
   type LatLngLiteral,
 } from '../utils/partnerGeolocation';
 import {
+  localizePartnerPublicDescription,
   sanitizePartnerImageUrl,
   translatePartnerCategory,
   translatePartnerCountry,
@@ -731,7 +732,7 @@ export const PartnerGeolocationMap: React.FC<PartnerGeolocationMapProps> = ({
                         </h3>
 
                         <p className="text-xs text-[#4A5A6D] dark:text-slate-300 line-clamp-2 leading-relaxed">
-                          {item.partner.descricaoPublica}
+                          {localizePartnerPublicDescription(item.partner.descricaoPublica, item.partner.nome, locale)}
                         </p>
 
                         <div className="pt-1.5 flex items-center justify-between gap-2 text-[11px]">
@@ -829,7 +830,7 @@ export const PartnerGeolocationMap: React.FC<PartnerGeolocationMapProps> = ({
               </div>
 
               <p className="text-xs text-[#37475A] dark:text-slate-300 leading-relaxed line-clamp-3">
-                {selectedItem.partner.descricaoPublica}
+                {localizePartnerPublicDescription(selectedItem.partner.descricaoPublica, selectedItem.partner.nome, locale)}
               </p>
 
               <div className="flex items-center justify-between text-[11px] text-[#4A5A6D] dark:text-slate-400 pt-1 border-t border-[#EFECE3] dark:border-[#1C324B]">

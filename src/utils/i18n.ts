@@ -296,29 +296,29 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       linkedinLabel: 'Conectar no LinkedIn',
       lastLegalReview: 'Base normativa revisada em:',
       defaultSubtitle:
-        'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
+        'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.',
       defaultCopyright: 'Todos os direitos reservados.',
       defaultLegalNotice:
-        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT) e atua como ponte de indicação curada para parceiros imobiliários e profissionais independentes.',
+        'A D&M Integra Chile atua exclusivamente na assessoria de imigração (Visto SERMIG e RUT), indicando parceiros independentes para demandas complementares.',
     },
     mobileBar: {
       diagnosticCta: 'Iniciar Diagnóstico Gratuito',
-      whatsappCta: 'Falar com Especialista',
+      whatsappCta: 'Falar no WhatsApp',
       waGreeting: (brand) =>
         `Olá! Estava no site da ${brand} e gostaria de tirar uma dúvida sem compromisso sobre visto e RUT no Chile.`,
     },
     seo: {
-      homeTitle: (brand) => `${brand} — Assessoria Exclusiva de Imigração (Visto e RUT)`,
+      homeTitle: (brand) => `${brand} — Assessoria de Imigração para o Chile (SERMIG e RUT)`,
       homeDescription:
-        'Atuamos exclusivamente na assessoria de imigração (Visto SERMIG e RUT), com indicação curada de parceiros imobiliários e especialistas de confiança no Chile.',
+        'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT, com indicação de parceiros independentes de confiança.',
       legalModalTitle: 'Leis do Chile e Acordo Mercosul — explicados sem juridiquês',
     },
     hero: {
-      defaultEyebrow: 'Atuação Exclusiva em Imigração Brasil–Chile · Visto (SERMIG) & RUT',
+      defaultEyebrow: 'Assessoria de Imigração Brasil–Chile · SERMIG & RUT',
       defaultPrimaryCta: 'Iniciar Diagnóstico Gratuito',
-      defaultSecondaryCta: 'Falar com um Especialista',
-      defaultBadgeTitle: 'Assessoria Exclusiva de Imigração',
-      defaultBadgeSubtitle: 'Visto SERMIG e RUT · Ponte curada para parceiros de confiança',
+      defaultSecondaryCta: 'Falar no WhatsApp',
+      defaultBadgeTitle: 'Assessoria de Imigração',
+      defaultBadgeSubtitle: 'Do protocolo no SERMIG à emissão do RUT · Parceiros independentes indicados',
       waGreeting:
         'Olá! Quero conversar sem compromisso com um especialista da D&M sobre visto e RUT no Chile.',
       metric1Value: '2 Min',
@@ -589,11 +589,11 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
       quemSomosCta: 'Conhecer nossa história e como trabalhamos',
       partnersFallbackTitle: 'Parceiros de Confiança',
       partnersFallbackSubtitle:
-        'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.',
+        'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.',
       partnersDefaultCta: 'Conhecer Parceiros de Confiança',
       contatoKicker: 'Converse Sem Compromisso',
       contatoDefaultCta: 'Iniciar Diagnóstico Gratuito',
-      contatoWhatsappCta: 'Falar com um Especialista',
+      contatoWhatsappCta: 'Falar no WhatsApp',
       contatoScheduleCta: 'Agendar Conversa Gratuita',
     },
   },
@@ -933,6 +933,10 @@ export const SITE_TRANSLATIONS: Record<SiteLocale, SiteTranslations> = {
  */
 const SEED_ES_CL_MAP: Record<string, string> = {
   // Hero
+  'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.':
+    'Asesoría de inmigración para Chile: desde la postulación en el SERMIG hasta la emisión del RUT.',
+  'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.':
+    'Conducimos tu regularización migratoria con rigor técnico y te conectamos con aliados independientes de confianza para vivienda, cambio, traducción y servicios locales.',
   'Conquiste sua residência no Chile com segurança, estratégia e tranquilidade.':
     'Conquista tu residencia en Chile con seguridad, estrategia y tranquilidad.',
   'Imigração e relocation para o Chile com segurança jurídica e previsibilidade':
@@ -1066,7 +1070,16 @@ const SEED_ES_CL_MAP: Record<string, string> = {
   'Consultoria especializada em imigração e relocation Brasil–Chile.':
     'Consultoría migratoria especializada Brasil–Chile hasta Visa y RUT, con red de aliados independientes.',
   'Todos os direitos reservados.': 'Todos los derechos reservados.',
-  'Brasil · Atendimento para todo o Chile': 'Brasil · Atención para todo Chile',
+  'Brasil · Atendimento para todo o Chile': 'Atención en línea para todo Brasil y soporte en todo Chile',
+  'Atendimento em todo Brasil': 'Atención en línea para todo Brasil y soporte en todo Chile',
+  'Atendimento online para todo o Brasil e suporte para todo o Chile':
+    'Atención en línea para todo Brasil y soporte en todo Chile',
+  'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.':
+    'Haz tu diagnóstico gratuito en 2 minutos o resuelve tus dudas directamente con nuestro equipo por WhatsApp.',
+  'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.':
+    'Red curada de profesionales y empresas independientes en Brasil y Chile para vivienda, cambio, traducciones juradas, notarías y servicios locales.',
+  'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.':
+    'Consultoría especializada en inmigración Brasil–Chile (SERMIG y RUT), con red independiente de aliados verificados.',
   'Atuação como Pessoa Física · Marca própria D&M Integra Chile':
     'Práctica Profesional Independiente · Marca D&M Integra Chile',
   'Área da Equipe': 'Área del Equipo',
@@ -1082,8 +1095,15 @@ const SEED_ES_CL_MAP: Record<string, string> = {
  */
 const LEGACY_PT_BR_COPY_UPGRADE_MAP: Record<string, string> = {
   // Hero
+  'Assessoria exclusiva de imigração para o Chile: seu visto e RUT com segurança jurídica.':
+    'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.',
+  'Conquiste seu visto e RUT no Chile com segurança jurídica e zero dor de cabeça burocrática.':
+    'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.',
+  'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.':
+    'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.',
+  'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.':
+    '',
   'Fazer Diagnóstico Gratuito': 'Iniciar Diagnóstico Gratuito',
-  'Falar no WhatsApp': 'Falar com um Especialista',
   'Atendimento integral em português do Brasil': 'Atendimento humano e direto em português',
   'Atendimento 100% em português do Brasil': 'Atendimento humano e direto em português',
   'Base normativa alinhada à legislação chilena (Ley Nº 21.325) e ao SERMIG':
@@ -1175,13 +1195,33 @@ const LEGACY_PT_BR_COPY_UPGRADE_MAP: Record<string, string> = {
   'Como regra geral para o Acordo Mercosul e a maioria das residências temporais, após 24 meses de residência regular no Chile — respeitados os limites de ausência do país e a janela legal de 90 a 10 dias antes do vencimento — o titular torna-se elegível à Residência Definitiva.':
     'Na maioria das rotas — incluindo o Acordo Mercosul — você pode pedir a Residência Definitiva ao completar 24 meses vivendo regularmente no Chile, respeitando o limite de viagens para fora do país e protocolando entre 90 e 10 dias antes do vencimento.',
 
+  // Quem Somos (reduzir repetição da frase de atuação exclusiva)
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.':
+    'A D&M Integra Chile une rigor técnico na legislação migratória chilena (Ley Nº 21.325 e Acordo Mercosul) a um atendimento próximo e 100% em português, acompanhando cada etapa do Brasil até a regularização no Chile.',
+  'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Vistos (SERMIG) e emissão do RUT com rigor jurídico, além de conectar você a parceiros imobiliários e especialistas de confiança.':
+    'A D&M Integra Chile une rigor técnico na legislação migratória chilena (Ley Nº 21.325 e Acordo Mercosul) a um atendimento próximo e 100% em português, acompanhando cada etapa do Brasil até a regularização no Chile.',
+  'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.':
+    'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.',
+
   // Contato & Rodapé
   'Pronto para planejar sua mudança para o Chile com segurança?':
-    'Vamos planejar seu visto e RUT no Chile com segurança e zero improviso?',
+    'Vamos planejar seu visto e RUT no Chile com segurança e previsibilidade?',
+  'Vamos planejar seu visto e RUT no Chile com segurança e zero improviso?':
+    'Vamos planejar seu visto e RUT no Chile com segurança e previsibilidade?',
   'Comece pelo diagnóstico gratuito ou converse diretamente com nossa consultoria especializada.':
-    'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.',
+    'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.',
+  'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.':
+    'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.',
+  'Atendimento em todo Brasil':
+    'Atendimento online para todo o Brasil e suporte para todo o Chile',
+  'Atendimento em todo o Brasil':
+    'Atendimento online para todo o Brasil e suporte para todo o Chile',
+  'Brasil · Atendimento para todo o Chile':
+    'Atendimento online para todo o Brasil e suporte para todo o Chile',
+  'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.':
+    'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.',
   'Consultoria especializada em imigração e relocation Brasil–Chile.':
-    'Assessoria migratória especializada do Brasil ao Chile — conduzindo seu Visto (SERMIG) e emissão do RUT, com indicação de parceiros qualificados para outras situações.',
+    'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.',
 };
 
 export function translateSeedText(text: string | undefined, locale: SiteLocale): string {

@@ -189,8 +189,8 @@ export const ExplainerVideoStage: React.FC<ExplainerVideoStageProps> = ({
             <div className="relative z-10 my-auto max-w-xl space-y-3 py-4">
               <p className="text-xs font-semibold tracking-[0.06em] uppercase text-[#E5C77B]">
                 {isEs
-                  ? 'Grabación en estudio · Guía escrita oficial disponible'
-                  : 'Vídeo em gravação no estúdio · Guia oficial completo abaixo'}
+                  ? 'Resumen normativo disponible · Video en producción'
+                  : 'Resumo normativo disponível · Vídeo em produção'}
               </p>
               <h3 className="font-display text-xl sm:text-2xl font-bold leading-snug text-white text-balance">
                 {copy.titulo}
@@ -232,8 +232,8 @@ export const ExplainerVideoStage: React.FC<ExplainerVideoStageProps> = ({
                   ? 'Video publicado'
                   : 'Vídeo publicado'
                 : isEs
-                  ? 'Guía escrita oficial'
-                  : 'Guia escrito oficial'}
+                  ? 'Resumen normativo disponible · Video en producción'
+                  : 'Resumo normativo disponível · Vídeo em produção'}
             </span>
           </div>
 

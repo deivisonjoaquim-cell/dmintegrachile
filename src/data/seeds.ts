@@ -89,7 +89,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
   diretorTecnicoCargo: 'Bacharel em Direito · Representante da D&M Integra Chile',
   diretorTecnicoDocumento: 'CPF 091.201.117-38',
   diretorTecnicoEmail: 'deivisonjoaquim@gmail.com',
-  endereco_cidade: 'Brasil · Atendimento para todo o Chile',
+  endereco_cidade: 'Atendimento online para todo o Brasil e suporte para todo o Chile',
   foro_comarca: 'Comarca da Capital do Estado do Rio de Janeiro – RJ',
   logoUrl: BRAND_ASSETS.logoLightPng,
   logoDarkUrl: BRAND_ASSETS.logoDarkPng,
@@ -113,7 +113,7 @@ export const DEFAULT_EMPRESA_CONFIG: EmpresaConfig = {
     mostrarBotaoWhatsappFlutuante: true,
     mostrarBarraCtaMobile: true,
     rodapeSubtitulo:
-      'Atuação exclusiva em assessoria de imigração Brasil–Chile (Visto SERMIG e emissão do RUT), com indicação curada de parceiros imobiliários e especialistas de confiança.',
+      'Consultoria especializada em imigração Brasil–Chile (SERMIG e RUT), com rede independente de parceiros verificados.',
     rodapeCopyright: 'Todos os direitos reservados.',
     linksNavegacao: [
       { path: '/', label: 'Início', visivel: true },
@@ -190,21 +190,20 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
   {
     id: 'hero',
     secao: 'hero',
-    titulo: 'Assessoria exclusiva de imigração para o Chile: seu visto e RUT com segurança jurídica.',
+    titulo: 'Assessoria de imigração para o Chile: do protocolo no SERMIG à emissão do RUT.',
     subtitulo:
-      'Atuamos exclusivamente na regularização migratória — do protocolo no SERMIG à emissão do RUT, conectando você a parceiros imobiliários e especialistas de confiança.',
-    conteudoHtml:
-      'Evitamos erros no SERMIG, documentos vencidos e exigências inesperadas — conduzindo exclusivamente sua assessoria de imigração (Visto e RUT) e servindo como ponte transparente para parceiros de confiança.',
+      'Conduzimos sua regularização migratória com rigor técnico e conectamos você a parceiros independentes de confiança para moradia, câmbio, tradução e serviços locais.',
+    conteudoHtml: '',
     imagemUrl: '/src/assets/images/hero_santiago_twilight_1795635432589.jpg',
     ordem: 1,
     ativo: true,
     metadados: {
       ctaPrimario: 'Iniciar Diagnóstico Gratuito',
-      ctaSecundario: 'Falar com um Especialista',
+      ctaSecundario: 'Falar no WhatsApp',
       destaques: [
-        'Atuação exclusiva em imigração: Visto e RUT',
         'Atendimento humano e direto em português',
-        'Indicação curada de parceiros imobiliários de confiança',
+        'Rigor técnico no SERMIG e Cédula (RUT)',
+        'Rede independente de parceiros verificados',
       ],
     },
   },
@@ -291,27 +290,27 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
       passos: [
         {
           passo: '01',
-          titulo: 'Diagnóstico Personalizado',
+          titulo: 'Diagnóstico & Rota Legal (No Brasil)',
           descricao:
             'Em 2 minutos você descobre qual visto faz mais sentido para o seu momento de vida, quais riscos evitar e o que preparar primeiro.',
         },
         {
           passo: '02',
-          titulo: 'Plano de Ação com Especialista',
+          titulo: 'Certidões & Apostila de Haia (No Brasil)',
           descricao:
-            'Validamos cada detalhe do seu caso familiar ou profissional, definimos prazos realistas e liberamos seu acesso ao Portal do Cliente.',
+            'Organizamos certidões, diplomas, CNH, Apostila de Haia (CNJ) e traduções oficiais na sequência certa para respeitar a janela de 60 dias da PF.',
         },
         {
           passo: '03',
-          titulo: 'Documentação Blindada no Brasil',
+          titulo: 'Protocolo SERMIG & Estampado (Portal SERMIG)',
           descricao:
-            'Organizamos certidões, diplomas, CNH, Apostila de Haia (CNJ) e traduções oficiais (aplicando a dispensa do Decreto 5.852/2006 no SERMIG Mercosul) na sequência certa para nada vencer ou travar.',
+            'Conferência técnica rigorosa antes do envio e acompanhamento contínuo das notificações até a emissão do Estampado Electrónico.',
         },
         {
           passo: '04',
-          titulo: 'Visto Aprovado e Emissão do RUT',
+          titulo: 'Emissão da Cédula / RUT (No Chile)',
           descricao:
-            'Acompanhamos o protocolo até o Estampado Electrónico, orientamos a emissão do seu RUT, além de indicar parceiros confiáveis para moradia e outras demandas.',
+            'Orientamos sua chegada ao Chile, agendamento no Registro Civil e emissão do RUT, além de indicar parceiros confiáveis para moradia e serviços locais.',
         },
       ],
     },
@@ -323,7 +322,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     subtitulo:
       'Sabemos que mudar de país envolve sonhos, filhos, carreira e patrimônio. Por isso, conduzimos cada etapa migratória com transparência e proximidade.',
     conteudoHtml:
-      'A D&M Integra Chile atua exclusivamente na assessoria de imigração do Brasil ao Chile — conduzindo Visto (SERMIG) e emissão do RUT com rigor jurídico, além de oferecer indicação curada de parceiros imobiliários e especialistas de confiança.',
+      'A D&M Integra Chile une rigor técnico na legislação migratória chilena (Ley Nº 21.325 e Acordo Mercosul) a um atendimento próximo e 100% em português, acompanhando cada etapa do Brasil até a regularização no Chile.',
     imagemUrl: '/src/assets/images/founder_executive_portrait_1795718964136.jpg',
     ordem: 5,
     ativo: true,
@@ -332,10 +331,10 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
       formacaoTitulo: 'Formação Acadêmica e Qualificação Jurídica',
       formacao:
         'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação penal, conformidade normativa e análise processual.',
-      experienciaTitulo: 'Atuação Exclusiva em Assessoria de Imigração',
+      experienciaTitulo: 'Escopo Técnico & Metodologia',
       experiencia:
-        'Atuamos exclusivamente na assessoria de imigração fundamentada na legislação chilena vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT) em qualquer região do Chile.\nPara imóveis, traduções, cartórios, contabilidade e advocacia complementar, atuamos como ponte de indicação curada para parceiros independentes.',
-      missao: 'Transformar a regularização migratória em uma travessia segura, ética e transparente — exclusivamente dedicada ao seu visto e RUT no Chile.',
+        'Condução técnica fundamentada na legislação chilena vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar, Estampado Electrónico e emissão da Cédula (RUT) em qualquer região do Chile.\nPara imóveis, traduções, cartórios, contabilidade e advocacia complementar, indicamos parceiros independentes verificados.',
+      missao: 'Transformar a regularização migratória em uma travessia segura, ética e previsível — do planejamento no Brasil à obtenção do RUT no Chile.',
       credenciais: 'Atuação alinhada à legislação chilena (Ley Nº 21.325 e Decreto Nº 177/2022), ao Acordo de Residência Mercosul e à legislação brasileira (LGPD – Lei Nº 13.709/2018).',
     },
   },
@@ -344,7 +343,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     secao: 'parceiros',
     titulo: 'Parceiros de Confiança',
     subtitulo:
-      'Atuamos exclusivamente na assessoria de imigração (Visto e RUT) e conectamos você a uma rede curada de parceiros imobiliários e especialistas independentes.',
+      'Rede curada de profissionais e empresas independentes no Brasil e no Chile para moradia, câmbio, traduções juramentadas, cartórios e serviços locais.',
     conteudoHtml:
       'Profissionais validados pela nossa curadoria para apoiar você em imóveis, traduções juramentadas, contabilidade SpA e contratos — sempre com contratação direta, transparente e independente.',
     imagemUrl: '',
@@ -353,7 +352,7 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
     ordem: 6,
     ativo: true,
     metadados: {
-      eyebrow: 'Parceiros de Confiança · Ponte de Indicação Curada',
+      eyebrow: 'Parceiros de Confiança · Indicação Curada',
       temaSecao: 'claro',
       maxItens: 6,
     },
@@ -415,11 +414,11 @@ export const SEED_SITE_CONTENT: SiteContent[] = [
   {
     id: 'contato',
     secao: 'contato',
-    titulo: 'Vamos planejar seu visto e RUT no Chile com segurança e zero improviso?',
+    titulo: 'Vamos planejar seu visto e RUT no Chile com segurança e previsibilidade?',
     subtitulo:
-      'Faça seu diagnóstico gratuito em 2 minutos ou chame nossa equipe no WhatsApp para tirar suas dúvidas sem compromisso.',
+      'Faça seu diagnóstico gratuito em 2 minutos ou tire suas dúvidas diretamente com nossa equipe no WhatsApp.',
     conteudoHtml:
-      'Atendemos brasileiros em todo o Brasil e em Santiago, Valparaíso, Viña del Mar e demais regiões do Chile.',
+      'Atendimento online para todo o Brasil e suporte para todo o Chile.',
     imagemUrl: '',
     ordem: 9,
     ativo: true,

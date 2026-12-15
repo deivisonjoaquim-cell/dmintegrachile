@@ -1,4 +1,5 @@
 import type { Partner, PartnerProposal, PartnerPublic } from '../types/domain';
+import { sanitizePartnerPublicDescription } from './partnerHelpers';
 
 export interface PartnerSeedDecisionInput {
   configAlreadyExisted: boolean;
@@ -88,13 +89,21 @@ export function resolvePublicPartnersFromCloud(params: {
   cachedPartners?: PartnerPublic[] | null;
   fallbackSeeds?: PartnerPublic[];
 }): PartnerPublic[] {
+  const sanitizeList = (list: PartnerPublic[]) =>
+    list
+      .filter((p) => isPartnerPubliclyVisible(p))
+      .map((p) => ({
+        ...p,
+        descricaoPublica: sanitizePartnerPublicDescription(p.descricaoPublica, p.nome),
+      }));
+
   if (params.cloudSucceeded) {
-    return params.firestorePartners.filter((p) => isPartnerPubliclyVisible(p));
+    return sanitizeList(params.firestorePartners);
   }
   if (Array.isArray(params.cachedPartners)) {
-    return params.cachedPartners.filter((p) => isPartnerPubliclyVisible(p));
+    return sanitizeList(params.cachedPartners);
   }
-  return (params.fallbackSeeds ?? []).filter((p) => isPartnerPubliclyVisible(p));
+  return sanitizeList(params.fallbackSeeds ?? []);
 }
 
 /**
