@@ -242,6 +242,74 @@ export default defineConfig(() => {
       cssCodeSplit: true,
       sourcemap: false,
       chunkSizeWarningLimit: 1200,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules\/(react|react-dom|scheduler)\//,
+                priority: 40,
+              },
+              {
+                name: 'vendor-firebase',
+                test: /node_modules\/(firebase|@firebase)\//,
+                priority: 35,
+              },
+              {
+                name: 'vendor-pdf-kit',
+                test: /node_modules\/pdfkit\//,
+                priority: 38,
+              },
+              {
+                name: 'vendor-pdf-fontkit',
+                test: /node_modules\/(fontkit|linebreak|restructure|brotli|unicode-properties|unicode-trie|dfa|tiny-inflate|png-js|crypto-js|browserify-zlib|pako)\//,
+                priority: 37,
+              },
+              {
+                name: 'vendor-pdf-yoga',
+                test: /node_modules\/yoga-layout\//,
+                priority: 36,
+              },
+              {
+                name: 'vendor-pdf-react',
+                test: /node_modules\/@react-pdf\//,
+                priority: 35,
+              },
+              {
+                name: 'vendor-jspdf',
+                test: /node_modules\/(jspdf|html2canvas|fflate|canvg)\//,
+                priority: 33,
+              },
+              {
+                name: 'vendor-charts',
+                test: /node_modules\/(recharts|d3-[^/]+|victory-vendor)\//,
+                priority: 30,
+              },
+              {
+                name: 'vendor-motion',
+                test: /node_modules\/(motion|framer-motion)\//,
+                priority: 30,
+              },
+              {
+                name: 'vendor-maps',
+                test: /node_modules\/(leaflet|@vis\.gl\/react-google-maps)\//,
+                priority: 30,
+              },
+              {
+                name: 'vendor-mediapipe',
+                test: /node_modules\/@mediapipe\//,
+                priority: 30,
+              },
+              {
+                name: 'vendor-icons',
+                test: /node_modules\/lucide-react\//,
+                priority: 25,
+              },
+            ],
+          },
+        },
+      },
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

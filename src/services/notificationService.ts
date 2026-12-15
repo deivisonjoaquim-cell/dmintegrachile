@@ -277,7 +277,7 @@ export async function getBrowserPushSupport(): Promise<BrowserPushSupport> {
 }
 
 export async function hasActivePushTokenForUser(uid: string): Promise<boolean> {
-  if (!uid) return false;
+  if (!uid || (import.meta.env.DEV && isDevE2eActive()) || !auth.currentUser) return false;
   try {
     const q = query(
       collection(db, 'fcmTokens'),
@@ -313,28 +313,32 @@ export async function fetchUserPushState(uid: string): Promise<UserPushState> {
   let hasActiveFcmToken = false;
   let resolvedPrefs = localPrefs;
 
-  try {
-    const q = query(
-      collection(db, 'fcmTokens'),
-      where('uid', '==', uid),
-      where('ativo', '==', true),
-      limit(5),
-    );
-    const snap = await safeGetDocs(q);
-    if (!snap.empty) {
-      hasActiveFcmToken = true;
-      const latestDoc = snap.docs
-        .map((d) => d.data() as Partial<FcmTokenRecord>)
-        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
-      if (latestDoc?.preferencias) {
-        resolvedPrefs = saveLocalPushPreferences(uid, latestDoc.preferencias);
+  if (!(import.meta.env.DEV && isDevE2eActive()) && auth.currentUser) {
+    try {
+      const q = query(
+        collection(db, 'fcmTokens'),
+        where('uid', '==', uid),
+        where('ativo', '==', true),
+        limit(5),
+      );
+      const snap = await safeGetDocs(q);
+      if (!snap.empty) {
+        hasActiveFcmToken = true;
+        const latestDoc = snap.docs
+          .map((d) => d.data() as Partial<FcmTokenRecord>)
+          .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+        if (latestDoc?.preferencias) {
+          resolvedPrefs = saveLocalPushPreferences(uid, latestDoc.preferencias);
+        }
+      }
+    } catch (err) {
+      if (!shouldSuppressPermissionError(err, Boolean(auth.currentUser))) {
+        console.warn(
+          '[Portal] Falha ao consultar fcmTokens:',
+          err instanceof Error ? err.message : String(err),
+        );
       }
     }
-  } catch (err) {
-    console.warn(
-      '[Portal] Falha ao consultar fcmTokens:',
-      err instanceof Error ? err.message : String(err),
-    );
   }
 
   if (hasGranted && hasActiveFcmToken) {
@@ -371,7 +375,7 @@ export async function updateUserPushPreferences(
   preferencias: Partial<PushNotificationPreferences>,
 ): Promise<PushNotificationPreferences> {
   const normalized = saveLocalPushPreferences(uid, preferencias);
-  if (!uid) return normalized;
+  if (!uid || (import.meta.env.DEV && isDevE2eActive()) || !auth.currentUser) return normalized;
 
   try {
     const q = query(
@@ -560,6 +564,7 @@ export async function enableClientBrowserNotifications(params: {
 export async function deactivateUserPushTokens(uid: string): Promise<number> {
   if (!uid) return 0;
   setBrowserRealtimePushOptedIn(uid, false);
+  if ((import.meta.env.DEV && isDevE2eActive()) || !auth.currentUser) return 0;
   try {
     const q = query(
       collection(db, 'fcmTokens'),
