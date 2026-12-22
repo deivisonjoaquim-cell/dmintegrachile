@@ -308,6 +308,135 @@ export function trackSpaPageView(params: {
   return payload;
 }
 
+export type FunnelEventName =
+  | 'tool_preview_interact'
+  | 'tool_gate_open'
+  | 'tool_signup_complete'
+  | 'tool_pdf_export'
+  | 'diagnostic_start'
+  | 'diagnostic_complete'
+  | 'whatsapp_cta_click';
+
+export interface FunnelEventParams {
+  tool_id?: string;
+  source_surface?: string;
+  locale?: string;
+  auth_method?: 'form' | 'google';
+  step?: number | string;
+}
+
+const VALID_FUNNEL_EVENT_NAMES = new Set<FunnelEventName>([
+  'tool_preview_interact',
+  'tool_gate_open',
+  'tool_signup_complete',
+  'tool_pdf_export',
+  'diagnostic_start',
+  'diagnostic_complete',
+  'whatsapp_cta_click',
+]);
+
+const ALLOWED_FUNNEL_STRING_KEYS = new Set<keyof FunnelEventParams>([
+  'tool_id',
+  'source_surface',
+  'locale',
+]);
+
+const SAFE_FUNNEL_SLUG_PATTERN = /^[a-zA-Z0-9._:/-]{1,64}$/;
+const LONG_DIGIT_RUN_PATTERN = /\d{8,}/;
+
+function isSafeFunnelString(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  if (trimmed.includes('@')) return false;
+  if (LONG_DIGIT_RUN_PATTERN.test(trimmed.replace(/\D/g, '')) && /^\+?[\d\s().-]+$/.test(trimmed)) {
+    return false;
+  }
+  return SAFE_FUNNEL_SLUG_PATTERN.test(trimmed);
+}
+
+/**
+ * Strips any non-allowlisted or PII-like parameter before sending a funnel event to GA4.
+ */
+export function sanitizeFunnelEventParams(
+  raw?: Record<string, unknown> | FunnelEventParams | null,
+): FunnelEventParams {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean: FunnelEventParams = {};
+  const record = raw as Record<string, unknown>;
+
+  for (const key of ALLOWED_FUNNEL_STRING_KEYS) {
+    const val = record[key];
+    if (isSafeFunnelString(val)) {
+      if (key === 'tool_id') clean.tool_id = val.trim();
+      else if (key === 'source_surface') clean.source_surface = val.trim();
+      else if (key === 'locale') clean.locale = val.trim();
+    }
+  }
+
+  if (record.auth_method === 'form' || record.auth_method === 'google') {
+    clean.auth_method = record.auth_method;
+  }
+
+  const rawStep = record.step;
+  if (typeof rawStep === 'number' && Number.isFinite(rawStep) && rawStep >= 0 && rawStep <= 99) {
+    clean.step = Math.round(rawStep);
+  } else if (isSafeFunnelString(rawStep)) {
+    clean.step = rawStep.trim();
+  }
+
+  return clean;
+}
+
+export interface Ga4FunnelEventPayload extends FunnelEventParams {
+  send_to: string;
+}
+
+function readViteGa4MeasurementId(): string | undefined {
+  try {
+    const meta = import.meta as unknown as { env?: Record<string, string | undefined> };
+    return meta?.env?.VITE_GA4_MEASUREMENT_ID;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Emits a privacy-hardened, non-PII GA4 funnel event (tools → diagnostic → WhatsApp).
+ * Never throws, never blocks navigation, and strictly respects DNT/GPC/LGPD opt-out.
+ */
+export function trackFunnelEvent(
+  eventName: FunnelEventName,
+  params?: FunnelEventParams | Record<string, unknown>,
+  explicitMeasurementId?: string | null,
+): Ga4FunnelEventPayload | null {
+  if (typeof window === 'undefined') return null;
+  if (!VALID_FUNNEL_EVENT_NAMES.has(eventName)) return null;
+
+  const measurementId = resolveGa4MeasurementId(explicitMeasurementId, readViteGa4MeasurementId());
+  if (!measurementId || !isValidGa4MeasurementId(measurementId) || shouldRespectPrivacyOptOut()) {
+    return null;
+  }
+
+  if (!initGa4(measurementId) || typeof window.gtag !== 'function') {
+    return null;
+  }
+
+  const sanitizedParams = sanitizeFunnelEventParams(params);
+  const payload: Ga4FunnelEventPayload = {
+    ...sanitizedParams,
+    send_to: measurementId,
+  };
+
+  try {
+    window.gtag('event', eventName, payload);
+  } catch {
+    return null;
+  }
+
+  return payload;
+}
+
 /** Exposed strictly for unit test isolation. */
 export function __resetAnalyticsTrackerForTests(): void {
   initializedMeasurementId = null;

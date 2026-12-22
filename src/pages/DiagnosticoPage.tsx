@@ -32,8 +32,10 @@ import { LiveDiagnosticRadarSidebar } from '../components/diagnostic/LiveDiagnos
 import { SmartCaseIntakeBar } from '../components/diagnostic/SmartCaseIntakeBar';
 import { LegalBaseModal } from '../components/LegalBaseModal';
 import { useApp } from '../contexts/AppContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useFirestore } from '../hooks/useFirestore';
 import { useLiveExchangeRate } from '../hooks/useLiveExchangeRate';
+import { trackFunnelEvent } from '../utils/analyticsTracker';
 import {
   callAiEndpoint,
   generateSecureSessionToken,
@@ -162,6 +164,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
     clearDiagnosticDraft,
     clearDiagnosticCache,
   } = useApp();
+  const { locale } = useLanguage();
 
   const initialDraft = diagnosticCache.draft;
   const restoredFromDraftOnMountRef = useRef<boolean>(
@@ -752,6 +755,13 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
   const handleNext = async () => {
     if (!validateStep()) return;
+    if (step === 1) {
+      trackFunnelEvent('diagnostic_start', {
+        source_surface: 'diagnostico_step_1',
+        locale,
+        step: 1,
+      });
+    }
     const nextStep = Math.min(TOTAL_STEPS, step + 1);
     navigateToStep(nextStep);
     setMaxStepReached((prev) => Math.max(prev, nextStep));
@@ -951,6 +961,11 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
         });
       });
       setResult(diag);
+      trackFunnelEvent('diagnostic_complete', {
+        source_surface: 'diagnostico_form',
+        locale,
+        step: TOTAL_STEPS,
+      });
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     } finally {
       setSubmitting(false);

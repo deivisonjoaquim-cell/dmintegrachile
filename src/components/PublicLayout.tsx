@@ -5,6 +5,7 @@ import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { buildWhatsAppUrl, formatDateBR, getSafeHref, openExternalSafe } from '../utils/formatters';
+import { trackFunnelEvent } from '../utils/analyticsTracker';
 import { computeScrollProgress, shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
@@ -500,6 +501,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   href={waFloatingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    trackFunnelEvent('whatsapp_cta_click', {
+                      source_surface: 'mobile_menu',
+                      locale,
+                    });
+                  }}
                   className="px-4 py-3 text-sm font-semibold text-[#0B1628] dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg text-center inline-flex items-center justify-center gap-2"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -813,6 +820,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                   href={waFloatingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    trackFunnelEvent('whatsapp_cta_click', {
+                      source_surface: 'footer',
+                      locale,
+                    });
+                  }}
                   className="flex items-center gap-2 text-slate-300 hover:text-white transition-colors tabular-nums"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -931,6 +944,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             href={waFloatingUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              trackFunnelEvent('whatsapp_cta_click', {
+                source_surface: 'mobile_sticky_bar',
+                locale,
+              });
+            }}
             className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-lg border border-[#D1D5DB] dark:border-[#334155] text-[#0B1628] dark:text-white text-xs font-semibold min-h-[38px] whitespace-nowrap shrink-0"
           >
             <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />

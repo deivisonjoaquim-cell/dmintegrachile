@@ -14,6 +14,7 @@ import { useApp } from '../../contexts/AppContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { submitDiagnosticLeadPublic } from '../../services/firestoreService';
 import type { LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
+import { trackFunnelEvent } from '../../utils/analyticsTracker';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import { downloadLeadMagnetDossierPdf } from '../../utils/leadMagnetPdf';
 import type { ToolRegisteredProfile } from '../../utils/toolsAccessGate';
@@ -42,7 +43,7 @@ export const LeadMagnetPdfModal: React.FC<LeadMagnetPdfModalProps> = ({
   onNavigate,
 }) => {
   const { empresa } = useApp();
-  const { isEsCL } = useLanguage();
+  const { locale, isEsCL } = useLanguage();
 
   const [nome, setNome] = useState(initialRegistrant?.nome || '');
   const [whatsapp, setWhatsapp] = useState(initialRegistrant?.whatsapp || '');
@@ -146,6 +147,11 @@ export const LeadMagnetPdfModal: React.FC<LeadMagnetPdfModalProps> = ({
       });
 
       setCompletedProtocol(protocolCode);
+      trackFunnelEvent('tool_pdf_export', {
+        tool_id: dossier.toolId,
+        source_surface: 'pdf_modal',
+        locale,
+      });
     } catch {
       setErrorMsg(
         isEsCL
@@ -285,6 +291,13 @@ export const LeadMagnetPdfModal: React.FC<LeadMagnetPdfModalProps> = ({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    trackFunnelEvent('whatsapp_cta_click', {
+                      tool_id: dossier.toolId,
+                      source_surface: 'pdf_modal_success',
+                      locale,
+                    });
+                  }}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-xs sm:text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-4 h-4" />

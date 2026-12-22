@@ -4,6 +4,7 @@ import {
   TOOLS_ACCESS_STORAGE_KEY,
   buildToolRegistrationLeadPayload,
   clearToolRegisteredProfile,
+  isToolPreviewAvailable,
   readToolRegisteredProfile,
   resolveEffectiveToolRegistrant,
   validateToolRegistrationInput,
@@ -182,4 +183,16 @@ test('buildToolRegistrationLeadPayload satisfies Firestore leads security rule c
   assert.equal(payload.utmMedium, 'cadastro_obrigatorio_ferramentas');
   assert.equal(payload.utmCampaign, 'radar_risco');
   assert.match(payload.notas || '', /Radar Anti-Rejeição SERMIG/);
+});
+
+test('isToolPreviewAvailable opens only the entry quiz_visto tool for unauthenticated preview', () => {
+  assert.equal(isToolPreviewAvailable('quiz_visto'), true);
+  assert.equal(isToolPreviewAvailable('capital_total'), false);
+  assert.equal(isToolPreviewAvailable('radar_risco'), false);
+  assert.equal(isToolPreviewAvailable('checklist'), false);
+  assert.equal(isToolPreviewAvailable('mapa_chile'), false);
+  assert.equal(isToolPreviewAvailable('cidades'), false);
+  assert.equal(isToolPreviewAvailable('embarque'), false);
+  assert.equal(isToolPreviewAvailable('renda'), false);
+  assert.equal(isToolPreviewAvailable('residencia_fiscal'), false);
 });

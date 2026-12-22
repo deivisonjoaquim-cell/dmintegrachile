@@ -13,6 +13,7 @@ import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import { formatBrlToClpLabel, formatClp1000ToBrlLabel } from '../../services/exchangeRateService';
 import { formatClp } from '../../utils/chileCostOfLiving';
 import { sanitizeHtml } from '../../utils/formatters';
+import { trackFunnelEvent } from '../../utils/analyticsTracker';
 import { shouldRenderHeroSecondaryCopy } from '../../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../../utils/routePrefetch';
 import { OptimizedImage } from '../OptimizedImage';
@@ -48,7 +49,7 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
   heroDestaques,
   onNavigateAction,
 }) => {
-  const { pickLocale } = useLanguage();
+  const { locale, pickLocale } = useLanguage();
   const resolvedHeroImg = imagemUrl?.trim() || DEFAULT_HERO_PHOTO;
   const { rate: liveRate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
   const [activeMilestone, setActiveMilestone] = useState<number>(0);
@@ -292,7 +293,16 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 type="button"
                 onMouseEnter={() => prefetchRouteChunk(ctaDestino || '/diagnostico')}
                 onTouchStart={() => prefetchRouteChunk(ctaDestino || '/diagnostico')}
-                onClick={() => onNavigateAction(ctaDestino || '/diagnostico')}
+                onClick={() => {
+                  const dest = ctaDestino || '/diagnostico';
+                  if (dest.startsWith('/diagnostico')) {
+                    trackFunnelEvent('diagnostic_start', {
+                      source_surface: 'hero_primary_cta',
+                      locale,
+                    });
+                  }
+                  onNavigateAction(dest);
+                }}
                 className="group inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-all whitespace-nowrap shrink-0 shadow-[0_12px_32px_rgba(201,168,106,0.28)] hover:shadow-[0_14px_36px_rgba(201,168,106,0.38)]"
               >
                 {ctaPrimario}
@@ -306,6 +316,12 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => {
+                  trackFunnelEvent('whatsapp_cta_click', {
+                    source_surface: 'hero_secondary_cta',
+                    locale,
+                  });
+                }}
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-medium text-white border border-white/25 bg-white/[0.05] hover:bg-white/12 dark:hover:bg-[#162238] backdrop-blur-sm transition-colors whitespace-nowrap shrink-0"
               >
                 <MessageCircle className="w-4 h-4 text-[#E5C77B]" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   FileText,
@@ -11,6 +12,7 @@ import {
 import { useApp } from '../../contexts/AppContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { submitDiagnosticLeadPublic } from '../../services/firestoreService';
+import { trackFunnelEvent } from '../../utils/analyticsTracker';
 import {
   buildToolRegistrationLeadPayload,
   validateToolRegistrationInput,
@@ -21,11 +23,15 @@ import { getLocalizedToolText, type ToolCatalogEntry } from '../../utils/toolsCa
 
 interface ToolsRegistrationGateProps {
   activeTool: ToolCatalogEntry;
+  gateReason?: 'tool' | 'pdf' | 'unlock_all';
+  onBackToPreview?: () => void;
   onRegistered: (profile: ToolRegisteredProfile) => void;
 }
 
 export const ToolsRegistrationGate: React.FC<ToolsRegistrationGateProps> = ({
   activeTool,
+  gateReason = 'tool',
+  onBackToPreview,
   onRegistered,
 }) => {
   const { loginWithGoogle, authError, clearAuthError } = useApp();
@@ -142,6 +148,13 @@ export const ToolsRegistrationGate: React.FC<ToolsRegistrationGateProps> = ({
         lgpdAceito: true,
       });
 
+      trackFunnelEvent('tool_signup_complete', {
+        tool_id: activeTool.id,
+        source_surface: 'ferramentas_gate',
+        locale,
+        auth_method: 'form',
+      });
+
       onRegistered(savedProfile);
     } finally {
       setSubmitting(false);
@@ -155,6 +168,12 @@ export const ToolsRegistrationGate: React.FC<ToolsRegistrationGateProps> = ({
     try {
       const profile = await loginWithGoogle();
       if (profile) {
+        trackFunnelEvent('tool_signup_complete', {
+          tool_id: activeTool.id,
+          source_surface: 'ferramentas_gate',
+          locale,
+          auth_method: 'google',
+        });
         onRegistered({
           nome: profile.nome || profile.email.split('@')[0],
           email: profile.email,
@@ -210,36 +229,71 @@ export const ToolsRegistrationGate: React.FC<ToolsRegistrationGateProps> = ({
           />
 
           <div className="relative space-y-5">
-            <div className="flex items-center gap-2.5 text-xs font-semibold text-[#E5C77B]">
-              <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {pickLocale({
-                  'pt-BR': 'Acesso exclusivo para cadastrados',
-                  'es-CL': 'Acceso exclusivo para usuarios registrados',
-                  'en-US': 'Exclusive access for registered users',
-                  'fr-FR': 'Accès réservé aux membres inscrits',
-                  'it-IT': 'Accesso riservato agli utenti registrati',
-                })}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#E5C77B]">
+                <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {gateReason === 'pdf'
+                    ? pickLocale({
+                        'pt-BR': 'Libere seu Dossiê PDF agora',
+                        'es-CL': 'Desbloquea tu Dossier PDF ahora',
+                        'en-US': 'Unlock your PDF Dossier now',
+                        'fr-FR': 'Débloquez votre Dossier PDF',
+                        'it-IT': 'Sblocca il tuo Dossier PDF',
+                      })
+                    : pickLocale({
+                        'pt-BR': 'Acesso completo gratuito',
+                        'es-CL': 'Acceso completo gratuito',
+                        'en-US': 'Free full access',
+                        'fr-FR': 'Accès complet gratuit',
+                        'it-IT': 'Accesso completo gratuito',
+                      })}
+                </span>
+              </div>
+              {onBackToPreview && (
+                <button
+                  type="button"
+                  data-testid="tools-gate-back-preview-btn"
+                  onClick={onBackToPreview}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Voltar ao preview',
+                    'es-CL': 'Volver a la vista previa',
+                    'en-US': 'Back to preview',
+                    'fr-FR': 'Retour à l’aperçu',
+                    'it-IT': 'Torna all’anteprima',
+                  })}
+                </button>
+              )}
             </div>
 
             <div className="space-y-2.5">
               <h2 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-white leading-[1.15] text-balance">
-                {pickLocale({
-                  'pt-BR': 'Faça seu cadastro gratuito para liberar todas as 9 ferramentas',
-                  'es-CL': 'Regístrate gratis para liberar las 9 herramientas de planificación',
-                  'en-US': 'Create your free registration to unlock all 9 planning tools',
-                  'fr-FR': 'Inscrivez-vous gratuitement pour accéder aux 9 outils de planification',
-                  'it-IT': 'Registrati gratuitamente per sbloccare tutti i 9 strumenti di pianificazione',
-                })}
+                {gateReason === 'pdf'
+                  ? pickLocale({
+                      'pt-BR': 'Cadastre-se grátis para baixar seu Dossiê PDF e liberar as 9 ferramentas',
+                      'es-CL': 'Regístrate gratis para descargar tu Dossier PDF y liberar las 9 herramientas',
+                      'en-US': 'Register free to download your PDF Dossier and unlock all 9 tools',
+                      'fr-FR': 'Inscrivez-vous gratuitement pour télécharger votre PDF et les 9 outils',
+                      'it-IT': 'Registrati gratis per scaricare il PDF e sbloccare tutti i 9 strumenti',
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Faça seu cadastro gratuito para liberar todas as 9 ferramentas',
+                      'es-CL': 'Regístrate gratis para liberar las 9 herramientas de planificación',
+                      'en-US': 'Create your free registration to unlock all 9 planning tools',
+                      'fr-FR': 'Inscrivez-vous gratuitement pour accéder aux 9 outils de planification',
+                      'it-IT': 'Registrati gratuitamente per sbloccare tutti i 9 strumenti di pianificazione',
+                    })}
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
                 {pickLocale({
-                  'pt-BR': 'Leva menos de 30 segundos. Seu cadastro libera o uso completo dos simuladores migratórios, financeiros e do mapa interativo do Chile.',
-                  'es-CL': 'Toma menos de 30 segundos. Tu registro libera el uso completo de los simuladores migratorios, financieros y del mapa interactivo de Chile.',
-                  'en-US': 'Takes under 30 seconds. Your registration opens full access to every immigration simulator, financial calculator, and interactive Chile map.',
-                  'fr-FR': 'Moins de 30 secondes. Votre inscription ouvre l’accès complet aux simulateurs migratoires, financiers et à la carte interactive du Chili.',
-                  'it-IT': 'Richiede meno di 30 secondi. La registrazione sblocca l’uso completo dei simulatori migratori, finanziari e della mappa interattiva del Cile.',
+                  'pt-BR': 'Leva menos de 30 segundos. Suas respostas já preenchidas são preservadas automaticamente após o cadastro.',
+                  'es-CL': 'Toma menos de 30 segundos. Tus respuestas del simulador se conservan automáticamente al completar tu registro.',
+                  'en-US': 'Takes under 30 seconds. Any answers you already picked are preserved automatically once you sign up.',
+                  'fr-FR': 'Moins de 30 secondes. Vos réponses déjà saisies sont conservées automatiquement après l’inscription.',
+                  'it-IT': 'Richiede meno di 30 secondi. Le risposte già selezionate restano salvate automaticamente dopo la registrazione.',
                 })}
               </p>
             </div>

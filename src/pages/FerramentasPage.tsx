@@ -33,11 +33,14 @@ import {
 import type { ChileCityId } from '../types/domain';
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../utils/breakthroughToolsEngine';
 import { CHILE_CITY_PROFILES, formatBrl, formatClp, getCityProfile } from '../utils/chileCostOfLiving';
+import { trackFunnelEvent } from '../utils/analyticsTracker';
 import { buildWhatsAppUrl } from '../utils/formatters';
 import { PLANNER_ROUTE_META, type SimpleHouseholdProfile } from '../utils/relocationToolsEngine';
+import type { VisaQuizAnswers } from '../utils/strategicUpgradesEngine';
 import {
   TOOLS_ACCESS_STORAGE_KEY,
   clearToolRegisteredProfile,
+  isToolPreviewAvailable,
   readToolRegisteredProfile,
   resolveEffectiveToolRegistrant,
   type ToolRegisteredProfile,
@@ -146,6 +149,21 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       ? normalizeToolsSharedProfile(urlPatch, stored)
       : stored;
   });
+  const [quizAnswers, setQuizAnswers] = useState<VisaQuizAnswers>(() => ({
+    isMercosulCitizen: true,
+    mainGoal: 'morar_trabalhar',
+    hasChileJobOffer: false,
+    monthlyPassiveOrRemoteBrl: sharedProfile.monthlyIncomeBrl ?? 12000,
+    currentLocation: 'brasil',
+    bringingFamily: sharedProfile.adults > 1 || sharedProfile.dependents > 0,
+    hasChileanFamilyTie: false,
+  }));
+  const [gateOpenForPreview, setGateOpenForPreview] = useState(false);
+  const [gateReason, setGateReason] = useState<'tool' | 'pdf' | 'unlock_all'>('tool');
+  const [pendingPdfAfterAuth, setPendingPdfAfterAuth] =
+    useState<LeadMagnetDossierPayload | null>(null);
+  const [pendingToolAfterAuth, setPendingToolAfterAuth] = useState<ExtendedToolId | null>(null);
+  const interactedPreviewStepsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const urlPatch = readProfilePatchFromUrl();
@@ -218,28 +236,109 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
   );
   const isToolsUnlocked = Boolean(activeRegistrant);
   const isResolvingAccess = authLoading && !storedRegistrant;
+  const isPreviewToolActive = isToolPreviewAvailable(activeTool);
+  const shouldShowGate = !isToolsUnlocked && (!isPreviewToolActive || gateOpenForPreview);
+
+  const handlePreviewInteract = useCallback(
+    (step: string) => {
+      if (isToolsUnlocked) return;
+      if (interactedPreviewStepsRef.current.has(step)) return;
+      interactedPreviewStepsRef.current.add(step);
+      trackFunnelEvent('tool_preview_interact', {
+        tool_id: 'quiz_visto',
+        source_surface: 'ferramentas_preview',
+        locale,
+        step,
+      });
+    },
+    [isToolsUnlocked, locale],
+  );
+
+  const handleRequestUnlock = useCallback(
+    (
+      reason: 'pdf' | 'tool' | 'unlock_all',
+      targetTool?: ExtendedToolId,
+      pdfPayload?: LeadMagnetDossierPayload,
+    ) => {
+      setGateReason(reason);
+      setPendingToolAfterAuth(targetTool ?? null);
+      setPendingPdfAfterAuth(pdfPayload ?? null);
+      setGateOpenForPreview(true);
+      trackFunnelEvent('tool_gate_open', {
+        tool_id: targetTool || activeTool,
+        source_surface:
+          reason === 'pdf'
+            ? 'preview_pdf_btn'
+            : reason === 'unlock_all'
+              ? 'preview_unlock_strip'
+              : 'preview_tool_cta',
+        locale,
+      });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activeTool, locale],
+  );
 
   const handleRegistered = (profile: ToolRegisteredProfile) => {
     if (profile.authMethod === 'form') {
       setStoredRegistrant(profile);
+    }
+    setGateOpenForPreview(false);
+    const targetTool = pendingToolAfterAuth;
+    const targetPdf = pendingPdfAfterAuth;
+    setPendingToolAfterAuth(null);
+    setPendingPdfAfterAuth(null);
+
+    if (targetTool && targetTool !== activeTool) {
+      setActiveTool(targetTool);
+      if (typeof window !== 'undefined') {
+        const nextUrl = window.location.hash.startsWith('#/')
+          ? `${window.location.pathname}#/ferramentas?tool=${targetTool}`
+          : `/ferramentas?tool=${targetTool}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    }
+    if (targetPdf) {
+      setPdfDossier(targetPdf);
     }
   };
 
   const handleSwitchRegistration = () => {
     clearToolRegisteredProfile();
     setStoredRegistrant(null);
+    setGateOpenForPreview(false);
+    setPendingPdfAfterAuth(null);
+    setPendingToolAfterAuth(null);
   };
 
-  const handleSelectTool = useCallback((toolId: ExtendedToolId) => {
-    setActiveTool(toolId);
-    setCopiedToolLink(false);
-    if (typeof window !== 'undefined') {
-      const nextUrl = window.location.hash.startsWith('#/')
-        ? `${window.location.pathname}#/ferramentas?tool=${toolId}`
-        : `/ferramentas?tool=${toolId}`;
-      window.history.replaceState({}, '', nextUrl);
-    }
-  }, []);
+  const handleSelectTool = useCallback(
+    (toolId: ExtendedToolId) => {
+      setActiveTool(toolId);
+      setCopiedToolLink(false);
+      if (!isToolsUnlocked && !isToolPreviewAvailable(toolId)) {
+        setGateReason('tool');
+        setPendingToolAfterAuth(toolId);
+        setPendingPdfAfterAuth(null);
+        setGateOpenForPreview(true);
+        trackFunnelEvent('tool_gate_open', {
+          tool_id: toolId,
+          source_surface: 'ferramentas_tab',
+          locale,
+        });
+      } else {
+        setGateOpenForPreview(false);
+      }
+      if (typeof window !== 'undefined') {
+        const nextUrl = window.location.hash.startsWith('#/')
+          ? `${window.location.pathname}#/ferramentas?tool=${toolId}`
+          : `/ferramentas?tool=${toolId}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    },
+    [isToolsUnlocked, locale],
+  );
 
   const activeEntry = getToolEntry(activeTool);
   const activeEntryText = getLocalizedToolText(activeEntry, locale);
@@ -495,6 +594,14 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     />
                     <span className="font-mono text-[11px] opacity-75 tabular-nums">{tool.num}.</span>
                     <span>{toolText.label}</span>
+                    {!isToolsUnlocked && !isToolPreviewAvailable(tool.id) && (
+                      <Lock
+                        className={`w-3 h-3 shrink-0 ${
+                          active ? 'text-[#0B1628]/60' : 'text-slate-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -710,15 +817,34 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 {!isToolsUnlocked && !isResolvingAccess && (
                   <>
                     <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-[#E5C77B]">
-                      <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      {pickLocale({
-                        'pt-BR': 'Cadastro gratuito para liberar',
-                        'es-CL': 'Registro gratuito para habilitar',
-                        'en-US': 'Free registration required',
-                        'fr-FR': 'Inscription gratuite requise',
-                        'it-IT': 'Registrazione gratuita obbligatoria',
-                      })}
+                    <span
+                      data-testid={
+                        isPreviewToolActive ? 'tools-preview-mode-label' : 'tools-locked-mode-label'
+                      }
+                      className={`inline-flex items-center gap-1 font-medium ${
+                        isPreviewToolActive
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-[#E5C77B]'
+                      }`}
+                    >
+                      {!isPreviewToolActive && (
+                        <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      {isPreviewToolActive
+                        ? pickLocale({
+                            'pt-BR': 'Preview interativo liberado',
+                            'es-CL': 'Vista previa interactiva abierta',
+                            'en-US': 'Interactive preview open',
+                            'fr-FR': 'Aperçu interactif ouvert',
+                            'it-IT': 'Anteprima interattiva aperta',
+                          })
+                        : pickLocale({
+                            'pt-BR': 'Cadastro gratuito para liberar',
+                            'es-CL': 'Registro gratuito para habilitar',
+                            'en-US': 'Free registration required',
+                            'fr-FR': 'Inscription gratuite requise',
+                            'it-IT': 'Registrazione gratuita obbligatoria',
+                          })}
                     </span>
                   </>
                 )}
@@ -727,7 +853,7 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 {activeEntryText.label}
               </h2>
               <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
-                {activeEntry.outcomePt}
+                {locale === 'pt-BR' ? activeEntry.outcomePt : activeEntryText.shortDesc}
               </p>
             </div>
 
@@ -903,8 +1029,99 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
           <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-6 sm:p-8">
             <SkeletonBlock rows={4} />
           </div>
-        ) : !isToolsUnlocked ? (
-          <ToolsRegistrationGate activeTool={activeEntry} onRegistered={handleRegistered} />
+        ) : shouldShowGate ? (
+          <ToolsRegistrationGate
+            activeTool={activeEntry}
+            gateReason={gateReason}
+            onBackToPreview={
+              !isToolsUnlocked
+                ? () => {
+                    setGateOpenForPreview(false);
+                    setPendingPdfAfterAuth(null);
+                    setPendingToolAfterAuth(null);
+                    if (!isToolPreviewAvailable(activeTool)) {
+                      setActiveTool('quiz_visto');
+                    }
+                  }
+                : undefined
+            }
+            onRegistered={handleRegistered}
+          />
+        ) : !isToolsUnlocked && isPreviewToolActive ? (
+          <div className="space-y-6" data-testid="tools-live-preview-shell">
+            <VisaQuizComparatorTool
+              whatsapp={empresa.whatsapp}
+              onNavigate={onNavigate}
+              onRequestPdf={setPdfDossier}
+              sharedProfile={sharedProfile}
+              onUpdateProfile={handleUpdateSharedProfile}
+              onSelectTool={handleSelectTool}
+              isPreviewMode
+              answersOverride={quizAnswers}
+              onAnswersChange={setQuizAnswers}
+              onPreviewInteract={handlePreviewInteract}
+              onRequestUnlock={handleRequestUnlock}
+            />
+
+            {/* Quiet inline unlock strip — single clear gold primary action */}
+            <div
+              data-testid="tools-preview-unlock-strip"
+              className="rounded-2xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#070E1C] text-white p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+            >
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-semibold text-[#E5C77B] inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Mais 8 simuladores · Perfil sincronizado · Dossiês PDF',
+                    'es-CL': '8 simuladores más · Perfil sincronizado · Dossiers PDF',
+                    'en-US': '8 more simulators · Synced profile · PDF dossiers',
+                    'fr-FR': '8 simulateurs de plus · Profil synchronisé · PDF',
+                    'it-IT': 'Altri 8 simulatori · Profilo sincronizzato · PDF',
+                  })}
+                </p>
+                <p className="font-display text-lg font-bold text-white leading-snug text-balance">
+                  {pickLocale({
+                    'pt-BR': 'Salve suas respostas e libere gratuitamente as 9 ferramentas',
+                    'es-CL': 'Guarda tus respuestas y desbloquea gratis las 9 herramientas',
+                    'en-US': 'Save your answers and unlock all 9 tools for free',
+                    'fr-FR': 'Enregistrez vos réponses et débloquez gratuitement les 9 outils',
+                    'it-IT': 'Salva le tue risposte e sblocca gratis tutti i 9 strumenti',
+                  })}
+                </p>
+                <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+                  {pickLocale({
+                    'pt-BR':
+                      'Seu cadastro rápido destrava o Radar Anti-Rejeição, Checklist e Taxas, Mapa do Chile, Capital Total de Mudança, Comparador Salarial, Residência Fiscal e exportação de PDFs com sua simulação.',
+                    'es-CL':
+                      'Tu registro rápido habilita el Radar Anti-Rechazo, Checklist y Tasas, Mapa de Chile, Capital Total, Poder Adquisitivo, Residencia Fiscal y exportación de dossiers PDF.',
+                    'en-US':
+                      'Quick signup unlocks Risk Scanner, Checklist & Fees, Chile Map, Total Move Capital, Salary Power, Tax Residency, and branded PDF downloads.',
+                    'fr-FR':
+                      'L’inscription rapide débloque le Radar Anti-Rejet, la Checklist, la Carte du Chili, le Capital Total, le Pouvoir d’Achat, la Résidence Fiscale et les PDF.',
+                    'it-IT':
+                      'La registrazione rapida sblocca Radar Anti-Rifiuto, Checklist, Mappa del Cile, Capitale Totale, Potere d’Acquisto, Residenza Fiscale e PDF.',
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="tools-preview-unlock-btn"
+                onClick={() => handleRequestUnlock('unlock_all', 'quiz_visto')}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap shrink-0"
+              >
+                {pickLocale({
+                  'pt-BR': 'Liberar as 9 ferramentas',
+                  'es-CL': 'Desbloquear las 9 herramientas',
+                  'en-US': 'Unlock all 9 tools',
+                  'fr-FR': 'Débloquer les 9 outils',
+                  'it-IT': 'Sblocca i 9 strumenti',
+                })}
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
+
+            <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+          </div>
         ) : (
           <>
             {activeTool === 'quiz_visto' && (
@@ -915,6 +1132,8 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                 sharedProfile={sharedProfile}
                 onUpdateProfile={handleUpdateSharedProfile}
                 onSelectTool={handleSelectTool}
+                answersOverride={quizAnswers}
+                onAnswersChange={setQuizAnswers}
               />
             )}
             {activeTool === 'residencia_fiscal' && (
@@ -1088,7 +1307,14 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => onNavigate('/diagnostico')}
+              onClick={() => {
+                trackFunnelEvent('diagnostic_start', {
+                  tool_id: activeEntry.id,
+                  source_surface: 'ferramentas_bottom_cta',
+                  locale,
+                });
+                onNavigate('/diagnostico');
+              }}
               className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
               {pickLocale({
@@ -1104,6 +1330,13 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               href={waGeneral}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                trackFunnelEvent('whatsapp_cta_click', {
+                  tool_id: activeEntry.id,
+                  source_surface: 'ferramentas_bottom_cta',
+                  locale,
+                });
+              }}
               className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg text-sm font-semibold border border-[#D1D5DB] dark:border-[#2B3D5B] bg-[#F8FAFC] dark:bg-[#131D30] text-[#0B1628] dark:text-slate-100 hover:bg-[#F1F5F9] dark:hover:bg-[#1B2A44] transition-colors whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />

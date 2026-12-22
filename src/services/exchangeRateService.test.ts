@@ -89,13 +89,13 @@ test('revalueSimulationWithLiveRate automatically updates BRL cost when live CLP
   assert.equal(revalued.rateChanged, true);
 });
 
-test('fetchLiveClpBrlRate uses backend proxy first, falls back to direct public API, and caches results', async () => {
+test('fetchLiveClpBrlRate uses backend proxy only, preserves cached live rate on failure, and never calls external CORS hosts directly', async () => {
   resetExchangeRateCacheForTests();
-  let calls = 0;
+  const calledUrls: string[] = [];
 
   const mockFetchSuccess = (async (input: string | URL | Request) => {
-    calls += 1;
     const url = String(input);
+    calledUrls.push(url);
     if (url.startsWith('/api/exchange-rate/clp-brl')) {
       return new Response(
         JSON.stringify({
@@ -120,40 +120,43 @@ test('fetchLiveClpBrlRate uses backend proxy first, falls back to direct public 
   const first = await fetchLiveClpBrlRate({ fetchImpl: mockFetchSuccess });
   assert.equal(first.brlToClp, 177.8);
   assert.equal(first.isLive, true);
-  assert.equal(calls, 1);
+  assert.equal(calledUrls.length, 1);
 
   // Subsequent non-forced call hits cache without extra network call
   const second = await fetchLiveClpBrlRate({ fetchImpl: mockFetchSuccess });
   assert.equal(second.brlToClp, 177.8);
-  assert.equal(calls, 1);
+  assert.equal(calledUrls.length, 1);
 
-  // Simulate backend proxy failure -> seamless failover to public Open ER API
-  resetExchangeRateCacheForTests();
-  const mockFetchFailover = (async (input: string | URL | Request) => {
-    const url = String(input);
-    if (url.startsWith('/api/exchange-rate/clp-brl')) {
-      return new Response('Service Unavailable', { status: 503 });
-    }
-    if (url.includes('open.er-api.com')) {
-      return new Response(
-        JSON.stringify({
-          result: 'success',
-          time_last_update_utc: 'Fri, 10 Apr 2026 00:00:01 +0000',
-          rates: { CLP: 183.4, USD: 0.19 },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-    return new Response('{}', { status: 404 });
+  // Force refresh when backend returns 503 preserves previously cached live rate without calling external hosts
+  const mockFetchOutage = (async (input: string | URL | Request) => {
+    calledUrls.push(String(input));
+    return new Response('Service Unavailable', { status: 503 });
   }) as typeof fetch;
 
-  const failoverRes = await fetchLiveClpBrlRate({
+  const preserved = await fetchLiveClpBrlRate({
     forceRefresh: true,
-    fetchImpl: mockFetchFailover,
+    fetchImpl: mockFetchOutage,
   });
-  assert.equal(failoverRes.brlToClp, 183.4);
-  assert.equal(failoverRes.isLive, true);
-  assert.equal(failoverRes.provider, 'ExchangeRate API (Open ER)');
+  assert.equal(preserved.brlToClp, 177.8);
+  assert.equal(preserved.isLive, true);
+  assert.equal(
+    calledUrls.some((u) => u.includes('awesomeapi.com.br') || u.includes('open.er-api.com')),
+    false,
+  );
+
+  // With cold cache and backend outage, gracefully returns anchored fallback with zero external calls
+  resetExchangeRateCacheForTests();
+  const coldCalledUrls: string[] = [];
+  const coldFallback = await fetchLiveClpBrlRate({
+    forceRefresh: true,
+    fetchImpl: (async (input: string | URL | Request) => {
+      coldCalledUrls.push(String(input));
+      return new Response('Service Unavailable', { status: 503 });
+    }) as typeof fetch,
+  });
+  assert.equal(coldFallback.brlToClp, FALLBACK_BRL_TO_CLP);
+  assert.equal(coldFallback.isLive, false);
+  assert.deepEqual(coldCalledUrls, ['/api/exchange-rate/clp-brl?refresh=1']);
 });
 
 test('sanitizeLiveClpBrlRate guards corrupted payloads gracefully', () => {

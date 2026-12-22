@@ -359,15 +359,15 @@ async function fetchJsonSafe<T>(
 export interface FetchLiveRateOptions {
   forceRefresh?: boolean;
   fetchImpl?: typeof fetch;
-  /** Opcionalmente desabilita fallback direto no cliente para API pública (padrão: true) */
+  /** Mantido por compatibilidade; o cliente sempre consulta apenas o proxy backend para evitar erros de CORS no navegador. */
   allowDirectPublicFallback?: boolean;
 }
 
 /**
  * Busca em tempo real os indicadores Chile–Brasil (CLP/BRL, UF Oficial, UTM, USD, EUR, IPC, TPM, IMM).
- * 1º tenta o proxy backend `/api/exchange-rate/clp-brl` (Banco Central Mindicador.cl + DolarAPI + AwesomeAPI + Open ER);
- * 2º em caso de falha do proxy local, faz failover direto para API pública CORS-friendly (`open.er-api.com` / `awesomeapi`);
- * 3º garante fallback seguro se o dispositivo estiver offline.
+ * 1º consulta o proxy backend `/api/exchange-rate/clp-brl` (Banco Central Mindicador.cl + DolarAPI + AwesomeAPI + Open ER);
+ * 2º em caso de indisponibilidade temporária do proxy, reaproveita o último câmbio ao vivo em cache;
+ * 3º garante fallback seguro de referência quando offline, sem disparar chamadas CORS diretas no navegador.
  */
 export async function fetchLiveClpBrlRate(
   options: FetchLiveRateOptions | boolean = false,
@@ -376,7 +376,6 @@ export async function fetchLiveClpBrlRate(
     typeof options === 'boolean' ? { forceRefresh: options } : options;
   const forceRefresh = Boolean(opts.forceRefresh);
   const fetchImpl = opts.fetchImpl || (typeof fetch !== 'undefined' ? fetch : undefined);
-  const allowDirectFallback = opts.allowDirectPublicFallback !== false;
 
   const now = Date.now();
   if (!forceRefresh && cachedRate && now - cachedRate.fetchedAtMs < CLIENT_CACHE_TTL_MS) {
@@ -392,7 +391,7 @@ export async function fetchLiveClpBrlRate(
   }
 
   const runFetch = async (): Promise<LiveClpBrlRate> => {
-    // 1. Primary: server-side multi-provider aggregator endpoint
+    // 1. Server-side multi-provider aggregator endpoint (zero browser CORS errors)
     const endpoint = forceRefresh
       ? '/api/exchange-rate/clp-brl?refresh=1'
       : '/api/exchange-rate/clp-brl';
@@ -404,45 +403,12 @@ export async function fetchLiveClpBrlRate(
       return sanitized;
     }
 
-    // 2. Direct public API failover (CORS-enabled reliable public sources)
-    if (allowDirectFallback) {
-      const openErJson = await fetchJsonSafe<{
-        result?: string;
-        time_last_update_utc?: string;
-        rates?: Record<string, number>;
-      }>(fetchImpl, 'https://open.er-api.com/v6/latest/BRL', 5000);
-      const parsedOpenEr = parseOpenErApiClpBrl(openErJson);
-      if (parsedOpenEr) {
-        const sanitized = sanitizeLiveClpBrlRate({
-          ...(cachedRate?.data || FALLBACK_LIVE_CLP_BRL_RATE),
-          ...parsedOpenEr,
-        });
-        cachedRate = { data: sanitized, fetchedAtMs: Date.now() };
-        notifyListeners(sanitized);
-        return sanitized;
-      }
-
-      const awesomeJson = await fetchJsonSafe<{
-        BRLCLP?: { bid?: string; ask?: string; pctChange?: string; create_date?: string };
-        USDBRL?: { bid?: string };
-        EURBRL?: { bid?: string };
-      }>(fetchImpl, 'https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL,EUR-BRL', 4500);
-      const parsedAwesome = parseAwesomeApiClpBrl(awesomeJson);
-      if (parsedAwesome) {
-        const sanitized = sanitizeLiveClpBrlRate({
-          ...(cachedRate?.data || FALLBACK_LIVE_CLP_BRL_RATE),
-          ...parsedAwesome,
-        });
-        cachedRate = { data: sanitized, fetchedAtMs: Date.now() };
-        notifyListeners(sanitized);
-        return sanitized;
-      }
-    }
-
-    // 3. Backend returned non-live fallback or previous live cache exists
+    // 2. Preserve last live rate cached in memory if backend is temporarily unreachable
     if (cachedRate?.data.isLive) {
       return cachedRate.data;
     }
+
+    // 3. Use backend reference payload if present, otherwise anchored safe fallback
     if (backendJson && typeof backendJson.brlToClp === 'number') {
       const sanitized = sanitizeLiveClpBrlRate(backendJson);
       cachedRate = { data: sanitized, fetchedAtMs: Date.now() };

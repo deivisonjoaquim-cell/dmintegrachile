@@ -15,6 +15,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
 import type { ExtendedToolId, LeadMagnetDossierPayload } from '../../utils/breakthroughToolsEngine';
 import { formatBrl, formatClpCompact } from '../../utils/chileCostOfLiving';
+import { trackFunnelEvent } from '../../utils/analyticsTracker';
 import { buildWhatsAppUrl } from '../../utils/formatters';
 import {
   evaluateVisaQuizComparison,
@@ -32,14 +33,59 @@ interface VisaQuizComparatorToolProps {
   sharedProfile?: ToolsSharedProfile;
   onUpdateProfile?: (patch: Partial<ToolsSharedProfile>) => void;
   onSelectTool?: (toolId: ExtendedToolId) => void;
+  isPreviewMode?: boolean;
+  answersOverride?: VisaQuizAnswers;
+  onAnswersChange?: (next: VisaQuizAnswers) => void;
+  onPreviewInteract?: (step: string) => void;
+  onRequestUnlock?: (
+    reason: 'pdf' | 'tool',
+    targetTool?: ExtendedToolId,
+    pdfPayload?: LeadMagnetDossierPayload,
+  ) => void;
 }
 
-const GOAL_OPTIONS: Array<{ id: VisaQuizAnswers['mainGoal']; label: string; sub: string }> = [
-  { id: 'morar_trabalhar', label: 'Morar e trabalhar no Chile', sub: 'Mercado local ou atuação autônoma' },
-  { id: 'trabalho_remoto', label: 'Trabalhar remoto (R$ / USD)', sub: 'Renda externa ou prestação de serviços' },
-  { id: 'aposentadoria_renda', label: 'Viver de renda / aposentadoria', sub: 'Renda passiva ou benefício do INSS' },
-  { id: 'empreender', label: 'Empreender / abrir empresa', sub: 'Empresa no Chile (SpA, SII ou consultoria)' },
-  { id: 'estudar', label: 'Estudar (graduação / pós)', sub: 'Universidade ou curso reconhecido pelo MINEDUC' },
+const GOAL_OPTIONS: Array<{
+  id: VisaQuizAnswers['mainGoal'];
+  label: string;
+  labelEs: string;
+  sub: string;
+  subEs: string;
+}> = [
+  {
+    id: 'morar_trabalhar',
+    label: 'Morar e trabalhar no Chile',
+    labelEs: 'Vivir y trabajar en Chile',
+    sub: 'Mercado local ou atuação autônoma',
+    subEs: 'Mercado local o trabajo independiente',
+  },
+  {
+    id: 'trabalho_remoto',
+    label: 'Trabalhar remoto (R$ / USD)',
+    labelEs: 'Trabajar remoto (BRL / USD)',
+    sub: 'Renda externa ou prestação de serviços',
+    subEs: 'Ingresos del exterior o servicios remotos',
+  },
+  {
+    id: 'aposentadoria_renda',
+    label: 'Viver de renda / aposentadoria',
+    labelEs: 'Vivir de rentas / jubilación',
+    sub: 'Renda passiva ou benefício do INSS',
+    subEs: 'Ingresos pasivos o pensión',
+  },
+  {
+    id: 'empreender',
+    label: 'Empreender / abrir empresa',
+    labelEs: 'Emprender / abrir empresa',
+    sub: 'Empresa no Chile (SpA, SII ou consultoria)',
+    subEs: 'Sociedad en Chile (SpA, SII o consultoría)',
+  },
+  {
+    id: 'estudar',
+    label: 'Estudar (graduação / pós)',
+    labelEs: 'Estudiar (pregrado / posgrado)',
+    sub: 'Universidade ou curso reconhecido pelo MINEDUC',
+    subEs: 'Universidad o curso reconocido por MINEDUC',
+  },
 ];
 
 export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
@@ -49,11 +95,16 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
   sharedProfile,
   onUpdateProfile,
   onSelectTool,
+  isPreviewMode = false,
+  answersOverride,
+  onAnswersChange,
+  onPreviewInteract,
+  onRequestUnlock,
 }) => {
-  const { isEsCL } = useLanguage();
+  const { locale, isEsCL } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
-  const [answers, setAnswers] = useState<VisaQuizAnswers>(() => ({
+  const [internalAnswers, setInternalAnswers] = useState<VisaQuizAnswers>(() => ({
     isMercosulCitizen: true,
     mainGoal: 'morar_trabalhar',
     hasChileJobOffer: false,
@@ -63,14 +114,31 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
     hasChileanFamilyTie: false,
   }));
 
+  const answers = answersOverride ?? internalAnswers;
+
+  const updateAnswers = (
+    updater: (prev: VisaQuizAnswers) => VisaQuizAnswers,
+    interactionStep?: string,
+  ) => {
+    const next = updater(answers);
+    if (onAnswersChange) {
+      onAnswersChange(next);
+    } else {
+      setInternalAnswers(next);
+    }
+    if (isPreviewMode && interactionStep) {
+      onPreviewInteract?.(interactionStep);
+    }
+  };
+
   useEffect(() => {
-    if (!sharedProfile) return;
-    setAnswers((prev) => ({
+    if (!sharedProfile || isPreviewMode || answersOverride) return;
+    setInternalAnswers((prev) => ({
       ...prev,
       monthlyPassiveOrRemoteBrl: sharedProfile.monthlyIncomeBrl,
       bringingFamily: sharedProfile.adults > 1 || sharedProfile.dependents > 0,
     }));
-  }, [sharedProfile]);
+  }, [sharedProfile, isPreviewMode, answersOverride]);
 
   const comparison = useMemo(
     () =>
@@ -88,6 +156,14 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
       answers.hasChileanFamilyTie && answers.currentLocation === 'chile_turista'
         ? 'familia'
         : mapQuizRouteToPlannerRoute(topChoice.id);
+    if (isPreviewMode && onRequestUnlock) {
+      onUpdateProfile?.({
+        route: mappedRoute,
+        monthlyIncomeBrl: answers.monthlyPassiveOrRemoteBrl,
+      });
+      onRequestUnlock('tool', targetTool);
+      return;
+    }
     onUpdateProfile?.({
       route: mappedRoute,
       monthlyIncomeBrl: answers.monthlyPassiveOrRemoteBrl,
@@ -96,7 +172,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
   };
 
   const handleDownloadPdf = () => {
-    onRequestPdf({
+    const payload: LeadMagnetDossierPayload = {
       toolId: 'quiz_visto',
       toolTitle: 'Comparador Estratégico de Vistos Chile (Quiz 45s)',
       headline: `Rota #1 recomendada: ${topChoice.name} (${topChoice.fitScore}% de aderência)`,
@@ -130,7 +206,14 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
       whatsappSummary: `Olá! Fiz o Quiz Comparador de Vistos (45s) e o resultado #1 foi ${topChoice.name} (${topChoice.fitScore}%). Gostaria de validar minha estratégia com a D&M Integra Chile.`,
       exchangeRateBrlClp: rate.brlToClp,
       ufRateClp: rate.ufClp,
-    });
+    };
+
+    if (isPreviewMode && onRequestUnlock) {
+      onRequestUnlock('pdf', 'quiz_visto', payload);
+      return;
+    }
+
+    onRequestPdf(payload);
   };
 
   return (
@@ -146,17 +229,19 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
             {isEsCL ? '01. Quiz Rápido · 45 Segundos' : '01. Quiz Rápido · 45 Segundos'}
           </p>
           <h2 className="font-display text-xl font-bold text-[#0B1628] dark:text-white">
-            Qual visto combina melhor com o seu perfil?
+            {isEsCL ? '¿Qué visa se adapta mejor a tu perfil?' : 'Qual visto combina melhor com o seu perfil?'}
           </h2>
           <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-            Compare 5 subcategorias da Ley Nº 21.325 com estimativa de referência (taxa de reciprocidade brasileira de US$ 90/adulto; menores de 18 isentos).
+            {isEsCL
+              ? 'Compara 5 subcategorías de la Ley Nº 21.325 con estimación de referencia (reciprocidad brasileña de US$ 90/adulto; menores exentos).'
+              : 'Compare 5 subcategorias da Ley Nº 21.325 com estimativa de referência (taxa de reciprocidade brasileira de US$ 90/adulto; menores de 18 isentos).'}
           </p>
         </div>
 
         {/* 1. Objetivo */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-[#0B1628] dark:text-slate-100 block">
-            1. Qual seu principal objetivo no Chile?
+            {isEsCL ? '1. ¿Cuál es tu principal objetivo en Chile?' : '1. Qual seu principal objetivo no Chile?'}
           </label>
           <div className="grid grid-cols-1 gap-2">
             {GOAL_OPTIONS.map((opt) => {
@@ -165,8 +250,9 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                 <button
                   key={opt.id}
                   type="button"
+                  data-testid={`quiz-goal-${opt.id}`}
                   onClick={() => {
-                    setAnswers((prev) => ({ ...prev, mainGoal: opt.id }));
+                    updateAnswers((prev) => ({ ...prev, mainGoal: opt.id }), 'main_goal');
                     if (opt.id === 'estudar') onUpdateProfile?.({ route: 'estudante' });
                     else if (opt.id === 'aposentadoria_renda') onUpdateProfile?.({ route: 'renda' });
                     else if (opt.id === 'trabalho_remoto') onUpdateProfile?.({ route: 'mercosul' });
@@ -177,8 +263,10 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                       : 'border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#0B1220] text-[#334155] dark:text-slate-300 hover:border-[#94A3B8]'
                   }`}
                 >
-                  <p className="text-xs font-bold">{opt.label}</p>
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">{opt.sub}</p>
+                  <p className="text-xs font-bold">{isEsCL ? opt.labelEs : opt.label}</p>
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                    {isEsCL ? opt.subEs : opt.sub}
+                  </p>
                 </button>
               );
             })}
@@ -199,14 +287,16 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                 <button
                   key={opt.label}
                   type="button"
-                  onClick={() => setAnswers((p) => ({ ...p, isMercosulCitizen: opt.val }))}
+                  onClick={() =>
+                    updateAnswers((p) => ({ ...p, isMercosulCitizen: opt.val }), 'citizenship')
+                  }
                   className={`py-2 rounded-lg text-xs font-semibold border transition-colors ${
                     answers.isMercosulCitizen === opt.val
                       ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-transparent'
                       : 'border-[#E5E7EB] dark:border-[#1E2E47] text-[#475569] dark:text-slate-300'
                   }`}
                 >
-                  {opt.label}
+                  {isEsCL ? (opt.val ? 'Sí' : 'Otra') : opt.label}
                 </button>
               ))}
             </div>
@@ -214,17 +304,19 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
 
           <div className="space-y-1.5">
             <span className="text-xs font-semibold text-[#0B1628] dark:text-slate-100 block">
-              3. Onde você está hoje?
+              {isEsCL ? '3. ¿Dónde estás hoy?' : '3. Onde você está hoje?'}
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { label: 'No Brasil', val: 'brasil' as const },
-                { label: 'No Chile', val: 'chile_turista' as const },
+                { label: isEsCL ? 'En Brasil' : 'No Brasil', val: 'brasil' as const },
+                { label: isEsCL ? 'En Chile' : 'No Chile', val: 'chile_turista' as const },
               ].map((opt) => (
                 <button
                   key={opt.val}
                   type="button"
-                  onClick={() => setAnswers((p) => ({ ...p, currentLocation: opt.val }))}
+                  onClick={() =>
+                    updateAnswers((p) => ({ ...p, currentLocation: opt.val }), 'location')
+                  }
                   className={`py-2 rounded-lg text-xs font-semibold border transition-colors ${
                     answers.currentLocation === opt.val
                       ? 'bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] border-transparent'
@@ -247,13 +339,13 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                 checked={answers.hasChileJobOffer}
                 onChange={(e) => {
                   const checked = e.target.checked;
-                  setAnswers((p) => ({ ...p, hasChileJobOffer: checked }));
+                  updateAnswers((p) => ({ ...p, hasChileJobOffer: checked }), 'job_offer');
                   if (checked) onUpdateProfile?.({ route: 'trabalho' });
                 }}
                 className="rounded accent-[#0F3D91]"
               />
               <span className="text-xs font-medium text-[#0B1628] dark:text-slate-200">
-                Tenho proposta de emprego no Chile
+                {isEsCL ? 'Tengo oferta laboral en Chile' : 'Tenho proposta de emprego no Chile'}
               </span>
             </label>
             <label className="flex items-center gap-2.5 p-3 rounded-xl border border-[#E5E7EB] dark:border-[#1E2E47] bg-[#FAFBFD] dark:bg-[#0B1220] cursor-pointer">
@@ -262,14 +354,14 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                 checked={answers.bringingFamily}
                 onChange={(e) => {
                   const checked = e.target.checked;
-                  setAnswers((p) => ({ ...p, bringingFamily: checked }));
+                  updateAnswers((p) => ({ ...p, bringingFamily: checked }), 'family');
                   onUpdateProfile?.({ household: checked ? 'familia' : 'solo' });
                 }}
                 className="rounded accent-[#0F3D91]"
               />
               <span className="text-xs font-medium text-[#0B1628] dark:text-slate-200 inline-flex items-center gap-1">
                 <Users className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C77B]" />
-                Vou com cônjuge / filhos
+                {isEsCL ? 'Viajo con pareja / hijos' : 'Vou com cônjuge / filhos'}
               </span>
             </label>
           </div>
@@ -281,15 +373,19 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               checked={Boolean(answers.hasChileanFamilyTie)}
               onChange={(e) => {
                 const checked = e.target.checked;
-                setAnswers((p) => ({ ...p, hasChileanFamilyTie: checked }));
+                updateAnswers((p) => ({ ...p, hasChileanFamilyTie: checked }), 'family_tie');
                 if (checked) onUpdateProfile?.({ route: 'familia' });
               }}
               className="mt-0.5 rounded accent-[#0F3D91]"
             />
             <span className="text-xs font-medium text-[#0B1628] dark:text-slate-200 leading-snug">
-              Tenho vínculo familiar direto com chileno(a) ou residente definitivo
+              {isEsCL
+                ? 'Tengo vínculo familiar directo con chileno(a) o residente definitivo'
+                : 'Tenho vínculo familiar direto com chileno(a) ou residente definitivo'}
               <span className="block text-[11px] font-normal text-[#64748B] dark:text-slate-400 mt-0.5">
-                Exceção do Art. 69 da Ley Nº 21.325 (permite solicitar de dentro do Chile)
+                {isEsCL
+                  ? 'Excepción Art. 69 Ley Nº 21.325 (permite solicitar dentro de Chile)'
+                  : 'Exceção do Art. 69 da Ley Nº 21.325 (permite solicitar de dentro do Chile)'}
               </span>
             </span>
           </label>
@@ -299,10 +395,10 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[#0B1628] dark:text-slate-100">
-              5. Renda mensal remota ou passiva (R$)
+              {isEsCL ? '5. Ingreso mensual remoto o pasivo (BRL)' : '5. Renda mensal remota ou passiva (R$)'}
             </span>
             <span className="font-mono font-bold text-[#0F3D91] dark:text-[#E5C77B] tabular-nums">
-              {formatBrl(answers.monthlyPassiveOrRemoteBrl)}/mês
+              {formatBrl(answers.monthlyPassiveOrRemoteBrl)}/{isEsCL ? 'mes' : 'mês'}
             </span>
           </div>
           <input
@@ -313,7 +409,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
             value={answers.monthlyPassiveOrRemoteBrl}
             onChange={(e) => {
               const val = Number(e.target.value);
-              setAnswers((p) => ({ ...p, monthlyPassiveOrRemoteBrl: val }));
+              updateAnswers((p) => ({ ...p, monthlyPassiveOrRemoteBrl: val }), 'income_slider');
               onUpdateProfile?.({ monthlyIncomeBrl: val });
             }}
             className="w-full accent-[#0F3D91] dark:accent-[#E5C77B]"
@@ -380,7 +476,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              Baixar Comparativo PDF
+              {isEsCL ? 'Descargar Comparativo PDF' : 'Baixar Comparativo PDF'}
             </button>
             {onSelectTool && (
               <>
@@ -390,7 +486,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-xs font-semibold text-white bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 transition-colors whitespace-nowrap"
                 >
                   <FileCheck2 className="w-3.5 h-3.5 text-[#E5C77B]" />
-                  Ver Checklist desta Rota
+                  {isEsCL ? 'Ver Checklist de esta Ruta' : 'Ver Checklist desta Rota'}
                 </button>
                 <button
                   type="button"
@@ -398,7 +494,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-xs font-semibold text-white bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 transition-colors whitespace-nowrap"
                 >
                   <ShieldAlert className="w-3.5 h-3.5 text-[#E5C77B]" />
-                  Auditar Riscos
+                  {isEsCL ? 'Auditar Riesgos' : 'Auditar Riscos'}
                 </button>
               </>
             )}
@@ -409,6 +505,13 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               )}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => {
+                trackFunnelEvent('whatsapp_cta_click', {
+                  tool_id: 'quiz_visto',
+                  source_surface: isPreviewMode ? 'quiz_preview' : 'quiz_unlocked',
+                  locale,
+                });
+              }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#60A5FA] hover:text-white ml-auto whitespace-nowrap"
             >
               <MessageCircle className="w-3.5 h-3.5" />

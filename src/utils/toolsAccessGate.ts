@@ -4,6 +4,16 @@ import type { ExtendedToolId } from './breakthroughToolsEngine';
 
 export const TOOLS_ACCESS_STORAGE_KEY = 'dm_tools_registered_profile_v1';
 
+/**
+ * Tools available for interactive live preview before free registration.
+ * All remaining tools, synced cross-tool persistence, and PDF export require quick signup.
+ */
+export const PREVIEW_FREE_TOOL_IDS: readonly ExtendedToolId[] = ['quiz_visto'];
+
+export function isToolPreviewAvailable(toolId: ExtendedToolId): boolean {
+  return PREVIEW_FREE_TOOL_IDS.includes(toolId);
+}
+
 export interface ToolRegisteredProfile {
   nome: string;
   email: string;

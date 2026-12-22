@@ -9,9 +9,11 @@ import {
   isValidGa4MeasurementId,
   normalizeGa4MeasurementId,
   resolveGa4MeasurementId,
+  sanitizeFunnelEventParams,
   sanitizePathForAnalytics,
   sanitizeReferrerForAnalytics,
   shouldRespectPrivacyOptOut,
+  trackFunnelEvent,
   trackSpaPageView,
 } from './analyticsTracker';
 
@@ -311,6 +313,90 @@ describe('analyticsTracker', () => {
       assert.equal(env.dataLayer.length, 0);
     } finally {
       env.restore();
+    }
+  });
+
+  it('sanitizes funnel event parameters strictly and strips PII or non-allowlisted fields', () => {
+    const clean = sanitizeFunnelEventParams({
+      tool_id: 'quiz_visto',
+      source_surface: 'ferramentas_preview',
+      locale: 'pt-BR',
+      auth_method: 'google',
+      step: 2,
+      email: 'cliente@dominio.com',
+      nome: 'João Silva',
+      whatsapp: '+5511999998888',
+    });
+
+    assert.deepEqual(clean, {
+      tool_id: 'quiz_visto',
+      source_surface: 'ferramentas_preview',
+      locale: 'pt-BR',
+      auth_method: 'google',
+      step: 2,
+    });
+
+    const piiStrings = sanitizeFunnelEventParams({
+      tool_id: 'user@email.com',
+      source_surface: '+55 (11) 99999-8888',
+      locale: 'es-CL',
+      auth_method: 'magic_link',
+      step: 150,
+    });
+
+    assert.deepEqual(piiStrings, {
+      locale: 'es-CL',
+    });
+  });
+
+  it('dispatches non-PII funnel events as Arguments objects and respects DNT/GPC opt-out', () => {
+    const env = installMockBrowserEnv({
+      origin: 'https://dmintegrachile.vercel.app',
+    });
+
+    try {
+      const dispatched = trackFunnelEvent(
+        'tool_preview_interact',
+        {
+          tool_id: 'quiz_visto',
+          source_surface: 'ferramentas_preview',
+          locale: 'es-CL',
+          step: 'main_goal',
+          email: 'secret@example.com',
+        },
+        DEFAULT_GA4_MEASUREMENT_ID,
+      );
+
+      assert.deepEqual(dispatched, {
+        tool_id: 'quiz_visto',
+        source_surface: 'ferramentas_preview',
+        locale: 'es-CL',
+        step: 'main_goal',
+        send_to: 'G-7BBF8CDZMS',
+      });
+
+      const eventCalls = env.dataLayer
+        .map(asDataLayerTuple)
+        .filter((entry) => entry[0] === 'event' && entry[1] === 'tool_preview_interact');
+      assert.equal(eventCalls.length, 1);
+      assert.deepEqual(eventCalls[0][2], dispatched);
+    } finally {
+      env.restore();
+    }
+
+    __resetAnalyticsTrackerForTests();
+    const optOutEnv = installMockBrowserEnv({ doNotTrack: '1' });
+    try {
+      const skipped = trackFunnelEvent(
+        'whatsapp_cta_click',
+        { source_surface: 'hero', locale: 'pt-BR' },
+        DEFAULT_GA4_MEASUREMENT_ID,
+      );
+      assert.equal(skipped, null);
+      assert.equal(optOutEnv.dataLayer.length, 0);
+      assert.equal(optOutEnv.appendedScripts.length, 0);
+    } finally {
+      optOutEnv.restore();
     }
   });
 });
