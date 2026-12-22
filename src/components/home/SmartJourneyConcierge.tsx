@@ -18,8 +18,11 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
   whatsapp,
   onNavigate,
 }) => {
-  const { locale } = useLanguage();
+  const { locale, pickLocale } = useLanguage();
   const isEs = locale === 'es-CL';
+  const isEn = locale === 'en-US';
+  const tx = (pt: string, es: string, en: string) =>
+    pickLocale({ 'pt-BR': pt, 'es-CL': es, 'en-US': en, 'fr-FR': en, 'it-IT': en });
 
   const [persona, setPersona] = useState<VisitorPersonaId>('mudar_chile');
   const [focus, setFocus] = useState<VisitorFocusId>('escolher_visto');
@@ -31,12 +34,19 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
         { id: 'empresa_parceira', label: 'Soy empresa (Aliado)' },
         { id: 'ja_cliente', label: 'Ya soy cliente D&M' },
       ]
-    : [
-        { id: 'mudar_chile', label: 'Quero me mudar para o Chile' },
-        { id: 'ja_no_chile', label: 'Já estou no Chile' },
-        { id: 'empresa_parceira', label: 'Sou empresa (Parceiro)' },
-        { id: 'ja_cliente', label: 'Já sou cliente D&M' },
-      ];
+    : isEn
+      ? [
+          { id: 'mudar_chile', label: 'I want to move to Chile' },
+          { id: 'ja_no_chile', label: 'I am already in Chile' },
+          { id: 'empresa_parceira', label: 'I am a company (Partner)' },
+          { id: 'ja_cliente', label: 'I am a D&M client' },
+        ]
+      : [
+          { id: 'mudar_chile', label: 'Quero me mudar para o Chile' },
+          { id: 'ja_no_chile', label: 'Já estou no Chile' },
+          { id: 'empresa_parceira', label: 'Sou empresa (Parceiro)' },
+          { id: 'ja_cliente', label: 'Já sou cliente D&M' },
+        ];
 
   const focusOptions = useMemo(() => getFocusOptionsForPersona(persona, locale), [persona, locale]);
 
@@ -68,23 +78,39 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
                 <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{isEs ? 'Asistente de inicio rápido' : 'Guia inteligente · Por onde começar?'}</span>
+                <span>
+                  {tx(
+                    'Guia inteligente · Por onde começar?',
+                    'Asistente de inicio rápido',
+                    'Quick-start guide · Where to begin?',
+                  )}
+                </span>
               </div>
               <h2
                 id="smart-concierge-heading"
                 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white text-balance"
               >
-                {isEs
-                  ? 'Cuéntanos tu momento y te llevamos directo al paso correcto'
-                  : 'Escolha seu momento e vá direto para o melhor próximo passo'}
+                {tx(
+                  'Escolha seu momento e vá direto para o melhor próximo passo',
+                  'Cuéntanos tu momento y te llevamos directo al paso correcto',
+                  'Pick your current stage and go straight to the right next step',
+                )}
               </h2>
             </div>
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#4B5563] dark:text-slate-400">
-                {isEs ? '1. ¿Cuál es tu perfil hoy?' : '1. Qual é o seu perfil hoje?'}
+                {tx(
+                  '1. Qual é o seu perfil hoje?',
+                  '1. ¿Cuál es tu perfil hoy?',
+                  '1. What describes your situation today?',
+                )}
               </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={isEs ? 'Perfil del visitante' : 'Perfil do visitante'}>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label={tx('Perfil do visitante', 'Perfil del visitante', 'Visitor profile')}
+              >
                 {personas.map((item) => {
                   const active = persona === item.id;
                   return (
@@ -108,9 +134,17 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
 
             <div className="space-y-2">
               <p className="text-xs font-semibold text-[#4B5563] dark:text-slate-400">
-                {isEs ? '2. ¿Qué necesitas resolver primero?' : '2. O que você precisa resolver agora?'}
+                {tx(
+                  '2. O que você precisa resolver agora?',
+                  '2. ¿Qué necesitas resolver primero?',
+                  '2. What do you need to solve first?',
+                )}
               </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={isEs ? 'Objetivo principal' : 'Objetivo principal'}>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-label={tx('Objetivo principal', 'Objetivo principal', 'Primary goal')}
+              >
                 {focusOptions.map((item) => {
                   const active = activeFocus === item.id;
                   return (
@@ -138,7 +172,7 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                 <span className="font-mono font-semibold text-[#E5C77B]">
-                  {isEs ? 'Recomendación inmediata' : 'Caminho recomendado'}
+                  {tx('Caminho recomendado', 'Recomendación inmediata', 'Recommended path')}
                 </span>
                 <span className="font-mono tabular-nums">{recommendation.estimatedTime}</span>
               </div>
@@ -167,7 +201,7 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200 hover:text-[#E5C77B] transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-[#E5C77B]" />
-                  {isEs ? 'Hablar por WhatsApp' : 'Falar no WhatsApp'}
+                  {tx('Falar no WhatsApp', 'Hablar por WhatsApp', 'Chat on WhatsApp')}
                 </a>
               </div>
             </div>
@@ -176,20 +210,20 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
 
         {/* Índice Rápido da Página Inicial (não-sticky, 1 clique até cada seção) */}
         <nav
-          aria-label={isEs ? 'Navegación rápida de la página' : 'Navegação rápida da página'}
+          aria-label={tx('Navegação rápida da página', 'Navegación rápida de la página', 'Quick page navigation')}
           className="mt-8 pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs"
         >
           <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#64748B] dark:text-slate-400 shrink-0">
-            {isEs ? 'Ir directo a:' : 'Ir direto para:'}
+            {tx('Ir direto para:', 'Ir directo a:', 'Jump to:')}
           </span>
           {[
-            { id: 'sec-servicos', pt: 'Serviços & Planos', es: 'Servicios y Planes' },
-            { id: 'sec-ferramentas', pt: 'Câmbio & Ferramentas', es: 'Cambio y Herramientas' },
-            { id: 'sec-como-funciona', pt: 'Como Funciona', es: 'Cómo Funciona' },
-            { id: 'sec-quem-somos', pt: 'Quem Somos', es: 'Quiénes Somos' },
-            { id: 'sec-parceiros', pt: 'Parceiros', es: 'Aliados' },
-            { id: 'guias-em-video', pt: 'Vídeos', es: 'Videos' },
-            { id: 'sec-faq', pt: 'Dúvidas & IA', es: 'Dudas e IA' },
+            { id: 'sec-servicos', pt: 'Serviços & Planos', es: 'Servicios y Planes', en: 'Services & Plans' },
+            { id: 'sec-ferramentas', pt: 'Câmbio & Ferramentas', es: 'Cambio y Herramientas', en: 'FX & Tools' },
+            { id: 'sec-como-funciona', pt: 'Como Funciona', es: 'Cómo Funciona', en: 'How It Works' },
+            { id: 'sec-quem-somos', pt: 'Quem Somos', es: 'Quiénes Somos', en: 'About Us' },
+            { id: 'sec-parceiros', pt: 'Parceiros', es: 'Aliados', en: 'Partners' },
+            { id: 'guias-em-video', pt: 'Vídeos', es: 'Videos', en: 'Videos' },
+            { id: 'sec-faq', pt: 'Dúvidas & IA', es: 'Dudas e IA', en: 'FAQ & Legal Guide' },
           ].map((anchor) => (
             <button
               key={anchor.id}
@@ -202,7 +236,7 @@ export const SmartJourneyConcierge: React.FC<SmartJourneyConciergeProps> = ({
               }}
               className="font-medium text-[#475569] dark:text-slate-300 hover:text-[#0F3D91] dark:hover:text-[#E5C77B] transition-colors whitespace-nowrap"
             >
-              {isEs ? anchor.es : anchor.pt}
+              {tx(anchor.pt, anchor.es, anchor.en)}
             </button>
           ))}
         </nav>

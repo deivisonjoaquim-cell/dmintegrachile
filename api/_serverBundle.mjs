@@ -2,10 +2,10 @@
 import "dotenv/config";
 import express from "express";
 import crypto5 from "node:crypto";
-import fs9 from "node:fs";
+import fs10 from "node:fs";
 import http from "node:http";
 import os2 from "node:os";
-import path9 from "node:path";
+import path10 from "node:path";
 import zlib from "node:zlib";
 import multer from "multer";
 
@@ -3520,9 +3520,764 @@ Verifique se existem atualiza\xE7\xF5es normativas recentes, resolu\xE7\xF5es ex
   };
 }
 
-// server/firebaseServerConfig.ts
+// server/routes/publicIndicatorsRouter.ts
+import { Router } from "express";
+
+// server/economicIndicatorsService.ts
+var CHILE_IMM_2026_CLP = 539e3;
+var BRASIL_SALARIO_MINIMO_2026_BRL = 1621;
+var FALLBACK_CHILE_INDICATORS = {
+  brlToClp: 180.05,
+  clpToBrl: Number((1 / 180.05).toFixed(6)),
+  clp1000ToBrl: Number((1e3 / 180.05).toFixed(2)),
+  ufClp: 41534,
+  utmClp: 72802,
+  usdClp: 1023,
+  usdBrl: 5.76,
+  eurClp: 1111,
+  eurBrl: 6.2,
+  ipcPct: -0.2,
+  tpmPct: 4.5,
+  immClp: CHILE_IMM_2026_CLP,
+  salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
+  changePct: null,
+  provider: "Refer\xEAncia base dez/2026",
+  isLive: false,
+  sources: ["Refer\xEAncia base dez/2026"],
+  marketDate: null,
+  ufDate: null,
+  utmDate: null
+};
+var chileIndicatorsCache = null;
+var lastForcedIndicatorRefreshMs = 0;
+var INDICATORS_CACHE_TTL_MS = 10 * 60 * 1e3;
+var INDICATORS_REFRESH_COOLDOWN_MS = 15 * 1e3;
+function isValidNumberInRange(val, min, max) {
+  return typeof val === "number" && Number.isFinite(val) && val >= min && val <= max;
+}
+function parseNumericStringInRange(val, min, max) {
+  const num = typeof val === "number" ? val : typeof val === "string" ? Number(val.replace(",", ".").trim()) : NaN;
+  return isValidNumberInRange(num, min, max) ? num : null;
+}
+async function fetchJsonWithTimeout(url, fetchImpl, timeoutMs = 4500) {
+  try {
+    const resp = await fetchImpl(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
+  }
+}
+function pickMidQuote(item, min, max) {
+  if (!item) return null;
+  const compra = isValidNumberInRange(item.compra, min, max) ? item.compra : null;
+  const venta = isValidNumberInRange(item.venta, min, max) ? item.venta : null;
+  if (compra !== null && venta !== null) return (compra + venta) / 2;
+  return venta ?? compra ?? (isValidNumberInRange(item.ultimoCierre, min, max) ? item.ultimoCierre : null);
+}
+async function loadLiveChileEconomicIndicators(fetchImpl = fetch) {
+  const [mindicadorFeed, dolarAllFeed, awesomeFeed, brlFeed] = await Promise.all([
+    fetchJsonWithTimeout("https://mindicador.cl/api", fetchImpl, 4500),
+    fetchJsonWithTimeout(
+      "https://cl.dolarapi.com/v1/cotizaciones",
+      fetchImpl,
+      4500
+    ),
+    fetchJsonWithTimeout(
+      "https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL,EUR-BRL",
+      fetchImpl,
+      4500
+    ),
+    fetchJsonWithTimeout(
+      "https://open.er-api.com/v6/latest/BRL",
+      fetchImpl,
+      4500
+    )
+  ]);
+  let brlToClp = FALLBACK_CHILE_INDICATORS.brlToClp;
+  let ufClp = FALLBACK_CHILE_INDICATORS.ufClp;
+  let utmClp = FALLBACK_CHILE_INDICATORS.utmClp;
+  let usdClp = FALLBACK_CHILE_INDICATORS.usdClp;
+  let usdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
+  let eurClp = FALLBACK_CHILE_INDICATORS.eurClp;
+  let eurBrl = FALLBACK_CHILE_INDICATORS.eurBrl;
+  let ipcPct = FALLBACK_CHILE_INDICATORS.ipcPct;
+  let tpmPct = FALLBACK_CHILE_INDICATORS.tpmPct;
+  let changePct = null;
+  let provider = FALLBACK_CHILE_INDICATORS.provider;
+  const sources = [];
+  let marketDate = null;
+  let ufDate = null;
+  let utmDate = null;
+  let fxLive = false;
+  let ufLive = false;
+  let usdClpLive = false;
+  let eurClpLive = false;
+  let usdBrlLive = false;
+  let eurBrlLive = false;
+  let liveHits = 0;
+  const dolarByCode = /* @__PURE__ */ new Map();
+  if (Array.isArray(dolarAllFeed)) {
+    for (const item of dolarAllFeed) {
+      if (item && typeof item.moneda === "string") {
+        dolarByCode.set(item.moneda.toUpperCase(), item);
+      }
+    }
+  }
+  if (mindicadorFeed && typeof mindicadorFeed === "object") {
+    let mindicadorUsed = false;
+    const officialUf = parseNumericStringInRange(mindicadorFeed.uf?.valor, 25e3, 9e4);
+    if (officialUf !== null) {
+      ufClp = Math.round(officialUf);
+      ufLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+      if (typeof mindicadorFeed.uf?.fecha === "string") {
+        ufDate = mindicadorFeed.uf.fecha;
+      }
+    }
+    const officialUtm = parseNumericStringInRange(mindicadorFeed.utm?.valor, 45e3, 15e4);
+    if (officialUtm !== null) {
+      utmClp = Math.round(officialUtm);
+      mindicadorUsed = true;
+      liveHits += 1;
+      if (typeof mindicadorFeed.utm?.fecha === "string") {
+        utmDate = mindicadorFeed.utm.fecha;
+      }
+    }
+    const officialDolar = parseNumericStringInRange(mindicadorFeed.dolar?.valor, 400, 2e3);
+    if (officialDolar !== null) {
+      usdClp = Math.round(officialDolar);
+      usdClpLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+    }
+    const officialEuro = parseNumericStringInRange(mindicadorFeed.euro?.valor, 500, 2500);
+    if (officialEuro !== null) {
+      eurClp = Math.round(officialEuro);
+      eurClpLive = true;
+      mindicadorUsed = true;
+      liveHits += 1;
+    }
+    const officialIpc = parseNumericStringInRange(mindicadorFeed.ipc?.valor, -10, 25);
+    if (officialIpc !== null) {
+      ipcPct = Number(officialIpc.toFixed(2));
+      mindicadorUsed = true;
+    }
+    const officialTpm = parseNumericStringInRange(mindicadorFeed.tpm?.valor, 0, 25);
+    if (officialTpm !== null) {
+      tpmPct = Number(officialTpm.toFixed(2));
+      mindicadorUsed = true;
+    }
+    if (mindicadorUsed) {
+      sources.push("Banco Central de Chile (Mindicador.cl)");
+      if (!marketDate && typeof mindicadorFeed.fecha === "string") {
+        marketDate = mindicadorFeed.fecha;
+      }
+    }
+  }
+  const awesomeBid = parseNumericStringInRange(awesomeFeed?.BRLCLP?.bid, 50, 500);
+  const awesomeAsk = parseNumericStringInRange(awesomeFeed?.BRLCLP?.ask, 50, 500);
+  const awesomeBrlClp = awesomeBid !== null && awesomeAsk !== null ? (awesomeBid + awesomeAsk) / 2 : awesomeBid ?? awesomeAsk;
+  if (awesomeBrlClp !== null) {
+    brlToClp = Number(awesomeBrlClp.toFixed(2));
+    fxLive = true;
+    liveHits += 1;
+    provider = "AwesomeAPI (Mercado Comercial)";
+    sources.push("AwesomeAPI (BRL/CLP)");
+    const pct = parseNumericStringInRange(awesomeFeed?.BRLCLP?.pctChange, -50, 50);
+    if (pct !== null) {
+      changePct = Number(pct.toFixed(2));
+    }
+    if (awesomeFeed?.BRLCLP?.create_date) {
+      marketDate = awesomeFeed.BRLCLP.create_date;
+    }
+  }
+  const awesomeUsdBrl = parseNumericStringInRange(awesomeFeed?.USDBRL?.bid, 2, 12);
+  if (awesomeUsdBrl !== null) {
+    usdBrl = Number(awesomeUsdBrl.toFixed(2));
+    usdBrlLive = true;
+  }
+  const awesomeEurBrl = parseNumericStringInRange(awesomeFeed?.EURBRL?.bid, 2.5, 15);
+  if (awesomeEurBrl !== null) {
+    eurBrl = Number(awesomeEurBrl.toFixed(2));
+    eurBrlLive = true;
+  }
+  const dolarBrl = dolarByCode.get("BRL");
+  const dolarBrlMid = pickMidQuote(dolarBrl, 50, 500);
+  if (dolarBrlMid !== null) {
+    if (!fxLive) {
+      brlToClp = Number(dolarBrlMid.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "DolarAPI Chile (Mercado CLP)";
+      sources.push("DolarAPI Chile (BRL/CLP)");
+      if (dolarBrl?.fechaActualizacion) {
+        marketDate = dolarBrl.fechaActualizacion;
+      }
+    }
+    if (changePct === null && isValidNumberInRange(dolarBrl?.ultimoCierre, 50, 500) && dolarBrl.ultimoCierre > 0) {
+      const computedPct = (dolarBrlMid - dolarBrl.ultimoCierre) / dolarBrl.ultimoCierre * 100;
+      if (isValidNumberInRange(computedPct, -50, 50)) {
+        changePct = Number(computedPct.toFixed(2));
+      }
+    }
+  }
+  const dolarUsd = dolarByCode.get("USD");
+  const dolarUsdMid = pickMidQuote(dolarUsd, 400, 2e3);
+  if (dolarUsdMid !== null) {
+    usdClp = Math.round(dolarUsdMid);
+    usdClpLive = true;
+    liveHits += 1;
+    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
+      sources.push("DolarAPI Chile");
+    }
+    if (!marketDate && dolarUsd?.fechaActualizacion) {
+      marketDate = dolarUsd.fechaActualizacion;
+    }
+  }
+  const dolarEur = dolarByCode.get("EUR");
+  const dolarEurMid = pickMidQuote(dolarEur, 500, 2500);
+  if (!eurClpLive && dolarEurMid !== null) {
+    eurClp = Math.round(dolarEurMid);
+    eurClpLive = true;
+    liveHits += 1;
+    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
+      sources.push("DolarAPI Chile");
+    }
+  }
+  if (brlFeed?.result === "success" && brlFeed.rates) {
+    const rawBrlClp = brlFeed.rates.CLP;
+    const rawBrlUsd = brlFeed.rates.USD;
+    const rawBrlEur = brlFeed.rates.EUR;
+    if (!fxLive && isValidNumberInRange(rawBrlClp, 50, 500)) {
+      brlToClp = Number(rawBrlClp.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "ExchangeRate API (Open ER)";
+      sources.push("ExchangeRate API (BRL/CLP)");
+    }
+    if (!usdBrlLive && isValidNumberInRange(rawBrlUsd, 0.05, 1) && isValidNumberInRange(1 / rawBrlUsd, 2, 12)) {
+      usdBrl = Number((1 / rawBrlUsd).toFixed(2));
+      usdBrlLive = true;
+    }
+    if (!eurBrlLive && isValidNumberInRange(rawBrlEur, 0.04, 1) && isValidNumberInRange(1 / rawBrlEur, 2.5, 15)) {
+      eurBrl = Number((1 / rawBrlEur).toFixed(2));
+      eurBrlLive = true;
+    }
+    if (!marketDate && brlFeed.time_last_update_utc) {
+      marketDate = brlFeed.time_last_update_utc;
+    }
+  }
+  if (!ufLive) {
+    const clfFeed = await fetchJsonWithTimeout(
+      "https://open.er-api.com/v6/latest/CLF",
+      fetchImpl,
+      4e3
+    );
+    const rawUfClp = clfFeed?.result === "success" ? clfFeed.rates?.CLP : void 0;
+    if (isValidNumberInRange(rawUfClp, 25e3, 9e4)) {
+      ufClp = Math.round(rawUfClp);
+      ufLive = true;
+      liveHits += 1;
+      sources.push("Open ER (CLF/CLP)");
+    }
+  }
+  if (!fxLive) {
+    const fawazFeed = await fetchJsonWithTimeout(
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json",
+      fetchImpl,
+      4e3
+    );
+    const rawFawazClp = fawazFeed?.brl?.clp;
+    if (isValidNumberInRange(rawFawazClp, 50, 500)) {
+      brlToClp = Number(rawFawazClp.toFixed(2));
+      fxLive = true;
+      liveHits += 1;
+      provider = "Currency API (CDN P\xFAblico)";
+      sources.push("Currency API (BRL/CLP)");
+      if (!marketDate && fawazFeed?.date) {
+        marketDate = fawazFeed.date;
+      }
+    }
+  }
+  if (!usdBrlLive && fxLive && usdClpLive && isValidNumberInRange(usdClp / brlToClp, 2, 12)) {
+    usdBrl = Number((usdClp / brlToClp).toFixed(2));
+  }
+  if (!eurBrlLive && fxLive && eurClpLive && isValidNumberInRange(eurClp / brlToClp, 2.5, 15)) {
+    eurBrl = Number((eurClp / brlToClp).toFixed(2));
+  }
+  if (!usdClpLive && fxLive && usdBrlLive && isValidNumberInRange(usdBrl * brlToClp, 400, 2e3)) {
+    usdClp = Math.round(usdBrl * brlToClp);
+  }
+  if (!eurClpLive && fxLive && eurBrlLive && isValidNumberInRange(eurBrl * brlToClp, 500, 2500)) {
+    eurClp = Math.round(eurBrl * brlToClp);
+  }
+  if (liveHits === 0 && chileIndicatorsCache?.data.isLive) {
+    return chileIndicatorsCache.data;
+  }
+  const clpToBrl = Number((1 / brlToClp).toFixed(6));
+  const clp1000ToBrl = Number((1e3 / brlToClp).toFixed(2));
+  return {
+    brlToClp,
+    clpToBrl,
+    clp1000ToBrl,
+    ufClp,
+    utmClp,
+    usdClp,
+    usdBrl,
+    eurClp,
+    eurBrl,
+    ipcPct,
+    tpmPct,
+    immClp: CHILE_IMM_2026_CLP,
+    salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
+    changePct,
+    provider: liveHits > 0 ? provider : FALLBACK_CHILE_INDICATORS.provider,
+    isLive: liveHits > 0,
+    sources: liveHits > 0 ? sources : FALLBACK_CHILE_INDICATORS.sources,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    marketDate,
+    ufDate,
+    utmDate
+  };
+}
+async function resolveChileEconomicIndicators(wantsRefresh, fetchImpl = fetch) {
+  const now = Date.now();
+  if (chileIndicatorsCache && !wantsRefresh && now - chileIndicatorsCache.fetchedAtMs < INDICATORS_CACHE_TTL_MS) {
+    return chileIndicatorsCache.data;
+  }
+  if (wantsRefresh && chileIndicatorsCache && now - lastForcedIndicatorRefreshMs < INDICATORS_REFRESH_COOLDOWN_MS) {
+    return chileIndicatorsCache.data;
+  }
+  if (wantsRefresh) {
+    lastForcedIndicatorRefreshMs = now;
+  }
+  const data = await loadLiveChileEconomicIndicators(fetchImpl);
+  chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
+  return data;
+}
+
+// src/utils/exchangeRateHistory.ts
+var EXCHANGE_HISTORY_RANGES = [
+  { id: "7d", days: 7, labelPt: "7D", labelEs: "7D", labelEn: "7D" },
+  { id: "30d", days: 30, labelPt: "30D", labelEs: "30D", labelEn: "30D" },
+  { id: "90d", days: 90, labelPt: "90D", labelEs: "90D", labelEn: "90D" },
+  { id: "1y", days: 365, labelPt: "1A", labelEs: "1A", labelEn: "1Y" }
+];
+function normalizeExchangeHistoryRange(raw) {
+  const clean = (raw || "").trim().toLowerCase();
+  if (clean === "7d" || clean === "30d" || clean === "90d" || clean === "1y") {
+    return clean;
+  }
+  return "30d";
+}
+function getDaysForHistoryRange(range) {
+  const match = EXCHANGE_HISTORY_RANGES.find((item) => item.id === range);
+  return match ? match.days : 30;
+}
+var SHORT_MONTHS_PT = [
+  "jan",
+  "fev",
+  "mar",
+  "abr",
+  "mai",
+  "jun",
+  "jul",
+  "ago",
+  "set",
+  "out",
+  "nov",
+  "dez"
+];
+function formatDateParts(date, range) {
+  const year = date.getUTCFullYear();
+  const monthIdx = date.getUTCMonth();
+  const month = String(monthIdx + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const iso = `${year}-${month}-${day}`;
+  const fullDate = `${day}/${month}/${year}`;
+  const label = range === "1y" ? `${SHORT_MONTHS_PT[monthIdx]}/${String(year).slice(-2)}` : `${day}/${month}`;
+  return { iso, label, fullDate };
+}
+function makeHistoryPoint(date, brlToClpRaw, range) {
+  const safeRate = Number(Math.max(50, Math.min(500, brlToClpRaw)).toFixed(2));
+  const { iso, label, fullDate } = formatDateParts(date, range);
+  return {
+    date: iso,
+    label,
+    fullDate,
+    brlToClp: safeRate,
+    clp1000ToBrl: Number((1e3 / safeRate).toFixed(2))
+  };
+}
+function parseAwesomeApiDailyHistory(raw, range) {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const byIsoDate = /* @__PURE__ */ new Map();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const bid = Number(String(entry.bid ?? "").replace(",", "."));
+    const ask = Number(String(entry.ask ?? "").replace(",", "."));
+    const validBid = Number.isFinite(bid) && bid >= 50 && bid <= 500 ? bid : null;
+    const validAsk = Number.isFinite(ask) && ask >= 50 && ask <= 500 ? ask : null;
+    const mid = validBid !== null && validAsk !== null ? (validBid + validAsk) / 2 : validBid ?? validAsk;
+    if (mid === null) continue;
+    let dateObj = null;
+    const tsNum = Number(entry.timestamp);
+    if (Number.isFinite(tsNum) && tsNum > 1e9) {
+      dateObj = new Date(tsNum * 1e3);
+    } else if (typeof entry.create_date === "string" && entry.create_date.trim()) {
+      const parsed = Date.parse(entry.create_date.replace(" ", "T") + "Z");
+      if (Number.isFinite(parsed)) {
+        dateObj = new Date(parsed);
+      }
+    }
+    if (!dateObj || Number.isNaN(dateObj.getTime())) continue;
+    const point = makeHistoryPoint(dateObj, mid, range);
+    if (!byIsoDate.has(point.date)) {
+      byIsoDate.set(point.date, point);
+    }
+  }
+  const sorted = Array.from(byIsoDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  if (range === "1y" && sorted.length > 65) {
+    const step = Math.ceil(sorted.length / 52);
+    const sampled = [];
+    for (let i = 0; i < sorted.length; i += step) {
+      sampled.push(sorted[i]);
+    }
+    const last = sorted[sorted.length - 1];
+    if (sampled[sampled.length - 1]?.date !== last.date) {
+      sampled.push(last);
+    }
+    return sampled;
+  }
+  return sorted;
+}
+function buildAnchoredFallbackHistory(currentBrlToClp, range, nowMs = Date.now()) {
+  const anchor = typeof currentBrlToClp === "number" && Number.isFinite(currentBrlToClp) && currentBrlToClp >= 50 && currentBrlToClp <= 500 ? Number(currentBrlToClp.toFixed(2)) : 180.05;
+  const totalDays = getDaysForHistoryRange(range);
+  const sampleCount = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 30 : 26;
+  const stepDays = totalDays / Math.max(1, sampleCount - 1);
+  const amplitude = range === "7d" ? 0.012 : range === "30d" ? 0.025 : range === "90d" ? 0.038 : 0.055;
+  const points = [];
+  for (let i = 0; i < sampleCount; i++) {
+    const daysAgo = Math.round((sampleCount - 1 - i) * stepDays);
+    const d = new Date(nowMs - daysAgo * 864e5);
+    const progress = i / Math.max(1, sampleCount - 1);
+    const fadeToAnchor = 1 - Math.pow(progress, 2.2);
+    const wave = Math.sin(i * 0.65 + totalDays * 0.07) * 0.6 + Math.cos(i * 1.15 - 0.8) * 0.4;
+    const rateVal = i === sampleCount - 1 ? anchor : anchor * (1 + wave * amplitude * fadeToAnchor);
+    points.push(makeHistoryPoint(d, rateVal, range));
+  }
+  return {
+    range,
+    points,
+    provider: "S\xE9rie de refer\xEAncia ancorada \xE0 cota\xE7\xE3o atual",
+    isLive: false,
+    updatedAt: new Date(nowMs).toISOString()
+  };
+}
+
+// server/routes/publicIndicatorsRouter.ts
+var exchangeHistoryCache = /* @__PURE__ */ new Map();
+var EXCHANGE_HISTORY_CACHE_TTL_MS = 30 * 60 * 1e3;
+function createPublicIndicatorsRouter(asyncRoute2) {
+  const router = Router();
+  router.get("/api/health", (_req, res) => {
+    res.json({ ok: true, timestamp: (/* @__PURE__ */ new Date()).toISOString() });
+  });
+  router.get("/sitemap.xml", (req, res) => {
+    const forwardedProto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+    const host = (req.get("x-forwarded-host") || req.get("host") || "dmintegrachile.com").split(",")[0].trim();
+    const safeBase = `${forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : "https"}://${host.replace(/[^\w.:-]/g, "")}`;
+    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const publicRoutes = [
+      { path: "/", changefreq: "weekly", priority: "1.0" },
+      { path: "/diagnostico", changefreq: "weekly", priority: "0.95" },
+      { path: "/ferramentas", changefreq: "weekly", priority: "0.95" },
+      { path: "/quem-somos", changefreq: "monthly", priority: "0.8" },
+      { path: "/videos", changefreq: "weekly", priority: "0.8" },
+      { path: "/parceiros", changefreq: "weekly", priority: "0.8" },
+      { path: "/seja-parceiro", changefreq: "monthly", priority: "0.75" },
+      { path: "/acompanhar", changefreq: "monthly", priority: "0.7" }
+    ];
+    const urlsXml = publicRoutes.map(
+      (r) => `  <url>
+    <loc>${safeBase}${r.path}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${r.changefreq}</changefreq>
+    <priority>${r.priority}</priority>
+  </url>`
+    ).join("\n");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urlsXml}
+</urlset>
+`;
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.status(200).send(xml);
+  });
+  router.get("/api/chile-economic-indicators", asyncRoute2(async (req, res) => {
+    const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const data = await resolveChileEconomicIndicators(wantsRefresh);
+    res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
+    return res.json(data);
+  }));
+  router.get("/api/exchange-rate/clp-brl", asyncRoute2(async (req, res) => {
+    const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
+    const data = await resolveChileEconomicIndicators(wantsRefresh);
+    res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
+    return res.json({
+      pair: "CLP/BRL",
+      ...data
+    });
+  }));
+  router.get("/api/exchange-rate/clp-brl/history", asyncRoute2(async (req, res) => {
+    const range = normalizeExchangeHistoryRange(String(req.query.range || "30d"));
+    const cached = exchangeHistoryCache.get(range);
+    if (cached && Date.now() - cached.fetchedAtMs < EXCHANGE_HISTORY_CACHE_TTL_MS) {
+      res.setHeader("Cache-Control", "public, max-age=900");
+      return res.json(cached.payload);
+    }
+    const days = getDaysForHistoryRange(range);
+    try {
+      const resp = await fetch(`https://economia.awesomeapi.com.br/json/daily/BRL-CLP/${days}`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(5e3)
+      });
+      if (resp.ok) {
+        const raw = await resp.json();
+        const points = parseAwesomeApiDailyHistory(raw, range);
+        if (points.length >= 4) {
+          const payload = {
+            range,
+            points,
+            provider: "AwesomeAPI (Hist\xF3rico Di\xE1rio BRL/CLP)",
+            isLive: true,
+            updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+          };
+          exchangeHistoryCache.set(range, { payload, fetchedAtMs: Date.now() });
+          res.setHeader("Cache-Control", "public, max-age=900");
+          return res.json(payload);
+        }
+      }
+    } catch {
+    }
+    const live = await resolveChileEconomicIndicators(false);
+    const fallback = buildAnchoredFallbackHistory(live.brlToClp, range);
+    exchangeHistoryCache.set(range, { payload: fallback, fetchedAtMs: Date.now() - 20 * 60 * 1e3 });
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.json(fallback);
+  }));
+  return router;
+}
+
+// server/routes/mediaLibraryRouter.ts
+import fs4 from "node:fs";
+import path4 from "node:path";
+import { Router as Router2 } from "express";
+
+// server/imagePreprocessor.ts
 import fs3 from "node:fs";
 import path3 from "node:path";
+var cachedSharp = null;
+async function getSharp() {
+  if (!cachedSharp) {
+    const mod = await import("sharp");
+    cachedSharp = mod.default;
+  }
+  return cachedSharp;
+}
+var RASTER_IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".webp"]);
+var CONVERTIBLE_RASTER_MIMES = /* @__PURE__ */ new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+var MAX_INPUT_PIXELS = 64e6;
+function assertPathInsideBaseDir(targetPath, baseDir) {
+  const resolvedBase = path3.resolve(baseDir);
+  const resolvedTarget = path3.resolve(targetPath);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path3.sep)) {
+    throw new Error("Caminho de arquivo fora do diret\xF3rio permitido.");
+  }
+  return resolvedTarget;
+}
+function isRasterImageUpload(mimeType, filename) {
+  const normalizedMime = (mimeType || "").trim().toLowerCase();
+  const ext = path3.extname(filename || "").toLowerCase();
+  return CONVERTIBLE_RASTER_MIMES.has(normalizedMime) || RASTER_IMAGE_EXTENSIONS.has(ext);
+}
+function getCompanionMobileWebpFilename(filename) {
+  const safeName = path3.basename(filename || "");
+  if (!safeName.toLowerCase().endsWith(".webp") || safeName.toLowerCase().endsWith("-640w.webp")) {
+    return null;
+  }
+  const base = safeName.slice(0, -5);
+  return `${base}-640w.webp`;
+}
+async function preprocessUploadedImageToWebp(params) {
+  const uploadDir = path3.resolve(params.uploadDir);
+  const resolvedInput = assertPathInsideBaseDir(params.inputPath, uploadDir);
+  const maxWidth = params.maxWidth ?? 1280;
+  const mobileWidth = params.mobileWidth ?? 640;
+  const quality = params.quality ?? 82;
+  const mobileQuality = params.mobileQuality ?? 80;
+  if (!fs3.existsSync(resolvedInput)) {
+    throw new Error("Arquivo de imagem enviado n\xE3o encontrado para pr\xE9-processamento.");
+  }
+  const originalStat = fs3.statSync(resolvedInput);
+  const originalSizeBytes = originalStat.size;
+  const inputExt = path3.extname(resolvedInput).toLowerCase();
+  const baseName = path3.basename(resolvedInput, inputExt).replace(/-640w$/i, "");
+  const finalFilename = `${baseName}.webp`;
+  const finalOutputPath = assertPathInsideBaseDir(path3.join(uploadDir, finalFilename), uploadDir);
+  const tempOutputPath = assertPathInsideBaseDir(
+    path3.join(uploadDir, `${baseName}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`),
+    uploadDir
+  );
+  let mobileFilename;
+  let mobileOutputPath;
+  try {
+    const sharp2 = await getSharp();
+    const probe = sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS });
+    const meta = await probe.metadata();
+    const allowedFormats = /* @__PURE__ */ new Set(["jpeg", "png", "webp"]);
+    if (!meta.format || !allowedFormats.has(meta.format)) {
+      throw new Error("O conte\xFAdo do arquivo n\xE3o corresponde a uma imagem v\xE1lida (JPG, PNG ou WebP).");
+    }
+    const desktopInfo = await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
+      width: maxWidth,
+      withoutEnlargement: true,
+      fit: "inside"
+    }).webp({
+      quality,
+      alphaQuality: 92,
+      effort: 4,
+      smartSubsample: true
+    }).toFile(tempOutputPath);
+    if (desktopInfo.width > mobileWidth) {
+      mobileFilename = `${baseName}-640w.webp`;
+      mobileOutputPath = assertPathInsideBaseDir(path3.join(uploadDir, mobileFilename), uploadDir);
+      await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
+        width: mobileWidth,
+        withoutEnlargement: true,
+        fit: "inside"
+      }).webp({
+        quality: mobileQuality,
+        alphaQuality: 90,
+        effort: 4,
+        smartSubsample: true
+      }).toFile(mobileOutputPath);
+    }
+    fs3.renameSync(tempOutputPath, finalOutputPath);
+    if (resolvedInput !== finalOutputPath && fs3.existsSync(resolvedInput)) {
+      fs3.unlinkSync(resolvedInput);
+    }
+    const finalStat = fs3.statSync(finalOutputPath);
+    const savedPercent = originalSizeBytes > 0 ? Math.max(0, Math.round((originalSizeBytes - finalStat.size) / originalSizeBytes * 100)) : 0;
+    return {
+      outputFilename: finalFilename,
+      outputPath: finalOutputPath,
+      url: `/uploads/${finalFilename}`,
+      mobileFilename,
+      mobilePath: mobileOutputPath,
+      mobileUrl: mobileFilename ? `/uploads/${mobileFilename}` : void 0,
+      width: desktopInfo.width,
+      height: desktopInfo.height,
+      sizeBytes: finalStat.size,
+      originalSizeBytes,
+      savedPercent,
+      mimeType: "image/webp",
+      convertedToWebp: true
+    };
+  } catch (err) {
+    for (const candidate of [tempOutputPath, mobileOutputPath, resolvedInput]) {
+      if (candidate && fs3.existsSync(candidate)) {
+        try {
+          fs3.unlinkSync(candidate);
+        } catch {
+        }
+      }
+    }
+    throw err instanceof Error ? err : new Error("Falha ao converter imagem enviada para WebP.");
+  }
+}
+
+// server/routes/mediaLibraryRouter.ts
+function createMediaLibraryRouter({
+  uploadDir,
+  requireAuth: requireAuth2,
+  requireRole: requireRole2
+}) {
+  const router = Router2();
+  const deleteUploadedFileWithCompanion = (rawFilename) => {
+    const safeName = path4.basename(rawFilename || "");
+    if (!safeName || safeName.includes("..") || safeName !== rawFilename) {
+      throw new Error("Nome de arquivo inv\xE1lido.");
+    }
+    const fullPath = assertPathInsideBaseDir(path4.join(uploadDir, safeName), uploadDir);
+    if (!fs4.existsSync(fullPath)) {
+      return false;
+    }
+    fs4.unlinkSync(fullPath);
+    const companion = getCompanionMobileWebpFilename(safeName);
+    if (companion) {
+      const companionPath = assertPathInsideBaseDir(path4.join(uploadDir, companion), uploadDir);
+      if (fs4.existsSync(companionPath)) {
+        fs4.unlinkSync(companionPath);
+      }
+    }
+    return true;
+  };
+  router.get("/api/media", requireAuth2, requireRole2(["admin", "consultor", "assistente"]), (_req, res) => {
+    try {
+      const entries = fs4.readdirSync(uploadDir, { withFileTypes: true });
+      const items = entries.filter(
+        (e) => e.isFile() && /\.(png|jpe?g|webp|svg|ico)$/i.test(e.name) && !e.name.toLowerCase().endsWith("-640w.webp")
+      ).map((e) => {
+        const st = fs4.statSync(assertPathInsideBaseDir(path4.join(uploadDir, e.name), uploadDir));
+        return {
+          filename: e.name,
+          url: `/uploads/${e.name}`,
+          size: st.size,
+          createdAt: st.mtime.toISOString(),
+          updatedAt: st.mtime.toISOString()
+        };
+      }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.json({ items, files: items });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao listar m\xEDdias." });
+    }
+  });
+  router.delete("/api/media/:filename", requireAuth2, requireRole2(["admin"]), (req, res) => {
+    try {
+      const deleted = deleteUploadedFileWithCompanion(req.params.filename || "");
+      if (!deleted) {
+        res.status(404).json({ error: "Arquivo n\xE3o encontrado." });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Nome de arquivo inv\xE1lido." });
+    }
+  });
+  router.delete("/api/uploads/:filename", requireAuth2, requireRole2(["admin", "consultor"]), (req, res) => {
+    try {
+      const deleted = deleteUploadedFileWithCompanion(req.params.filename || "");
+      res.json({ ok: true, deleted });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Nome de arquivo inv\xE1lido." });
+    }
+  });
+  return router;
+}
+
+// server/firebaseServerConfig.ts
+import fs5 from "node:fs";
+import path5 from "node:path";
 var FALLBACK_CONFIG = {
   projectId: "gen-lang-client-0947959506",
   firestoreDatabaseId: "ai-studio-9fb61fde-cee1-40db-bb8b-ce86ef2d5c98",
@@ -3535,13 +4290,13 @@ var cachedConfig = null;
 function loadFirebaseServerConfig() {
   if (cachedConfig) return cachedConfig;
   const candidates = [
-    path3.resolve(process.cwd(), "firebase-applet-config.json"),
-    path3.resolve(process.cwd(), "src", "firebase-applet-config.json")
+    path5.resolve(process.cwd(), "firebase-applet-config.json"),
+    path5.resolve(process.cwd(), "src", "firebase-applet-config.json")
   ];
   for (const candidate of candidates) {
     try {
-      if (fs3.existsSync(candidate)) {
-        const raw = fs3.readFileSync(candidate, "utf8");
+      if (fs5.existsSync(candidate)) {
+        const raw = fs5.readFileSync(candidate, "utf8");
         const parsed = JSON.parse(raw);
         if (parsed.projectId) {
           cachedConfig = {
@@ -4943,465 +5698,6 @@ var EmailReminderScheduler = class {
   }
 };
 
-// server/economicIndicatorsService.ts
-var CHILE_IMM_2026_CLP = 539e3;
-var BRASIL_SALARIO_MINIMO_2026_BRL = 1621;
-var FALLBACK_CHILE_INDICATORS = {
-  brlToClp: 180.05,
-  clpToBrl: Number((1 / 180.05).toFixed(6)),
-  clp1000ToBrl: Number((1e3 / 180.05).toFixed(2)),
-  ufClp: 41534,
-  utmClp: 72802,
-  usdClp: 1023,
-  usdBrl: 5.76,
-  eurClp: 1111,
-  eurBrl: 6.2,
-  ipcPct: -0.2,
-  tpmPct: 4.5,
-  immClp: CHILE_IMM_2026_CLP,
-  salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
-  changePct: null,
-  provider: "Refer\xEAncia base dez/2026",
-  isLive: false,
-  sources: ["Refer\xEAncia base dez/2026"],
-  marketDate: null,
-  ufDate: null,
-  utmDate: null
-};
-var chileIndicatorsCache = null;
-var lastForcedIndicatorRefreshMs = 0;
-var INDICATORS_CACHE_TTL_MS = 10 * 60 * 1e3;
-var INDICATORS_REFRESH_COOLDOWN_MS = 15 * 1e3;
-function isValidNumberInRange(val, min, max) {
-  return typeof val === "number" && Number.isFinite(val) && val >= min && val <= max;
-}
-function parseNumericStringInRange(val, min, max) {
-  const num = typeof val === "number" ? val : typeof val === "string" ? Number(val.replace(",", ".").trim()) : NaN;
-  return isValidNumberInRange(num, min, max) ? num : null;
-}
-async function fetchJsonWithTimeout(url, fetchImpl, timeoutMs = 4500) {
-  try {
-    const resp = await fetchImpl(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!resp.ok) return null;
-    return await resp.json();
-  } catch {
-    return null;
-  }
-}
-function pickMidQuote(item, min, max) {
-  if (!item) return null;
-  const compra = isValidNumberInRange(item.compra, min, max) ? item.compra : null;
-  const venta = isValidNumberInRange(item.venta, min, max) ? item.venta : null;
-  if (compra !== null && venta !== null) return (compra + venta) / 2;
-  return venta ?? compra ?? (isValidNumberInRange(item.ultimoCierre, min, max) ? item.ultimoCierre : null);
-}
-async function loadLiveChileEconomicIndicators(fetchImpl = fetch) {
-  const [mindicadorFeed, dolarAllFeed, awesomeFeed, brlFeed] = await Promise.all([
-    fetchJsonWithTimeout("https://mindicador.cl/api", fetchImpl, 4500),
-    fetchJsonWithTimeout(
-      "https://cl.dolarapi.com/v1/cotizaciones",
-      fetchImpl,
-      4500
-    ),
-    fetchJsonWithTimeout(
-      "https://economia.awesomeapi.com.br/json/last/BRL-CLP,USD-BRL,EUR-BRL",
-      fetchImpl,
-      4500
-    ),
-    fetchJsonWithTimeout(
-      "https://open.er-api.com/v6/latest/BRL",
-      fetchImpl,
-      4500
-    )
-  ]);
-  let brlToClp = FALLBACK_CHILE_INDICATORS.brlToClp;
-  let ufClp = FALLBACK_CHILE_INDICATORS.ufClp;
-  let utmClp = FALLBACK_CHILE_INDICATORS.utmClp;
-  let usdClp = FALLBACK_CHILE_INDICATORS.usdClp;
-  let usdBrl = FALLBACK_CHILE_INDICATORS.usdBrl;
-  let eurClp = FALLBACK_CHILE_INDICATORS.eurClp;
-  let eurBrl = FALLBACK_CHILE_INDICATORS.eurBrl;
-  let ipcPct = FALLBACK_CHILE_INDICATORS.ipcPct;
-  let tpmPct = FALLBACK_CHILE_INDICATORS.tpmPct;
-  let changePct = null;
-  let provider = FALLBACK_CHILE_INDICATORS.provider;
-  const sources = [];
-  let marketDate = null;
-  let ufDate = null;
-  let utmDate = null;
-  let fxLive = false;
-  let ufLive = false;
-  let usdClpLive = false;
-  let eurClpLive = false;
-  let usdBrlLive = false;
-  let eurBrlLive = false;
-  let liveHits = 0;
-  const dolarByCode = /* @__PURE__ */ new Map();
-  if (Array.isArray(dolarAllFeed)) {
-    for (const item of dolarAllFeed) {
-      if (item && typeof item.moneda === "string") {
-        dolarByCode.set(item.moneda.toUpperCase(), item);
-      }
-    }
-  }
-  if (mindicadorFeed && typeof mindicadorFeed === "object") {
-    let mindicadorUsed = false;
-    const officialUf = parseNumericStringInRange(mindicadorFeed.uf?.valor, 25e3, 9e4);
-    if (officialUf !== null) {
-      ufClp = Math.round(officialUf);
-      ufLive = true;
-      mindicadorUsed = true;
-      liveHits += 1;
-      if (typeof mindicadorFeed.uf?.fecha === "string") {
-        ufDate = mindicadorFeed.uf.fecha;
-      }
-    }
-    const officialUtm = parseNumericStringInRange(mindicadorFeed.utm?.valor, 45e3, 15e4);
-    if (officialUtm !== null) {
-      utmClp = Math.round(officialUtm);
-      mindicadorUsed = true;
-      liveHits += 1;
-      if (typeof mindicadorFeed.utm?.fecha === "string") {
-        utmDate = mindicadorFeed.utm.fecha;
-      }
-    }
-    const officialDolar = parseNumericStringInRange(mindicadorFeed.dolar?.valor, 400, 2e3);
-    if (officialDolar !== null) {
-      usdClp = Math.round(officialDolar);
-      usdClpLive = true;
-      mindicadorUsed = true;
-      liveHits += 1;
-    }
-    const officialEuro = parseNumericStringInRange(mindicadorFeed.euro?.valor, 500, 2500);
-    if (officialEuro !== null) {
-      eurClp = Math.round(officialEuro);
-      eurClpLive = true;
-      mindicadorUsed = true;
-      liveHits += 1;
-    }
-    const officialIpc = parseNumericStringInRange(mindicadorFeed.ipc?.valor, -10, 25);
-    if (officialIpc !== null) {
-      ipcPct = Number(officialIpc.toFixed(2));
-      mindicadorUsed = true;
-    }
-    const officialTpm = parseNumericStringInRange(mindicadorFeed.tpm?.valor, 0, 25);
-    if (officialTpm !== null) {
-      tpmPct = Number(officialTpm.toFixed(2));
-      mindicadorUsed = true;
-    }
-    if (mindicadorUsed) {
-      sources.push("Banco Central de Chile (Mindicador.cl)");
-      if (!marketDate && typeof mindicadorFeed.fecha === "string") {
-        marketDate = mindicadorFeed.fecha;
-      }
-    }
-  }
-  const awesomeBid = parseNumericStringInRange(awesomeFeed?.BRLCLP?.bid, 50, 500);
-  const awesomeAsk = parseNumericStringInRange(awesomeFeed?.BRLCLP?.ask, 50, 500);
-  const awesomeBrlClp = awesomeBid !== null && awesomeAsk !== null ? (awesomeBid + awesomeAsk) / 2 : awesomeBid ?? awesomeAsk;
-  if (awesomeBrlClp !== null) {
-    brlToClp = Number(awesomeBrlClp.toFixed(2));
-    fxLive = true;
-    liveHits += 1;
-    provider = "AwesomeAPI (Mercado Comercial)";
-    sources.push("AwesomeAPI (BRL/CLP)");
-    const pct = parseNumericStringInRange(awesomeFeed?.BRLCLP?.pctChange, -50, 50);
-    if (pct !== null) {
-      changePct = Number(pct.toFixed(2));
-    }
-    if (awesomeFeed?.BRLCLP?.create_date) {
-      marketDate = awesomeFeed.BRLCLP.create_date;
-    }
-  }
-  const awesomeUsdBrl = parseNumericStringInRange(awesomeFeed?.USDBRL?.bid, 2, 12);
-  if (awesomeUsdBrl !== null) {
-    usdBrl = Number(awesomeUsdBrl.toFixed(2));
-    usdBrlLive = true;
-  }
-  const awesomeEurBrl = parseNumericStringInRange(awesomeFeed?.EURBRL?.bid, 2.5, 15);
-  if (awesomeEurBrl !== null) {
-    eurBrl = Number(awesomeEurBrl.toFixed(2));
-    eurBrlLive = true;
-  }
-  const dolarBrl = dolarByCode.get("BRL");
-  const dolarBrlMid = pickMidQuote(dolarBrl, 50, 500);
-  if (dolarBrlMid !== null) {
-    if (!fxLive) {
-      brlToClp = Number(dolarBrlMid.toFixed(2));
-      fxLive = true;
-      liveHits += 1;
-      provider = "DolarAPI Chile (Mercado CLP)";
-      sources.push("DolarAPI Chile (BRL/CLP)");
-      if (dolarBrl?.fechaActualizacion) {
-        marketDate = dolarBrl.fechaActualizacion;
-      }
-    }
-    if (changePct === null && isValidNumberInRange(dolarBrl?.ultimoCierre, 50, 500) && dolarBrl.ultimoCierre > 0) {
-      const computedPct = (dolarBrlMid - dolarBrl.ultimoCierre) / dolarBrl.ultimoCierre * 100;
-      if (isValidNumberInRange(computedPct, -50, 50)) {
-        changePct = Number(computedPct.toFixed(2));
-      }
-    }
-  }
-  const dolarUsd = dolarByCode.get("USD");
-  const dolarUsdMid = pickMidQuote(dolarUsd, 400, 2e3);
-  if (dolarUsdMid !== null) {
-    usdClp = Math.round(dolarUsdMid);
-    usdClpLive = true;
-    liveHits += 1;
-    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
-      sources.push("DolarAPI Chile");
-    }
-    if (!marketDate && dolarUsd?.fechaActualizacion) {
-      marketDate = dolarUsd.fechaActualizacion;
-    }
-  }
-  const dolarEur = dolarByCode.get("EUR");
-  const dolarEurMid = pickMidQuote(dolarEur, 500, 2500);
-  if (!eurClpLive && dolarEurMid !== null) {
-    eurClp = Math.round(dolarEurMid);
-    eurClpLive = true;
-    liveHits += 1;
-    if (!sources.some((s) => s.startsWith("DolarAPI Chile"))) {
-      sources.push("DolarAPI Chile");
-    }
-  }
-  if (brlFeed?.result === "success" && brlFeed.rates) {
-    const rawBrlClp = brlFeed.rates.CLP;
-    const rawBrlUsd = brlFeed.rates.USD;
-    const rawBrlEur = brlFeed.rates.EUR;
-    if (!fxLive && isValidNumberInRange(rawBrlClp, 50, 500)) {
-      brlToClp = Number(rawBrlClp.toFixed(2));
-      fxLive = true;
-      liveHits += 1;
-      provider = "ExchangeRate API (Open ER)";
-      sources.push("ExchangeRate API (BRL/CLP)");
-    }
-    if (!usdBrlLive && isValidNumberInRange(rawBrlUsd, 0.05, 1) && isValidNumberInRange(1 / rawBrlUsd, 2, 12)) {
-      usdBrl = Number((1 / rawBrlUsd).toFixed(2));
-      usdBrlLive = true;
-    }
-    if (!eurBrlLive && isValidNumberInRange(rawBrlEur, 0.04, 1) && isValidNumberInRange(1 / rawBrlEur, 2.5, 15)) {
-      eurBrl = Number((1 / rawBrlEur).toFixed(2));
-      eurBrlLive = true;
-    }
-    if (!marketDate && brlFeed.time_last_update_utc) {
-      marketDate = brlFeed.time_last_update_utc;
-    }
-  }
-  if (!ufLive) {
-    const clfFeed = await fetchJsonWithTimeout(
-      "https://open.er-api.com/v6/latest/CLF",
-      fetchImpl,
-      4e3
-    );
-    const rawUfClp = clfFeed?.result === "success" ? clfFeed.rates?.CLP : void 0;
-    if (isValidNumberInRange(rawUfClp, 25e3, 9e4)) {
-      ufClp = Math.round(rawUfClp);
-      ufLive = true;
-      liveHits += 1;
-      sources.push("Open ER (CLF/CLP)");
-    }
-  }
-  if (!fxLive) {
-    const fawazFeed = await fetchJsonWithTimeout(
-      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/brl.json",
-      fetchImpl,
-      4e3
-    );
-    const rawFawazClp = fawazFeed?.brl?.clp;
-    if (isValidNumberInRange(rawFawazClp, 50, 500)) {
-      brlToClp = Number(rawFawazClp.toFixed(2));
-      fxLive = true;
-      liveHits += 1;
-      provider = "Currency API (CDN P\xFAblico)";
-      sources.push("Currency API (BRL/CLP)");
-      if (!marketDate && fawazFeed?.date) {
-        marketDate = fawazFeed.date;
-      }
-    }
-  }
-  if (!usdBrlLive && fxLive && usdClpLive && isValidNumberInRange(usdClp / brlToClp, 2, 12)) {
-    usdBrl = Number((usdClp / brlToClp).toFixed(2));
-  }
-  if (!eurBrlLive && fxLive && eurClpLive && isValidNumberInRange(eurClp / brlToClp, 2.5, 15)) {
-    eurBrl = Number((eurClp / brlToClp).toFixed(2));
-  }
-  if (!usdClpLive && fxLive && usdBrlLive && isValidNumberInRange(usdBrl * brlToClp, 400, 2e3)) {
-    usdClp = Math.round(usdBrl * brlToClp);
-  }
-  if (!eurClpLive && fxLive && eurBrlLive && isValidNumberInRange(eurBrl * brlToClp, 500, 2500)) {
-    eurClp = Math.round(eurBrl * brlToClp);
-  }
-  if (liveHits === 0 && chileIndicatorsCache?.data.isLive) {
-    return chileIndicatorsCache.data;
-  }
-  const clpToBrl = Number((1 / brlToClp).toFixed(6));
-  const clp1000ToBrl = Number((1e3 / brlToClp).toFixed(2));
-  return {
-    brlToClp,
-    clpToBrl,
-    clp1000ToBrl,
-    ufClp,
-    utmClp,
-    usdClp,
-    usdBrl,
-    eurClp,
-    eurBrl,
-    ipcPct,
-    tpmPct,
-    immClp: CHILE_IMM_2026_CLP,
-    salarioMinimoBrl: BRASIL_SALARIO_MINIMO_2026_BRL,
-    changePct,
-    provider: liveHits > 0 ? provider : FALLBACK_CHILE_INDICATORS.provider,
-    isLive: liveHits > 0,
-    sources: liveHits > 0 ? sources : FALLBACK_CHILE_INDICATORS.sources,
-    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    marketDate,
-    ufDate,
-    utmDate
-  };
-}
-async function resolveChileEconomicIndicators(wantsRefresh, fetchImpl = fetch) {
-  const now = Date.now();
-  if (chileIndicatorsCache && !wantsRefresh && now - chileIndicatorsCache.fetchedAtMs < INDICATORS_CACHE_TTL_MS) {
-    return chileIndicatorsCache.data;
-  }
-  if (wantsRefresh && chileIndicatorsCache && now - lastForcedIndicatorRefreshMs < INDICATORS_REFRESH_COOLDOWN_MS) {
-    return chileIndicatorsCache.data;
-  }
-  if (wantsRefresh) {
-    lastForcedIndicatorRefreshMs = now;
-  }
-  const data = await loadLiveChileEconomicIndicators(fetchImpl);
-  chileIndicatorsCache = { data, fetchedAtMs: Date.now() };
-  return data;
-}
-
-// src/utils/exchangeRateHistory.ts
-var EXCHANGE_HISTORY_RANGES = [
-  { id: "7d", days: 7, labelPt: "7D", labelEs: "7D", labelEn: "7D" },
-  { id: "30d", days: 30, labelPt: "30D", labelEs: "30D", labelEn: "30D" },
-  { id: "90d", days: 90, labelPt: "90D", labelEs: "90D", labelEn: "90D" },
-  { id: "1y", days: 365, labelPt: "1A", labelEs: "1A", labelEn: "1Y" }
-];
-function normalizeExchangeHistoryRange(raw) {
-  const clean = (raw || "").trim().toLowerCase();
-  if (clean === "7d" || clean === "30d" || clean === "90d" || clean === "1y") {
-    return clean;
-  }
-  return "30d";
-}
-function getDaysForHistoryRange(range) {
-  const match = EXCHANGE_HISTORY_RANGES.find((item) => item.id === range);
-  return match ? match.days : 30;
-}
-var SHORT_MONTHS_PT = [
-  "jan",
-  "fev",
-  "mar",
-  "abr",
-  "mai",
-  "jun",
-  "jul",
-  "ago",
-  "set",
-  "out",
-  "nov",
-  "dez"
-];
-function formatDateParts(date, range) {
-  const year = date.getUTCFullYear();
-  const monthIdx = date.getUTCMonth();
-  const month = String(monthIdx + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const iso = `${year}-${month}-${day}`;
-  const fullDate = `${day}/${month}/${year}`;
-  const label = range === "1y" ? `${SHORT_MONTHS_PT[monthIdx]}/${String(year).slice(-2)}` : `${day}/${month}`;
-  return { iso, label, fullDate };
-}
-function makeHistoryPoint(date, brlToClpRaw, range) {
-  const safeRate = Number(Math.max(50, Math.min(500, brlToClpRaw)).toFixed(2));
-  const { iso, label, fullDate } = formatDateParts(date, range);
-  return {
-    date: iso,
-    label,
-    fullDate,
-    brlToClp: safeRate,
-    clp1000ToBrl: Number((1e3 / safeRate).toFixed(2))
-  };
-}
-function parseAwesomeApiDailyHistory(raw, range) {
-  if (!Array.isArray(raw) || raw.length === 0) return [];
-  const byIsoDate = /* @__PURE__ */ new Map();
-  for (const entry of raw) {
-    if (!entry || typeof entry !== "object") continue;
-    const bid = Number(String(entry.bid ?? "").replace(",", "."));
-    const ask = Number(String(entry.ask ?? "").replace(",", "."));
-    const validBid = Number.isFinite(bid) && bid >= 50 && bid <= 500 ? bid : null;
-    const validAsk = Number.isFinite(ask) && ask >= 50 && ask <= 500 ? ask : null;
-    const mid = validBid !== null && validAsk !== null ? (validBid + validAsk) / 2 : validBid ?? validAsk;
-    if (mid === null) continue;
-    let dateObj = null;
-    const tsNum = Number(entry.timestamp);
-    if (Number.isFinite(tsNum) && tsNum > 1e9) {
-      dateObj = new Date(tsNum * 1e3);
-    } else if (typeof entry.create_date === "string" && entry.create_date.trim()) {
-      const parsed = Date.parse(entry.create_date.replace(" ", "T") + "Z");
-      if (Number.isFinite(parsed)) {
-        dateObj = new Date(parsed);
-      }
-    }
-    if (!dateObj || Number.isNaN(dateObj.getTime())) continue;
-    const point = makeHistoryPoint(dateObj, mid, range);
-    if (!byIsoDate.has(point.date)) {
-      byIsoDate.set(point.date, point);
-    }
-  }
-  const sorted = Array.from(byIsoDate.values()).sort((a, b) => a.date.localeCompare(b.date));
-  if (range === "1y" && sorted.length > 65) {
-    const step = Math.ceil(sorted.length / 52);
-    const sampled = [];
-    for (let i = 0; i < sorted.length; i += step) {
-      sampled.push(sorted[i]);
-    }
-    const last = sorted[sorted.length - 1];
-    if (sampled[sampled.length - 1]?.date !== last.date) {
-      sampled.push(last);
-    }
-    return sampled;
-  }
-  return sorted;
-}
-function buildAnchoredFallbackHistory(currentBrlToClp, range, nowMs = Date.now()) {
-  const anchor = typeof currentBrlToClp === "number" && Number.isFinite(currentBrlToClp) && currentBrlToClp >= 50 && currentBrlToClp <= 500 ? Number(currentBrlToClp.toFixed(2)) : 180.05;
-  const totalDays = getDaysForHistoryRange(range);
-  const sampleCount = range === "7d" ? 7 : range === "30d" ? 30 : range === "90d" ? 30 : 26;
-  const stepDays = totalDays / Math.max(1, sampleCount - 1);
-  const amplitude = range === "7d" ? 0.012 : range === "30d" ? 0.025 : range === "90d" ? 0.038 : 0.055;
-  const points = [];
-  for (let i = 0; i < sampleCount; i++) {
-    const daysAgo = Math.round((sampleCount - 1 - i) * stepDays);
-    const d = new Date(nowMs - daysAgo * 864e5);
-    const progress = i / Math.max(1, sampleCount - 1);
-    const fadeToAnchor = 1 - Math.pow(progress, 2.2);
-    const wave = Math.sin(i * 0.65 + totalDays * 0.07) * 0.6 + Math.cos(i * 1.15 - 0.8) * 0.4;
-    const rateVal = i === sampleCount - 1 ? anchor : anchor * (1 + wave * amplitude * fadeToAnchor);
-    points.push(makeHistoryPoint(d, rateVal, range));
-  }
-  return {
-    range,
-    points,
-    provider: "S\xE9rie de refer\xEAncia ancorada \xE0 cota\xE7\xE3o atual",
-    isLive: false,
-    updatedAt: new Date(nowMs).toISOString()
-  };
-}
-
 // server/sermigPhotoCutoutService.ts
 import sharp from "sharp";
 var cachedRemoveBackground = null;
@@ -5504,129 +5800,6 @@ async function generateStudioPortraitAlphaMask(input) {
       durationMs: Date.now() - startedAt
     };
   });
-}
-
-// server/imagePreprocessor.ts
-import fs4 from "node:fs";
-import path4 from "node:path";
-var cachedSharp = null;
-async function getSharp() {
-  if (!cachedSharp) {
-    const mod = await import("sharp");
-    cachedSharp = mod.default;
-  }
-  return cachedSharp;
-}
-var RASTER_IMAGE_EXTENSIONS = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".webp"]);
-var CONVERTIBLE_RASTER_MIMES = /* @__PURE__ */ new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
-var MAX_INPUT_PIXELS = 64e6;
-function assertPathInsideBaseDir(targetPath, baseDir) {
-  const resolvedBase = path4.resolve(baseDir);
-  const resolvedTarget = path4.resolve(targetPath);
-  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path4.sep)) {
-    throw new Error("Caminho de arquivo fora do diret\xF3rio permitido.");
-  }
-  return resolvedTarget;
-}
-function isRasterImageUpload(mimeType, filename) {
-  const normalizedMime = (mimeType || "").trim().toLowerCase();
-  const ext = path4.extname(filename || "").toLowerCase();
-  return CONVERTIBLE_RASTER_MIMES.has(normalizedMime) || RASTER_IMAGE_EXTENSIONS.has(ext);
-}
-function getCompanionMobileWebpFilename(filename) {
-  const safeName = path4.basename(filename || "");
-  if (!safeName.toLowerCase().endsWith(".webp") || safeName.toLowerCase().endsWith("-640w.webp")) {
-    return null;
-  }
-  const base = safeName.slice(0, -5);
-  return `${base}-640w.webp`;
-}
-async function preprocessUploadedImageToWebp(params) {
-  const uploadDir = path4.resolve(params.uploadDir);
-  const resolvedInput = assertPathInsideBaseDir(params.inputPath, uploadDir);
-  const maxWidth = params.maxWidth ?? 1280;
-  const mobileWidth = params.mobileWidth ?? 640;
-  const quality = params.quality ?? 82;
-  const mobileQuality = params.mobileQuality ?? 80;
-  if (!fs4.existsSync(resolvedInput)) {
-    throw new Error("Arquivo de imagem enviado n\xE3o encontrado para pr\xE9-processamento.");
-  }
-  const originalStat = fs4.statSync(resolvedInput);
-  const originalSizeBytes = originalStat.size;
-  const inputExt = path4.extname(resolvedInput).toLowerCase();
-  const baseName = path4.basename(resolvedInput, inputExt).replace(/-640w$/i, "");
-  const finalFilename = `${baseName}.webp`;
-  const finalOutputPath = assertPathInsideBaseDir(path4.join(uploadDir, finalFilename), uploadDir);
-  const tempOutputPath = assertPathInsideBaseDir(
-    path4.join(uploadDir, `${baseName}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`),
-    uploadDir
-  );
-  let mobileFilename;
-  let mobileOutputPath;
-  try {
-    const sharp2 = await getSharp();
-    const probe = sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS });
-    const meta = await probe.metadata();
-    const allowedFormats = /* @__PURE__ */ new Set(["jpeg", "png", "webp"]);
-    if (!meta.format || !allowedFormats.has(meta.format)) {
-      throw new Error("O conte\xFAdo do arquivo n\xE3o corresponde a uma imagem v\xE1lida (JPG, PNG ou WebP).");
-    }
-    const desktopInfo = await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
-      width: maxWidth,
-      withoutEnlargement: true,
-      fit: "inside"
-    }).webp({
-      quality,
-      alphaQuality: 92,
-      effort: 4,
-      smartSubsample: true
-    }).toFile(tempOutputPath);
-    if (desktopInfo.width > mobileWidth) {
-      mobileFilename = `${baseName}-640w.webp`;
-      mobileOutputPath = assertPathInsideBaseDir(path4.join(uploadDir, mobileFilename), uploadDir);
-      await sharp2(resolvedInput, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize({
-        width: mobileWidth,
-        withoutEnlargement: true,
-        fit: "inside"
-      }).webp({
-        quality: mobileQuality,
-        alphaQuality: 90,
-        effort: 4,
-        smartSubsample: true
-      }).toFile(mobileOutputPath);
-    }
-    fs4.renameSync(tempOutputPath, finalOutputPath);
-    if (resolvedInput !== finalOutputPath && fs4.existsSync(resolvedInput)) {
-      fs4.unlinkSync(resolvedInput);
-    }
-    const finalStat = fs4.statSync(finalOutputPath);
-    const savedPercent = originalSizeBytes > 0 ? Math.max(0, Math.round((originalSizeBytes - finalStat.size) / originalSizeBytes * 100)) : 0;
-    return {
-      outputFilename: finalFilename,
-      outputPath: finalOutputPath,
-      url: `/uploads/${finalFilename}`,
-      mobileFilename,
-      mobilePath: mobileOutputPath,
-      mobileUrl: mobileFilename ? `/uploads/${mobileFilename}` : void 0,
-      width: desktopInfo.width,
-      height: desktopInfo.height,
-      sizeBytes: finalStat.size,
-      originalSizeBytes,
-      savedPercent,
-      mimeType: "image/webp",
-      convertedToWebp: true
-    };
-  } catch (err) {
-    for (const candidate of [tempOutputPath, mobileOutputPath, resolvedInput]) {
-      if (candidate && fs4.existsSync(candidate)) {
-        try {
-          fs4.unlinkSync(candidate);
-        } catch {
-        }
-      }
-    }
-    throw err instanceof Error ? err : new Error("Falha ao converter imagem enviada para WebP.");
-  }
 }
 
 // server/partnerSynergyService.ts
@@ -7561,8 +7734,8 @@ async function answerFaqFromLegalBase(options) {
 
 // server/testimonialVideoService.ts
 import crypto2 from "node:crypto";
-import fs5 from "node:fs";
-import path5 from "node:path";
+import fs6 from "node:fs";
+import path6 from "node:path";
 var MAX_TESTIMONIAL_VIDEO_BYTES = 8 * 1024 * 1024;
 var ALLOWED_VIDEO_MIMES = /* @__PURE__ */ new Set([
   "video/webm",
@@ -7632,17 +7805,17 @@ function saveValidatedTestimonialVideo(params) {
     return { ok: false, error: detected.error, statusCode: 400 };
   }
   const testimonialsDir = assertPathInsideBaseDir(
-    path5.join(uploadDir, "testimonials"),
+    path6.join(uploadDir, "testimonials"),
     uploadDir
   );
-  fs5.mkdirSync(testimonialsDir, { recursive: true });
+  fs6.mkdirSync(testimonialsDir, { recursive: true });
   const randomToken = crypto2.randomBytes(6).toString("hex");
   const filename = `depoimento_${Date.now()}_${randomToken}${detected.ext}`;
   const targetPath = assertPathInsideBaseDir(
-    path5.join(testimonialsDir, filename),
+    path6.join(testimonialsDir, filename),
     testimonialsDir
   );
-  fs5.writeFileSync(targetPath, buffer);
+  fs6.writeFileSync(targetPath, buffer);
   return {
     ok: true,
     url: `/uploads/testimonials/${filename}`,
@@ -7654,8 +7827,8 @@ function saveValidatedTestimonialVideo(params) {
 
 // server/explainerVideoService.ts
 import crypto3 from "node:crypto";
-import fs6 from "node:fs";
-import path6 from "node:path";
+import fs7 from "node:fs";
+import path7 from "node:path";
 var MAX_EXPLAINER_VIDEO_BYTES = 25 * 1024 * 1024;
 function isAllowedExplainerVideoMime(rawMime) {
   return isAllowedTestimonialVideoMime(rawMime);
@@ -7677,17 +7850,17 @@ function saveValidatedExplainerVideo(params) {
     return { ok: false, error: detected.error, statusCode: 400 };
   }
   const explainersDir = assertPathInsideBaseDir(
-    path6.join(uploadDir, "explainers"),
+    path7.join(uploadDir, "explainers"),
     uploadDir
   );
-  fs6.mkdirSync(explainersDir, { recursive: true });
+  fs7.mkdirSync(explainersDir, { recursive: true });
   const randomToken = crypto3.randomBytes(6).toString("hex");
   const filename = `guia_${Date.now()}_${randomToken}${detected.ext}`;
   const targetPath = assertPathInsideBaseDir(
-    path6.join(explainersDir, filename),
+    path7.join(explainersDir, filename),
     explainersDir
   );
-  fs6.writeFileSync(targetPath, buffer);
+  fs7.writeFileSync(targetPath, buffer);
   return {
     ok: true,
     url: `/uploads/explainers/${filename}`,
@@ -7697,19 +7870,19 @@ function saveValidatedExplainerVideo(params) {
   };
 }
 function deleteValidatedExplainerVideo(params) {
-  const safeName = path6.basename(params.filename || "");
+  const safeName = path7.basename(params.filename || "");
   if (!safeName || safeName !== params.filename || safeName.includes("..")) {
     throw new Error("Nome de arquivo de v\xEDdeo inv\xE1lido.");
   }
   const explainersDir = assertPathInsideBaseDir(
-    path6.join(params.uploadDir, "explainers"),
+    path7.join(params.uploadDir, "explainers"),
     params.uploadDir
   );
-  const fullPath = assertPathInsideBaseDir(path6.join(explainersDir, safeName), explainersDir);
-  if (!fs6.existsSync(fullPath)) {
+  const fullPath = assertPathInsideBaseDir(path7.join(explainersDir, safeName), explainersDir);
+  if (!fs7.existsSync(fullPath)) {
     return false;
   }
-  fs6.unlinkSync(fullPath);
+  fs7.unlinkSync(fullPath);
   return true;
 }
 
@@ -9399,9 +9572,9 @@ function discoverContactUrlsFromHtml(html, baseUrl) {
       if (candidates.length >= 3) break;
     }
   }
-  for (const path10 of ["/contacto", "/contact", "/contactenos", "/nosotros"]) {
+  for (const path11 of ["/contacto", "/contact", "/contactenos", "/nosotros"]) {
     if (candidates.length >= 4) break;
-    push(path10);
+    push(path11);
   }
   return candidates.slice(0, 3);
 }
@@ -10543,8 +10716,8 @@ Retorne EXCLUSIVAMENTE um objeto JSON v\xE1lido (sem markdown) no formato:
 }
 
 // server/b2bProspectionService.ts
-import fs7 from "node:fs";
-import path7 from "node:path";
+import fs8 from "node:fs";
+import path8 from "node:path";
 var MAX_B2B_PDF_BYTES = 10 * 1024 * 1024;
 var META_FILENAME = "pinned-attachment.json";
 var STORED_PDF_FILENAME = "dm-integra-alianza-b2b.pdf";
@@ -10557,9 +10730,9 @@ var PinnedAttachmentMissingError = class extends Error {
 };
 var memoryPinnedStore = /* @__PURE__ */ new Map();
 function getB2BAttachmentsDir(uploadDir) {
-  const dir = path7.resolve(uploadDir, "b2b-attachments");
+  const dir = path8.resolve(uploadDir, "b2b-attachments");
   try {
-    fs7.mkdirSync(dir, { recursive: true });
+    fs8.mkdirSync(dir, { recursive: true });
   } catch {
   }
   return dir;
@@ -10569,7 +10742,7 @@ function isValidPdfBuffer(buf) {
   return buf.subarray(0, 5).toString("ascii") === "%PDF-";
 }
 function sanitizePdfDisplayFilename(rawName) {
-  const base = path7.basename(String(rawName || "").trim()).replace(/[^\w.\-\s()]/g, "");
+  const base = path8.basename(String(rawName || "").trim()).replace(/[^\w.\-\s()]/g, "");
   if (!base || !base.toLowerCase().endsWith(".pdf")) {
     return "DM Integra Chile - Alianza B2B (ES).pdf";
   }
@@ -10580,8 +10753,8 @@ function savePinnedB2BAttachment(params) {
     throw new Error("Arquivo inv\xE1lido. Envie um PDF v\xE1lido (at\xE9 10 MB).");
   }
   const dir = getB2BAttachmentsDir(params.uploadDir);
-  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
-  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
+  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
   const config = {
     id: "default",
     filename: sanitizePdfDisplayFilename(params.originalFilename),
@@ -10595,25 +10768,25 @@ function savePinnedB2BAttachment(params) {
     buffer: Buffer.from(params.buffer)
   });
   try {
-    fs7.writeFileSync(pdfPath, params.buffer);
-    fs7.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
+    fs8.writeFileSync(pdfPath, params.buffer);
+    fs8.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
   } catch {
   }
   return config;
 }
 function getPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
-  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
-  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
-  if (fs7.existsSync(metaPath) && fs7.existsSync(pdfPath)) {
+  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
+  if (fs8.existsSync(metaPath) && fs8.existsSync(pdfPath)) {
     try {
-      const raw = JSON.parse(fs7.readFileSync(metaPath, "utf8"));
+      const raw = JSON.parse(fs8.readFileSync(metaPath, "utf8"));
       const resolvedPdf = assertPathInsideBaseDir(
-        path7.join(dir, path7.basename(raw.storedPath || STORED_PDF_FILENAME)),
+        path8.join(dir, path8.basename(raw.storedPath || STORED_PDF_FILENAME)),
         dir
       );
-      if (fs7.existsSync(resolvedPdf)) {
-        const buffer = fs7.readFileSync(resolvedPdf);
+      if (fs8.existsSync(resolvedPdf)) {
+        const buffer = fs8.readFileSync(resolvedPdf);
         if (isValidPdfBuffer(buffer)) {
           memoryPinnedStore.set(dir, { config: raw, buffer });
           return { config: raw, filePath: resolvedPdf, buffer };
@@ -10625,8 +10798,8 @@ function getPinnedB2BAttachment(uploadDir) {
   const cached = memoryPinnedStore.get(dir);
   if (cached && isValidPdfBuffer(cached.buffer)) {
     try {
-      fs7.writeFileSync(pdfPath, cached.buffer);
-      fs7.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), "utf8");
+      fs8.writeFileSync(pdfPath, cached.buffer);
+      fs8.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), "utf8");
       return { config: cached.config, filePath: pdfPath, buffer: cached.buffer };
     } catch {
       return { config: cached.config, filePath: null, buffer: cached.buffer };
@@ -10637,11 +10810,11 @@ function getPinnedB2BAttachment(uploadDir) {
 function clearPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
   memoryPinnedStore.delete(dir);
-  const metaPath = assertPathInsideBaseDir(path7.join(dir, META_FILENAME), dir);
-  const pdfPath = assertPathInsideBaseDir(path7.join(dir, STORED_PDF_FILENAME), dir);
+  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
   try {
-    if (fs7.existsSync(metaPath)) fs7.unlinkSync(metaPath);
-    if (fs7.existsSync(pdfPath)) fs7.unlinkSync(pdfPath);
+    if (fs8.existsSync(metaPath)) fs8.unlinkSync(metaPath);
+    if (fs8.existsSync(pdfPath)) fs8.unlinkSync(pdfPath);
   } catch {
   }
 }
@@ -10948,8 +11121,8 @@ async function sendB2BTestEmail(params) {
 
 // server/b2bTrackingStore.ts
 import crypto4 from "node:crypto";
-import fs8 from "node:fs";
-import path8 from "node:path";
+import fs9 from "node:fs";
+import path9 from "node:path";
 
 // src/utils/b2bCadenceEngine.ts
 var B2B_CADENCE_PRESETS = [
@@ -11151,22 +11324,22 @@ function classifyMailClientFamily(userAgent) {
   return "Web / Desktop";
 }
 function getTrackingPaths(uploadDir) {
-  const dir = path8.resolve(uploadDir, TRACKING_SUBDIR);
+  const dir = path9.resolve(uploadDir, TRACKING_SUBDIR);
   try {
-    fs8.mkdirSync(dir, { recursive: true });
+    fs9.mkdirSync(dir, { recursive: true });
   } catch {
   }
-  const filePath = assertPathInsideBaseDir(path8.join(dir, TRACKING_FILENAME), dir);
-  const tmpPath = assertPathInsideBaseDir(path8.join(dir, `${TRACKING_FILENAME}.tmp`), dir);
+  const filePath = assertPathInsideBaseDir(path9.join(dir, TRACKING_FILENAME), dir);
+  const tmpPath = assertPathInsideBaseDir(path9.join(dir, `${TRACKING_FILENAME}.tmp`), dir);
   return { dir, filePath, tmpPath };
 }
 function readTrackingStore(uploadDir) {
   const { filePath } = getTrackingPaths(uploadDir);
-  if (!fs8.existsSync(filePath)) {
+  if (!fs9.existsSync(filePath)) {
     return { version: 1, records: [] };
   }
   try {
-    const raw = JSON.parse(fs8.readFileSync(filePath, "utf8"));
+    const raw = JSON.parse(fs9.readFileSync(filePath, "utf8"));
     const records = Array.isArray(raw.records) ? raw.records.filter(
       (item) => Boolean(item) && typeof item.token === "string" && isValidTrackingToken(item.token)
     ) : [];
@@ -11182,8 +11355,8 @@ function writeTrackingStore(uploadDir, store) {
     records: store.records.slice(-MAX_STORED_RECORDS)
   };
   try {
-    fs8.writeFileSync(tmpPath, JSON.stringify(bounded, null, 2), "utf8");
-    fs8.renameSync(tmpPath, filePath);
+    fs9.writeFileSync(tmpPath, JSON.stringify(bounded, null, 2), "utf8");
+    fs9.renameSync(tmpPath, filePath);
   } catch {
   }
 }
@@ -11344,9 +11517,9 @@ var IS_VERCEL = Boolean(process.env.VERCEL);
 var PORT = Number(process.env.PORT || 3e3);
 var PROJECT_ID = firebaseConfig2.projectId;
 var DATABASE_ID = firebaseConfig2.firestoreDatabaseId || "(default)";
-var UPLOAD_DIR = IS_VERCEL ? path9.join(os2.tmpdir(), "dm-integra-uploads") : path9.resolve(process.cwd(), "uploads");
+var UPLOAD_DIR = IS_VERCEL ? path10.join(os2.tmpdir(), "dm-integra-uploads") : path10.resolve(process.cwd(), "uploads");
 try {
-  fs9.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs10.mkdirSync(UPLOAD_DIR, { recursive: true });
 } catch {
 }
 function getAdminEmails() {
@@ -11650,8 +11823,8 @@ var aiRouteDeps = {
 var storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
-    const ext = path9.extname(file.originalname).toLowerCase();
-    const safeBase = path9.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+    const ext = path10.extname(file.originalname).toLowerCase();
+    const safeBase = path10.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
     cb(null, `${Date.now()}_${safeBase}${ext}`);
   }
 });
@@ -11740,8 +11913,8 @@ app.use(
     }
   })
 );
-var MEDIAPIPE_WASM_DIR = path9.join(process.cwd(), "node_modules", "@mediapipe", "tasks-vision", "wasm");
-if (fs9.existsSync(MEDIAPIPE_WASM_DIR)) {
+var MEDIAPIPE_WASM_DIR = path10.join(process.cwd(), "node_modules", "@mediapipe", "tasks-vision", "wasm");
+if (fs10.existsSync(MEDIAPIPE_WASM_DIR)) {
   app.use(
     "/assets/mediapipe/wasm",
     express.static(MEDIAPIPE_WASM_DIR, {
@@ -11757,96 +11930,7 @@ if (fs9.existsSync(MEDIAPIPE_WASM_DIR)) {
     })
   );
 }
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, timestamp: (/* @__PURE__ */ new Date()).toISOString() });
-});
-app.get("/sitemap.xml", (req, res) => {
-  const forwardedProto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
-  const host = (req.get("x-forwarded-host") || req.get("host") || "dmintegrachile.com").split(",")[0].trim();
-  const safeBase = `${forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : "https"}://${host.replace(/[^\w.:-]/g, "")}`;
-  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const publicRoutes = [
-    { path: "/", changefreq: "weekly", priority: "1.0" },
-    { path: "/diagnostico", changefreq: "weekly", priority: "0.95" },
-    { path: "/ferramentas", changefreq: "weekly", priority: "0.95" },
-    { path: "/quem-somos", changefreq: "monthly", priority: "0.8" },
-    { path: "/videos", changefreq: "weekly", priority: "0.8" },
-    { path: "/parceiros", changefreq: "weekly", priority: "0.8" },
-    { path: "/seja-parceiro", changefreq: "monthly", priority: "0.75" },
-    { path: "/acompanhar", changefreq: "monthly", priority: "0.7" }
-  ];
-  const urlsXml = publicRoutes.map(
-    (r) => `  <url>
-    <loc>${safeBase}${r.path}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>${r.changefreq}</changefreq>
-    <priority>${r.priority}</priority>
-  </url>`
-  ).join("\n");
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urlsXml}
-</urlset>
-`;
-  res.setHeader("Content-Type", "application/xml; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=3600");
-  res.status(200).send(xml);
-});
-app.get("/api/chile-economic-indicators", asyncRoute(async (req, res) => {
-  const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
-  const data = await resolveChileEconomicIndicators(wantsRefresh);
-  res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
-  return res.json(data);
-}));
-app.get("/api/exchange-rate/clp-brl", asyncRoute(async (req, res) => {
-  const wantsRefresh = req.query.refresh === "1" || req.query.refresh === "true";
-  const data = await resolveChileEconomicIndicators(wantsRefresh);
-  res.setHeader("Cache-Control", wantsRefresh ? "no-cache" : "public, max-age=180");
-  return res.json({
-    pair: "CLP/BRL",
-    ...data
-  });
-}));
-var exchangeHistoryCache = /* @__PURE__ */ new Map();
-var EXCHANGE_HISTORY_CACHE_TTL_MS = 30 * 60 * 1e3;
-app.get("/api/exchange-rate/clp-brl/history", asyncRoute(async (req, res) => {
-  const range = normalizeExchangeHistoryRange(String(req.query.range || "30d"));
-  const cached = exchangeHistoryCache.get(range);
-  if (cached && Date.now() - cached.fetchedAtMs < EXCHANGE_HISTORY_CACHE_TTL_MS) {
-    res.setHeader("Cache-Control", "public, max-age=900");
-    return res.json(cached.payload);
-  }
-  const days = getDaysForHistoryRange(range);
-  try {
-    const resp = await fetch(`https://economia.awesomeapi.com.br/json/daily/BRL-CLP/${days}`, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(5e3)
-    });
-    if (resp.ok) {
-      const raw = await resp.json();
-      const points = parseAwesomeApiDailyHistory(raw, range);
-      if (points.length >= 4) {
-        const payload = {
-          range,
-          points,
-          provider: "AwesomeAPI (Hist\xF3rico Di\xE1rio BRL/CLP)",
-          isLive: true,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        };
-        exchangeHistoryCache.set(range, { payload, fetchedAtMs: Date.now() });
-        res.setHeader("Cache-Control", "public, max-age=900");
-        return res.json(payload);
-      }
-    }
-  } catch {
-  }
-  const live = await resolveChileEconomicIndicators(false);
-  const fallback = buildAnchoredFallbackHistory(live.brlToClp, range);
-  exchangeHistoryCache.set(range, { payload: fallback, fetchedAtMs: Date.now() - 20 * 60 * 1e3 });
-  res.setHeader("Cache-Control", "public, max-age=300");
-  return res.json(fallback);
-}));
+app.use(createPublicIndicatorsRouter(asyncRoute));
 app.get("/api/ai/status", publicAiStatusRateLimit, (_req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
   res.json(getAiPublicRuntimeStatus());
@@ -12163,8 +12247,8 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
     if (req.file.mimetype === "image/svg+xml" || req.file.originalname.toLowerCase().endsWith(".svg")) {
       try {
         const safeSvgPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-        const rawSvg = fs9.readFileSync(safeSvgPath, "utf8");
-        fs9.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
+        const rawSvg = fs10.readFileSync(safeSvgPath, "utf8");
+        fs10.writeFileSync(safeSvgPath, sanitizeSvgContent(rawSvg), "utf8");
       } catch {
       }
       res.json({
@@ -12183,7 +12267,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
           inputPath: req.file.path,
           uploadDir: UPLOAD_DIR
         });
-        const originalBase = path9.basename(req.file.originalname, path9.extname(req.file.originalname));
+        const originalBase = path10.basename(req.file.originalname, path10.extname(req.file.originalname));
         res.json({
           url: processed.url,
           mobileUrl: processed.mobileUrl,
@@ -12200,7 +12284,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
       } catch (conversionErr) {
         try {
           const orphanPath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-          if (fs9.existsSync(orphanPath)) fs9.unlinkSync(orphanPath);
+          if (fs10.existsSync(orphanPath)) fs10.unlinkSync(orphanPath);
         } catch {
         }
         const msg = conversionErr instanceof Error ? conversionErr.message : "Falha ao pr\xE9-processar a imagem enviada para WebP.";
@@ -12211,9 +12295,9 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
     if (IS_VERCEL && req.file.size <= 620 * 1024) {
       try {
         const safePath = assertPathInsideBaseDir(req.file.path, UPLOAD_DIR);
-        const fileBuffer = fs9.readFileSync(safePath);
+        const fileBuffer = fs10.readFileSync(safePath);
         try {
-          if (fs9.existsSync(safePath)) fs9.unlinkSync(safePath);
+          if (fs10.existsSync(safePath)) fs10.unlinkSync(safePath);
         } catch {
         }
         const safeMime = req.file.mimetype || "application/octet-stream";
@@ -12238,65 +12322,7 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
     });
   });
 });
-app.get("/api/media", requireAuth, requireRole(["admin", "consultor", "assistente"]), (_req, res) => {
-  try {
-    const entries = fs9.readdirSync(UPLOAD_DIR, { withFileTypes: true });
-    const items = entries.filter(
-      (e) => e.isFile() && /\.(png|jpe?g|webp|svg|ico)$/i.test(e.name) && !e.name.toLowerCase().endsWith("-640w.webp")
-    ).map((e) => {
-      const st = fs9.statSync(assertPathInsideBaseDir(path9.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
-      return {
-        filename: e.name,
-        url: `/uploads/${e.name}`,
-        size: st.size,
-        createdAt: st.mtime.toISOString(),
-        updatedAt: st.mtime.toISOString()
-      };
-    }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    res.json({ items, files: items });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao listar m\xEDdias." });
-  }
-});
-function deleteUploadedFileWithCompanion(rawFilename) {
-  const safeName = path9.basename(rawFilename || "");
-  if (!safeName || safeName.includes("..") || safeName !== rawFilename) {
-    throw new Error("Nome de arquivo inv\xE1lido.");
-  }
-  const fullPath = assertPathInsideBaseDir(path9.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
-  if (!fs9.existsSync(fullPath)) {
-    return false;
-  }
-  fs9.unlinkSync(fullPath);
-  const companion = getCompanionMobileWebpFilename(safeName);
-  if (companion) {
-    const companionPath = assertPathInsideBaseDir(path9.join(UPLOAD_DIR, companion), UPLOAD_DIR);
-    if (fs9.existsSync(companionPath)) {
-      fs9.unlinkSync(companionPath);
-    }
-  }
-  return true;
-}
-app.delete("/api/media/:filename", requireAuth, requireRole(["admin"]), (req, res) => {
-  try {
-    const deleted = deleteUploadedFileWithCompanion(req.params.filename || "");
-    if (!deleted) {
-      res.status(404).json({ error: "Arquivo n\xE3o encontrado." });
-      return;
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Nome de arquivo inv\xE1lido." });
-  }
-});
-app.delete("/api/uploads/:filename", requireAuth, requireRole(["admin", "consultor"]), (req, res) => {
-  try {
-    const deleted = deleteUploadedFileWithCompanion(req.params.filename || "");
-    res.json({ ok: true, deleted });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Nome de arquivo inv\xE1lido." });
-  }
-});
+app.use(createMediaLibraryRouter({ uploadDir: UPLOAD_DIR, requireAuth, requireRole }));
 var b2bSearchRateLimit = createBoundedRateLimiter({
   windowMs: 10 * 60 * 1e3,
   maxReqs: 120,
@@ -13216,7 +13242,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path9.resolve(process.cwd(), "dist");
+    const distDir = path10.resolve(process.cwd(), "dist");
     app.use(
       express.static(distDir, {
         maxAge: "365d",
@@ -13232,7 +13258,7 @@ async function startServer() {
     );
     app.get("*", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.sendFile(path9.join(distDir, "index.html"));
+      res.sendFile(path10.join(distDir, "index.html"));
     });
   }
   httpServer.listen(PORT, "0.0.0.0", () => {

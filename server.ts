@@ -22,6 +22,8 @@ import {
   runAiRouteExecution,
   type AiRouteDependencies,
 } from './server/geminiRoutes.ts';
+import { createPublicIndicatorsRouter } from './server/routes/publicIndicatorsRouter.ts';
+import { createMediaLibraryRouter } from './server/routes/mediaLibraryRouter.ts';
 import {
   dispatchProcessPushNotification,
   type ProcessNotificationType,
@@ -660,101 +662,7 @@ if (fs.existsSync(MEDIAPIPE_WASM_DIR)) {
   );
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, timestamp: new Date().toISOString() });
-});
-
-app.get('/sitemap.xml', (req, res) => {
-  const forwardedProto = (req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
-  const host = (req.get('x-forwarded-host') || req.get('host') || 'dmintegrachile.com').split(',')[0].trim();
-  const safeBase = `${forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : 'https'}://${host.replace(/[^\w.:-]/g, '')}`;
-  const today = new Date().toISOString().slice(0, 10);
-  const publicRoutes = [
-    { path: '/', changefreq: 'weekly', priority: '1.0' },
-    { path: '/diagnostico', changefreq: 'weekly', priority: '0.95' },
-    { path: '/ferramentas', changefreq: 'weekly', priority: '0.95' },
-    { path: '/quem-somos', changefreq: 'monthly', priority: '0.8' },
-    { path: '/videos', changefreq: 'weekly', priority: '0.8' },
-    { path: '/parceiros', changefreq: 'weekly', priority: '0.8' },
-    { path: '/seja-parceiro', changefreq: 'monthly', priority: '0.75' },
-    { path: '/acompanhar', changefreq: 'monthly', priority: '0.7' },
-  ];
-  const urlsXml = publicRoutes
-    .map(
-      (r) =>
-        `  <url>\n    <loc>${safeBase}${r.path}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>`,
-    )
-    .join('\n');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlsXml}\n</urlset>\n`;
-  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
-  res.status(200).send(xml);
-});
-
-app.get('/api/chile-economic-indicators', asyncRoute(async (req, res) => {
-  const wantsRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const data = await resolveChileEconomicIndicators(wantsRefresh);
-  res.setHeader('Cache-Control', wantsRefresh ? 'no-cache' : 'public, max-age=180');
-  return res.json(data);
-}));
-
-app.get('/api/exchange-rate/clp-brl', asyncRoute(async (req, res) => {
-  const wantsRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const data = await resolveChileEconomicIndicators(wantsRefresh);
-  res.setHeader('Cache-Control', wantsRefresh ? 'no-cache' : 'public, max-age=180');
-  return res.json({
-    pair: 'CLP/BRL',
-    ...data,
-  });
-}));
-
-const exchangeHistoryCache = new Map<
-  ExchangeHistoryRange,
-  { payload: ExchangeHistoryPayload; fetchedAtMs: number }
->();
-const EXCHANGE_HISTORY_CACHE_TTL_MS = 30 * 60 * 1000;
-
-app.get('/api/exchange-rate/clp-brl/history', asyncRoute(async (req, res) => {
-  const range = normalizeExchangeHistoryRange(String(req.query.range || '30d'));
-  const cached = exchangeHistoryCache.get(range);
-  if (cached && Date.now() - cached.fetchedAtMs < EXCHANGE_HISTORY_CACHE_TTL_MS) {
-    res.setHeader('Cache-Control', 'public, max-age=900');
-    return res.json(cached.payload);
-  }
-
-  const days = getDaysForHistoryRange(range);
-  try {
-    const resp = await fetch(`https://economia.awesomeapi.com.br/json/daily/BRL-CLP/${days}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (resp.ok) {
-      const raw = await resp.json();
-      const points = parseAwesomeApiDailyHistory(raw, range);
-      if (points.length >= 4) {
-        const payload: ExchangeHistoryPayload = {
-          range,
-          points,
-          provider: 'AwesomeAPI (Histórico Diário BRL/CLP)',
-          isLive: true,
-          updatedAt: new Date().toISOString(),
-        };
-        exchangeHistoryCache.set(range, { payload, fetchedAtMs: Date.now() });
-        res.setHeader('Cache-Control', 'public, max-age=900');
-        return res.json(payload);
-      }
-    }
-  } catch {
-    // Fall through cleanly to anchored reference history
-  }
-
-  const live = await resolveChileEconomicIndicators(false);
-  const fallback = buildAnchoredFallbackHistory(live.brlToClp, range);
-  exchangeHistoryCache.set(range, { payload: fallback, fetchedAtMs: Date.now() - 20 * 60 * 1000 });
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.json(fallback);
-}));
+app.use(createPublicIndicatorsRouter(asyncRoute));
 
 app.get('/api/ai/status', publicAiStatusRateLimit, (_req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -1267,74 +1175,7 @@ app.post('/api/upload', requireAuth, uploadRateLimit, (req: AuthedRequest, res: 
   });
 });
 
-app.get('/api/media', requireAuth, requireRole(['admin', 'consultor', 'assistente']), (_req: AuthedRequest, res: Response) => {
-  try {
-    const entries = fs.readdirSync(UPLOAD_DIR, { withFileTypes: true });
-    const items = entries
-      .filter(
-        (e) =>
-          e.isFile() &&
-          /\.(png|jpe?g|webp|svg|ico)$/i.test(e.name) &&
-          !e.name.toLowerCase().endsWith('-640w.webp'),
-      )
-      .map((e) => {
-        const st = fs.statSync(assertPathInsideBaseDir(path.join(UPLOAD_DIR, e.name), UPLOAD_DIR));
-        return {
-          filename: e.name,
-          url: `/uploads/${e.name}`,
-          size: st.size,
-          createdAt: st.mtime.toISOString(),
-          updatedAt: st.mtime.toISOString(),
-        };
-      })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    res.json({ items, files: items });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Erro ao listar mídias.' });
-  }
-});
-
-function deleteUploadedFileWithCompanion(rawFilename: string): boolean {
-  const safeName = path.basename(rawFilename || '');
-  if (!safeName || safeName.includes('..') || safeName !== rawFilename) {
-    throw new Error('Nome de arquivo inválido.');
-  }
-  const fullPath = assertPathInsideBaseDir(path.join(UPLOAD_DIR, safeName), UPLOAD_DIR);
-  if (!fs.existsSync(fullPath)) {
-    return false;
-  }
-  fs.unlinkSync(fullPath);
-  const companion = getCompanionMobileWebpFilename(safeName);
-  if (companion) {
-    const companionPath = assertPathInsideBaseDir(path.join(UPLOAD_DIR, companion), UPLOAD_DIR);
-    if (fs.existsSync(companionPath)) {
-      fs.unlinkSync(companionPath);
-    }
-  }
-  return true;
-}
-
-app.delete('/api/media/:filename', requireAuth, requireRole(['admin']), (req: AuthedRequest, res: Response) => {
-  try {
-    const deleted = deleteUploadedFileWithCompanion(req.params.filename || '');
-    if (!deleted) {
-      res.status(404).json({ error: 'Arquivo não encontrado.' });
-      return;
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Nome de arquivo inválido.' });
-  }
-});
-
-app.delete('/api/uploads/:filename', requireAuth, requireRole(['admin', 'consultor']), (req: AuthedRequest, res: Response) => {
-  try {
-    const deleted = deleteUploadedFileWithCompanion(req.params.filename || '');
-    res.json({ ok: true, deleted });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Nome de arquivo inválido.' });
-  }
-});
+app.use(createMediaLibraryRouter({ uploadDir: UPLOAD_DIR, requireAuth, requireRole }));
 
 // -----------------------------------------------------------------------------
 // Módulo Prospecção B2B (exclusivo Admin) — Busca Grounded Gemini, PDF Fixo e Envio

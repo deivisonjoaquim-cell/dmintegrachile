@@ -170,6 +170,34 @@ import {
   recoverClientPortalSessionOnce,
   recoverStaffSessionOnce,
 } from './firestore/realtimeSubscriptionsService';
+import {
+  CURRENT_ENDERECO_CIDADE,
+  CURRENT_EXPERIENCIA_TEXT,
+  CURRENT_EXPERIENCIA_TITULO,
+  CURRENT_FORMACAO_TEXT,
+  CURRENT_FORMACAO_TITULO,
+  CURRENT_TERMO_LGPD_LINE,
+  getUpgradedDocumentTemplate,
+  isLegacyDefaultContractText,
+  LEGACY_DIRETOR_CARGOS,
+  LEGACY_DIRETOR_NOMES,
+  LEGACY_ENDERECO_CIDADES,
+  LEGACY_EXPERIENCIA_VALUES,
+  LEGACY_FORMACAO_VALUES,
+  LEGACY_IMAGE_REPLACEMENTS,
+  LEGACY_RAZAO_SOCIAIS,
+  LEGACY_RESPONSAVEIS_TECNICOS,
+  LEGACY_TERMO_LGPD_LINES,
+  normalizeDocumentTemplates,
+  normalizeSiteContentAssets,
+} from './firestore/catalogNormalization';
+import {
+  fetchActiveDiagnosticRules,
+  fetchEmpresaConfig,
+  fetchPartnersPublic,
+  fetchSiteContentPublic,
+  fetchVisaCatalogPublic,
+} from './firestore/publicCatalogService';
 
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -183,446 +211,8 @@ function isEffectiveAdmin(role?: UserRole): boolean {
   return role === 'admin' || isPrimaryAdminEmail(auth.currentUser?.email);
 }
 
-// =============================================================================
-// Public Readers (Safe without login)
-// =============================================================================
-const LEGACY_IMAGE_REPLACEMENTS: Record<string, string> = {
-  '/src/assets/images/quem_somos_founder_1794944012517.jpg': '/src/assets/images/quem_somos_founder_1794993847940.jpg',
-  '/src/assets/images/hero_santiago_andes_1794944011226.jpg': '/src/assets/images/hero_santiago_twilight_1795635432589.jpg',
-  '/src/assets/images/about_consultoria_office_1794944011861.jpg': '/src/assets/images/relocation_lifestyle_chile_1795635433413.jpg',
-  '/src/assets/images/about_consultoria_office_1794997278170.jpg': '/src/assets/images/relocation_lifestyle_chile_1795635433413.jpg',
-  '/src/assets/images/service_relocation_chile_1794944013551.jpg': '/src/assets/images/consultancy_atelier_desk_1795635434902.jpg',
-  '/src/assets/images/service_relocation_chile_1794997277886.jpg': '/src/assets/images/consultancy_atelier_desk_1795635434902.jpg',
-};
-const LEGACY_FORMACAO_VALUES = new Set([
-  'Especialização em Direito Migratório Comparado Brasil–Chile, Gestão de Mobilidade Global e Conformidade LGPD.',
-  'Especialização em Direito Migratório Comparado Brasil–Chile e Gestão de Mobilidade Internacional.',
-]);
-const CURRENT_FORMACAO_TITULO = 'Formação Acadêmica e Qualificação Jurídica';
-const CURRENT_FORMACAO_TEXT =
-  'Bacharel em Direito (Graduação de Nível Superior)\nEspecialista (Pós-graduação Lato Sensu) em Direito Penal e Processo Penal\nSólida base jurídica com foco em legislação penal, conformidade normativa e análise processual.';
-const LEGACY_EXPERIENCIA_VALUES = new Set([
-  'Mais de 8 anos conduzindo processos de Residência Temporal, Acordo Mercosul, Reunificação Familiar e Relocation Executivo em Santiago.',
-  'Assessoria completa em Residência Temporal, Acordo Mercosul, Residência Definitiva e Relocation em Santiago.',
-]);
-const CURRENT_EXPERIENCIA_TITULO = 'Especialização e Escopo de Atuação';
-const CURRENT_EXPERIENCIA_TEXT =
-  'Com base e atendimento no Brasil, prestamos assessoria completa e fundamentada na legislação migratória vigente para trâmites de Residência Temporal, Acordo Mercosul, Reunificação Familiar e Relocation em qualquer região do Chile.\nAtuação pautada pela análise criteriosa de requisitos, preparação documental prévia à mudança e mitigação de riscos administrativos.';
-const LEGACY_ENDERECO_CIDADES = new Set([
-  'Santiago, Chile · Atendimento Brasil & Chile',
-  'Brasil · Atendimento para todo o Chile',
-  'Atendimento em todo Brasil',
-  'Atendimento em todo o Brasil',
-]);
-const CURRENT_ENDERECO_CIDADE = 'Atendimento online para todo o Brasil e suporte para todo o Chile';
-const LEGACY_RAZAO_SOCIAIS = new Set([
-  'D&M Integra Consultoria Ltda. · CNPJ/RUT a configurar',
-  'Atuação como Pessoa Física · Marca própria D&M Integra Chile',
-]);
-const LEGACY_RESPONSAVEIS_TECNICOS = new Set([
-  'Equipe Técnica D&M Integra Chile',
-  'Deivison Joaquim — Diretor Técnico · D&M Integra Chile',
-]);
-const LEGACY_DIRETOR_NOMES = new Set(['Deivison Joaquim', 'Diretor Técnico']);
-const LEGACY_DIRETOR_CARGOS = new Set(['Diretor Técnico']);
-const LEGACY_TERMO_LGPD_LINES = [
-  '1. Controlador: D&M Integra Chile – Relocation & Assessoria.',
-  'CONTROLADOR: D&M Integra Chile – Relocation & Assessoria (atuação profissional como Pessoa Física sob marca própria), representada por seu Diretor Técnico.',
-];
-const CURRENT_TERMO_LGPD_LINE =
-  'CONTROLADOR: Deivison Luiz de Souza Joaquim, pessoa física, Bacharel em Direito, inscrito no CPF 091.201.117-38, atuando como representante da D&M Integra Chile – Relocation & Assessoria.';
-
-function isLegacyDefaultContractText(text?: string): boolean {
-  if (typeof text !== 'string' || !text.trim()) return true;
-  return (
-    text.includes('inscrita sob CNPJ/RUT {{empresa_doc}}') ||
-    text.includes('Nota interna de conformidade: Revisar com advogado antes do uso.') ||
-    text.includes('CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando como Pessoa Física')
-  );
-}
-
-function isLegacyQuemSomosTimeline(items?: EmpresaConfig['quemSomosMarcoHistorico']): boolean {
-  if (!Array.isArray(items) || items.length === 0) return true;
-  return items.some(
-    (item) =>
-      item?.ano?.trim() === '2018' ||
-      (item?.titulo || '').includes('Início da atuação na ponte Brasil–Chile') ||
-      (item?.descricao || '').includes('profissionais e famílias brasileiras em Santiago'),
-  );
-}
-
-function normalizeEmpresaConfig(data: Partial<EmpresaConfig>): EmpresaConfig {
-  const textoContratoPadrao = isLegacyDefaultContractText(data.textoContratoPadrao)
-    ? DEFAULT_CONTRATO_TEMPLATE
-    : data.textoContratoPadrao || DEFAULT_EMPRESA_CONFIG.textoContratoPadrao;
-
-  let termoLgpd = data.termoLgpd || DEFAULT_EMPRESA_CONFIG.termoLgpd;
-  if (typeof data.termoLgpd === 'string') {
-    const matchedLine = LEGACY_TERMO_LGPD_LINES.find((line) => data.termoLgpd!.includes(line));
-    if (matchedLine) {
-      termoLgpd = data.termoLgpd.replace(matchedLine, CURRENT_TERMO_LGPD_LINE);
-    }
-  }
-
-  const normalized: EmpresaConfig = {
-    ...DEFAULT_EMPRESA_CONFIG,
-    ...data,
-    logoUrl: resolveOfficialBrandUrl(data.logoUrl, 'light'),
-    logoDarkUrl: resolveOfficialBrandUrl(data.logoDarkUrl, 'dark'),
-    faviconUrl: resolveOfficialBrandUrl(data.faviconUrl, 'favicon'),
-    razao_social_cnpj_rut:
-      !data.razao_social_cnpj_rut || LEGACY_RAZAO_SOCIAIS.has(data.razao_social_cnpj_rut)
-        ? DEFAULT_EMPRESA_CONFIG.razao_social_cnpj_rut
-        : data.razao_social_cnpj_rut,
-    responsavel_tecnico:
-      !data.responsavel_tecnico || LEGACY_RESPONSAVEIS_TECNICOS.has(data.responsavel_tecnico)
-        ? DEFAULT_EMPRESA_CONFIG.responsavel_tecnico
-        : data.responsavel_tecnico,
-    diretorTecnicoNome:
-      !data.diretorTecnicoNome || LEGACY_DIRETOR_NOMES.has(data.diretorTecnicoNome.trim())
-        ? DEFAULT_EMPRESA_CONFIG.diretorTecnicoNome
-        : data.diretorTecnicoNome,
-    diretorTecnicoCargo:
-      !data.diretorTecnicoCargo || LEGACY_DIRETOR_CARGOS.has(data.diretorTecnicoCargo.trim())
-        ? DEFAULT_EMPRESA_CONFIG.diretorTecnicoCargo
-        : data.diretorTecnicoCargo,
-    diretorTecnicoDocumento:
-      !data.diretorTecnicoDocumento || !data.diretorTecnicoDocumento.trim()
-        ? DEFAULT_EMPRESA_CONFIG.diretorTecnicoDocumento
-        : data.diretorTecnicoDocumento,
-    endereco_cidade:
-      !data.endereco_cidade || LEGACY_ENDERECO_CIDADES.has(data.endereco_cidade.trim())
-        ? CURRENT_ENDERECO_CIDADE
-        : data.endereco_cidade,
-    quemSomosMarcoHistorico: isLegacyQuemSomosTimeline(data.quemSomosMarcoHistorico)
-      ? DEFAULT_EMPRESA_CONFIG.quemSomosMarcoHistorico
-      : data.quemSomosMarcoHistorico,
-    textoContratoPadrao,
-    termoLgpd,
-    layoutConfig: {
-      ...(DEFAULT_EMPRESA_CONFIG.layoutConfig || {}),
-      ...(data.layoutConfig || {}),
-    },
-  };
-  if (data.siteDraft) {
-    normalized.siteDraft = normalizeSiteContentAssets(data.siteDraft);
-  } else {
-    delete normalized.siteDraft;
-  }
-  return sanitizeFirestoreData(normalized);
-}
-
-function getUpgradedDocumentTemplate(tpl: Partial<DocumentTemplate>): Partial<DocumentTemplate> | null {
-  const html = typeof tpl.conteudoHtml === 'string' ? tpl.conteudoHtml : '';
-  if (!html) return null;
-
-  const seedMatch = (id: string) => SEED_DOCUMENT_TEMPLATES.find((s) => s.id === id) || null;
-  const legacyMarkersById: Record<string, string[]> = {
-    doc_contrato: [
-      'inscrita sob CNPJ/RUT {{empresa_doc}}',
-      'Nota interna de conformidade: Revisar com advogado antes do uso.',
-      'CLÁUSULA 7ª – DA ASSINATURA ELETRÔNICA E DO FORO',
-      'CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando como Pessoa Física',
-    ],
-    doc_recibo: [
-      'CNPJ/RUT: {{empresa_doc}}',
-      'RECIBO DE PAGAMENTO\n\nRecebemos de {{cliente_nome}}, inscrito(a)',
-      'RECEBEDOR(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}',
-    ],
-    doc_orcamento: [
-      'ORÇAMENTO DE ASSESSORIA MIGRATÓRIA\n\nCliente: {{cliente_nome}}',
-      'CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}})',
-    ],
-    doc_relacao_priorizada: [
-      'RELAÇÃO PRIORIZADA DE EMISSÃO DOCUMENTAL\n\nTitular: {{cliente_nome}}\nProcesso:',
-      'RESPONSÁVEL TÉCNICO: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}}.',
-    ],
-    doc_termo_sermig: [
-      'TERMO DE CIÊNCIA OPERACIONAL – SERMIG CHILE\n\nEu, {{cliente_nome}}',
-      'CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}).',
-    ],
-    doc_carta_apresentacao: [
-      'Presentación de antecedentes de {{cliente_nome}}, nacionalidad brasileña',
-      'REFERENCIA: Solicitud de {{objeto_servico}} conforme a la Ley Nº 21.325 y Decreto Supremo Nº 177/2022.\n',
-    ],
-    doc_aditivo: [
-      'CONTRATADA {{empresa_nome}} acordam',
-      'TERMO ADITIVO AO CONTRATO DE CONSULTORIA MIGRATÓRIA\n\nPelo presente instrumento, CONTRATANTE',
-      'CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando sob a marca',
-    ],
-    doc_procuracao_simples: [
-      'autorizo {{empresa_nome}} ({{empresa_responsavel}})',
-      'AUTORIZAÇÃO OPERACIONAL DE ACOMPANHAMENTO ADMINISTRATIVO\n\nEu, {{cliente_nome}}',
-      'OUTORGADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}}, atuando como Pessoa Física',
-    ],
-    doc_declaracao_residencia: [
-      'DECLARACIÓN SIMPLE DE APOYO / RESIDENCIA EN CHILE\n\nYo, [preencher',
-      'BENEFICIARIO(A): {{cliente_nome}}, nacionalidad {{cliente_nacionalidade}}, Pasaporte Nº {{cliente_passaporte}}.\n',
-    ],
-    doc_termo_lgpd: [
-      'Controlador: {{empresa_nome}} ({{empresa_doc}})',
-      'TERMO DE CONSENTIMENTO LGPD – LEI Nº 13.709/2018\n\nTitular: {{cliente_nome}}',
-      'CONTROLADOR: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — Marca {{empresa_nome}} ({{empresa_doc}})',
-    ],
-    doc_encerramento: [
-      'TERMO DE ENCERRAMENTO DE ASSESSORIA E QUITAÇÃO\n\nDeclaramos concluída',
-      'CONTRATADO(A): {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}})',
-    ],
-    doc_notificacao_pendencia: [
-      'NOTIFICAÇÃO DE PENDÊNCIA DOCUMENTAL\n\nPrezado(a) {{cliente_nome}}',
-      'EMISSOR: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}} ({{empresa_doc}}).',
-    ],
-    doc_checklist_personalizado: [
-      'CHECKLIST PERSONALIZADO – {{objeto_servico}}\n\nCliente: {{cliente_nome}}',
-      'DIREÇÃO TÉCNICA: {{empresa_diretor_nome}}, {{empresa_diretor_cargo}} — {{empresa_nome}}.',
-    ],
-  };
-
-  for (const seed of SEED_DOCUMENT_TEMPLATES) {
-    if (tpl.id === seed.id || tpl.codigo === seed.codigo) {
-      const markers = legacyMarkersById[seed.id] || [];
-      if (markers.some((m) => html.includes(m)) && tpl.versaoModelo !== '3.0') {
-        const matched = seedMatch(seed.id);
-        if (matched) {
-          return {
-            titulo: matched.titulo,
-            conteudoHtml: matched.conteudoHtml,
-            notaInterna: matched.notaInterna,
-            requerAssinaturaDiretor: matched.requerAssinaturaDiretor ?? true,
-            versaoModelo: matched.versaoModelo || '3.0',
-          };
-        }
-      }
-      break;
-    }
-  }
-  return null;
-}
-
-function normalizeDocumentTemplates(rows: DocumentTemplate[]): DocumentTemplate[] {
-  return rows.map((row) => {
-    const upgraded = getUpgradedDocumentTemplate(row);
-    return upgraded ? { ...row, ...upgraded } : row;
-  });
-}
-
-function normalizeSiteContentAssets(rows: SiteContent[]): SiteContent[] {
-  return rows.map((row) => {
-    let next = row;
-    const replacementImg = next.imagemUrl ? LEGACY_IMAGE_REPLACEMENTS[next.imagemUrl] : undefined;
-    if (replacementImg) {
-      next = { ...next, imagemUrl: replacementImg };
-    }
-    if (next.secao === 'quem_somos' && next.metadados) {
-      const meta = { ...next.metadados };
-      let changed = false;
-      const formacaoAtual = String(meta.formacao || '').trim();
-      if (!formacaoAtual || LEGACY_FORMACAO_VALUES.has(formacaoAtual)) {
-        meta.formacaoTitulo = String(meta.formacaoTitulo || CURRENT_FORMACAO_TITULO);
-        meta.formacao = CURRENT_FORMACAO_TEXT;
-        changed = true;
-      }
-      const experienciaAtual = String(meta.experiencia || '').trim();
-      if (!experienciaAtual || LEGACY_EXPERIENCIA_VALUES.has(experienciaAtual)) {
-        meta.experienciaTitulo = String(meta.experienciaTitulo || CURRENT_EXPERIENCIA_TITULO);
-        meta.experiencia = CURRENT_EXPERIENCIA_TEXT;
-        changed = true;
-      }
-      if (changed) {
-        next = { ...next, metadados: meta };
-      }
-    }
-    return next;
-  });
-}
-
-export async function fetchEmpresaConfig(): Promise<EmpresaConfig> {
-  try {
-    const snap = await safeGetDoc(doc(db, 'config', 'empresa'));
-    if (snap.exists()) {
-      return normalizeEmpresaConfig(snap.data() as Partial<EmpresaConfig>);
-    }
-    return DEFAULT_EMPRESA_CONFIG;
-  } catch {
-    return DEFAULT_EMPRESA_CONFIG;
-  }
-}
-
-export async function fetchSiteContentPublic(): Promise<SiteContent[]> {
-  try {
-    const q = query(collection(db, 'siteContent'), where('ativo', '==', true), limit(60));
-    const snap = await safeGetDocs(q);
-    if (snap.empty) return SEED_SITE_CONTENT;
-    const rows = normalizeSiteContentAssets(
-      snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
-    );
-    return rows.sort((a, b) => a.ordem - b.ordem);
-  } catch {
-    return SEED_SITE_CONTENT;
-  }
-}
-
-export async function fetchAllSiteContentStaff(): Promise<SiteContent[]> {
-  if (import.meta.env.DEV && isDevE2eActive()) {
-    return SEED_SITE_CONTENT;
-  }
-  try {
-    const snap = await safeGetDocs(query(collection(db, 'siteContent'), limit(80)));
-    if (snap.empty) return SEED_SITE_CONTENT;
-    const rows = normalizeSiteContentAssets(
-      snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SiteContent, 'id'>) })),
-    );
-    return rows.sort((a, b) => a.ordem - b.ordem);
-  } catch (err) {
-    if (isQuotaExceededError(err)) {
-      const cached = loadRuleEngineSnapshotSync();
-      if (cached.siteContent.length > 0) return cached.siteContent;
-      return SEED_SITE_CONTENT;
-    }
-    handleFirestoreError(err, OperationType.LIST, 'siteContent');
-  }
-}
-
-export async function fetchPartnersPublic(): Promise<PartnerPublic[]> {
-  try {
-    const q = query(
-      collection(db, 'partnersPublic'),
-      where('recomendadoAosClientes', '==', true),
-      where('statusHomologacao', '==', 'Ativo/Indicado'),
-      limit(120),
-    );
-    const snap = await safeGetDocs(q);
-    const firestorePartners = snap.docs.map((d) => ({
-      id: d.id,
-      ...(d.data() as Omit<PartnerPublic, 'id'>),
-    }));
-    // Confia integralmente no estado da nuvem (inclusive se vazio):
-    // nunca ressuscita parceiros excluídos ou desativados no painel administrativo.
-    return resolvePublicPartnersFromCloud({
-      firestorePartners,
-      cloudSucceeded: true,
-    });
-  } catch {
-    const cached = loadRuleEngineSnapshotSync();
-    return resolvePublicPartnersFromCloud({
-      firestorePartners: [],
-      cloudSucceeded: false,
-      cachedPartners: cached.source === 'nuvem' || cached.source === 'cache_local' ? cached.partnersPublic : null,
-      fallbackSeeds: SEED_PARTNERS.filter((p) => p.full.recomendadoAosClientes).map((p) => p.pub),
-    });
-  }
-}
-
-// Extracted to ./firestore/realtimeSubscriptionsService.ts (re-exported below)
-
-
-export async function fetchVisaCatalogPublic(): Promise<{
-  categories: VisaCategory[];
-  requirements: VisaRequirement[];
-  legalSources: LegalSource[];
-}> {
-  try {
-    const [catSnap, reqSnap, legSnap] = await Promise.all([
-      safeGetDocs(query(collection(db, 'visaCategories'), where('ativo', '==', true), limit(100))),
-      safeGetDocs(query(collection(db, 'visaRequirements'), where('peso', '>=', 1), limit(300))),
-      safeGetDocs(
-        query(
-          collection(db, 'legalSources'),
-          where('statusVigencia', 'in', ['Vigente', 'Alterada', 'Revogada', 'A verificar']),
-          limit(150),
-        ),
-      ),
-    ]);
-    const rawCategories = catSnap.empty
-      ? SEED_VISA_CATEGORIES
-      : catSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaCategory, 'id'>) }));
-    const rawRequirements = reqSnap.empty
-      ? SEED_VISA_REQUIREMENTS
-      : reqSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<VisaRequirement, 'id'>) }));
-    const rawLegalSources = legSnap.empty
-      ? SEED_LEGAL_SOURCES
-      : legSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LegalSource, 'id'>) }));
-
-    // Mesclar novos itens oficiais do seed (PDI, SII, Art. 40, requisitos) sem sobrescrever customizações da equipe
-    const merged = mergeWithOfficialSeedCatalog(
-      rawLegalSources,
-      rawCategories,
-      rawRequirements,
-      SEED_LEGAL_SOURCES,
-      SEED_VISA_CATEGORIES,
-      SEED_VISA_REQUIREMENTS,
-    );
-
-    // Auto-reparar código 15 (Reciprocidade Internacional/Mercosul) sempre como Verificado
-    const mercosulSeed = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15')!;
-    const repairedCategories = merged.categories.map((c) => (c.codigo === '15' ? { ...c, ...mercosulSeed, id: c.id } : c));
-    return { categories: repairedCategories, requirements: merged.requirements, legalSources: merged.legalSources };
-  } catch {
-    return {
-      categories: SEED_VISA_CATEGORIES,
-      requirements: SEED_VISA_REQUIREMENTS,
-      legalSources: SEED_LEGAL_SOURCES,
-    };
-  }
-}
-
-export async function fetchActiveDiagnosticRules(): Promise<DiagnosticRuleVersion> {
-  try {
-    const q = query(collection(db, 'diagnosticRuleVersions'), where('ativa', '==', true), limit(10));
-    const snap = await safeGetDocs(q);
-    if (snap.empty) return DEFAULT_DIAGNOSTIC_RULE_VERSION;
-    const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
-    rows.sort((a, b) => (b.dataPublicacao || '').localeCompare(a.dataPublicacao || ''));
-    return rows[0] || DEFAULT_DIAGNOSTIC_RULE_VERSION;
-  } catch {
-    return DEFAULT_DIAGNOSTIC_RULE_VERSION;
-  }
-}
-
-export async function fetchAllDiagnosticRuleVersions(): Promise<DiagnosticRuleVersion[]> {
-  try {
-    const snap = await safeGetDocs(query(collection(db, 'diagnosticRuleVersions'), limit(30)));
-    if (snap.empty) return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
-    const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DiagnosticRuleVersion, 'id'>) }));
-    return rows.sort((a, b) => (b.createdAt || b.dataPublicacao || '').localeCompare(a.createdAt || a.dataPublicacao || ''));
-  } catch {
-    return [DEFAULT_DIAGNOSTIC_RULE_VERSION];
-  }
-}
-
-export async function publishDiagnosticRuleVersion(
-  nextVersion: DiagnosticRuleVersion,
-  previousActiveVersion: DiagnosticRuleVersion | null,
-  role: UserRole,
-): Promise<void> {
-  if (!isEffectiveAdmin(role)) throw new Error('Somente administradores podem publicar versões de regras.');
-  const now = new Date().toISOString();
-  const payload: DiagnosticRuleVersion = sanitizeFirestoreData({
-    ...nextVersion,
-    ativa: true,
-    createdAt: nextVersion.createdAt || now,
-  });
-  await executeValidatedAdminWrite(`diagnosticRuleVersions/${nextVersion.id}`, OperationType.WRITE, async () => {
-    const existingVersions = await fetchAllDiagnosticRuleVersions().catch(() => []);
-    await Promise.all(
-      existingVersions
-        .filter((v) => v.ativa && v.id !== nextVersion.id)
-        .map((v) =>
-          setDoc(doc(db, 'diagnosticRuleVersions', v.id), sanitizeFirestoreData({ ...v, ativa: false }), { merge: true }),
-        ),
-    );
-    await setDoc(doc(db, 'diagnosticRuleVersions', nextVersion.id), payload);
-  });
-  await registrarAuditoria(
-    'Publicar Versão Regras',
-    'diagnosticRuleVersions',
-    nextVersion.id,
-    'versao_regras',
-    previousActiveVersion ? { versao: previousActiveVersion.versao, regrasCount: previousActiveVersion.regras.length } : null,
-    { versao: payload.versao, resumoMudanca: payload.resumoMudanca, publicadoPor: payload.publicadoPor },
-    'admin',
-  );
-}
+// Public readers, catalog normalization & diagnostic rule publishing extracted to
+// ./firestore/catalogNormalization.ts and ./firestore/publicCatalogService.ts (re-exported below)
 
 // =============================================================================
 // Idempotent Admin Seed & Auto-repair Cód. 15 (Sentinel-Gated — Zero Repeat Scans)
@@ -2870,42 +2460,7 @@ export async function deleteCaseCascadeAudited(params: {
 // =============================================================================
 // Specific Domain Helpers
 // =============================================================================
-export async function fetchUsersList(): Promise<UserProfile[]> {
-  try {
-    const snap = await safeGetDocs(query(collection(db, 'users'), limit(150)));
-    return snap.docs.map((d) => d.data() as UserProfile);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'users');
-  }
-}
-
-export async function fetchBancarioConfigAdmin(): Promise<BancarioConfig> {
-  try {
-    const snap = await safeGetDoc(doc(db, 'config', 'bancario'));
-    if (!snap.exists()) {
-      return { dados_bancarios_br: '', dados_bancarios_cl: '', dados_wise: '' };
-    }
-    return snap.data() as BancarioConfig;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, 'config/bancario');
-  }
-}
-
-export async function saveBancarioConfigAdmin(data: BancarioConfig, antes: BancarioConfig): Promise<void> {
-  const validated = validateBancarioConfigPayload(data);
-  await executeValidatedAdminWrite('config/bancario', OperationType.WRITE, async () => {
-    await setDoc(doc(db, 'config', 'bancario'), validated);
-  });
-  await registrarAuditoria('Atualizar', 'config', 'bancario', 'dados_bancarios', antes, validated, 'admin');
-}
-
-export async function saveEmpresaConfigAdmin(data: EmpresaConfig, antes: EmpresaConfig): Promise<void> {
-  const validated = validateEmpresaConfigPayload(data);
-  await executeValidatedAdminWrite('config/empresa', OperationType.WRITE, async () => {
-    await setDoc(doc(db, 'config', 'empresa'), validated);
-  });
-  await registrarAuditoria('Atualizar', 'config', 'empresa', 'configuracao_geral', antes, validated, 'admin');
-}
+// Admin config helpers extracted to ./firestore/adminConfigService.ts (re-exported below)
 
 export async function syncPartnerAndPublic(partner: Partner, isNew: boolean, role: UserRole): Promise<void> {
   const cleanLogoUrl = (partner.logoUrl || '').trim().slice(0, 800000);
@@ -4278,6 +3833,22 @@ export {
   subscribeClientViabilityAssessmentsLive,
   subscribeCaseDocumentsForCase,
 } from "./firestore/realtimeSubscriptionsService";
+export {
+  fetchUsersList,
+  fetchBancarioConfigAdmin,
+  saveBancarioConfigAdmin,
+  saveEmpresaConfigAdmin,
+} from "./firestore/adminConfigService";
+export {
+  fetchEmpresaConfig,
+  fetchSiteContentPublic,
+  fetchAllSiteContentStaff,
+  fetchPartnersPublic,
+  fetchVisaCatalogPublic,
+  fetchActiveDiagnosticRules,
+  fetchAllDiagnosticRuleVersions,
+  publishDiagnosticRuleVersion,
+} from "./firestore/publicCatalogService";
 
 configureRealtimeServiceHooks({
   ensureClientPortalSynced: (options) => ensureSignedInClientPortalSynced(options),

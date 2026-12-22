@@ -85,6 +85,10 @@ import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
 import { AccessDeniedAuditPanel } from './AccessDeniedAuditPanel';
 import { ClientTestimonialsModerationPanel } from './ClientTestimonialsModerationPanel';
+import { AdminBancarioTab } from './config/AdminBancarioTab';
+import { AdminEquipeTab } from './config/AdminEquipeTab';
+import { AdminAuditoriaTab } from './config/AdminAuditoriaTab';
+import { AdminRegrasTab } from './config/AdminRegrasTab';
 import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { resolveDirectorIdentity } from '../../utils/contractSignature';
 import {
@@ -2389,264 +2393,30 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
       {/* DADOS BANCÁRIOS */}
       {tab === 'bancario' && (
-        <form onSubmit={handleSaveBancario} className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-[var(--color-primary)]" />
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Dados Bancários Confidenciais (Somente Admin)</h2>
-          </div>
-          {bancario ? (
-            <>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Bancários Brasil (Banco / Agência / Conta — Titular Pessoa Física)</label>
-                <textarea
-                  rows={3}
-                  value={bancario.dados_bancarios_br}
-                  onChange={(e) => setBancario({ ...bancario, dados_bancarios_br: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Bancários no Chile (Opcional — Cuenta Vista / Corriente / RUT, se aplicável)</label>
-                <textarea
-                  rows={3}
-                  value={bancario.dados_bancarios_cl}
-                  onChange={(e) => setBancario({ ...bancario, dados_bancarios_cl: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Dados Wise / Remessa Internacional</label>
-                <textarea
-                  rows={2}
-                  value={bancario.dados_wise}
-                  onChange={(e) => setBancario({ ...bancario, dados_wise: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-lg text-xs font-semibold text-white"
-                style={{ backgroundColor: 'var(--color-primary)' }}
-              >
-                Salvar Dados Bancários
-              </button>
-            </>
-          ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">Carregando dados bancários...</p>
-          )}
-        </form>
+        <AdminBancarioTab
+          bancario={bancario}
+          setBancario={setBancario}
+          handleSaveBancario={handleSaveBancario}
+        />
       )}
 
       {/* EQUIPE & QUEM SOMOS */}
       {tab === 'equipe' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-[#1E3349] bg-[#0B1F33] text-white p-5 flex flex-wrap items-center justify-between gap-4 shadow-[0_8px_22px_rgba(11,31,51,0.12)]">
-            <div className="space-y-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#E6C55A]">
-                Governança &amp; Inicialização Segura Firebase Security Rules
-              </p>
-              <p className="text-sm font-bold text-white flex flex-wrap items-center gap-1.5">
-                <Shield className="w-4 h-4 text-[#E6C55A] shrink-0" />
-                Administrador Principal (Acesso Total):{' '}
-                <span className="font-mono text-[#E6C55A]">deivisonjoaquim@gmail.com</span>
-              </p>
-              <p className="text-[11px] text-slate-300">
-                Sessão Google ativa:{' '}
-                <strong className="text-white">{auth.currentUser?.email || userProfile.email}</strong>
-                {' · '}Campo <code className="font-mono text-[#E6C55A]">role</code>:{' '}
-                <strong className="font-mono text-white">{effectiveRole}</strong>
-                {' · '}Status: <strong className="text-emerald-300">{userProfile.status}</strong>
-              </p>
-            </div>
-            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 text-xs font-semibold text-emerald-200">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              Permissões sincronizadas automaticamente no login
-            </div>
-          </div>
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-[#111C30]">
-                  <th className="py-3 px-4 font-semibold">Usuário</th>
-                  <th className="py-3 px-4 font-semibold">E-mail</th>
-                  <th className="py-3 px-4 font-semibold">Papel (Role)</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Perfil Quem Somos</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
-                {usersList.map((u) => {
-                  const isProtectedPrimaryAdmin = isPrimaryAdminEmail(u.email);
-                  return (
-                  <tr key={u.uid}>
-                    <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">
-                      <div className="flex items-center gap-2">
-                        <span>{u.nome}</span>
-                        {isProtectedPrimaryAdmin && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                            Admin principal
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{u.email}</td>
-                    <td className="py-3 px-4">
-                      <select
-                        value={u.role}
-                        disabled={isProtectedPrimaryAdmin}
-                        title={isProtectedPrimaryAdmin ? 'O administrador principal permanece sempre como admin' : undefined}
-                        onChange={async (e) => {
-                          if (isProtectedPrimaryAdmin) return;
-                          const nextRole = e.target.value as UserRole;
-                          if (nextRole === u.role) return;
-                          setErrorMsg(null);
-                          try {
-                            await saveDocumentAudited('users', u.uid, { ...u, role: nextRole }, false, effectiveRole, 'alterar_permissao_role', {
-                              role: u.role,
-                              email: u.email,
-                              nome: u.nome,
-                            });
-                            await loadUsers();
-                            void onRefresh();
-                            setFeedback(`Papel de ${u.email} alterado de ${u.role} para ${nextRole} e registrado em logs.`);
-                          } catch (err) {
-                            setErrorMsg(formatActionError(err, 'Erro ao alterar papel do usuário.'));
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
-                      >
-                        <option value="admin">admin</option>
-                        <option value="consultor">consultor</option>
-                        <option value="assistente">assistente</option>
-                        <option value="cliente">cliente</option>
-                      </select>
-                    </td>
-                    <td className="py-3 px-4">
-                      <select
-                        value={u.status}
-                        disabled={isProtectedPrimaryAdmin}
-                        title={isProtectedPrimaryAdmin ? 'O administrador principal permanece sempre ativo' : undefined}
-                        onChange={async (e) => {
-                          if (isProtectedPrimaryAdmin) return;
-                          const nextStatus = e.target.value as UserProfile['status'];
-                          setErrorMsg(null);
-                          try {
-                            await saveDocumentAudited('users', u.uid, { ...u, status: nextStatus }, false, role, 'alterar_status_usuario', {
-                              status: u.status,
-                            });
-                            await loadUsers();
-                            setFeedback(`Status de ${u.email} atualizado para ${nextStatus}.`);
-                          } catch (err) {
-                            setErrorMsg(formatActionError(err, 'Erro ao alterar status do usuário.'));
-                          }
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
-                      >
-                        <option value="ativo">ativo</option>
-                        <option value="pendente">pendente</option>
-                        <option value="inativo">inativo</option>
-                      </select>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex flex-wrap justify-end items-center gap-1.5">
-                        {u.role !== 'cliente' && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingMember(u)}
-                            className="px-3 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
-                          >
-                            Editar Bio / Credenciais
-                          </button>
-                        )}
-                        {!isProtectedPrimaryAdmin && u.uid !== userProfile.uid && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAdminDeleteTarget({
-                                kind: 'user',
-                                id: u.uid,
-                                label: `usuário "${u.nome}" (${u.email})`,
-                                item: u,
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-800/60 font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 whitespace-nowrap"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Excluir
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Monitoramento em tempo real das alterações de role na subcoleção `logs` */}
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl overflow-hidden">
-            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-[#111C30]/70">
-              <div>
-                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-[var(--color-primary)]" />
-                  Monitoramento Automático de Alterações de Permissão (Role)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Eventos gravados automaticamente em{' '}
-                  <code className="font-mono text-slate-700 dark:text-slate-200">adminAudit/painel/logs</code> e{' '}
-                  <code className="font-mono text-slate-700 dark:text-slate-200">users/{'{uid}'}/logs</code> com UID do administrador, data e transição de papel.
-                </p>
-              </div>
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                {roleChangeEvents.length} {roleChangeEvents.length === 1 ? 'evento registrado' : 'eventos registrados'}
-              </span>
-            </div>
-
-            {!roleMonitorLoaded ? (
-              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">Conectando monitoramento de permissões...</div>
-            ) : roleChangeEvents.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                Nenhuma alteração de role registrada até o momento. Qualquer mudança de papel na tabela acima aparecerá aqui automaticamente.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-[#1E2E47] text-[11px] text-slate-500 dark:text-slate-400 bg-white dark:bg-[#0D1422]">
-                      <th className="py-2.5 px-4 font-semibold">Data da Alteração</th>
-                      <th className="py-2.5 px-4 font-semibold">Usuário Alterado</th>
-                      <th className="py-2.5 px-4 font-semibold">Permissão Antiga → Nova</th>
-                      <th className="py-2.5 px-4 font-semibold">Administrador (UID)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-[#1E2E47]">
-                    {roleChangeEvents.slice(0, 25).map((ev) => (
-                      <tr key={ev.id} className="hover:bg-slate-50/70 dark:hover:bg-[#162238]">
-                        <td className="py-2.5 px-4 tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {formatDateTimeBR(ev.changedAt || ev.createdAt)}
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100">{ev.targetEmail || ev.targetNome || ev.targetUid}</p>
-                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">UID: {ev.targetUid}</p>
-                        </td>
-                        <td className="py-2.5 px-4 whitespace-nowrap">
-                          <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">{ev.oldRole}</span>
-                          <span className="mx-1.5 text-slate-400">→</span>
-                          <span className="font-mono font-bold text-[#0B1F33] dark:text-slate-100">{ev.newRole}</span>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <p className="text-slate-700 dark:text-slate-200 font-medium">{ev.adminEmail || ev.adminNome}</p>
-                          <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">UID: {ev.adminUid}</p>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+        <AdminEquipeTab
+          role={role}
+          effectiveRole={effectiveRole}
+          userProfile={userProfile}
+          usersList={usersList}
+          roleChangeEvents={roleChangeEvents}
+          roleMonitorLoaded={roleMonitorLoaded}
+          loadUsers={loadUsers}
+          onRefresh={onRefresh}
+          setFeedback={setFeedback}
+          setErrorMsg={setErrorMsg}
+          setEditingMember={setEditingMember}
+          setAdminDeleteTarget={setAdminDeleteTarget}
+          formatActionError={formatActionError}
+        />
       )}
 
       {/* BACKUPS MANUAIS DE DADOS CRÍTICOS DOS CLIENTES (SHA-256) */}
@@ -2656,473 +2426,43 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
 
       {/* AUDITORIA GLOBAL (ACESSOS NEGADOS + TRILHA ADMINISTRATIVA) */}
       {tab === 'auditoria' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-2">
-            <button
-              type="button"
-              onClick={() => setAuditSubView('acessos_negados')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                auditSubView === 'acessos_negados'
-                  ? 'bg-[var(--color-primary)] text-white'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238]'
-              }`}
-            >
-              Acessos Negados &amp; Diagnóstico RLS
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuditSubView('trilha_admin')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                auditSubView === 'trilha_admin'
-                  ? 'bg-[var(--color-primary)] text-white'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#162238]'
-              }`}
-            >
-              Trilha de Alterações Administrativas ({auditStats.total})
-            </button>
-          </div>
-
-          {auditSubView === 'acessos_negados' ? (
-            <AccessDeniedAuditPanel clients={clients} registeredUsers={registeredUsers} />
-          ) : (
-            <div className="space-y-4">
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-[var(--color-primary)]" />
-                  Trilha Imutável de Auditoria Administrativa
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Registra criações, edições, exclusões e alterações de permissões/dados sensíveis na coleção imutável{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#162238] text-slate-800 dark:text-slate-100 text-[11px]">auditLogs</code>.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={refreshingAudit}
-                  onClick={async () => {
-                    setRefreshingAudit(true);
-                    try {
-                      await onRefresh();
-                    } finally {
-                      setRefreshingAudit(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  {refreshingAudit ? 'Atualizando...' : 'Atualizar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportToCSV(
-                      'auditoria-dm-integra',
-                      ['Data', 'Tipo', 'Sensível', 'Ator', 'Papel', 'Ação', 'Entidade', 'ID', 'Campo', 'Resumo'],
-                      filteredLogs.map((l) => [
-                        formatDateTimeBR(l.createdAt),
-                        l.resolvedOp,
-                        l.resolvedSensitive ? 'Sim' : 'Não',
-                        l.actorEmail,
-                        l.actorRole,
-                        l.acao,
-                        formatEntityLabel(l.entidade),
-                        l.entidadeId,
-                        l.campo || '',
-                        l.resolvedResumo,
-                      ]),
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Exportar CSV
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total de registros</p>
-                <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{auditStats.total}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Permissões &amp; Sensíveis</p>
-                <p className="text-lg font-bold tabular-nums text-amber-800 dark:text-amber-300">{auditStats.permissionsOrSensitive}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Exclusões registradas</p>
-                <p className="text-lg font-bold tabular-nums text-[#C82333] dark:text-red-400">{auditStats.deletes}</p>
-              </div>
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Subcoleção logs</p>
-                <p className="text-lg font-bold tabular-nums text-[var(--color-primary)]">{auditStats.fromLogsSubcollection}</p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <input
-                value={auditFilter}
-                onChange={(e) => setAuditFilter(e.target.value)}
-                placeholder="Buscar por usuário, entidade, ID, ação ou resumo..."
-                className="flex-1 min-w-[220px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs"
-              />
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: 'all', label: 'Todos' },
-                    { id: 'role_changes', label: 'Alterações de Role' },
-                    { id: 'create', label: 'Criação' },
-                    { id: 'update', label: 'Edição' },
-                    { id: 'delete', label: 'Exclusão' },
-                    { id: 'sensitive_all', label: 'Permissões & Sensíveis' },
-                  ] as const
-                ).map((op) => (
-                  <button
-                    key={op.id}
-                    type="button"
-                    onClick={() => setAuditOpFilter(op.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                      auditOpFilter === op.id
-                        ? 'border-[var(--color-primary)] bg-slate-900 text-white'
-                        : 'border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]'
-                    }`}
-                  >
-                    {op.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl divide-y divide-slate-200 dark:divide-[#1E2E47] overflow-hidden">
-            {filteredLogs.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                Nenhum registro de auditoria encontrado para os filtros atuais.
-              </div>
-            ) : (
-              filteredLogs.slice(0, 120).map((l) => {
-                const isExpanded = expandedAuditId === l.id;
-                const opLabel =
-                  l.resolvedOp === 'create'
-                    ? 'CRIAÇÃO'
-                    : l.resolvedOp === 'delete'
-                      ? 'EXCLUSÃO'
-                      : l.resolvedOp === 'permission'
-                        ? 'PERMISSÃO'
-                        : l.resolvedOp === 'sensitive'
-                          ? 'SENSÍVEL'
-                          : 'EDIÇÃO';
-                const opTone =
-                  l.resolvedOp === 'delete'
-                    ? 'text-[#C82333]'
-                    : l.resolvedOp === 'permission' || l.resolvedOp === 'sensitive'
-                      ? 'text-amber-800 dark:text-amber-300'
-                      : l.resolvedOp === 'create'
-                        ? 'text-emerald-800 dark:text-emerald-300'
-                        : 'text-slate-700 dark:text-slate-200';
-                const hasDiff = l.antes !== undefined || l.depois !== undefined;
-                return (
-                  <div key={l.id} className="p-3.5 text-xs space-y-2 hover:bg-slate-50/60 dark:hover:bg-[#162238] transition-colors">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className={`font-bold tracking-wide text-[11px] ${opTone}`}>{opLabel}</span>
-                          {l.resolvedSensitive && (
-                            <span className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">· Dado sensível</span>
-                          )}
-                          <span className="font-bold text-slate-900 dark:text-slate-100">
-                            {formatEntityLabel(l.entidade)}
-                          </span>
-                          <span className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">({l.entidadeId})</span>
-                        </div>
-                        <p className="text-slate-700 dark:text-slate-200">{l.resolvedResumo}</p>
-                        {(l.oldRole || l.newRole) && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300 font-mono pt-0.5">
-                            Permissão: <span className="text-slate-500 dark:text-slate-400">{l.oldRole || 'nenhuma'}</span> →{' '}
-                            <strong className="text-[#0B1F33] dark:text-slate-100">{l.newRole}</strong>
-                            {' · '}Admin UID: <span className="text-slate-700 dark:text-slate-200">{l.adminUid || l.actorUid}</span>
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right text-slate-500 dark:text-slate-400">
-                          <p className="font-medium text-slate-700 dark:text-slate-200">
-                            {l.actorNome ? `${l.actorNome} · ` : ''}
-                            {l.actorEmail} ({l.actorRole})
-                          </p>
-                          <p className="text-[11px] tabular-nums">
-                            {formatDateTimeBR(l.createdAt)}
-                            {l.sourceSubcollection ? ' · logs' : ''}
-                          </p>
-                        </div>
-                        {hasDiff && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedAuditId(isExpanded ? null : l.id)}
-                            className="px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E47] whitespace-nowrap"
-                          >
-                            {isExpanded ? 'Ocultar detalhes' : 'Ver detalhes'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {isExpanded && hasDiff && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-[#1E2E47]">
-                        <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] overflow-x-auto">
-                          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Antes</p>
-                          <pre className="text-[11px] text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-all font-mono">
-                            {l.antes !== undefined ? JSON.stringify(l.antes, null, 2) : '— (novo registro)'}
-                          </pre>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] overflow-x-auto">
-                          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Depois</p>
-                          <pre className="text-[11px] text-slate-700 dark:text-slate-200 whitespace-pre-wrap break-all font-mono">
-                            {l.depois !== undefined ? JSON.stringify(l.depois, null, 2) : '— (registro excluído)'}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-            </div>
-          )}
-        </div>
+        <AdminAuditoriaTab
+          auditSubView={auditSubView}
+          setAuditSubView={setAuditSubView}
+          clients={clients}
+          registeredUsers={registeredUsers}
+          auditStats={auditStats}
+          auditFilter={auditFilter}
+          setAuditFilter={setAuditFilter}
+          auditOpFilter={auditOpFilter}
+          setAuditOpFilter={setAuditOpFilter}
+          filteredLogs={filteredLogs}
+          expandedAuditId={expandedAuditId}
+          setExpandedAuditId={setExpandedAuditId}
+          refreshingAudit={refreshingAudit}
+          setRefreshingAudit={setRefreshingAudit}
+          onRefresh={onRefresh}
+        />
       )}
 
       {/* REGRAS DO DIAGNÓSTICO SEM CÓDIGO */}
       {tab === 'regras' && (
-        <div className="space-y-6">
-          {staleLegalAlerts.length > 0 && (
-            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-2 text-xs text-amber-950 dark:text-amber-300">
-              <p className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300" />
-                Alerta de Revisão Normativa ({staleLegalAlerts.length} norma(s) ligada(s) às regras)
-              </p>
-              <ul className="space-y-1">
-                {staleLegalAlerts.map((al, i) => (
-                  <li key={i}>
-                    <strong>{al.ruleName}</strong> → {al.sourceTitle}: {al.motivo}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-[var(--color-primary)]" />
-                  Editor Estruturado das Regras do Diagnóstico (Ativa: {activeDiagnosticRules.versao})
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Edite pesos, notas base e justificativas sem código. A publicação é liberada somente após aprovação nos 30 testes.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={handleRunDraftTests}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
-                >
-                  <Play className="w-3.5 h-3.5 text-[var(--color-primary)]" />
-                  Rodar 30 Testes neste Rascunho
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    publishingRules ||
-                    !draftTestGate ||
-                    draftTestGate.testedHash !== draftHash ||
-                    !draftTestGate.allPassed
-                  }
-                  onClick={() => void handlePublishRules()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-40"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  <UploadCloud className="w-3.5 h-3.5" />
-                  {publishingRules ? 'Publicando...' : 'Publicar Nova Versão'}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Nova Versão *</label>
-                <input
-                  value={draftRules.versao}
-                  onChange={(e) => setDraftRules({ ...draftRules, versao: e.target.value })}
-                  placeholder="Ex.: v2.2"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Resumo da Mudança (Auditoria)</label>
-                <input
-                  value={draftRules.resumoMudanca}
-                  onChange={(e) => setDraftRules({ ...draftRules, resumoMudanca: e.target.value })}
-                  placeholder="Ex.: Ajuste de pontuação Mercosul / tabela de honorários"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                />
-              </div>
-              <div className="p-2.5 rounded-lg bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Pré-visualização de impacto (30 perfis)</p>
-                <p className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                  {impactPreview.changedTop} troca(s) de líder · Δ médio {impactPreview.avgDelta} pts
-                </p>
-              </div>
-            </div>
-
-            {draftTestGate && (
-              <div
-                className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
-                  draftTestGate.testedHash !== draftHash
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-300'
-                    : draftTestGate.allPassed
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300'
-                      : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400'
-                }`}
-              >
-                <span className="font-semibold">
-                  {draftTestGate.testedHash !== draftHash
-                    ? 'Rascunho alterado após o último teste — execute novamente os 30 testes para liberar a publicação.'
-                    : draftTestGate.allPassed
-                      ? 'Portão de qualidade aprovado: 30/30 testes passaram! Publicação liberada.'
-                      : `Publicação bloqueada: ${draftTestGate.results.filter((r) => !r.pass).length} teste(s) falhou(aram).`}
-                </span>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {draftRules.regras.map((rule) => (
-                <div key={rule.id} className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-slate-50/50 dark:bg-[#111C30]/50 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-[#1E2E47] font-bold text-slate-800 dark:text-slate-100">{rule.codigo}</span>
-                      <span className="font-bold text-slate-900 dark:text-slate-100">{rule.nome}</span>
-                      <span className="text-slate-500 dark:text-slate-400">({rule.condicao} → {rule.categoriaAlvo})</span>
-                    </div>
-                    <label className="flex items-center gap-1.5 font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={rule.ativa}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { ativa: e.target.checked })}
-                      />
-                      Regra ativa
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Nota Base (0-100)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={rule.notaBase}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { notaBase: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Ajuste (-50 a +30)</label>
-                      <input
-                        type="number"
-                        min={-50}
-                        max={30}
-                        value={rule.ajusteNota}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { ajusteNota: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] tabular-nums"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Norma vinculada (Biblioteca Legal)</label>
-                      <select
-                        value={rule.legalSourceId || ''}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { legalSourceId: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                      >
-                        <option value="">Sem vínculo direto</option>
-                        {legalSources.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.titulo} ({s.statusVigencia})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Explicação para o cliente</label>
-                      <input
-                        value={rule.explicacaoCliente}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { explicacaoCliente: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Explicação técnica do consultor</label>
-                      <input
-                        value={rule.explicacaoTecnica}
-                        onChange={(e) => updateDraftRuleItem(rule.id, { explicacaoTecnica: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-6 space-y-3">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <History className="w-4 h-4 text-[var(--color-primary)]" />
-              Histórico de Versões Publicadas ({ruleVersions.length})
-            </h3>
-            <div className="divide-y divide-slate-200 dark:divide-[#1E2E47] text-xs">
-              {ruleVersions.map((v) => (
-                <div key={v.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">{v.versao}</span>{' '}
-                    {v.ativa && (
-                      <span className="ml-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[#1E7E34] dark:text-emerald-400 font-bold text-[10px]">
-                        ATIVA
-                      </span>
-                    )}
-                    <p className="text-slate-600 dark:text-slate-300 mt-0.5">{v.resumoMudanca}</p>
-                  </div>
-                  <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400 text-right">
-                    <div>
-                      <p>{v.publicadoPor}</p>
-                      <p>{formatDateBR(v.dataPublicacao)}</p>
-                    </div>
-                    {!v.ativa && ruleVersions.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAdminDeleteTarget({
-                            kind: 'ruleVersion',
-                            id: v.id,
-                            label: `versão de regras "${v.versao}"`,
-                            item: v,
-                          });
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-800/60 font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Excluir
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <AdminRegrasTab
+          activeDiagnosticRules={activeDiagnosticRules}
+          draftRules={draftRules}
+          setDraftRules={setDraftRules}
+          draftHash={draftHash}
+          draftTestGate={draftTestGate}
+          publishingRules={publishingRules}
+          staleLegalAlerts={staleLegalAlerts}
+          impactPreview={impactPreview}
+          legalSources={legalSources}
+          ruleVersions={ruleVersions}
+          handleRunDraftTests={handleRunDraftTests}
+          handlePublishRules={handlePublishRules}
+          updateDraftRuleItem={updateDraftRuleItem}
+          setAdminDeleteTarget={setAdminDeleteTarget}
+        />
       )}
 
       {/* TESTAR DIAGNÓSTICO (30 PERFIS) + CACHE LOCAL DE IA */}

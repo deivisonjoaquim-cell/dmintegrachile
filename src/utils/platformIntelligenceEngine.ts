@@ -7,7 +7,7 @@ import type {
   PartnerCategory,
   PartnerProposal,
 } from '../types/domain';
-import type { SiteLocale } from './i18n';
+import { pickLocaleCopy, type SiteLocale } from './i18n';
 import { calcularTermometroDocumentos } from './caseMetrics';
 import {
   isPartnerPublishedPublicly,
@@ -48,56 +48,117 @@ export function getFocusOptionsForPersona(
   persona: VisitorPersonaId,
   locale: SiteLocale = 'pt-BR',
 ): Array<{ id: VisitorFocusId; label: string }> {
-  const isEs = locale === 'es-CL';
+  const tx = (pt: string, es: string, en: string) =>
+    pickLocaleCopy(locale, { 'pt-BR': pt, 'es-CL': es, 'en-US': en, 'fr-FR': en, 'it-IT': en });
   switch (persona) {
     case 'mudar_chile':
-      return isEs
-        ? [
-            { id: 'escolher_visto', label: 'Descubrir qué visa aplica a mi perfil' },
-            { id: 'calcular_custos', label: 'Calcular cuánto cuesta vivir en Chile' },
-            { id: 'planejar_datas', label: 'Definir fechas y documentos de viaje' },
-            { id: 'buscar_parceiros', label: 'Buscar vivienda, RR.HH. o traducción' },
-          ]
-        : [
-            { id: 'escolher_visto', label: 'Descobrir qual visto se encaixa no meu perfil' },
-            { id: 'calcular_custos', label: 'Calcular quanto custa morar no Chile' },
-            { id: 'planejar_datas', label: 'Planejar datas e documentos da mudança' },
-            { id: 'buscar_parceiros', label: 'Encontrar moradia, RH ou tradutor' },
-          ];
+      return [
+        {
+          id: 'escolher_visto',
+          label: tx(
+            'Descobrir qual visto se encaixa no meu perfil',
+            'Descubrir qué visa aplica a mi perfil',
+            'Find which visa fits my profile',
+          ),
+        },
+        {
+          id: 'calcular_custos',
+          label: tx(
+            'Calcular quanto custa morar no Chile',
+            'Calcular cuánto cuesta vivir en Chile',
+            'Estimate cost of living in Chile',
+          ),
+        },
+        {
+          id: 'planejar_datas',
+          label: tx(
+            'Planejar datas e documentos da mudança',
+            'Definir fechas y documentos de viaje',
+            'Plan relocation dates & documents',
+          ),
+        },
+        {
+          id: 'buscar_parceiros',
+          label: tx(
+            'Encontrar moradia, RH ou tradutor',
+            'Buscar vivienda, RR.HH. o traducción',
+            'Find housing, HR, or translation partners',
+          ),
+        },
+      ];
     case 'ja_no_chile':
-      return isEs
-        ? [
-            { id: 'regularizar_rut', label: 'Regularizar mi visa o sacar RUT' },
-            { id: 'residencia_definitiva', label: 'Ver cuándo puedo pedir Residencia Definitiva' },
-            { id: 'buscar_parceiros', label: 'Conectar con contadores, RR.HH. o vivienda' },
-          ]
-        : [
-            { id: 'regularizar_rut', label: 'Regularizar meu visto ou tirar o RUT' },
-            { id: 'residencia_definitiva', label: 'Ver quando posso pedir Residência Definitiva' },
-            { id: 'buscar_parceiros', label: 'Falar com contadores, RH ou imobiliárias' },
-          ];
+      return [
+        {
+          id: 'regularizar_rut',
+          label: tx(
+            'Regularizar meu visto ou tirar o RUT',
+            'Regularizar mi visa o sacar RUT',
+            'Regularize my visa or get my RUT',
+          ),
+        },
+        {
+          id: 'residencia_definitiva',
+          label: tx(
+            'Ver quando posso pedir Residência Definitiva',
+            'Ver cuándo puedo pedir Residencia Definitiva',
+            'Check Permanent Residency eligibility window',
+          ),
+        },
+        {
+          id: 'buscar_parceiros',
+          label: tx(
+            'Falar com contadores, RH ou imobiliárias',
+            'Conectar con contadores, RR.HH. o vivienda',
+            'Connect with accountants, HR, or housing',
+          ),
+        },
+      ];
     case 'empresa_parceira':
-      return isEs
-        ? [
-            { id: 'ser_parceiro', label: 'Postular mi empresa a la red oficial' },
-            { id: 'simular_roi_b2b', label: 'Simular potencial de clientes derivados' },
-          ]
-        : [
-            { id: 'ser_parceiro', label: 'Cadastrar minha empresa na rede oficial' },
-            { id: 'simular_roi_b2b', label: 'Simular potencial de indicações e retorno' },
-          ];
+      return [
+        {
+          id: 'ser_parceiro',
+          label: tx(
+            'Cadastrar minha empresa na rede oficial',
+            'Postular mi empresa a la red oficial',
+            'Apply to join the partner network',
+          ),
+        },
+        {
+          id: 'simular_roi_b2b',
+          label: tx(
+            'Simular potencial de indicações e retorno',
+            'Simular potencial de clientes derivados',
+            'Estimate referral volume & ROI',
+          ),
+        },
+      ];
     case 'ja_cliente':
-      return isEs
-        ? [
-            { id: 'acompanhar_processo', label: 'Ver el estado actual de mi proceso' },
-            { id: 'enviar_documentos', label: 'Subir documentos o firmar contrato' },
-            { id: 'buscar_parceiros', label: 'Ver aliados recomendados para mi llegada' },
-          ]
-        : [
-            { id: 'acompanhar_processo', label: 'Acompanhar o andamento do meu processo' },
-            { id: 'enviar_documentos', label: 'Enviar documentos ou assinar contrato' },
-            { id: 'buscar_parceiros', label: 'Ver parceiros verificados para minha chegada' },
-          ];
+      return [
+        {
+          id: 'acompanhar_processo',
+          label: tx(
+            'Acompanhar o andamento do meu processo',
+            'Ver el estado actual de mi proceso',
+            'Track my active application status',
+          ),
+        },
+        {
+          id: 'enviar_documentos',
+          label: tx(
+            'Enviar documentos ou assinar contrato',
+            'Subir documentos o firmar contrato',
+            'Upload documents or sign contract',
+          ),
+        },
+        {
+          id: 'buscar_parceiros',
+          label: tx(
+            'Ver parceiros verificados para minha chegada',
+            'Ver aliados recomendados para mi llegada',
+            'Browse vetted partners for my arrival',
+          ),
+        },
+      ];
   }
 }
 
@@ -106,116 +167,215 @@ export function resolveVisitorJourneyRecommendation(
   focus: VisitorFocusId,
   locale: SiteLocale = 'pt-BR',
 ): ConciergeRecommendation {
-  const isEs = locale === 'es-CL';
+  const tx = (pt: string, es: string, en: string) =>
+    pickLocaleCopy(locale, { 'pt-BR': pt, 'es-CL': es, 'en-US': en, 'fr-FR': en, 'it-IT': en });
 
   if (persona === 'empresa_parceira') {
     if (focus === 'simular_roi_b2b') {
       return {
-        title: isEs
-          ? 'Proyecta tus ingresos como aliado D&M sin cuota mensual'
-          : 'Projete seu retorno como parceiro D&M sem mensalidade fixa',
-        summary: isEs
-          ? 'Usa nuestro simulador B2B para estimar derivaciones mensuales en BRL y CLP y luego envía tu postulación confidencial.'
-          : 'Use o simulador B2B para estimar indicações mensais em R$ e CLP e já pré-preencher sua candidatura sigilosa.',
-        estimatedTime: isEs ? '2 min' : '2 min',
+        title: tx(
+          'Projete seu retorno como parceiro D&M sem mensalidade fixa',
+          'Proyecta tus ingresos como aliado D&M sin cuota mensual',
+          'Project your returns as a D&M partner with no monthly fee',
+        ),
+        summary: tx(
+          'Use o simulador B2B para estimar indicações mensais em R$ e CLP e já pré-preencher sua candidatura sigilosa.',
+          'Usa nuestro simulador B2B para estimar derivaciones mensuales en BRL y CLP y luego envía tu postulación confidencial.',
+          'Use our B2B simulator to estimate monthly referrals in BRL and CLP and pre-fill your confidential application.',
+        ),
+        estimatedTime: '2 min',
         primaryAction: {
-          label: isEs ? 'Ir al Programa de Aliados' : 'Abrir Área de Parceiros B2B',
+          label: tx(
+            'Abrir Área de Parceiros B2B',
+            'Ir al Programa de Aliados',
+            'Open B2B Partner Program',
+          ),
           path: '/seja-parceiro',
         },
         secondaryActions: [
-          { label: isEs ? 'Ver aliados actuales' : 'Ver parceiros já credenciados', path: '/parceiros' },
-          { label: isEs ? 'Conocer D&M' : 'Conhecer a D&M', path: '/quem-somos' },
+          {
+            label: tx(
+              'Ver parceiros já credenciados',
+              'Ver aliados actuales',
+              'View vetted partners',
+            ),
+            path: '/parceiros',
+          },
+          {
+            label: tx('Conhecer a D&M', 'Conocer D&M', 'About D&M'),
+            path: '/quem-somos',
+          },
         ],
-        whatsappText: isEs
-          ? '¡Hola! Represento una empresa interesada en estimar volumen de derivaciones y postular a la red B2B de D&M Integra Chile.'
-          : 'Olá! Represento uma empresa interessada em entender o volume de indicações e me candidatar à rede de parceiros da D&M Integra Chile.',
+        whatsappText: tx(
+          'Olá! Represento uma empresa interessada em entender o volume de indicações e me candidatar à rede de parceiros da D&M Integra Chile.',
+          '¡Hola! Represento una empresa interesada en estimar volumen de derivaciones y postular a la red B2B de D&M Integra Chile.',
+          'Hello! I represent a company interested in estimating referral volume and applying to the D&M Integra Chile B2B partner network.',
+        ),
       };
     }
     return {
-      title: isEs
-        ? 'Postula tu empresa en 2 minutos con condiciones en reserva'
-        : 'Cadastre sua empresa em 2 minutos com condições em sigilo',
-      summary: isEs
-        ? 'No competimos con tu negocio: gestionamos solo Visa SERMIG y RUT y derivamos clientes listos para contratar tus servicios.'
-        : 'Não concorremos com o seu negócio: cuidamos apenas do Visto SERMIG e RUT e encaminhamos clientes prontos para contratar.',
-      estimatedTime: isEs ? '2 min' : '2 min',
+      title: tx(
+        'Cadastre sua empresa em 2 minutos com condições em sigilo',
+        'Postula tu empresa en 2 minutos con condiciones en reserva',
+        'Apply with your company in 2 minutes under confidential terms',
+      ),
+      summary: tx(
+        'Não concorremos com o seu negócio: cuidamos apenas do Visto SERMIG e RUT e encaminhamos clientes prontos para contratar.',
+        'No competimos con tu negocio: gestionamos solo Visa SERMIG y RUT y derivamos clientes listos para contratar tus servicios.',
+        'We do not compete with your business: we handle only SERMIG Visa and RUT and refer clients ready to hire your services.',
+      ),
+      estimatedTime: '2 min',
       primaryAction: {
-        label: isEs ? 'Postular mi Empresa' : 'Quero ser Parceiro',
+        label: tx('Quero ser Parceiro', 'Postular mi Empresa', 'Become a Partner'),
         path: '/seja-parceiro',
       },
       secondaryActions: [
-        { label: isEs ? 'Explorar la vitrina actual' : 'Ver vitrine de parceiros', path: '/parceiros' },
+        {
+          label: tx(
+            'Ver vitrine de parceiros',
+            'Explorar la vitrina actual',
+            'Browse partner directory',
+          ),
+          path: '/parceiros',
+        },
       ],
-      whatsappText: isEs
-        ? '¡Hola! Quiero postular mi empresa para ser aliado oficial de D&M Integra Chile.'
-        : 'Olá! Quero cadastrar minha empresa para ser parceira oficial da D&M Integra Chile.',
+      whatsappText: tx(
+        'Olá! Quero cadastrar minha empresa para ser parceira oficial da D&M Integra Chile.',
+        '¡Hola! Quiero postular mi empresa para ser aliado oficial de D&M Integra Chile.',
+        'Hello! I would like to apply for my company to become an official D&M Integra Chile partner.',
+      ),
     };
   }
 
   if (persona === 'ja_cliente') {
     if (focus === 'buscar_parceiros') {
       return {
-        title: isEs
-          ? 'Arma tu red de apoyo con aliados verificados'
-          : 'Monte sua rede de apoio com parceiros verificados',
-        summary: isEs
-          ? 'Guarda tus aliados favoritos en vivienda, RR.HH. o contabilidad y pide una presentación VIP en un solo mensaje.'
-          : 'Salve seus parceiros favoritos em moradia, RH ou contabilidade e peça uma apresentação VIP em uma única mensagem.',
-        estimatedTime: isEs ? '2 min' : '2 min',
+        title: tx(
+          'Monte sua rede de apoio com parceiros verificados',
+          'Arma tu red de apoyo con aliados verificados',
+          'Build your support network with vetted partners',
+        ),
+        summary: tx(
+          'Salve seus parceiros favoritos em moradia, RH ou contabilidade e peça uma apresentação VIP em uma única mensagem.',
+          'Guarda tus aliados favoritos en vivienda, RR.HH. o contabilidad y pide una presentación VIP en un solo mensaje.',
+          'Save your preferred partners for housing, HR, or accounting and request a warm introduction in one message.',
+        ),
+        estimatedTime: '2 min',
         primaryAction: {
-          label: isEs ? 'Explorar Aliados Verificados' : 'Explorar Parceiros Credenciados',
+          label: tx(
+            'Explorar Parceiros Credenciados',
+            'Explorar Aliados Verificados',
+            'Explore Vetted Partners',
+          ),
           path: '/parceiros',
         },
         secondaryActions: [
-          { label: isEs ? 'Abrir mi Portal' : 'Voltar ao Portal do Cliente', path: '/acompanhar' },
+          {
+            label: tx(
+              'Voltar ao Portal do Cliente',
+              'Abrir mi Portal',
+              'Open Client Portal',
+            ),
+            path: '/acompanhar',
+          },
         ],
-        whatsappText: isEs
-          ? '¡Hola! Soy cliente D&M y me gustaría una recomendación de aliados acreditados para mi etapa actual.'
-          : 'Olá! Já sou cliente D&M e gostaria de uma indicação de parceiros credenciados para a minha etapa atual.',
+        whatsappText: tx(
+          'Olá! Já sou cliente D&M e gostaria de uma indicação de parceiros credenciados para a minha etapa atual.',
+          '¡Hola! Soy cliente D&M y me gustaría una recomendación de aliados acreditados para mi etapa actual.',
+          'Hello! I am a D&M client and would like a referral to vetted partners for my current stage.',
+        ),
       };
     }
     return {
-      title: isEs
-        ? 'Accede directamente a tu Portal del Cliente'
-        : 'Acesse direto o seu Portal do Cliente',
-      summary: isEs
-        ? 'Consulta tu avance en las 15 etapas, verifica documentos pendientes, firma contratos y chatea con tu consultor.'
-        : 'Veja o avanço das etapas do visto, envie documentos pelo checklist, assine contratos e fale com seu consultor.',
-      estimatedTime: isEs ? 'Acceso inmediato' : 'Acesso imediato',
+      title: tx(
+        'Acesse direto o seu Portal do Cliente',
+        'Accede directamente a tu Portal del Cliente',
+        'Go straight to your Client Portal',
+      ),
+      summary: tx(
+        'Veja o avanço das etapas do visto, envie documentos pelo checklist, assine contratos e fale com seu consultor.',
+        'Consulta tu avance en las 15 etapas, verifica documentos pendientes, firma contratos y chatea con tu consultor.',
+        'Check your progress across all 15 milestones, upload pending documents, sign contracts, and message your advisor.',
+      ),
+      estimatedTime: tx('Acesso imediato', 'Acceso inmediato', 'Instant access'),
       primaryAction: {
-        label: isEs ? 'Entrar al Portal del Cliente' : 'Entrar no Portal do Cliente',
+        label: tx(
+          'Entrar no Portal do Cliente',
+          'Entrar al Portal del Cliente',
+          'Open Client Portal',
+        ),
         path: '/acompanhar',
       },
       secondaryActions: [
-        { label: isEs ? 'Ver herramientas de apoyo' : 'Abrir ferramentas gratuitas', path: '/ferramentas' },
-        { label: isEs ? 'Buscar aliados' : 'Ver parceiros verificados', path: '/parceiros' },
+        {
+          label: tx(
+            'Abrir ferramentas gratuitas',
+            'Ver herramientas de apoyo',
+            'Open free tools',
+          ),
+          path: '/ferramentas',
+        },
+        {
+          label: tx(
+            'Ver parceiros verificados',
+            'Buscar aliados',
+            'Browse vetted partners',
+          ),
+          path: '/parceiros',
+        },
       ],
-      whatsappText: isEs
-        ? '¡Hola! Ya soy cliente de D&M Integra Chile y necesito apoyo rápido en mi Portal del Cliente.'
-        : 'Olá! Já sou cliente da D&M Integra Chile e preciso de apoio rápido no meu Portal do Cliente.',
+      whatsappText: tx(
+        'Olá! Já sou cliente da D&M Integra Chile e preciso de apoio rápido no meu Portal do Cliente.',
+        '¡Hola! Ya soy cliente de D&M Integra Chile y necesito apoyo rápido en mi Portal del Cliente.',
+        'Hello! I am already a D&M Integra Chile client and need quick help in my Client Portal.',
+      ),
     };
   }
 
   if (focus === 'calcular_custos') {
     return {
-      title: isEs
-        ? 'Simula tu costo de vida real en Chile (BRL, CLP y UF)'
-        : 'Simule seu custo de vida real no Chile em R$, CLP e UF',
-      summary: isEs
-        ? 'Compara 27 ciudades chilenas en las 16 regiones, estima presupuesto familiar con vivienda, Isapre/Fonasa y valida tu poder adquisitivo.'
-        : 'Compare 27 cidades chilenas nas 16 regiões, estime o orçamento familiar com moradia e saúde e veja seu poder de compra em tempo real.',
-      estimatedTime: isEs ? '3 min' : '3 min',
+      title: tx(
+        'Simule seu custo de vida real no Chile em R$, CLP e UF',
+        'Simula tu costo de vida real en Chile (BRL, CLP y UF)',
+        'Simulate your real cost of living in Chile (BRL, CLP & UF)',
+      ),
+      summary: tx(
+        'Compare 27 cidades chilenas nas 16 regiões, estime o orçamento familiar com moradia e saúde e veja seu poder de compra em tempo real.',
+        'Compara 27 ciudades chilenas en las 16 regiones, estima presupuesto familiar con vivienda, Isapre/Fonasa y valida tu poder adquisitivo.',
+        'Compare 27 Chilean cities across all 16 regions, estimate household housing and health budgets, and check live purchasing power.',
+      ),
+      estimatedTime: '3 min',
       primaryAction: {
-        label: isEs ? 'Abrir Calculadora de Costos' : 'Abrir Calculadoras Gratuitas',
+        label: tx(
+          'Abrir Calculadoras Gratuitas',
+          'Abrir Calculadora de Costos',
+          'Open Cost Calculators',
+        ),
         path: '/ferramentas',
       },
       secondaryActions: [
-        { label: isEs ? 'Hacer Diagnóstico de Visa' : 'Fazer Diagnóstico de Visto', path: '/diagnostico' },
-        { label: isEs ? 'Ver aliados de vivienda' : 'Ver imobiliárias parceiras', path: '/parceiros' },
+        {
+          label: tx(
+            'Fazer Diagnóstico de Visto',
+            'Hacer Diagnóstico de Visa',
+            'Start Visa Diagnostic',
+          ),
+          path: '/diagnostico',
+        },
+        {
+          label: tx(
+            'Ver imobiliárias parceiras',
+            'Ver aliados de vivienda',
+            'View housing partners',
+          ),
+          path: '/parceiros',
+        },
       ],
-      whatsappText: isEs
-        ? '¡Hola! Estuve revisando el costo de vida en Chile y quiero orientación para planear mi traslado.'
-        : 'Olá! Estou planejando meu orçamento para morar no Chile e quero uma orientação sobre visto e custos.',
+      whatsappText: tx(
+        'Olá! Estou planejando meu orçamento para morar no Chile e quero uma orientação sobre visto e custos.',
+        '¡Hola! Estuve revisando el costo de vida en Chile y quiero orientación para planear mi traslado.',
+        'Hello! I have been reviewing the cost of living in Chile and would like guidance on planning my visa and budget.',
+      ),
     };
   }
 
@@ -223,54 +383,99 @@ export function resolveVisitorJourneyRecommendation(
     return {
       title:
         focus === 'residencia_definitiva'
-          ? isEs
-            ? 'Calcula tu ventana legal para Residencia Definitiva'
-            : 'Calcule sua janela exata para Residência Definitiva'
-          : isEs
-            ? 'Arma tu cronograma inverso y checklist de cartório'
-            : 'Monte seu cronograma reverso e guia de cartório',
+          ? tx(
+              'Calcule sua janela exata para Residência Definitiva',
+              'Calcula tu ventana legal para Residencia Definitiva',
+              'Calculate your Permanent Residency filing window',
+            )
+          : tx(
+              'Monte seu cronograma reverso e guia de cartório',
+              'Arma tu cronograma inverso y checklist de cartório',
+              'Build your reverse filing timeline & notary checklist',
+            ),
       summary:
         focus === 'residencia_definitiva'
-          ? isEs
-            ? 'Verifica los días de residencia requeridos, el límite de ausencias y la ventana de 90 a 10 días ante SERMIG.'
-            : 'Verifique os meses exigidos, limite de ausências do país e a janela legal de 90 a 10 dias no portal SERMIG.'
-          : isEs
-            ? 'Descubre exactamente cuándo pedir antecedentes (60 días de vigencia), apostillar y protocolar tu visa sin atrasos.'
-            : 'Descubra exatamente quando emitir antecedentes (validade de 60 dias), apostilar e protocolar seu visto sem atrasos.',
-      estimatedTime: isEs ? '2 min' : '2 min',
+          ? tx(
+              'Verifique os meses exigidos, limite de ausências do país e a janela legal de 90 a 10 dias no portal SERMIG.',
+              'Verifica los días de residencia requeridos, el límite de ausencias y la ventana de 90 a 10 días ante SERMIG.',
+              'Check required residency duration, absence limits, and the 90-to-10-day filing window on SERMIG.',
+            )
+          : tx(
+              'Descubra exatamente quando emitir antecedentes (validade de 60 dias), apostilar e protocolar seu visto sem atrasos.',
+              'Descubre exactamente cuándo pedir antecedentes (60 días de vigencia), apostillar y protocolar tu visa sin atrasos.',
+              'See exactly when to issue background checks (60-day validity), apostille documents, and file without delays.',
+            ),
+      estimatedTime: '2 min',
       primaryAction: {
-        label: isEs ? 'Abrir Herramientas de Plazos' : 'Abrir Ferramentas de Prazos',
+        label: tx(
+          'Abrir Ferramentas de Prazos',
+          'Abrir Herramientas de Plazos',
+          'Open Timeline Tools',
+        ),
         path: '/ferramentas',
       },
       secondaryActions: [
-        { label: isEs ? 'Hacer Diagnóstico completo' : 'Fazer Diagnóstico Gratuito', path: '/diagnostico' },
+        {
+          label: tx(
+            'Fazer Diagnóstico Gratuito',
+            'Hacer Diagnóstico completo',
+            'Start Free Diagnostic',
+          ),
+          path: '/diagnostico',
+        },
       ],
-      whatsappText: isEs
-        ? '¡Hola! Necesito revisar fechas y plazos legales para mi visa o residencia en Chile.'
-        : 'Olá! Quero revisar datas e prazos legais para o meu visto ou residência no Chile.',
+      whatsappText: tx(
+        'Olá! Quero revisar datas e prazos legais para o meu visto ou residência no Chile.',
+        '¡Hola! Necesito revisar fechas y plazos legales para mi visa o residencia en Chile.',
+        'Hello! I need to review dates and legal deadlines for my visa or residency in Chile.',
+      ),
     };
   }
 
   if (focus === 'buscar_parceiros') {
     return {
-      title: isEs
-        ? 'Conecta directo con especialistas verificados en Chile y Brasil'
-        : 'Fale direto com especialistas verificados no Chile e no Brasil',
-      summary: isEs
-        ? 'Filtra por área o mapa interactivo, compara opciones lado a lado y solicita presentación directa sin costo extra.'
-        : 'Filtre por área ou mapa interativo, compare opções lado a lado e peça apresentação VIP sem custo extra.',
-      estimatedTime: isEs ? '2 min' : '2 min',
+      title: tx(
+        'Fale direto com especialistas verificados no Chile e no Brasil',
+        'Conecta directo con especialistas verificados en Chile y Brasil',
+        'Connect directly with vetted specialists in Chile & Brazil',
+      ),
+      summary: tx(
+        'Filtre por área ou mapa interativo, compare opções lado a lado e peça apresentação VIP sem custo extra.',
+        'Filtra por área o mapa interactivo, compara opciones lado a lado y solicita presentación directa sin costo extra.',
+        'Filter by service area or interactive map, compare options side by side, and request a direct intro at no extra cost.',
+      ),
+      estimatedTime: '2 min',
       primaryAction: {
-        label: isEs ? 'Buscar Aliados Acreditados' : 'Buscar Parceiros Credenciados',
+        label: tx(
+          'Buscar Parceiros Credenciados',
+          'Buscar Aliados Acreditados',
+          'Find Vetted Partners',
+        ),
         path: '/parceiros',
       },
       secondaryActions: [
-        { label: isEs ? '¿Qué aliado necesito? (IA)' : 'Descobrir parceiro ideal (IA)', path: '/parceiros?secao=sinergia' },
-        { label: isEs ? 'Hacer Diagnóstico de Visa' : 'Fazer Diagnóstico de Visto', path: '/diagnostico' },
+        {
+          label: tx(
+            'Descobrir parceiro ideal (IA)',
+            '¿Qué aliado necesito? (IA)',
+            'Match my partner need (AI)',
+          ),
+          path: '/parceiros?secao=sinergia',
+        },
+        {
+          label: tx(
+            'Fazer Diagnóstico de Visto',
+            'Hacer Diagnóstico de Visa',
+            'Start Visa Diagnostic',
+          ),
+          path: '/diagnostico',
+        },
       ],
-      whatsappText: isEs
-        ? '¡Hola! Busco recomendación de aliados verificados en Chile para vivienda, RR.HH., traducción o contabilidad.'
-        : 'Olá! Busco indicação de parceiros verificados no Chile para moradia, RH, tradução ou contabilidade.',
+      whatsappText: tx(
+        'Olá! Busco indicação de parceiros verificados no Chile para moradia, RH, tradução ou contabilidade.',
+        '¡Hola! Busco recomendación de aliados verificados en Chile para vivienda, RR.HH., traducción o contabilidad.',
+        'Hello! I am looking for vetted partner referrals in Chile for housing, HR, translations, or accounting.',
+      ),
     };
   }
 
@@ -278,27 +483,53 @@ export function resolveVisitorJourneyRecommendation(
   return {
     title:
       focus === 'regularizar_rut'
-        ? isEs
-          ? 'Regulariza tu situación y RUT con diagnóstico gratuito'
-          : 'Regularize seu visto e RUT começando pelo diagnóstico gratuito'
-        : isEs
-          ? 'Descubre en 2 minutos la visa ideal para tu traslado a Chile'
-          : 'Descubra em 2 minutos o visto ideal para morar no Chile',
-    summary: isEs
-      ? 'Responde 5 preguntas objetivas y recibe tu ruta recomendada según la Ley 21.325, checklist documental y tasas estimadas.'
-      : 'Responda poucas perguntas objetivas e receba a rota recomendada pela Lei 21.325, checklist documental e taxas estimadas.',
-    estimatedTime: isEs ? '2 min' : '2 min',
+        ? tx(
+            'Regularize seu visto e RUT começando pelo diagnóstico gratuito',
+            'Regulariza tu situación y RUT con diagnóstico gratuito',
+            'Regularize your visa and RUT starting with a free diagnostic',
+          )
+        : tx(
+            'Descubra em 2 minutos o visto ideal para morar no Chile',
+            'Descubre en 2 minutos la visa ideal para tu traslado a Chile',
+            'Find your ideal visa to move to Chile in 2 minutes',
+          ),
+    summary: tx(
+      'Responda poucas perguntas objetivas e receba a rota recomendada pela Lei 21.325, checklist documental e taxas estimadas.',
+      'Responde 5 preguntas objetivas y recibe tu ruta recomendada según la Ley 21.325, checklist documental y tasas estimadas.',
+      'Answer a few quick questions to get your recommended Law 21.325 pathway, document checklist, and estimated fees.',
+    ),
+    estimatedTime: '2 min',
     primaryAction: {
-      label: isEs ? 'Iniciar Diagnóstico Gratuito' : 'Fazer Diagnóstico Gratuito',
+      label: tx(
+        'Fazer Diagnóstico Gratuito',
+        'Iniciar Diagnóstico Gratuito',
+        'Start Free Diagnostic',
+      ),
       path: '/diagnostico',
     },
     secondaryActions: [
-      { label: isEs ? 'Ver 9 herramientas gratuitas' : 'Explorar 9 ferramentas gratuitas', path: '/ferramentas' },
-      { label: isEs ? 'Ver videos explicativos' : 'Assistir vídeos explicativos', path: '/videos' },
+      {
+        label: tx(
+          'Explorar 9 ferramentas gratuitas',
+          'Ver 9 herramientas gratuitas',
+          'Explore 9 free tools',
+        ),
+        path: '/ferramentas',
+      },
+      {
+        label: tx(
+          'Assistir vídeos explicativos',
+          'Ver videos explicativos',
+          'Watch video guides',
+        ),
+        path: '/videos',
+      },
     ],
-    whatsappText: isEs
-      ? '¡Hola! Quiero descubrir la mejor visa para vivir o regularizar mi situación en Chile.'
-      : 'Olá! Quero descobrir qual o melhor visto para morar ou regularizar minha situação no Chile.',
+    whatsappText: tx(
+      'Olá! Quero descobrir qual o melhor visto para morar ou regularizar minha situação no Chile.',
+      '¡Hola! Quiero descubrir la mejor visa para vivir o regularizar mi situación en Chile.',
+      'Hello! I would like to find the best visa to move to or regularize my status in Chile.',
+    ),
   };
 }
 

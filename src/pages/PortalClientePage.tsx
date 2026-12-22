@@ -55,6 +55,8 @@ import { SecureDocumentUploadSection } from '../components/portal/SecureDocument
 import { ClientBasicProfileForm } from '../components/portal/ClientBasicProfileForm';
 import { PortalDadosTab } from '../components/portal/PortalDadosTab';
 import { PortalFinanceiroTab } from '../components/portal/PortalFinanceiroTab';
+import { PortalDocumentosTab } from '../components/portal/PortalDocumentosTab';
+import { PortalAjudaTab } from '../components/portal/PortalAjudaTab';
 import { DependentManagerSection } from '../components/shared/DependentManagerSection';
 import { ExtraDocumentsLegalizationSection } from '../components/shared/ExtraDocumentsLegalizationSection';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -3710,297 +3712,36 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
             {/* ABA 2: DOCUMENTOS — ORGANIZADO EM 3 SUB-ABAS LIMPAS */}
             {tab === 'documentos' && (
-              <div className="space-y-5">
-                <div
-                  role="tablist"
-                  aria-label="Categorias de documentos do portal"
-                  data-testid="portal-docs-subtabs"
-                  className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
-                >
-                  {(
-                    [
-                      {
-                        id: 'checklist',
-                        label: 'Checklist do Visto',
-                        count: thermo.faltantesObrigatorios > 0 ? thermo.faltantesObrigatorios : undefined,
-                      },
-                      {
-                        id: 'extras',
-                        label: 'Diplomas & Outros Docs',
-                        count:
-                          (client?.documentosExtrasPlanejados || []).length > 0
-                            ? (client?.documentosExtrasPlanejados || []).length
-                            : undefined,
-                      },
-                      {
-                        id: 'oficiais',
-                        label: 'Contratos & Pareceres',
-                        count: signatureQueue.pendingCount > 0 ? signatureQueue.pendingCount : undefined,
-                      },
-                      {
-                        id: 'identidade',
-                        label: 'Meus Docs ID (Câmera)',
-                        count: identityDocs.length > 0 ? identityDocs.length : undefined,
-                      },
-                    ] as const
-                  ).map((sub) => {
-                    const active = docsSection === sub.id;
-                    return (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setDocsSection(sub.id)}
-                        className={`relative px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                          active
-                            ? 'text-[#0B1628] dark:text-white'
-                            : 'text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
-                        }`}
-                      >
-                        {sub.label}
-                        {sub.count !== undefined ? ` (${sub.count})` : ''}
-                        {active && (
-                          <motion.span
-                            layoutId="portal-docs-subtab-indicator"
-                            transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-                            className="absolute bottom-0 inset-x-0 h-[2px] bg-[#0F3D91] dark:bg-[#60A5FA] rounded-t"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={docsSection}
-                  data-testid={`portal-docs-panel-${docsSection}`}
-                  {...subTabMotionProps}
-                >
-                {docsSection === 'checklist' && (
-                  <SecureDocumentUploadSection
-                    client={client}
-                    activeCase={activeCase}
-                    docs={activeDocs}
-                    dependents={dependents}
-                    visaRequirements={visaRequirements}
-                    userProfile={userProfile}
-                    onDocumentUploaded={refreshPortalSilent}
-                    onOpenBiblioteca={() => {
-                      setHelpSection('biblioteca');
-                      setTab('biblioteca');
-                    }}
-                    onOpenLaw={() => setLawOpen(true)}
-                    onExportPdf={handleExportProgressoPdf}
-                    pdfBusy={pdfBusy}
-                  />
-                )}
-
-                {docsSection === 'extras' && client && (
-                  <ExtraDocumentsLegalizationSection
-                    mode="client"
-                    client={client}
-                    role="cliente"
-                    dependents={dependents}
-                    activeCase={activeCase}
-                    caseDocuments={activeDocs}
-                    isMercosulRoute={
-                      !activeCase ||
-                      activeCase.visaCategoryId === 'visa_15_mercosul' ||
-                      (activeCase.titulo || '').toLowerCase().includes('mercosul')
-                    }
-                    canEdit
-                    onRefresh={refreshPortalSilent}
-                  />
-                )}
-
-                {docsSection === 'oficiais' && (
-                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white">
-                          Contratos, Recibos &amp; Pareceres ({genDocs.length + releasedAssessments.length})
-                        </h2>
-                        {signatureQueue.totalActive > 0 && (
-                          <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                            Assinaturas: {signatureQueue.signedCount}/{signatureQueue.totalActive} concluídas ({signatureQueue.progressPct}%)
-                            {signatureQueue.pendingCount > 0 ? ` · ${signatureQueue.pendingCount} pendente(s)` : ' · Tudo assinado'}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {signatureQueue.nextPendingDoc && (
-                          <button
-                            type="button"
-                            onClick={() => setSigningGenDoc(signatureQueue.nextPendingDoc)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1628] dark:bg-[#3B82F6] text-xs font-semibold text-white hover:opacity-95 whitespace-nowrap"
-                          >
-                            <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
-                            {signatureQueue.pendingCount > 1
-                              ? `Assinar pendentes (${signatureQueue.pendingCount})`
-                              : getSignatureDocTypeMeta(signatureQueue.nextPendingDoc.tipo).actionLabel}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void refreshPortalSilent()}
-                          className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-white dark:hover:bg-[#192842]"
-                        >
-                          Atualizar
-                        </button>
-                      </div>
-                    </div>
-
-                    {genDocs.length === 0 && releasedAssessments.length === 0 ? (
-                      <p className="text-sm text-[#475569] dark:text-slate-400 py-4">
-                        Nenhum contrato ou parecer oficial liberado ainda. Assim que a equipe emitir, aparecerá aqui para leitura e assinatura eletrônica.
-                      </p>
-                    ) : (
-                      <>
-                        {genDocs.length > 0 && (
-                          <div className="space-y-3">
-                            <div className="flex flex-col sm:flex-row gap-2.5">
-                              <input
-                                type="search"
-                                value={officialDocSearch}
-                                onChange={(e) => setOfficialDocSearch(e.target.value)}
-                                placeholder="Buscar por título, tipo (Recibo, Contrato, Procuração) ou código..."
-                                className="flex-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs sm:text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
-                              />
-                              <div className="inline-flex rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 shrink-0">
-                                {(
-                                  [
-                                    { id: 'todos', label: 'Todos' },
-                                    { id: 'pendentes', label: `Pendentes (${signatureQueue.pendingCount})` },
-                                    { id: 'assinados', label: `Assinados (${signatureQueue.signedCount})` },
-                                  ] as const
-                                ).map((f) => (
-                                  <button
-                                    key={f.id}
-                                    type="button"
-                                    onClick={() => setOfficialDocStatusFilter(f.id)}
-                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
-                                      officialDocStatusFilter === f.id
-                                        ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white'
-                                        : 'text-[#475569] dark:text-slate-300 hover:text-[#0B1628] dark:hover:text-white'
-                                    }`}
-                                  >
-                                    {f.label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {filteredGenDocs.length === 0 ? (
-                              <p className="text-xs text-[#64748B] dark:text-slate-400 py-3">
-                                Nenhum documento oficial encontrado para o filtro atual.
-                              </p>
-                            ) : (
-                              <div className="space-y-2.5">
-                                {filteredGenDocs.map((gd) => {
-                                  const docMeta = getSignatureDocTypeMeta(gd.tipo);
-                                  const statusLabel = gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível';
-                                  const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
-                                  const hashShort = formatSignatureHashShort(gd.assinaturaHashSha256);
-                                  return (
-                                    <div
-                                      key={gd.id}
-                                      className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA]/70 dark:bg-[#0B1220] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                                    >
-                                      <div className="space-y-0.5 min-w-0">
-                                        <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                                          {docMeta.shortLabel}
-                                          {' · '}
-                                          <span className={isSigned ? 'text-emerald-700 dark:text-emerald-400' : gd.canceladoEm ? 'text-slate-500 dark:text-slate-400' : 'text-amber-700 dark:text-amber-400'}>
-                                            {statusLabel}
-                                          </span>
-                                        </p>
-                                        <p className="text-sm font-bold text-[#0B1628] dark:text-white break-words">{gd.titulo}</p>
-                                        <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-                                          v{gd.versao} · {formatDateBR(gd.createdAt)}
-                                          {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
-                                        </p>
-                                        {gd.assinadoEm && (
-                                          <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                            Assinado em {formatDateTimeBR(gd.assinadoEm)}
-                                            {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
-                                            {hashShort ? ` · SHA-256 ${hashShort}` : ''}
-                                          </p>
-                                        )}
-                                      </div>
-                                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                        <button
-                                          type="button"
-                                          onClick={() => setViewingGenDoc(gd)}
-                                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] whitespace-nowrap"
-                                        >
-                                          <Eye className="w-3.5 h-3.5" />
-                                          {isSigned ? docMeta.viewSignedLabel : 'Visualizar A4'}
-                                        </button>
-                                        {!gd.canceladoEm && !isSigned && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setSigningGenDoc(gd)}
-                                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] whitespace-nowrap"
-                                          >
-                                            <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
-                                            {docMeta.actionLabel}
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {releasedAssessments.length > 0 && (
-                          <div className="space-y-2.5 pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-                            {releasedAssessments.map((va) => (
-                              <div
-                                key={va.id}
-                                className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-2"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="text-sm font-bold text-[#0B1628] dark:text-white">
-                                    Parecer Técnico de Viabilidade · v{va.versao} ({va.notaGeral}/100)
-                                  </p>
-                                  <button
-                                    type="button"
-                                    disabled={pdfBusy !== null}
-                                    onClick={() => void handleExportDiagnosticoPdf()}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1628] dark:bg-[#C9A86A] text-xs font-semibold text-white dark:text-[#070E1C] hover:opacity-95 disabled:opacity-50"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                    Baixar Dossiê (PDF)
-                                  </button>
-                                </div>
-                                <p className="text-xs text-[#475569] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
-                                  {va.enquadramentoLegal}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {docsSection === 'identidade' && (
-                  <ProfileIdentityDocumentsCard
-                    userProfile={userProfile}
-                    title="Documentos Escaneados via Câmera & Identificação"
-                    subtitle="Passaporte, RG, CNH e outros documentos capturados pelo celular ou enviados para seu perfil."
-                  />
-                )}
-                </motion.div>
-                </AnimatePresence>
-              </div>
+              <PortalDocumentosTab
+                docsSection={docsSection}
+                setDocsSection={setDocsSection}
+                setHelpSection={setHelpSection}
+                setTab={setTab}
+                setLawOpen={setLawOpen}
+                client={client}
+                activeCase={activeCase}
+                activeDocs={activeDocs}
+                dependents={dependents}
+                visaRequirements={visaRequirements}
+                userProfile={userProfile}
+                identityDocs={identityDocs}
+                genDocs={genDocs}
+                filteredGenDocs={filteredGenDocs}
+                releasedAssessments={releasedAssessments}
+                signatureQueue={signatureQueue}
+                thermo={thermo}
+                officialDocSearch={officialDocSearch}
+                setOfficialDocSearch={setOfficialDocSearch}
+                officialDocStatusFilter={officialDocStatusFilter}
+                setOfficialDocStatusFilter={setOfficialDocStatusFilter}
+                setViewingGenDoc={setViewingGenDoc}
+                setSigningGenDoc={setSigningGenDoc}
+                refreshPortalSilent={refreshPortalSilent}
+                handleExportProgressoPdf={handleExportProgressoPdf}
+                handleExportDiagnosticoPdf={handleExportDiagnosticoPdf}
+                pdfBusy={pdfBusy}
+                subTabMotionProps={subTabMotionProps}
+              />
             )}
 
             {/* ABA 3: SIMULADOR DE CUSTOS DE VIDA NO CHILE */}
@@ -4032,225 +3773,30 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
             {/* ABA 5: AJUDA & GUIAS (Suporte & Agenda · Biblioteca Legal · Parceiros · Simulador SERMIG) */}
             {(tab === 'suporte' || tab === 'biblioteca' || tab === 'simulador') && (
-              <div className="space-y-5">
-                <div
-                  role="tablist"
-                  aria-label="Seções de Ajuda, Guias e Parceiros"
-                  data-testid="portal-help-subtabs"
-                  className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
-                >
-                  {(
-                    [
-                      { id: 'suporte', label: 'Suporte & Agenda' },
-                      { id: 'biblioteca', label: 'Biblioteca Legal' },
-                      { id: 'parceiros', label: 'Parceiros Recomendados' },
-                      ...(canAccessSimulator ? [{ id: 'simulador' as const, label: 'Simulador SERMIG' }] : []),
-                    ] as Array<{ id: 'suporte' | 'biblioteca' | 'parceiros' | 'simulador'; label: string }>
-                  ).map((sec) => {
-                    const active = helpSection === sec.id;
-                    return (
-                      <button
-                        key={sec.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => {
-                          setHelpSection(sec.id);
-                          if (sec.id === 'biblioteca') setTab('biblioteca');
-                          else if (sec.id === 'simulador') setTab('simulador');
-                          else setTab('suporte');
-                        }}
-                        className={`relative px-3.5 py-2.5 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                          active
-                            ? 'text-[#0B1628] dark:text-white'
-                            : 'text-[#64748B] dark:text-slate-400 hover:text-[#0B1628] dark:hover:text-white'
-                        }`}
-                      >
-                        {sec.label}
-                        {active && (
-                          <motion.span
-                            layoutId="portal-help-subtab-indicator"
-                            transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-                            className="absolute bottom-0 inset-x-0 h-[2px] bg-[#0F3D91] dark:bg-[#60A5FA] rounded-t"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={helpSection}
-                  data-testid={`portal-help-panel-${helpSection}`}
-                  {...subTabMotionProps}
-                >
-                {helpSection === 'suporte' && (
-                  <div className="space-y-5">
-                    <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
-                      <div>
-                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#070E1C] dark:text-white">
-                          Atendimento &amp; Agenda
-                        </h2>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
-                          Agende uma reunião, fale direto com seu consultor ou acompanhe seus próximos compromissos.
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setCalendlyOpen(true)}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95"
-                        >
-                          <Calendar className="w-4 h-4 text-[#C9A86A]" />
-                          Agendar reunião
-                        </button>
-                        <a
-                          href={buildWhatsAppUrl(empresa.whatsapp, `Olá! Sou ${client?.nomeCompleto} e gostaria de falar sobre meu processo.`)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          WhatsApp
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setLawOpen(true)}
-                          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
-                        >
-                          <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                          Entenda a Lei
-                        </button>
-                      </div>
-                    </div>
-
-                    {client && userProfile && (
-                      <QuickConsultantChat
-                        mode="embedded"
-                        clientId={client.id}
-                        caseId={activeCase?.id}
-                        remetenteUid={userProfile.uid}
-                        autorNome={client.nomeCompleto || userProfile.nome || 'Cliente'}
-                        docs={activeDocs}
-                        caseTitle={activeCase?.titulo}
-                        sharedMessages={portalChatMessages}
-                      />
-                    )}
-
-                    <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-3.5">
-                      <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Minhas Reuniões e Prazos</h3>
-                      {appointments.length === 0 && deadlines.length === 0 ? (
-                        <p className="text-sm text-[#475569] dark:text-slate-400">Nenhuma reunião ou prazo cadastrado ainda.</p>
-                      ) : (
-                        <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-                          {appointments.map((apt) => (
-                            <div key={apt.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-bold text-[#070E1C] dark:text-white">{apt.titulo}</p>
-                                <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
-                                  {formatDateTimeBR(apt.dataHoraInicio)} · <span className="font-sans">{apt.status}</span>
-                                </p>
-                              </div>
-                              <div className="flex gap-2">
-                                <a
-                                  href={buildGoogleCalendarUrl({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
-                                >
-                                  Google Agenda
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                                  className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
-                                >
-                                  Baixar .ics
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                          {deadlines.map((dl) => (
-                            <div key={dl.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-bold text-[#070E1C] dark:text-white">{dl.titulo}</p>
-                                <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
-                                  <span className="font-sans">{dl.tipo}</span> · Data limite: {formatDateBR(dl.dataLimite)}
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => downloadIcsFile({ title: dl.titulo, startIso: dl.dataLimite })}
-                                className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
-                              >
-                                Baixar .ics
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {helpSection === 'biblioteca' && (
-                  <PortalBibliotecaLegal
-                    legalSources={legalSources}
-                    visaCategories={visaCategories}
-                    visaRequirements={visaRequirements}
-                    activeCase={activeCase}
-                  />
-                )}
-
-                {helpSection === 'parceiros' && (
-                  <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-6">
-                    <CuratedPartnerNetwork
-                      locale="pt-BR"
-                      whatsapp={empresa.whatsapp}
-                      compact
-                      onNavigate={onNavigate}
-                    />
-
-                    {partnersPublic.length > 0 && (
-                      <div className="pt-5 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-3.5">
-                        <div className="flex items-center gap-2">
-                          <Handshake className="w-4 h-4 text-[#9A7B3E] dark:text-[#C9A86A]" />
-                          <h3 className="text-sm font-bold text-[#070E1C] dark:text-white">
-                            Diretório Ativo de Parceiros Independentes ({partnersPublic.length})
-                          </h3>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {partnersPublic.map((p) => (
-                            <div key={p.id} className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
-                              <p className="text-xs font-semibold text-[#9A7B3E] dark:text-[#C9A86A]">{p.categoria} · {p.pais}</p>
-                              <p className="text-sm font-bold text-[#070E1C] dark:text-white mt-1">{p.nome}</p>
-                              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
-                                {localizePartnerPublicDescription(p.descricaoPublica, p.nome, 'pt-BR')}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {helpSection === 'simulador' && canAccessSimulator && (
-                  <SermigSimulator
-                    mode="client"
-                    visaCategories={visaCategories}
-                    visaRequirements={visaRequirements}
-                    empresa={empresa}
-                    client={resolvedClient}
-                    activeCase={activeCase}
-                    dependents={dependents}
-                  />
-                )}
-                </motion.div>
-                </AnimatePresence>
-              </div>
+              <PortalAjudaTab
+                helpSection={helpSection}
+                setHelpSection={setHelpSection}
+                setTab={setTab}
+                canAccessSimulator={canAccessSimulator}
+                setCalendlyOpen={setCalendlyOpen}
+                setLawOpen={setLawOpen}
+                empresa={empresa}
+                client={client}
+                resolvedClient={resolvedClient}
+                userProfile={userProfile}
+                activeCase={activeCase}
+                activeDocs={activeDocs}
+                portalChatMessages={portalChatMessages}
+                appointments={appointments}
+                deadlines={deadlines}
+                legalSources={legalSources}
+                visaCategories={visaCategories}
+                visaRequirements={visaRequirements}
+                partnersPublic={partnersPublic}
+                dependents={dependents}
+                onNavigate={onNavigate}
+                subTabMotionProps={subTabMotionProps}
+              />
             )}
 
             {/* ABA 6: MEUS DADOS, NOTIFICAÇÕES & LGPD */}

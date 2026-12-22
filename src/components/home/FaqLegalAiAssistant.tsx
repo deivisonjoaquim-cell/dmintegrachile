@@ -60,10 +60,18 @@ const SUGGESTIONS_ES = [
   '¿Puedo trabajar en Chile con la Visa Mercosur o Nómada Digital?',
 ];
 
+const SUGGESTIONS_EN = [
+  'Can I apply for the Mercosur Visa while already in Chile as a tourist?',
+  'How long does Temporary Residency last and when can I apply for Permanent?',
+  'Which Brazilian documents need a Hague Apostille?',
+  'Can I work in Chile with the Mercosur or Digital Nomad visa?',
+];
+
 export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavigateAction }) => {
   const { empresa, legalSources, visaCategories } = useApp();
-  const { locale } = useLanguage();
-  const isEs = locale === 'es-CL';
+  const { locale, pickLocale } = useLanguage();
+  const tx = (pt: string, es: string, en: string) =>
+    pickLocale({ 'pt-BR': pt, 'es-CL': es, 'en-US': en, 'fr-FR': en, 'it-IT': en });
 
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
@@ -71,7 +79,8 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
   const [result, setResult] = useState<FaqLegalAiResponse | null>(null);
   const [lastAsked, setLastAsked] = useState('');
 
-  const suggestions = isEs ? SUGGESTIONS_ES : SUGGESTIONS_PT;
+  const suggestions =
+    locale === 'es-CL' ? SUGGESTIONS_ES : locale === 'en-US' ? SUGGESTIONS_EN : SUGGESTIONS_PT;
 
   const runQuestion = async (rawText: string) => {
     const clean = rawText.trim();
@@ -161,7 +170,13 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
       if (!resp) {
         throw lastFetchErr instanceof Error
           ? lastFetchErr
-          : new Error(isEs ? 'Error de conexión con el asistente legal.' : 'Erro de conexão com o assistente da Base Legal.');
+          : new Error(
+              tx(
+                'Erro de conexão com o assistente da Base Legal.',
+                'Error de conexión con el asistente legal.',
+                'Connection error with the Legal Base assistant.',
+              ),
+            );
       }
 
       const rawText = await resp.text().catch(() => '');
@@ -180,12 +195,16 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
       if (!resp.ok || !json || typeof json.resposta !== 'string' || !json.resposta.trim()) {
         const fallbackMsg =
           resp.status === 404
-            ? isEs
-              ? 'El servicio de IA no está disponible en este servidor. Intenta nuevamente en instantes.'
-              : 'O serviço de IA não respondeu neste endereço. Tente novamente em instantes.'
-            : isEs
-              ? 'No fue posible consultar la Base Legal en este momento.'
-              : 'Não foi possível consultar a Base Legal no momento.';
+            ? tx(
+                'O serviço de IA não respondeu neste endereço. Tente novamente em instantes.',
+                'El servicio de IA no está disponible en este servidor. Intenta nuevamente en instantes.',
+                'The legal assistant service is unavailable right now. Please try again shortly.',
+              )
+            : tx(
+                'Não foi possível consultar a Base Legal no momento.',
+                'No fue posible consultar la Base Legal en este momento.',
+                'Unable to query the Legal Base right now.',
+              );
         const errText = json?.error || fallbackMsg;
         if (resp.status === 429 || resp.status >= 500 || resp.status === 404) {
           reportAiClientOutcome({
@@ -224,14 +243,18 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === 'AbortError';
       const displayMsg = isTimeout
-        ? isEs
-          ? 'La consulta tardó más de lo esperado. Intenta nuevamente en unos segundos.'
-          : 'A consulta demorou mais que o esperado. Tente novamente em alguns segundos.'
+        ? tx(
+            'A consulta demorou mais que o esperado. Tente novamente em alguns segundos.',
+            'La consulta tardó más de lo esperado. Intenta nuevamente en unos segundos.',
+            'The request took longer than expected. Please try again in a few seconds.',
+          )
         : err instanceof Error
           ? err.message
-          : isEs
-            ? 'Error de conexión con el asistente legal.'
-            : 'Erro de conexão com o assistente da Base Legal.';
+          : tx(
+              'Erro de conexão com o assistente da Base Legal.',
+              'Error de conexión con el asistente legal.',
+              'Connection error with the Legal Base assistant.',
+            );
       if (isTimeout || err instanceof TypeError) {
         reportAiClientOutcome({
           route: '/api/ai/faq',
@@ -253,16 +276,24 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
 
   const coverageLabel = (c: FaqLegalAiResponse['cobertura']): string => {
     if (c === 'coberto') {
-      return isEs ? 'Respuesta fundamentada en Base Legal interna' : 'Respondido pela Base Legal oficial';
+      return tx(
+        'Respondido pela Base Legal oficial',
+        'Respuesta fundamentada en Base Legal interna',
+        'Answered from the official Legal Base',
+      );
     }
     if (c === 'parcial') {
-      return isEs
-        ? 'Base general encontrada · requiere validación de tu caso'
-        : 'Base geral encontrada · requer validação do seu caso';
+      return tx(
+        'Base geral encontrada · requer validação do seu caso',
+        'Base general encontrada · requiere validación de tu caso',
+        'General rule found · case review recommended',
+      );
     }
-    return isEs
-      ? 'Tema fuera de la base normativa resumida'
-      : 'Tema fora da base normativa resumida';
+    return tx(
+      'Tema fora da base normativa resumida',
+      'Tema fuera de la base normativa resumida',
+      'Topic outside the summarized legal base',
+    );
   };
 
   const coverageTone = (c: FaqLegalAiResponse['cobertura']): string => {
@@ -273,9 +304,11 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
 
   const waUrl = buildWhatsAppUrl(
     empresa.whatsapp,
-    isEs
-      ? `Hola, hice esta pregunta en el asistente legal del sitio y quiero validar mi caso: "${lastAsked}"`
-      : `Olá, fiz esta pergunta no assistente da Base Legal do site e gostaria de validar meu caso: "${lastAsked}"`,
+    tx(
+      `Olá, fiz esta pergunta no assistente da Base Legal do site e gostaria de validar meu caso: "${lastAsked}"`,
+      `Hola, hice esta pregunta en el asistente legal del sitio y quiero validar mi caso: "${lastAsked}"`,
+      `Hi, I asked this question in the Legal Base guide and would like to review my case: "${lastAsked}"`,
+    ),
   );
 
   return (
@@ -284,12 +317,14 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
         <div className="space-y-1">
           <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#E5C77B]">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            {isEs ? 'Asistente de Base Legal · IA' : 'Assistente da Base Legal · IA'}
+            {tx('Assistente da Base Legal · IA', 'Asistente de Base Legal · IA', 'Legal Base Assistant · AI')}
           </p>
           <h3 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white">
-            {isEs
-              ? '¿No encontraste tu duda? Pregunta a nuestra Base Legal Chile–Brasil'
-              : 'Não encontrou sua dúvida? Pergunte à nossa Base Legal Chile–Brasil'}
+            {tx(
+              'Não encontrou sua dúvida? Pergunte à nossa Base Legal Chile–Brasil',
+              '¿No encontraste tu duda? Pregunta a nuestra Base Legal Chile–Brasil',
+              'Didn’t find your question? Ask our Chile–Brazil Legal Base',
+            )}
           </h3>
         </div>
         {result && (
@@ -303,7 +338,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#0B1628] dark:text-slate-400 dark:hover:text-white self-start sm:self-auto"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            {isEs ? 'Nueva pregunta' : 'Nova pergunta'}
+            {tx('Nova pergunta', 'Nueva pregunta', 'New question')}
           </button>
         )}
       </div>
@@ -312,7 +347,11 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
 
       <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
         <label htmlFor="faq-legal-ai-input" className="sr-only">
-          {isEs ? 'Escribe tu pregunta sobre visas o residencia en Chile' : 'Digite sua dúvida sobre vistos ou residência no Chile'}
+          {tx(
+            'Digite sua dúvida sobre vistos ou residência no Chile',
+            'Escribe tu pregunta sobre visas o residencia en Chile',
+            'Type your question about visas or residency in Chile',
+          )}
         </label>
         <input
           id="faq-legal-ai-input"
@@ -320,11 +359,11 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={400}
-          placeholder={
-            isEs
-              ? 'Ej.: ¿Cuánto tiempo tarda el RUT o puedo tramitar Mercosur en Chile?'
-              : 'Ex.: Posso pedir Mercosul dentro do Chile ou trabalhar como autônomo?'
-          }
+          placeholder={tx(
+            'Ex.: Posso pedir Mercosul dentro do Chile ou trabalhar como autônomo?',
+            'Ej.: ¿Cuánto tiempo tarda el RUT o puedo tramitar Mercosur en Chile?',
+            'E.g.: How long does RUT issuance take or can I apply for Mercosur inside Chile?',
+          )}
           className="flex-1 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1628] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30 dark:focus:ring-[#E5C77B]/35"
         />
         <button
@@ -335,12 +374,12 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              {isEs ? 'Consultando…' : 'Consultando…'}
+              {tx('Consultando…', 'Consultando…', 'Checking…')}
             </>
           ) : (
             <>
               <Send className="w-4 h-4" aria-hidden="true" />
-              {isEs ? 'Consultar norma' : 'Consultar norma'}
+              {tx('Consultar norma', 'Consultar norma', 'Ask legal base')}
             </>
           )}
         </button>
@@ -349,7 +388,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
       {!result && !loading && (
         <div className="space-y-2">
           <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            {isEs ? 'Preguntas frecuentes sugeridas:' : 'Sugestões rápidas para testar:'}
+            {tx('Sugestões rápidas para testar:', 'Preguntas frecuentes sugeridas:', 'Suggested quick questions:')}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {suggestions.map((item) => (
@@ -381,7 +420,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
               onClick={() => void runQuestion(lastAsked)}
               className="text-xs font-semibold text-rose-800 dark:text-rose-200 underline underline-offset-4 shrink-0"
             >
-              {isEs ? 'Reintentar' : 'Tentar novamente'}
+              {tx('Tentar novamente', 'Reintentar', 'Try again')}
             </button>
           )}
         </div>
@@ -395,7 +434,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
             </span>
             {result.dataBaseLegal && (
               <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {isEs ? 'Base verificada:' : 'Base verificada:'} {formatDateBR(result.dataBaseLegal)}
+                {tx('Base verificada:', 'Base verificada:', 'Verified on:')} {formatDateBR(result.dataBaseLegal)}
               </span>
             )}
           </div>
@@ -417,7 +456,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
             <div className="space-y-2 pt-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                 <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                {isEs ? 'Normas citadas en esta respuesta' : 'Normas citadas nesta resposta'}
+                {tx('Normas citadas nesta resposta', 'Normas citadas en esta respuesta', 'Legal sources cited')}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {result.normasCitadas.map((norma) => (
@@ -441,7 +480,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-[#0F3D91] dark:text-[#60A5FA] font-medium hover:underline pt-0.5"
                         >
-                          {isEs ? 'Ver fuente oficial' : 'Ver fonte oficial'}
+                          {tx('Ver fonte oficial', 'Ver fuente oficial', 'View official source')}
                           <ExternalLink className="w-3 h-3" aria-hidden="true" />
                         </a>
                       );
@@ -455,7 +494,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
           {result.subcategoriasRelacionadas.length > 0 && (
             <p className="text-xs text-slate-600 dark:text-slate-400">
               <strong className="text-[#0B1628] dark:text-slate-200">
-                {isEs ? 'Subcategorías relacionadas: ' : 'Subcategorias relacionadas: '}
+                {tx('Subcategorias relacionadas: ', 'Subcategorías relacionadas: ', 'Related subcategories: ')}
               </strong>
               {result.subcategoriasRelacionadas.join(' · ')}
             </p>
@@ -467,7 +506,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
               onClick={() => onNavigateAction('/diagnostico')}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B1628] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-xs font-semibold hover:opacity-95 transition-opacity cursor-pointer"
             >
-              {isEs ? 'Hacer Diagnóstico Gratuito' : 'Fazer Diagnóstico Gratuito'}
+              {tx('Fazer Diagnóstico Gratuito', 'Hacer Diagnóstico Gratuito', 'Start Free Diagnostic')}
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <a
@@ -477,7 +516,7 @@ export const FaqLegalAiAssistant: React.FC<FaqLegalAiAssistantProps> = ({ onNavi
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-[#0B1628] dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
             >
               <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              {isEs ? 'Validar mi caso por WhatsApp' : 'Validar meu caso no WhatsApp'}
+              {tx('Validar meu caso no WhatsApp', 'Validar mi caso por WhatsApp', 'Review my case on WhatsApp')}
             </a>
           </div>
         </div>
