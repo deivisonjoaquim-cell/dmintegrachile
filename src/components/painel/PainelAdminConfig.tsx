@@ -84,6 +84,7 @@ import { MediaAssetPicker } from './MediaAssetPicker';
 import { PainelBackupsAutomation } from './PainelBackupsAutomation';
 import { PainelVideosStudio } from './PainelVideosStudio';
 import { AccessDeniedAuditPanel } from './AccessDeniedAuditPanel';
+import { ClientTestimonialsModerationPanel } from './ClientTestimonialsModerationPanel';
 import { DirectorSignatureModal } from '../contracts/DirectorSignatureModal';
 import { resolveDirectorIdentity } from '../../utils/contractSignature';
 import {
@@ -2169,7 +2170,13 @@ export const PainelAdminConfig: React.FC<PainelAdminConfigProps> = ({
               })}
           </div>
 
-          {/* Depoimentos Autorizados */}
+          {/* Fila de moderação de depoimentos enviados pelo Portal do Cliente */}
+          <ClientTestimonialsModerationPanel
+            role={effectiveRole}
+            onNotify={(message) => setFeedback(message)}
+          />
+
+          {/* Depoimentos Autorizados (Legado / Cadastro Direto) */}
           <div className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E2E47] rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

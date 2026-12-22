@@ -174,36 +174,54 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
   const handleDownloadPdf = () => {
     const payload: LeadMagnetDossierPayload = {
       toolId: 'quiz_visto',
-      toolTitle: 'Comparador Estratégico de Vistos Chile (Quiz 45s)',
-      headline: `Rota #1 recomendada: ${topChoice.name} (${topChoice.fitScore}% de aderência)`,
-      subtitle: `Comparativo completo entre 5 rotas migratórias com reciprocidade Brasil–Chile e estimativas em R$ e CLP (1 BRL = CLP ${rate.brlToClp.toFixed(2)}).`,
+      toolTitle: isEsCL
+        ? 'Comparador Estratégico de Visas Chile (Quiz 45s)'
+        : 'Comparador Estratégico de Vistos Chile (Quiz 45s)',
+      headline: isEsCL
+        ? `Ruta #1 recomendada: ${topChoice.name} (${topChoice.fitScore}% de afinidad)`
+        : `Rota #1 recomendada: ${topChoice.name} (${topChoice.fitScore}% de aderência)`,
+      subtitle: isEsCL
+        ? `Comparativo completo entre 5 rutas migratorias con reciprocidad Brasil–Chile y estimaciones en BRL y CLP (1 BRL = CLP ${rate.brlToClp.toFixed(2)}).`
+        : `Comparativo completo entre 5 rotas migratórias com reciprocidade Brasil–Chile e estimativas em R$ e CLP (1 BRL = CLP ${rate.brlToClp.toFixed(2)}).`,
       recommendedRoute: topChoice.name,
       viabilityScore: topChoice.fitScore,
       leadTemperature: topChoice.fitScore >= 80 ? 'Quente' : 'Morno',
       kpis: [
-        { label: 'Visto #1', value: topChoice.name, sublabel: `${topChoice.fitScore}% aderência` },
-        { label: 'Prazo Estimado', value: topChoice.estimatedMonthsLabel, sublabel: 'Análise SERMIG' },
         {
-          label: 'Ref. Taxas + Docs',
+          label: isEsCL ? 'Visa #1' : 'Visto #1',
+          value: topChoice.name,
+          sublabel: isEsCL ? `${topChoice.fitScore}% afinidad` : `${topChoice.fitScore}% aderência`,
+        },
+        {
+          label: isEsCL ? 'Plazo Estimado' : 'Prazo Estimado',
+          value: topChoice.estimatedMonthsLabel,
+          sublabel: isEsCL ? 'Revisión SERMIG' : 'Análise SERMIG',
+        },
+        {
+          label: isEsCL ? 'Ref. Tasas + Docs' : 'Ref. Taxas + Docs',
           value: formatBrl(topChoice.estimatedTotalBrl),
           sublabel: `US$ ${topChoice.officialFeeUsd} arancel · ≈ ${formatClpCompact(topChoice.estimatedTotalClp)}`,
         },
       ],
       sections: [
         {
-          title: `Por que ${topChoice.name} liderou seu ranking`,
+          title: isEsCL
+            ? `Por qué ${topChoice.name} lideró tu ranking`
+            : `Por que ${topChoice.name} liderou seu ranking`,
           bullets: [topChoice.summary, topChoice.locationRule, ...topChoice.pros],
         },
         {
-          title: 'Ranking Comparativo das 5 Rotas',
+          title: isEsCL ? 'Ranking Comparativo de las 5 Rutas' : 'Ranking Comparativo das 5 Rotas',
           bullets: comparison.map(
             (opt, idx) =>
-              `#${idx + 1} ${opt.name}: ${opt.fitScore}% aderência · ${opt.estimatedMonthsLabel} · ${formatBrl(opt.estimatedTotalBrl)} (${opt.allowsWork})`,
+              `#${idx + 1} ${opt.name}: ${opt.fitScore}% ${isEsCL ? 'afinidad' : 'aderência'} · ${opt.estimatedMonthsLabel} · ${formatBrl(opt.estimatedTotalBrl)} (${opt.allowsWork})`,
           ),
         },
       ],
       consultantNotesSummary: `Quiz Comparador (45s): #1 ${topChoice.name} (${topChoice.fitScore}%), local=${answers.currentLocation}, vínculoCH=${Boolean(answers.hasChileanFamilyTie)}, prazo ${topChoice.estimatedMonthsLabel}, estimativa ${formatBrl(topChoice.estimatedTotalBrl)}.`,
-      whatsappSummary: `Olá! Fiz o Quiz Comparador de Vistos (45s) e o resultado #1 foi ${topChoice.name} (${topChoice.fitScore}%). Gostaria de validar minha estratégia com a D&M Integra Chile.`,
+      whatsappSummary: isEsCL
+        ? `¡Hola! Hice el Quiz Comparador de Visas (45s) y el resultado #1 fue ${topChoice.name} (${topChoice.fitScore}%). Me gustaría validar mi estrategia con D&M Integra Chile.`
+        : `Olá! Fiz o Quiz Comparador de Vistos (45s) e o resultado #1 foi ${topChoice.name} (${topChoice.fitScore}%). Gostaria de validar minha estratégia com a D&M Integra Chile.`,
       exchangeRateBrlClp: rate.brlToClp,
       ufRateClp: rate.ufClp,
     };
@@ -425,7 +443,7 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
             <div className="space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#E5C77B] inline-flex items-center gap-1.5">
                 <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                Melhor aderência · {topChoice.badge}
+                {isEsCL ? 'Mejor afinidad' : 'Melhor aderência'} · {topChoice.badge}
               </p>
               <h3 className="font-display text-2xl font-bold text-white" data-testid="quiz-top-visa-name">
                 {topChoice.name}
@@ -433,7 +451,9 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
               <p className="text-xs text-slate-300 leading-relaxed max-w-xl">{topChoice.summary}</p>
             </div>
             <div className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-center shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-slate-300">Aderência</p>
+              <p className="text-[10px] uppercase tracking-wider text-slate-300">
+                {isEsCL ? 'Afinidad' : 'Aderência'}
+              </p>
               <p className="font-mono text-2xl font-bold text-[#E5C77B] tabular-nums">
                 {topChoice.fitScore}%
               </p>
@@ -443,29 +463,36 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
             <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
               <p className="text-[11px] text-slate-400 flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-[#E5C77B]" /> Prazo estimado
+                <Clock className="w-3.5 h-3.5 text-[#E5C77B]" />{' '}
+                {isEsCL ? 'Plazo estimado' : 'Prazo estimado'}
               </p>
               <p className="text-xs sm:text-sm font-bold text-white mt-0.5 leading-snug">
                 {topChoice.estimatedMonthsLabel}
               </p>
             </div>
             <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-              <p className="text-[11px] text-slate-400">Estimativa taxa SERMIG + cartório</p>
+              <p className="text-[11px] text-slate-400">
+                {isEsCL ? 'Estimación tasa SERMIG + notaría' : 'Estimativa taxa SERMIG + cartório'}
+              </p>
               <p className="text-sm font-bold text-white font-mono tabular-nums mt-0.5">
                 {formatBrl(topChoice.estimatedTotalBrl)}
               </p>
               <p className="text-[10px] text-slate-400 font-mono tabular-nums">
-                US$ {topChoice.officialFeeUsd}/adulto · ≈ {formatClpCompact(topChoice.estimatedTotalClp)}
+                US$ {topChoice.officialFeeUsd}/{isEsCL ? 'adulto' : 'adulto'} · ≈ {formatClpCompact(topChoice.estimatedTotalClp)}
               </p>
             </div>
             <div className="rounded-xl bg-white/[0.04] border border-white/10 p-3">
-              <p className="text-[11px] text-slate-400">Permite trabalhar?</p>
+              <p className="text-[11px] text-slate-400">
+                {isEsCL ? '¿Permite trabajar?' : 'Permite trabalhar?'}
+              </p>
               <p className="text-xs font-semibold text-emerald-300 mt-0.5">{topChoice.allowsWork}</p>
             </div>
           </div>
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais. Estimativa de referência sujeita a variação cambial, número de requerentes e taxas oficiais.
+            {isEsCL
+              ? 'Índice de alineación calculado según tus respuestas y el tipo de cambio/parámetros actuales. Estimación de referencia sujeta a variación cambiaria, número de solicitantes y tasas oficiales.'
+              : 'Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais. Estimativa de referência sujeita a variação cambial, número de requerentes e taxas oficiais.'}
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -501,7 +528,9 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
             <a
               href={buildWhatsAppUrl(
                 whatsapp,
-                `Olá! Fiz o Quiz de Vistos (45s) da D&M Integra Chile e meu #1 foi ${topChoice.name} (${topChoice.fitScore}%). Quero confirmar minha elegibilidade.`,
+                isEsCL
+                  ? `¡Hola! Hice el Quiz de Visas (45s) de D&M Integra Chile y mi #1 fue ${topChoice.name} (${topChoice.fitScore}%). Quiero confirmar mi elegibilidad.`
+                  : `Olá! Fiz o Quiz de Vistos (45s) da D&M Integra Chile e meu #1 foi ${topChoice.name} (${topChoice.fitScore}%). Quero confirmar minha elegibilidade.`,
               )}
               target="_blank"
               rel="noopener noreferrer"
@@ -525,7 +554,9 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-display text-sm font-bold text-[#0B1628] dark:text-white">
-                Comparativo Lado a Lado (5 Categorias SERMIG)
+                {isEsCL
+                  ? 'Comparativo Lado a Lado (5 Categorías SERMIG)'
+                  : 'Comparativo Lado a Lado (5 Categorias SERMIG)'}
               </h4>
               <div className="flex items-center gap-3 text-[11px] font-mono text-[#64748B] dark:text-slate-400 tabular-nums">
                 <span>1 BRL = CLP {rate.brlToClp.toFixed(2).replace('.', ',')}</span>
@@ -534,13 +565,15 @@ export const VisaQuizComparatorTool: React.FC<VisaQuizComparatorToolProps> = ({
                   onClick={() => onNavigate('/diagnostico')}
                   className="font-sans font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1"
                 >
-                  Diagnóstico completo
+                  {isEsCL ? 'Diagnóstico completo' : 'Diagnóstico completo'}
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
             <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-              Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais · Valores em R$ são estimativas de referência sujeitas a variação cambial, número de requerentes e taxas oficiais.
+              {isEsCL
+                ? 'Índice de alineación calculado según tus respuestas y el tipo de cambio/parámetros actuales · Los valores en BRL son estimaciones de referencia sujetas a variación cambiaria, número de solicitantes y tasas oficiales.'
+                : 'Índice de alinhamento calculado a partir das suas respostas e do câmbio/parâmetros atuais · Valores em R$ são estimativas de referência sujeitas a variação cambial, número de requerentes e taxas oficiais.'}
             </p>
           </div>
 

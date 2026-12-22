@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, MessageCircle, Quote } from 'lucide-react';
 import { ClientResultsGallery } from '../components/about/ClientResultsGallery';
 import { OfficeOperationsCarousel } from '../components/about/OfficeOperationsCarousel';
@@ -7,7 +7,8 @@ import { OptimizedImage } from '../components/OptimizedImage';
 import { useSeoMetadata } from '../components/ui/DesignSystem';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { mergeAboutTestimonials } from '../utils/aboutShowcase';
+import { fetchPublicClientTestimonials } from '../services/firestoreService';
+import { mergeVerifiedTestimonials } from '../utils/clientTestimonials';
 import { buildWhatsAppUrl, sanitizeHtml } from '../utils/formatters';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 
@@ -24,20 +25,44 @@ export const QuemSomosPage: React.FC<QuemSomosPageProps> = ({ onNavigate }) => {
   const meta = (quemSomos?.metadados || {}) as Record<string, string>;
   const timeline = empresa.quemSomosMarcoHistorico || [];
 
-  const hasAuthorizedTestimonials = useMemo(
-    () =>
-      Boolean(
-        empresa.depoimentosAutorizados?.some(
-          (item) => item?.autorizado && item.nome?.trim() && item.depoimento?.trim(),
-        ),
-      ),
-    [empresa.depoimentosAutorizados],
-  );
+  const [cloudTestimonials, setCloudTestimonials] = useState<
+    Awaited<ReturnType<typeof fetchPublicClientTestimonials>>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicClientTestimonials()
+      .then((rows) => {
+        if (active) setCloudTestimonials(rows);
+      })
+      .catch(() => {
+        // Keep hidden safely if unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const testimonials = useMemo(
-    () => mergeAboutTestimonials(empresa.depoimentosAutorizados, 3),
-    [empresa.depoimentosAutorizados],
+    () =>
+      mergeVerifiedTestimonials(cloudTestimonials, empresa.depoimentosAutorizados, 3).map((item) => ({
+        id: item.id,
+        nome: item.nome,
+        cidadeOrigem: item.cidadeOrigem,
+        subcategoria: item.subcategoria,
+        origemDestino:
+          [item.cidadeOrigem, item.cidadeDestino].filter(Boolean).join(' → ') ||
+          item.cidadeOrigem ||
+          'Brasil → Chile',
+        rotaServico: item.subcategoria || 'Residência no Chile',
+        depoimento: item.depoimento,
+        autorizado: true,
+        dataAutorizacao: item.createdAt,
+      })),
+    [cloudTestimonials, empresa.depoimentosAutorizados],
   );
+
+  const hasAuthorizedTestimonials = testimonials.length > 0;
 
   const whatsappUrl = buildWhatsAppUrl(
     empresa.whatsapp,

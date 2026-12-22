@@ -18,6 +18,9 @@ import type {
   SiteContent,
   SiteSectionKey,
 } from '../types/domain';
+import { fetchPublicClientTestimonials } from '../services/firestoreService';
+import { mergeVerifiedTestimonials } from '../utils/clientTestimonials';
+import { matchFaqToToolCta } from '../utils/faqToolLinks';
 import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/formatters';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
@@ -136,9 +139,28 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     [siteContent],
   );
 
+  const [cloudTestimonials, setCloudTestimonials] = useState<
+    Awaited<ReturnType<typeof fetchPublicClientTestimonials>>
+  >([]);
+
+  useEffect(() => {
+    if (previewMode) return;
+    let active = true;
+    void fetchPublicClientTestimonials()
+      .then((rows) => {
+        if (active) setCloudTestimonials(rows);
+      })
+      .catch(() => {
+        // Silent fallback: legacy or empty list hides section cleanly
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewMode]);
+
   const authorizedTestimonials = useMemo(
-    () => (empresa.depoimentosAutorizados || []).filter((d) => d.autorizado && d.depoimento.trim()),
-    [empresa.depoimentosAutorizados],
+    () => mergeVerifiedTestimonials(cloudTestimonials, empresa.depoimentosAutorizados, 12),
+    [cloudTestimonials, empresa.depoimentosAutorizados],
   );
 
   const whatsappHeroUrl = buildWhatsAppUrl(empresa.whatsapp, t.hero.waGreeting);
@@ -1050,30 +1072,46 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                           >
                             <div className="pb-6 space-y-3 text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed max-w-2xl">
                               <p>{item.resposta}</p>
-                              <a
-                                href={buildWhatsAppUrl(
-                                  empresa.whatsapp,
-                                  pickLocale({
-                                    'pt-BR': `Olá! Li esta dúvida no site ("${item.pergunta}") e gostaria de confirmar como ela se aplica ao meu caso.`,
-                                    'es-CL': `Hola, vi esta pregunta frecuente en el sitio ("${item.pergunta}") y me gustaría confirmar cómo aplica a mi caso.`,
-                                    'en-US': `Hello! I read this FAQ on your website ("${item.pergunta}") and would like to confirm how it applies to my case.`,
-                                    'fr-FR': `Bonjour ! J’ai lu cette question sur votre site (« ${item.pergunta} ») et j’aimerais vérifier comment elle s’applique à mon dossier.`,
-                                    'it-IT': `Ciao! Ho letto questa domanda sul sito ("${item.pergunta}") e vorrei confermare come si applica al mio caso.`,
-                                  }),
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857] dark:text-emerald-400 hover:underline underline-offset-4"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                                {pickLocale({
-                                  'pt-BR': 'Confirmar essa dúvida no WhatsApp',
-                                  'es-CL': 'Consultar esta duda por WhatsApp',
-                                  'en-US': 'Confirm this question on WhatsApp',
-                                  'fr-FR': 'Vérifier cette question sur WhatsApp',
-                                  'it-IT': 'Conferma questo dubbio su WhatsApp',
-                                })}
-                              </a>
+                              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5">
+                                {(() => {
+                                  const toolCta = matchFaqToToolCta(item.pergunta, item.resposta, locale);
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => navigateAction(toolCta.path)}
+                                      onMouseEnter={() => prefetchRouteChunk(toolCta.path.split('?')[0])}
+                                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
+                                    >
+                                      <span>{toolCta.label}</span>
+                                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                  );
+                                })()}
+                                <a
+                                  href={buildWhatsAppUrl(
+                                    empresa.whatsapp,
+                                    pickLocale({
+                                      'pt-BR': `Olá! Li esta dúvida no site ("${item.pergunta}") e gostaria de confirmar como ela se aplica ao meu caso.`,
+                                      'es-CL': `Hola, vi esta pregunta frecuente en el sitio ("${item.pergunta}") y me gustaría confirmar cómo aplica a mi caso.`,
+                                      'en-US': `Hello! I read this FAQ on your website ("${item.pergunta}") and would like to confirm how it applies to my case.`,
+                                      'fr-FR': `Bonjour ! J’ai lu cette question sur votre site (« ${item.pergunta} ») et j’aimerais vérifier comment elle s’applique à mon dossier.`,
+                                      'it-IT': `Ciao! Ho letto questa domanda sul sito ("${item.pergunta}") e vorrei confermare come si applica al mio caso.`,
+                                    }),
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#047857] dark:text-emerald-400 hover:underline underline-offset-4"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                  {pickLocale({
+                                    'pt-BR': 'Confirmar essa dúvida no WhatsApp',
+                                    'es-CL': 'Consultar esta duda por WhatsApp',
+                                    'en-US': 'Confirm this question on WhatsApp',
+                                    'fr-FR': 'Vérifier cette question sur WhatsApp',
+                                    'it-IT': 'Conferma questo dubbio su WhatsApp',
+                                  })}
+                                </a>
+                              </div>
                             </div>
                           </motion.div>
                         )}
