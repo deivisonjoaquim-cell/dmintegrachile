@@ -111,6 +111,21 @@ import { downloadB2BProspectionExecutivePdf } from '../../utils/b2bProspectionPd
 import { getSafeHref } from '../../utils/formatters';
 import { B2BCadenceAutomationPanel } from './B2BCadenceAutomationPanel';
 import { B2BEmailExportModal } from './B2BEmailExportModal';
+import {
+  formatFileSize,
+  formatSentTimestamp,
+  sanitizeExternalUrl,
+  sleepAbortable,
+  STAGE_LABELS,
+  STATUS_TEXT_TONES,
+  TONE_LABELS,
+  TRANSPORT_LABELS,
+  type AddDrawerMode,
+  type B2BViewTab,
+  type BatchProgressState,
+} from './b2b/b2bHelpers';
+import { B2BBatchProgressBar } from './b2b/B2BBatchProgressBar';
+import { B2BManualLeadDrawer } from './b2b/B2BManualLeadDrawer';
 
 interface AdminB2BProspectionTabProps {
   role: UserRole;
@@ -121,84 +136,7 @@ interface AdminB2BProspectionTabProps {
   onOpenPartners?: () => void;
 }
 
-type B2BViewTab = 'fila' | 'cadencia' | 'historico';
-type AddDrawerMode = 'single' | 'bulk';
 
-interface BatchProgressState {
-  kind: 'campaign' | 'prepare_drafts' | 'auto_send';
-  label: string;
-  current: number;
-  total: number;
-  succeeded: number;
-  failed: number;
-  detail: string;
-}
-
-const STATUS_TEXT_TONES: Record<B2BProspectStatus, string> = {
-  Pendente: 'text-amber-700 dark:text-amber-300',
-  'Rascunho Pronto': 'text-sky-700 dark:text-sky-300',
-  Enviado: 'text-emerald-700 dark:text-emerald-400',
-  Respondeu: 'text-violet-700 dark:text-violet-300',
-  Pulado: 'text-slate-500 dark:text-slate-400',
-};
-
-const TRANSPORT_LABELS: Record<B2BDeliveryTransport, string> = {
-  smtp: 'SMTP',
-  brevo: 'Brevo',
-  resend: 'Resend',
-  gmail_web: 'Gmail Web',
-  mailto: 'App E-mail',
-};
-
-const STAGE_LABELS: Record<B2BDraftStage, string> = {
-  initial: '1º Contato',
-  followup_1: 'Follow-up #1',
-  followup_2: 'Último Toque',
-};
-
-const TONE_LABELS: Record<B2BDraftTone, string> = {
-  executivo: 'Executivo',
-  consultivo: 'Consultivo',
-  direto: 'Direto',
-};
-
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-function formatSentTimestamp(iso?: string): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function sanitizeExternalUrl(raw?: string): string | null {
-  return getSafeHref(raw, { allowRelativeUpload: false });
-}
-
-function sleepAbortable(ms: number, stopRef: React.MutableRefObject<boolean>): Promise<boolean> {
-  return new Promise((resolve) => {
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      if (stopRef.current) {
-        window.clearInterval(timer);
-        resolve(false);
-      } else if (Date.now() - started >= ms) {
-        window.clearInterval(timer);
-        resolve(true);
-      }
-    }, 250);
-  });
-}
 
 export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
   role,
@@ -2037,43 +1975,12 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
 
       {/* Live Automation Progress Bar */}
       {batchProgress && (
-        <div className="rounded-xl border border-[#C9A86A]/60 bg-amber-50/70 dark:bg-[#131F35] px-4 py-3.5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Loader2 className="w-4 h-4 animate-spin text-[#8C6D14] dark:text-[#E5C77B] shrink-0" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                {batchProgress.label}
-              </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {batchProgress.current}/{batchProgress.total}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                stopBatchRef.current = true;
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-[#0D1422] text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40 whitespace-nowrap"
-            >
-              <Square className="w-3 h-3 fill-current" />
-              Parar automação
-            </button>
-          </div>
-          <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#1E2E47] overflow-hidden">
-            <div
-              className="h-full bg-[#0B1F33] dark:bg-[#C9A86A] transition-all duration-200"
-              style={{
-                width: `${batchProgress.total > 0 ? Math.min(100, Math.round((batchProgress.current / batchProgress.total) * 100)) : 0}%`,
-              }}
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-            <span>{batchProgress.detail}</span>
-            <span className="font-mono tabular-nums">
-              {batchProgress.succeeded} concluído(s){batchProgress.failed > 0 ? ` · ${batchProgress.failed} falha(s)` : ''}
-            </span>
-          </div>
-        </div>
+        <B2BBatchProgressBar
+          batchProgress={batchProgress}
+          onStop={() => {
+            stopBatchRef.current = true;
+          }}
+        />
       )}
 
       {/* Feedback & Errors */}
@@ -2789,142 +2696,19 @@ export const AdminB2BProspectionTab: React.FC<AdminB2BProspectionTabProps> = ({
         )}
       </div>
 
-      {/* Manual Single Lead & Bulk CSV/Paste Import Drawer */}
-      {showManualForm && (
-        <div
-          data-testid="b2b-manual-lead-form"
-          className="rounded-xl border border-[#C9A86A]/45 bg-amber-50/40 dark:bg-[#111B2E] p-4 space-y-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAddDrawerMode('single')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  addDrawerMode === 'single'
-                    ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
-                }`}
-              >
-                Adicionar 1 empresa
-              </button>
-              <button
-                type="button"
-                data-testid="b2b-bulk-mode-tab"
-                onClick={() => setAddDrawerMode('bulk')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  addDrawerMode === 'bulk'
-                    ? 'bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C]'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-[#182842]'
-                }`}
-              >
-                Importar lista / CSV em lote
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowManualForm(false)}
-              className="text-slate-500 hover:text-slate-700 dark:text-slate-400"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {addDrawerMode === 'single' ? (
-            <form onSubmit={handleAddManualLead} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <input
-                  required
-                  value={manualDraft.empresa}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, empresa: e.target.value }))}
-                  placeholder="Nome da empresa / corretora *"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-                <input
-                  value={manualDraft.responsavel}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, responsavel: e.target.value }))}
-                  placeholder="Responsável ou equipe"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-                <input
-                  required
-                  type="email"
-                  value={manualDraft.email}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, email: e.target.value }))}
-                  placeholder="E-mail comercial verificado *"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-                <input
-                  value={manualDraft.regiao}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, regiao: e.target.value }))}
-                  placeholder="Cidade / Região no Chile"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-                <input
-                  value={manualDraft.nicho}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, nicho: e.target.value }))}
-                  placeholder="Nicho / Rubro"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-                <input
-                  value={manualDraft.siteOuRede}
-                  onChange={(e) => setManualDraft((d) => ({ ...d, siteOuRede: e.target.value }))}
-                  placeholder="Site ou rede social verificada (https://...)"
-                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowManualForm(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingManual}
-                  data-testid="b2b-manual-lead-save-btn"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold disabled:opacity-50"
-                >
-                  {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-                  Adicionar à Fila
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleBulkImport} className="space-y-2.5">
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                Cole uma empresa por linha no formato <span className="font-mono">Empresa; email@empresa.cl; Cidade; Nicho; https://site.cl</span> (ou apenas os e-mails). A trava anti-duplicidade remove contatos já abordados automaticamente.
-              </p>
-              <textarea
-                rows={5}
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                placeholder={'Andes Propiedades; contacto@andespropiedades.cl; Pucón; Corredoras de Propiedades; https://andespropiedades.cl\nSur Contabilidad; info@surcontabilidad.cl; Puerto Varas; Contabilidad'}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#08101D] text-xs font-mono text-slate-900 dark:text-slate-100"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowManualForm(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-medium text-slate-700 dark:text-slate-300"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingManual}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F33] text-white dark:bg-[#C9A86A] dark:text-[#070E1C] text-xs font-semibold disabled:opacity-50"
-                >
-                  {savingManual ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
-                  Importar para a Fila
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
+      <B2BManualLeadDrawer
+        open={showManualForm}
+        addDrawerMode={addDrawerMode}
+        manualDraft={manualDraft}
+        bulkText={bulkText}
+        savingManual={savingManual}
+        onChangeMode={setAddDrawerMode}
+        onChangeDraft={setManualDraft}
+        onChangeBulkText={setBulkText}
+        onSubmitSingle={handleAddManualLead}
+        onSubmitBulk={handleBulkImport}
+        onClose={() => setShowManualForm(false)}
+      />
 
       {/* Automation Action Strip (Batch Draft Preparation & Cadenced Dispatch) */}
       {counts.total > 0 && activeView === 'fila' && (

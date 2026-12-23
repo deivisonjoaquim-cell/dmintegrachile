@@ -177,6 +177,19 @@ import {
 } from '../../utils/panelFieldCatalog';
 import { InlineStatusSelect, QuickPresetInput, SmartCombobox } from './SmartFieldControls';
 import { CaseQuickDrawer, ClientQuickDrawer } from './PanelQuickDrawers';
+import {
+  DOCUMENT_STEPS,
+  RELOCATION_DEFAULT_ITEMS,
+  SERMIG_STATUSES,
+  type CaseTab,
+} from './clientes/clientesConstants';
+import { ClienteFormModal } from './clientes/ClienteFormModal';
+import { ClienteCsvImportModal } from './clientes/ClienteCsvImportModal';
+import { CaseModals } from './clientes/CaseModals';
+import { CaseTabFinanceiro } from './clientes/CaseTabFinanceiro';
+import { CaseTabAgenda } from './clientes/CaseTabAgenda';
+import { CaseTabHistorico, CaseTabRelocation } from './clientes/CaseTabRelocationHistorico';
+import { CaseTabComunicacao } from './clientes/CaseTabComunicacao';
 
 interface PainelClientesCasosProps {
   role: UserRole;
@@ -214,34 +227,7 @@ interface PainelClientesCasosProps {
   mode?: 'casos' | 'clientes' | 'ambos';
 }
 
-type CaseTab = 'resumo' | 'dependentes' | 'documentos' | 'financeiro' | 'agenda' | 'comunicacao' | 'relocation' | 'historico';
 
-const DOCUMENT_STEPS: DocumentStep[] = [
-  '1 Aguardando Envio',
-  '2 Recebido/Triagem',
-  '3 Em Conferência',
-  '4 Pendência/Reprovado',
-  '5 Pronto para Apostila/Tradução',
-  '6 Aprovado para Protocolo',
-];
-
-const SERMIG_STATUSES: Case['statusSermig'][] = [
-  'Não protocolado',
-  'Em trâmite',
-  'Requerimento de documentos',
-  'Aprovado',
-  'Rejeitado',
-  'Em recurso',
-];
-
-const RELOCATION_DEFAULT_ITEMS = [
-  '[Relocation] Baixar Estampado Electrónico no portal SERMIG',
-  '[Pós-Aprovação] Conferir entrada no Chile e agendar Cédula (RUT)',
-  '[Relocation] Agendar e emitir Cédula de Identidade no Registro Civil',
-  '[Relocation] Ativar ClaveÚnica (Registro Civil / ChileAtiende)',
-  '[Relocation] Obter RUT provisório / abrir conta bancária no Chile',
-  '[Relocation] Conectar com imobiliária/parceiro para contrato de locação',
-];
 
 export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
   role,
@@ -4233,1060 +4219,178 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
 
           {/* ABA 4: ORÇAMENTO & FINANCEIRO (OCULTO PARA ASSISTENTE) */}
           {caseTab === 'financeiro' && !isAssistente && (
-            <div className="space-y-6 pt-2">
-              <form onSubmit={handleSaveCaseFinancial} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Valor do Contrato</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={finContractValor || (caseFinancial ? String(caseFinancial.valorContrato) : '')}
-                    onChange={(e) => setFinContractValor(e.target.value)}
-                    placeholder="0,00"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Moeda</label>
-                  <select
-                    value={finContractMoeda}
-                    onChange={(e) => setFinContractMoeda(e.target.value as CurrencyCode)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="BRL">BRL (R$)</option>
-                    <option value="CLP">CLP</option>
-                    <option value="USD">USD</option>
-                  </select>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 pb-2">
-                  <input
-                    type="checkbox"
-                    checked={finContractLiberado}
-                    onChange={(e) => setFinContractLiberado(e.target.checked)}
-                  />
-                  Visível ao cliente no Portal
-                </label>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  Salvar Valor do Contrato
-                </button>
-              </form>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Orçamentos do Cliente ({caseBudgets.length})</h3>
-                  {caseBudgets.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Crie ou envie orçamentos na aba Financeiro do menu lateral.</p>
-                  ) : (
-                    caseBudgets.map((b) => (
-                      <div key={b.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">{b.titulo}</p>
-                          <p className="text-slate-500 dark:text-slate-400">Nº {b.numeroOrcamento} · {b.status}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold tabular-nums">{formatCurrency(b.totalGeral, b.moedaPrincipal)}</span>
-                          {canManageClients && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteTarget({
-                                  kind: 'budget',
-                                  item: b,
-                                  label: `${b.titulo} (Nº ${b.numeroOrcamento})`,
-                                })
-                              }
-                              aria-label={`Excluir orçamento ${b.titulo}`}
-                              className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Parcelas &amp; Lançamentos ({caseFinRecords.length})</h3>
-                  {caseFinRecords.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Nenhum lançamento financeiro vinculado.</p>
-                  ) : (
-                    caseFinRecords.map((f) => (
-                      <div key={f.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100 break-words">{f.descricao}</p>
-                          <p className="text-slate-500 dark:text-slate-400">Venc. {formatDateBR(f.vencimento)} · {f.status}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold tabular-nums">{formatCurrency(f.valor, f.moeda)}</span>
-                          {canManageClients && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteTarget({
-                                  kind: 'financialRecord',
-                                  item: f,
-                                  label: f.descricao,
-                                })
-                              }
-                              aria-label={`Excluir lançamento ${f.descricao}`}
-                              className="p-1.5 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
+            <CaseTabFinanceiro
+              caseFinancial={caseFinancial}
+              caseBudgets={caseBudgets}
+              caseFinRecords={caseFinRecords}
+              finContractValor={finContractValor}
+              finContractMoeda={finContractMoeda}
+              finContractLiberado={finContractLiberado}
+              canManageClients={canManageClients}
+              onChangeFinContractValor={setFinContractValor}
+              onChangeFinContractMoeda={setFinContractMoeda}
+              onChangeFinContractLiberado={setFinContractLiberado}
+              onSaveCaseFinancial={handleSaveCaseFinancial}
+              onDeleteBudget={(b) =>
+                setDeleteTarget({
+                  kind: 'budget',
+                  item: b,
+                  label: `${b.titulo} (Nº ${b.numeroOrcamento})`,
+                })
+              }
+              onDeleteFinancialRecord={(f) =>
+                setDeleteTarget({
+                  kind: 'financialRecord',
+                  item: f,
+                  label: f.descricao,
+                })
+              }
+            />
           )}
 
           {/* ABA 5: AGENDA & PRAZOS */}
           {caseTab === 'agenda' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-2">
-              {/* Tarefas */}
-              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Tarefas Operacionais</h3>
-                <form onSubmit={handleAddTask} className="space-y-2">
-                  <input
-                    value={newTaskTitle}
-                    onChange={(e) => setNewTaskTitle(e.target.value)}
-                    placeholder="Nova tarefa..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SafeDateInput
-                      value={newTaskPrazo}
-                      onChange={(val) => setNewTaskPrazo(val)}
-                      aria-label="Prazo da tarefa"
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs font-mono tabular-nums"
-                    />
-                    <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
-                      Criar
-                    </button>
-                  </div>
-                </form>
-                <div className="space-y-2">
-                  {caseTasks.map((t) => (
-                    <div key={t.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <p className={t.status === 'Concluída' ? 'line-through text-slate-400 break-words' : 'font-semibold text-slate-800 dark:text-slate-100 break-words'}>{t.titulo}</p>
-                        {t.prazo && <p className="text-[11px] text-slate-500 dark:text-slate-400">Prazo: {formatDateBR(t.prazo)}</p>}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await saveDocumentAudited(
-                              'tasks',
-                              t.id,
-                              { ...t, status: t.status === 'Concluída' ? 'Pendente' : 'Concluída' },
-                              false,
-                              role,
-                              'status_tarefa',
-                            );
-                            await onRefresh();
-                          }}
-                          className="px-2 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-medium"
-                        >
-                          {t.status === 'Concluída' ? 'Reabrir' : 'Concluir'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDeleteTarget({
-                              kind: 'task',
-                              item: t,
-                              label: t.titulo,
-                            })
-                          }
-                          aria-label={`Excluir tarefa ${t.titulo}`}
-                          className="p-1 rounded border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Prazos */}
-              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Prazos Legais</h3>
-                <form onSubmit={handleAddDeadline} className="space-y-2">
-                  <input
-                    value={newDeadlineTitle}
-                    onChange={(e) => setNewDeadlineTitle(e.target.value)}
-                    placeholder="Título do prazo..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                  <select
-                    value={newDeadlineTipo}
-                    onChange={(e) => setNewDeadlineTipo(e.target.value as Deadline['tipo'])}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="Validade Documento">Validade Documento</option>
-                    <option value="Entrada no Chile 90d">Entrada no Chile 90d</option>
-                    <option value="Janela Prorrogação">Janela Prorrogação</option>
-                    <option value="Prazo Legal 6 Meses SERMIG">Prazo Legal 6 Meses SERMIG</option>
-                    <option value="Resposta Requerimento/Recurso">Resposta Requerimento/Recurso</option>
-                    <option value="Vencimento Cédula">Vencimento Cédula</option>
-                  </select>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SafeDateInput
-                      value={newDeadlineDate}
-                      onChange={(val) => setNewDeadlineDate(val)}
-                      aria-label="Data limite do prazo legal"
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100 text-xs font-mono tabular-nums"
-                    />
-                    <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
-                      Criar
-                    </button>
-                  </div>
-                </form>
-                <div className="space-y-2">
-                  {caseDeadlines.map((dl) => (
-                    <div key={dl.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{dl.titulo}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {dl.tipo} · {formatDateBR(dl.dataLimite)}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={() => downloadIcsFile({ title: dl.titulo, startIso: dl.dataLimite })}
-                            className="text-[11px] underline text-[var(--color-primary)]"
-                          >
-                            Baixar .ics
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await saveDocumentAudited('deadlines', dl.id, { ...dl, concluido: !dl.concluido }, false, role, 'prazo');
-                              await onRefresh();
-                            }}
-                            className="text-[11px] underline text-slate-600 dark:text-slate-300"
-                          >
-                            {dl.concluido ? 'Concluído' : 'Marcar concluído'}
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDeleteTarget({
-                              kind: 'deadline',
-                              item: dl,
-                              label: dl.titulo,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
-                          aria-label={`Excluir prazo ${dl.titulo}`}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Excluir
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reuniões */}
-              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-xl p-4 space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Reuniões &amp; Agenda</h3>
-                <form onSubmit={handleAddAppointment} className="space-y-2">
-                  <input
-                    value={newAptTitle}
-                    onChange={(e) => setNewAptTitle(e.target.value)}
-                    placeholder="Assunto da reunião..."
-                    className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                  <select
-                    value={newAptTipo}
-                    onChange={(e) => setNewAptTipo(e.target.value as Appointment['tipo'])}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="Diagnóstico">Diagnóstico</option>
-                    <option value="Reunião de Onboarding">Reunião de Onboarding</option>
-                    <option value="Conferência Documental">Conferência Documental</option>
-                    <option value="Acompanhamento">Acompanhamento</option>
-                  </select>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="datetime-local"
-                      value={newAptDate}
-                      onChange={(e) => setNewAptDate(e.target.value)}
-                      className="flex-1 min-w-0 w-full sm:w-auto px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                    />
-                    <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0" style={{ backgroundColor: 'var(--color-primary)' }}>
-                      Agendar
-                    </button>
-                  </div>
-                </form>
-                <div className="space-y-2">
-                  {caseAppointments.map((apt) => (
-                    <div key={apt.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{apt.titulo}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{formatDateTimeBR(apt.dataHoraInicio)} · {apt.status}</p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap gap-2">
-                          <a
-                            href={buildGoogleCalendarUrl({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] underline text-[var(--color-primary)]"
-                          >
-                            Google Agenda
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
-                            className="text-[11px] underline text-slate-600 dark:text-slate-300"
-                          >
-                            Baixar .ics
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDeleteTarget({
-                              kind: 'appointment',
-                              item: apt,
-                              label: apt.titulo,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
-                          aria-label={`Excluir reunião ${apt.titulo}`}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Excluir
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <CaseTabAgenda
+              role={role}
+              caseTasks={caseTasks}
+              caseDeadlines={caseDeadlines}
+              caseAppointments={caseAppointments}
+              newTaskTitle={newTaskTitle}
+              newTaskPrazo={newTaskPrazo}
+              newDeadlineTitle={newDeadlineTitle}
+              newDeadlineTipo={newDeadlineTipo}
+              newDeadlineDate={newDeadlineDate}
+              newAptTitle={newAptTitle}
+              newAptTipo={newAptTipo}
+              newAptDate={newAptDate}
+              onChangeNewTaskTitle={setNewTaskTitle}
+              onChangeNewTaskPrazo={setNewTaskPrazo}
+              onChangeNewDeadlineTitle={setNewDeadlineTitle}
+              onChangeNewDeadlineTipo={setNewDeadlineTipo}
+              onChangeNewDeadlineDate={setNewDeadlineDate}
+              onChangeNewAptTitle={setNewAptTitle}
+              onChangeNewAptTipo={setNewAptTipo}
+              onChangeNewAptDate={setNewAptDate}
+              onAddTask={handleAddTask}
+              onAddDeadline={handleAddDeadline}
+              onAddAppointment={handleAddAppointment}
+              onDeleteTask={(t) =>
+                setDeleteTarget({
+                  kind: 'task',
+                  item: t,
+                  label: t.titulo,
+                })
+              }
+              onDeleteDeadline={(dl) =>
+                setDeleteTarget({
+                  kind: 'deadline',
+                  item: dl,
+                  label: dl.titulo,
+                })
+              }
+              onDeleteAppointment={(apt) =>
+                setDeleteTarget({
+                  kind: 'appointment',
+                  item: apt,
+                  label: apt.titulo,
+                })
+              }
+              onRefresh={onRefresh}
+            />
           )}
 
           {/* ABA 6: COMUNICAÇÃO */}
           {caseTab === 'comunicacao' && (
-            <div className="space-y-5 pt-2">
-              {/* Chat de Dúvidas sobre Documentos (Portal do Cliente) */}
-              <div className="p-4 rounded-xl bg-white dark:bg-[#0D1E31] border border-slate-200 dark:border-[#1C324B] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <MessageCircle className="w-4 h-4 text-[var(--color-primary)] dark:text-[#60A5FA]" />
-                      Chat de Dúvidas sobre Documentos (Portal do Cliente)
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      As dúvidas enviadas pelo cliente no widget do Portal aparecem aqui em tempo real e ficam salvas no histórico do processo.
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                    {caseChatLogs.length} mensagem(ns)
-                  </span>
-                </div>
-
-                {caseChatLogs.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 p-3 rounded-lg bg-slate-50 dark:bg-[#0A1726] border border-slate-200 dark:border-[#1C324B]">
-                    Nenhuma dúvida enviada pelo cliente neste processo pelo chat do Portal. Você também pode iniciar uma orientação rápida abaixo.
-                  </p>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto space-y-2.5 p-3 rounded-lg bg-slate-50 dark:bg-[#0A1726] border border-slate-200 dark:border-[#1C324B]">
-                    {caseChatLogs.map((msg) => {
-                      const isClientMsg = inferChatSenderRole(msg) === 'cliente';
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`p-3 rounded-lg border text-xs space-y-1 ${
-                            isClientMsg
-                              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
-                              : 'bg-white dark:bg-[#0D1E31] border-slate-200 dark:border-[#1C324B]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-bold text-slate-900 dark:text-slate-100">
-                              {isClientMsg ? `Cliente · ${msg.autorNome || activeClient?.nomeCompleto || 'Cliente'}` : `Equipe · ${msg.autorNome}`}
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <span className="tabular-nums">{formatDateTimeBR(msg.createdAt)}</span>
-                              {canManageClients && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setDeleteTarget({
-                                      kind: 'communication',
-                                      item: msg,
-                                      label: msg.assunto || 'Mensagem do chat',
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
-                                  aria-label="Excluir mensagem do chat"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  Excluir
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          {msg.documentNome && (
-                            <p className="text-[11px] font-semibold text-[var(--color-primary)] dark:text-[#60A5FA]">
-                              Doc: {msg.documentNome}
-                            </p>
-                          )}
-                          <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">{msg.mensagem}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!activeCase || !chatReplyMsg.trim() || chatReplySending) return;
-                    setChatReplySending(true);
-                    setErrorMsg(null);
-                    try {
-                      const refDoc = caseDocs.find((d) => d.id === chatReplyDocId);
-                      await sendStaffDocumentChatReply({
-                        clientId: activeCase.clientId,
-                        caseId: activeCase.id,
-                        remetenteUid: userProfile.uid,
-                        autorNome: userProfile.nome || userProfile.email,
-                        mensagem: chatReplyMsg.trim(),
-                        documentId: refDoc?.id,
-                        documentNome: refDoc
-                          ? `${refDoc.nomeDocumento}${refDoc.pessoa && refDoc.pessoa !== 'Titular' ? ` (${refDoc.pessoa})` : ''}`
-                          : undefined,
-                        role,
-                        existingCaseChatLogs: caseChatLogs,
-                        sendPushAlert: chatReplySendPush,
-                      });
-                      setChatReplyMsg('');
-                      setChatReplyDocId('');
-                      setFeedback(
-                        chatReplySendPush
-                          ? 'Resposta enviada ao Chat do Portal, registrada no histórico e notificada ao cliente.'
-                          : 'Resposta enviada ao Chat do Portal e registrada no histórico do processo.',
-                      );
-                      await onRefresh();
-                    } catch (err) {
-                      const translated = translateAppError(err, {
-                        source: 'painel-chat',
-                        path: 'communicationLogs',
-                        operation: 'create',
-                      });
-                      setErrorMsg(
-                        translated.actionHint
-                          ? `${translated.message} ${translated.actionHint}`
-                          : translated.message,
-                      );
-                    } finally {
-                      setChatReplySending(false);
-                    }
-                  }}
-                  className="space-y-2.5 pt-1"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
-                    <select
-                      value={chatReplyDocId}
-                      onChange={(e) => setChatReplyDocId(e.target.value)}
-                      aria-label="Documento de referência da resposta"
-                      className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100"
-                    >
-                      <option value="">Resposta geral (ou vincular documento...)</option>
-                      {caseDocs.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.nomeDocumento}
-                          {d.pessoa && d.pessoa !== 'Titular' ? ` (${d.pessoa})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={chatReplySendPush}
-                        onChange={(e) => setChatReplySendPush(e.target.checked)}
-                        className="rounded border-slate-300 dark:border-[#24324A]"
-                      />
-                      <span>Alertar cliente via Push/Portal ao responder</span>
-                    </label>
-                  </div>
-
-                  <ChatQuickSnippetsBar
-                    messageTemplates={messageTemplates}
-                    currentMessage={chatReplyMsg}
-                    onChangeMessage={setChatReplyMsg}
-                    role={role}
-                    actorUid={userProfile.uid}
-                    contextVars={{
-                      nomeCliente: activeClient?.nomeCompleto || '',
-                      subcategoriaVisto: activeCase?.subcategoriaIa || activeCase?.titulo || '',
-                      documentoNome: caseDocs.find((d) => d.id === chatReplyDocId)?.nomeDocumento || '',
-                      prazoData: (() => {
-                        const nextDl = deadlines.find(
-                          (dl) => dl.caseId === activeCase?.id && !dl.concluido && dl.dataLimite,
-                        );
-                        return nextDl?.dataLimite ? formatDateBR(nextDl.dataLimite) : '';
-                      })(),
-                    }}
-                    onTemplatesChanged={onRefresh}
-                  />
-
-                  <textarea
-                    required
-                    rows={3}
-                    value={chatReplyMsg}
-                    onChange={(e) => setChatReplyMsg(e.target.value)}
-                    placeholder="Escreva sua resposta ou digite /atalho (ex.: /apostila, /sermig, /rut) para inserir um template rápido..."
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs bg-white dark:bg-[#0A1726] text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
-                  />
-                  <button
-                    type="submit"
-                    disabled={chatReplySending || !chatReplyMsg.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
-                    style={{ backgroundColor: 'var(--color-primary)' }}
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {chatReplySending ? 'Enviando resposta...' : 'Responder no Chat do Portal'}
-                  </button>
-                </form>
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!activeCase || !pushTitle.trim() || !pushMessage.trim() || pushSending) return;
-                  setPushSending(true);
-                  setErrorMsg(null);
-                  try {
-                    const res = await notifyClientProcessUpdate({
-                      clientId: activeCase.clientId,
-                      caseId: activeCase.id,
-                      tipo: pushTipo,
-                      titulo: pushTitle.trim(),
-                      mensagem: pushMessage.trim(),
-                      etapaPipeline: activeCase.etapaPipeline,
-                      statusSermig: activeCase.statusSermig,
-                      linkDestino: '/portal',
-                      criadoPorUid: userProfile.uid,
-                      criadoPorNome: userProfile.nome || userProfile.email,
-                    });
-                    setPushTitle('');
-                    setPushMessage('');
-                    if (res.pushResult.sentCount > 0) {
-                      setFeedback(
-                        `Notificação registrada no Portal e push enviado para ${res.pushResult.sentCount} dispositivo(s).`,
-                      );
-                    } else {
-                      setFeedback(
-                        res.pushResult.warning ||
-                          'Alerta registrado no Portal do Cliente em tempo real.',
-                      );
-                    }
-                  } catch (err) {
-                    setErrorMsg(err instanceof Error ? err.message : 'Erro ao enviar notificação.');
-                  } finally {
-                    setPushSending(false);
-                  }
-                }}
-                className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Bell className="w-4 h-4 text-[var(--color-primary)]" />
-                      Enviar Notificação Push &amp; Alerta no Portal (FCM)
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Envia push via Firebase Cloud Messaging (se ativado pelo cliente) e registra alerta em tempo real no Portal.
-                    </p>
-                  </div>
-                  <select
-                    value={pushTipo}
-                    onChange={(e) => setPushTipo(e.target.value as ClientNotificationType)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] font-semibold"
-                  >
-                    <option value="geral">Comunicado Geral</option>
-                    <option value="etapa_pipeline">Atualização de Etapa</option>
-                    <option value="status_sermig">Status SERMIG</option>
-                    <option value="documento">Análise de Documento</option>
-                    <option value="prazo">Alerta de Prazo</option>
-                    <option value="parecer">Parecer Técnico</option>
-                  </select>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {NOTIFICACOES_PORTAL_PRESETS.map((preset) => (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => {
-                        setPushTitle(preset.label);
-                        setPushMessage(preset.value);
-                      }}
-                      className="px-2.5 py-1 rounded-lg border border-[#DDD6C7] dark:border-[#1C324B] bg-white dark:bg-[#11263D] text-[11px] font-medium text-[#0B1F33] dark:text-slate-200 hover:border-[#C8A236] transition-colors"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  required
-                  value={pushTitle}
-                  onChange={(e) => setPushTitle(e.target.value)}
-                  placeholder="Título da notificação (ou escolha um modelo pronto acima)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                />
-                <textarea
-                  required
-                  rows={2}
-                  value={pushMessage}
-                  onChange={(e) => setPushMessage(e.target.value)}
-                  placeholder="Mensagem objetiva para o cliente visualizar no dispositivo e no Portal..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                />
-                <button
-                  type="submit"
-                  disabled={pushSending}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {pushSending ? 'Enviando notificação...' : 'Disparar Push & Registrar no Portal'}
-                </button>
-              </form>
-
-              <form onSubmit={handleSendComm} className="p-4 rounded-xl bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] space-y-3">
-                <div className="flex flex-wrap gap-3">
-                  <select
-                    value={commTplId}
-                    onChange={(e) => handleApplyMsgTemplate(e.target.value)}
-                    className="flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="">Selecionar modelo pronto...</option>
-                    {messageTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.titulo}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={commCanal}
-                    onChange={(e) => setCommCanal(e.target.value as CommunicationLog['canal'])}
-                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="E-mail">E-mail</option>
-                    <option value="Ligação">Ligação</option>
-                    <option value="Sistema">Registro Interno</option>
-                  </select>
-                </div>
-                <textarea
-                  rows={3}
-                  value={commMsg}
-                  onChange={(e) => setCommMsg(e.target.value)}
-                  placeholder="Escreva a mensagem ou selecione um modelo acima..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                />
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#1E7E34]"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  {commCanal === 'WhatsApp' ? 'Enviar no WhatsApp & Registrar' : 'Registrar Comunicação'}
-                </button>
-              </form>
-
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-200">Histórico Completo de Comunicações ({caseComms.length})</h4>
-                {caseComms.map((log) => (
-                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">
-                        {log.canal === 'Chat Portal'
-                          ? `Chat Portal (${log.origem === 'cliente' ? 'Cliente' : 'Equipe'})`
-                          : log.canal}{' '}
-                        · {log.assunto}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="tabular-nums">{formatDateTimeBR(log.createdAt)} · {log.autorNome}</span>
-                        {canManageClients && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDeleteTarget({
-                                kind: 'communication',
-                                item: log,
-                                label: log.assunto || log.canal,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C82333] dark:text-red-400 hover:underline"
-                            aria-label={`Excluir comunicação ${log.assunto}`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Excluir
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {log.documentNome && (
-                      <p className="text-[11px] font-semibold text-[var(--color-primary)]">
-                        Documento: {log.documentNome}
-                      </p>
-                    )}
-                    <p className="text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{log.mensagem}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <CaseTabComunicacao
+              role={role}
+              userProfile={userProfile}
+              activeCase={activeCase}
+              activeClient={activeClient}
+              caseDocs={caseDocs}
+              caseChatLogs={caseChatLogs}
+              caseComms={caseComms}
+              deadlines={deadlines}
+              messageTemplates={messageTemplates}
+              canManageClients={canManageClients}
+              chatReplyMsg={chatReplyMsg}
+              chatReplyDocId={chatReplyDocId}
+              chatReplySendPush={chatReplySendPush}
+              chatReplySending={chatReplySending}
+              pushTipo={pushTipo}
+              pushTitle={pushTitle}
+              pushMessage={pushMessage}
+              pushSending={pushSending}
+              commTplId={commTplId}
+              commCanal={commCanal}
+              commMsg={commMsg}
+              onChangeChatReplyMsg={setChatReplyMsg}
+              onChangeChatReplyDocId={setChatReplyDocId}
+              onChangeChatReplySendPush={setChatReplySendPush}
+              onChangeChatReplySending={setChatReplySending}
+              onChangePushTipo={setPushTipo}
+              onChangePushTitle={setPushTitle}
+              onChangePushMessage={setPushMessage}
+              onChangePushSending={setPushSending}
+              onApplyMsgTemplate={handleApplyMsgTemplate}
+              onChangeCommCanal={setCommCanal}
+              onChangeCommMsg={setCommMsg}
+              onSendComm={handleSendComm}
+              onDeleteCommunication={(item, label) =>
+                setDeleteTarget({
+                  kind: 'communication',
+                  item,
+                  label,
+                })
+              }
+              onFeedback={setFeedback}
+              onError={setErrorMsg}
+              onRefresh={onRefresh}
+            />
           )}
-
           {/* ABA 7: RELOCATION */}
           {caseTab === 'relocation' && (
-            <div className="space-y-5 pt-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Trilha Pós-Chegada no Chile</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Estampado Electrónico, Cédula de Identidade (RUT), ClaveÚnica e Rede de Parceiros</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateRelocationTasks}
-                  className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  Gerar Checklist Relocation
-                </button>
-              </div>
-              <div className="space-y-2">
-                {caseTasks
-                  .filter((t) => t.titulo.startsWith('[Relocation]'))
-                  .map((t) => (
-                    <div key={t.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className={`min-w-0 flex-1 break-words ${t.status === 'Concluída' ? 'line-through text-slate-400' : 'font-medium text-slate-800 dark:text-slate-100'}`}>
-                        {t.titulo.replace('[Relocation] ', '')}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await saveDocumentAudited(
-                              'tasks',
-                              t.id,
-                              { ...t, status: t.status === 'Concluída' ? 'Pendente' : 'Concluída' },
-                              false,
-                              role,
-                              'relocation_status',
-                            );
-                            await onRefresh();
-                          }}
-                          className="px-3 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold"
-                        >
-                          {t.status === 'Concluída' ? 'Concluído' : 'Concluir'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDeleteTarget({
-                              kind: 'task',
-                              item: t,
-                              label: t.titulo.replace('[Relocation] ', ''),
-                            })
-                          }
-                          aria-label={`Excluir etapa relocation ${t.titulo}`}
-                          className="p-1.5 rounded-lg border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-400 bg-white dark:bg-[#0D1422] hover:bg-red-50 dark:hover:bg-red-950/60"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-[#1E2E47]">
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 mb-2">Parceiros Recomendados para Indicação ao Cliente</p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {partnersPublic.map((p) => (
-                    <div key={p.id} className="p-3 rounded-lg bg-slate-50 dark:bg-[#111C30] border border-slate-200 dark:border-[#1E2E47] text-xs">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{p.nome}</p>
-                      <p className="text-slate-500 dark:text-slate-400">{p.categoria} · {p.pais}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <CaseTabRelocation
+              role={role}
+              caseTasks={caseTasks}
+              partnersPublic={partnersPublic}
+              onGenerateRelocationTasks={handleGenerateRelocationTasks}
+              onDeleteTask={(t) =>
+                setDeleteTarget({
+                  kind: 'task',
+                  item: t,
+                  label: t.titulo.replace('[Relocation] ', ''),
+                })
+              }
+              onRefresh={onRefresh}
+            />
           )}
 
           {/* ABA 8: HISTÓRICO */}
-          {caseTab === 'historico' && (
-            <div className="space-y-2 pt-2">
-              {caseLogs.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">Nenhuma alteração auditada vinculada diretamente ainda.</p>
-              ) : (
-                caseLogs.map((log) => (
-                  <div key={log.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1E2E47] text-xs">
-                    <div className="flex justify-between text-slate-500 dark:text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">
-                        {log.acao} · {log.entidade} ({log.campo || 'registro'})
-                      </span>
-                      <span>{formatDateTimeBR(log.createdAt)} · {log.actorEmail}</span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
+          {caseTab === 'historico' && <CaseTabHistorico caseLogs={caseLogs} />}
         </div>
 
-        {/* Modal de Override do Bloqueio Mínimo de Protocolo */}
-        {overrideModal && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleConfirmOverride} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-              <div className="flex items-center gap-2 text-[#C82333] dark:text-red-400">
-                <Lock className="w-5 h-5" />
-                <h3 className="text-base font-bold">Bloqueio de Protocolo Mínimo ({empresa.bloqueioProtocoloMinimo || 100}%)</h3>
-              </div>
-              <div className="text-xs text-slate-700 dark:text-slate-200 space-y-1 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-lg p-3">
-                <p className="font-semibold text-[#C82333] dark:text-red-400">Pendências impeditivas para Etapa {overrideModal.targetStage}:</p>
-                {overrideModal.reasons.map((r, i) => (
-                  <p key={i}>• {r}</p>
-                ))}
-              </div>
-              <textarea
-                required
-                rows={3}
-                value={overrideModal.justificativa}
-                onChange={(e) => setOverrideModal({ ...overrideModal, justificativa: e.target.value })}
-                placeholder="Justificativa técnica do administrador..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-              />
-              <div className="flex flex-wrap justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOverrideModal(null)}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#C82333]">
-                  Autorizar Override &amp; Avançar
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Modal Encerrar Caso */}
-        {closeCaseModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleCloseCaseConfirm} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Encerrar Caso Migratório</h3>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                O caso avançará para a Etapa 15 (Encerrado) mantendo todo o dossiê, documentos e auditoria preservados.
-              </p>
-              <QuickPresetInput
-                label="Motivo do encerramento *"
-                value={closeCaseReason}
-                onChange={setCloseCaseReason}
-                presets={MOTIVOS_ENCERRAMENTO_OPTIONS}
-                multiline
-                rows={3}
-                placeholder="Selecione um motivo frequente acima ou descreva..."
-              />
-              <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={() => setCloseCaseModalOpen(false)} className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
-                  Cancelar
-                </button>
-                <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[#C82333]">
-                  Confirmar Encerramento
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Modal Preview Documento (PDF/Imagem) */}
-        {previewDocModal && previewDocModal.arquivoUrl && (
-          <div
-            className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setPreviewDocModal(null)}
-          >
-            <div
-              className="bg-white dark:bg-[#0D1422] rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-[#1E2E47] flex items-center justify-between gap-3 shrink-0">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{previewDocModal.nomeDocumento}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {previewDocModal.pessoa} · Versão {previewDocModal.versao}
-                    {previewDocModal.arquivoNome ? ` · ${previewDocModal.arquivoNome}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void logSensitiveDocumentAccess(previewDocModal, 'baixar', role);
-                      triggerDocumentDownload(
-                        previewDocModal.arquivoUrl!,
-                        inferDownloadFilename(previewDocModal),
-                      );
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1F33] dark:bg-[#C8A236] text-white dark:text-[#0B1523] text-xs font-bold hover:opacity-90"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Baixar arquivo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewDocModal(null)}
-                    aria-label="Fechar pré-visualização"
-                    className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47] shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="flex-1 bg-slate-100 dark:bg-[#162238] p-4 overflow-auto flex items-center justify-center min-h-[380px]">
-                {isPreviewableImageDoc(previewDocModal) ? (
-                  <img
-                    src={previewDocModal.arquivoUrl}
-                    alt={previewDocModal.nomeDocumento}
-                    className="max-h-[70vh] w-auto object-contain rounded shadow-md bg-white"
-                  />
-                ) : resolvedPreviewModalUrl ? (
-                  <iframe
-                    src={resolvedPreviewModalUrl}
-                    title={previewDocModal.nomeDocumento}
-                    className="w-full h-[70vh] bg-white dark:bg-[#0D1422] rounded border border-slate-200 dark:border-[#1E2E47]"
-                  />
-                ) : null}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modal Completo de Documento */}
-        {docModalOpen && editingDoc && (
-          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-            <form onSubmit={handleSaveFullDocModal} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Detalhes do Documento</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="sm:col-span-2">
-                  <SmartCombobox
-                    label="Nome do documento *"
-                    value={editingDoc.nomeDocumento || ''}
-                    onChange={(val) => setEditingDoc({ ...editingDoc, nomeDocumento: val })}
-                    options={DOCUMENTOS_EXTRAS_OPTIONS}
-                    allowCustom
-                    placeholder="Buscar documento padrão ou digitar outro..."
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Pessoa</label>
-                  <select
-                    value={editingDoc.pessoa || 'Titular'}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, pessoa: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                  >
-                    <option value="Titular">Titular</option>
-                    {caseDependents.map((dep) => (
-                      <option key={dep.id} value={dep.nomeCompleto}>{dep.nomeCompleto}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria</label>
-                  <select
-                    value={editingDoc.categoriaDoc || 'Identidade'}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, categoriaDoc: e.target.value as DocCategory })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                  >
-                    {['Identidade', 'Antecedentes', 'Familiares', 'Profissional/Financeiro', 'Apostilas', 'Traduções', 'Fotos', 'Taxas'].map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
-                  <SafeDateInput
-                    value={editingDoc.dataEmissao || ''}
-                    onChange={(val) => setEditingDoc({ ...editingDoc, dataEmissao: val })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Validade (dias, 0 = não vence)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editingDoc.validadeDias ?? 0}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, validadeDias: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] tabular-nums"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <SmartCombobox
-                    label="Órgão emissor"
-                    value={editingDoc.orgaoEmissor || ''}
-                    onChange={(val) => setEditingDoc({ ...editingDoc, orgaoEmissor: val })}
-                    options={ORGAOS_EMISSORES_OPTIONS}
-                    allowCustom
-                    placeholder="Selecionar órgão emissor (PF, Cartório, SERMIG...) ou Outro"
-                  />
-                </div>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingDoc.exigeApostila)}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, exigeApostila: e.target.checked })}
-                  />
-                  Exige Apostila de Haia
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(editingDoc.exigeTraducao)}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, exigeTraducao: e.target.checked })}
-                  />
-                  Exige Tradução Juramentada
-                </label>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Observações</label>
-                  <textarea
-                    rows={2}
-                    value={editingDoc.observacoes || ''}
-                    onChange={(e) => setEditingDoc({ ...editingDoc, observacoes: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap justify-end gap-2">
-                <button type="button" onClick={() => setDocModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
-                  Cancelar
-                </button>
-                <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold text-white" style={{ backgroundColor: 'var(--color-primary)' }}>
-                  Salvar Documento
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+        <CaseModals
+          empresa={empresa}
+          role={role}
+          caseDependents={caseDependents}
+          overrideModal={overrideModal}
+          onChangeOverrideModal={setOverrideModal}
+          onConfirmOverride={handleConfirmOverride}
+          closeCaseModalOpen={closeCaseModalOpen}
+          closeCaseReason={closeCaseReason}
+          onChangeCloseCaseReason={setCloseCaseReason}
+          onConfirmCloseCase={handleCloseCaseConfirm}
+          onCloseCaseModal={() => setCloseCaseModalOpen(false)}
+          previewDocModal={previewDocModal}
+          resolvedPreviewModalUrl={resolvedPreviewModalUrl}
+          onClosePreviewDocModal={() => setPreviewDocModal(null)}
+          onLogSensitiveDocumentAccess={logSensitiveDocumentAccess}
+          docModalOpen={docModalOpen}
+          editingDoc={editingDoc}
+          onChangeEditingDoc={setEditingDoc}
+          onSaveFullDocModal={handleSaveFullDocModal}
+          onCloseDocModal={() => setDocModalOpen(false)}
+        />
 
         <LegalBaseModal
           open={legalModalOpen}
@@ -6381,216 +5485,25 @@ export const PainelClientesCasos: React.FC<PainelClientesCasosProps> = ({
         </div>
       )}
 
-      {/* Modal Novo/Editar Cliente */}
-      {clientModalOpen && editingClient && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleSaveClient} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Cadastro de Cliente</h2>
-            {editingClientDuplicate && (
-              <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Possível duplicado encontrado: <strong>{editingClientDuplicate.nomeCompleto}</strong> ({editingClientDuplicate.email}).
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClientModalOpen(false);
-                    setDossierClientId(editingClientDuplicate.id);
-                  }}
-                  className="underline font-semibold shrink-0"
-                >
-                  Abrir Dossiê
-                </button>
-              </div>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Nome completo *</label>
-                <input
-                  required
-                  value={editingClient.nomeCompleto || ''}
-                  onChange={(e) => setEditingClient({ ...editingClient, nomeCompleto: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">E-mail de acesso ao Portal *</label>
-                <input
-                  required
-                  type="email"
-                  value={editingClient.email || ''}
-                  onChange={(e) => setEditingClient({ ...editingClient, email: e.target.value })}
-                  placeholder="cliente@email.com (Gmail, Outlook, iCloud, corporativo...)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
-                />
-                {(() => {
-                  const providerInfo = classifyClientEmailProvider(editingClient.email);
-                  return (
-                    <p
-                      className={`mt-1 text-[11px] leading-snug ${
-                        providerInfo.isValid && !providerInfo.isGoogleDomain
-                          ? 'text-[#8C6D14] dark:text-[#E5C77B]'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {providerInfo.adminHint}
-                    </p>
-                  );
-                })()}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">WhatsApp *</label>
-                <input
-                  required
-                  value={editingClient.whatsapp || ''}
-                  onChange={(e) => setEditingClient({ ...editingClient, whatsapp: maskPhoneBR(e.target.value) })}
-                  placeholder="+55 (00) 00000-0000"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">CPF</label>
-                <input
-                  value={editingClient.cpf || ''}
-                  onChange={(e) => setEditingClient({ ...editingClient, cpf: maskCPF(e.target.value) })}
-                  placeholder="000.000.000-00"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de nascimento</label>
-                <SafeDateInput
-                  value={editingClient.dataNascimento || ''}
-                  onChange={(val) => setEditingClient({ ...editingClient, dataNascimento: val })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Profissão</label>
-                <input
-                  value={editingClient.profissao || ''}
-                  onChange={(e) => setEditingClient({ ...editingClient, profissao: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Modalidade de Consultoria *</label>
-                <select
-                  value={normalizePaidModality(editingClient.modalidadeConsultoria)}
-                  onChange={(e) =>
-                    setEditingClient({
-                      ...editingClient,
-                      modalidadeConsultoria: e.target.value as PaidConsultancyModality,
-                    })
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422]"
-                >
-                  <option value="orientativa">Consultoria Orientativa (cliente protocola com nossa orientação e revisão)</option>
-                  <option value="completa">Consultoria Completa (nossa equipe executa todo o processo SERMIG)</option>
-                </select>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingClient.portalLiberado)}
-                  onChange={(e) => setEditingClient({ ...editingClient, portalLiberado: e.target.checked })}
-                />
-                Liberar acesso ao Portal do Cliente imediatamente (sincroniza com Google ou cadastro por e-mail e senha)
-              </label>
-              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editingClient.simuladorSermigLiberado)}
-                  onChange={(e) => setEditingClient({ ...editingClient, simuladorSermigLiberado: e.target.checked })}
-                />
-                Liberar Simulador SERMIG interativo no Portal deste cliente
-              </label>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setClientModalOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-                style={{ backgroundColor: 'var(--color-primary)' }}
-              >
-                Salvar Cliente
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <ClienteFormModal
+        open={clientModalOpen}
+        editingClient={editingClient}
+        editingClientDuplicate={editingClientDuplicate}
+        onChange={setEditingClient}
+        onSubmit={handleSaveClient}
+        onClose={() => setClientModalOpen(false)}
+        onOpenDuplicateDossier={setDossierClientId}
+      />
 
-      {/* Modal Importar Clientes CSV */}
-      {csvImportOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-[#0D1422] rounded-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Importar Clientes via CSV</h2>
-              <button type="button" onClick={() => setCsvImportOpen(false)} className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1E2E47]">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Formato esperado (separado por ponto e vírgula ou vírgula): <code>Nome;Email;WhatsApp;CPF</code>
-            </p>
-            <input
-              type="file"
-              accept=".csv,.txt"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                void f.text().then((txt) => setCsvRawText(txt));
-              }}
-              className="text-xs"
-            />
-            <textarea
-              rows={5}
-              value={csvRawText}
-              onChange={(e) => setCsvRawText(e.target.value)}
-              placeholder="Maria Silva;maria@email.com;+55 11 99999-0000;000.000.000-00"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-mono"
-            />
-            {parsedCsvPreview.length > 0 && (
-              <div className="border border-slate-200 dark:border-[#1E2E47] rounded-lg max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1E2E47] text-xs">
-                {parsedCsvPreview.map((r) => (
-                  <div key={r.rowNum} className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="truncate">
-                      Linha {r.rowNum}: <strong>{r.nomeCompleto || '—'}</strong> ({r.email || 'sem email'})
-                    </span>
-                    <span className={r.status === 'valido' ? 'text-[#1E7E34] font-semibold' : 'text-[#C82333] font-semibold'}>
-                      {r.status === 'valido' ? 'Válido' : r.motivo}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setCsvImportOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold">
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={csvImporting || parsedCsvPreview.filter((r) => r.status === 'valido').length === 0}
-                onClick={() => void handleConfirmCsvImport()}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
-                style={{ backgroundColor: 'var(--color-primary)' }}
-              >
-                {csvImporting
-                  ? 'Importando...'
-                  : `Importar ${parsedCsvPreview.filter((r) => r.status === 'valido').length} válido(s)`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ClienteCsvImportModal
+        open={csvImportOpen}
+        csvRawText={csvRawText}
+        csvImporting={csvImporting}
+        parsedCsvPreview={parsedCsvPreview}
+        onChangeRawText={setCsvRawText}
+        onConfirm={handleConfirmCsvImport}
+        onClose={() => setCsvImportOpen(false)}
+      />
 
       {/* Assistente Guiado de Novo Caso Migratório (3 passos com chips e busca inteligente) */}
       <NewCaseWizardModal
