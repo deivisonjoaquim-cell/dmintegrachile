@@ -64,6 +64,14 @@ import {
   type ToolsSharedProfile,
 } from '../utils/toolsSharedProfile';
 import {
+  areVisaQuizAnswersDefault,
+  buildDefaultVisaQuizAnswers,
+  clearStoredVisaQuizDraft,
+  formatShortDraftTime,
+  readStoredVisaQuizDraft,
+  saveStoredVisaQuizDraft,
+} from '../utils/toolsDraftStorage';
+import {
   BrazilChileTaxResidencyTool,
   ChileCityMatcherTool,
   ChileInteractiveMapExplorer,
@@ -149,15 +157,16 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
       ? normalizeToolsSharedProfile(urlPatch, stored)
       : stored;
   });
-  const [quizAnswers, setQuizAnswers] = useState<VisaQuizAnswers>(() => ({
-    isMercosulCitizen: true,
-    mainGoal: 'morar_trabalhar',
-    hasChileJobOffer: false,
-    monthlyPassiveOrRemoteBrl: sharedProfile.monthlyIncomeBrl ?? 12000,
-    currentLocation: 'brasil',
-    bringingFamily: sharedProfile.adults > 1 || sharedProfile.dependents > 0,
-    hasChileanFamilyTie: false,
-  }));
+  const [initialQuizDraft] = useState(() =>
+    readStoredVisaQuizDraft(buildDefaultVisaQuizAnswers(sharedProfile)),
+  );
+  const [quizAnswers, setQuizAnswers] = useState<VisaQuizAnswers>(
+    () => initialQuizDraft?.answers ?? buildDefaultVisaQuizAnswers(sharedProfile),
+  );
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(
+    () => initialQuizDraft?.updatedAt ?? null,
+  );
+  const quizDraftSaveTimerRef = useRef<number | null>(null);
   const [gateOpenForPreview, setGateOpenForPreview] = useState(false);
   const [gateReason, setGateReason] = useState<'tool' | 'pdf' | 'unlock_all'>('tool');
   const [pendingPdfAfterAuth, setPendingPdfAfterAuth] =
@@ -186,6 +195,43 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
     setSharedProfile(fresh);
     saveStoredToolsSharedProfile(fresh);
   }, []);
+
+  const handleClearSavedDraft = useCallback(() => {
+    clearStoredVisaQuizDraft();
+    const freshProfile = { ...DEFAULT_TOOLS_SHARED_PROFILE };
+    setSharedProfile(freshProfile);
+    saveStoredToolsSharedProfile(freshProfile);
+    setQuizAnswers(buildDefaultVisaQuizAnswers(freshProfile));
+    setDraftSavedAt(null);
+  }, []);
+
+  useEffect(() => {
+    const baseline = buildDefaultVisaQuizAnswers(sharedProfile);
+    if (areVisaQuizAnswersDefault(quizAnswers, baseline) && !draftSavedAt) {
+      return;
+    }
+    if (quizDraftSaveTimerRef.current !== null) {
+      window.clearTimeout(quizDraftSaveTimerRef.current);
+    }
+    quizDraftSaveTimerRef.current = window.setTimeout(() => {
+      if (areVisaQuizAnswersDefault(quizAnswers, buildDefaultVisaQuizAnswers(DEFAULT_TOOLS_SHARED_PROFILE))) {
+        clearStoredVisaQuizDraft();
+        setDraftSavedAt(null);
+      } else {
+        const saved = saveStoredVisaQuizDraft(quizAnswers);
+        if (saved?.updatedAt) {
+          setDraftSavedAt(saved.updatedAt);
+        }
+      }
+      quizDraftSaveTimerRef.current = null;
+    }, 250);
+    return () => {
+      if (quizDraftSaveTimerRef.current !== null) {
+        window.clearTimeout(quizDraftSaveTimerRef.current);
+        quizDraftSaveTimerRef.current = null;
+      }
+    };
+  }, [quizAnswers, sharedProfile, draftSavedAt]);
 
   useEffect(() => {
     const syncFromUrl = () => {
@@ -1020,6 +1066,65 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
                     Padrão
                   </button>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Compact local draft indicator & 1-click Diagnostic handoff (works in preview & unlocked modes) */}
+          {(draftSavedAt || isCustomProfile) && (
+            <div
+              data-testid="tools-draft-strip"
+              className="pt-2.5 border-t border-[#E5E7EB] dark:border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[#334155] dark:text-slate-300">
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                {draftSavedAt
+                  ? pickLocale({
+                      'pt-BR': `Rascunho salvo localmente às ${formatShortDraftTime(draftSavedAt, locale)}`,
+                      'es-CL': `Borrador guardado localmente (${formatShortDraftTime(draftSavedAt, locale)})`,
+                      'en-US': `Draft saved locally at ${formatShortDraftTime(draftSavedAt, locale)}`,
+                      'fr-FR': `Brouillon enregistré à ${formatShortDraftTime(draftSavedAt, locale)}`,
+                      'it-IT': `Bozza salvata alle ${formatShortDraftTime(draftSavedAt, locale)}`,
+                    })
+                  : pickLocale({
+                      'pt-BR': 'Perfil sincronizado localmente entre as 9 ferramentas',
+                      'es-CL': 'Perfil sincronizado localmente entre las 9 herramientas',
+                      'en-US': 'Profile synced locally across all 9 tools',
+                      'fr-FR': 'Profil synchronisé localement sur les 9 outils',
+                      'it-IT': 'Profilo sincronizzato localmente sui 9 strumenti',
+                    })}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="tools-draft-handoff-diagnostic-btn"
+                  onClick={() => onNavigate('/diagnostico')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#CBD5E1] dark:border-[#2B3D5B] bg-[#F8FAFC] dark:bg-[#131D30] text-[11px] font-semibold text-[#0B1628] dark:text-slate-100 hover:border-[#0F3D91] dark:hover:border-[#E5C77B] transition-colors whitespace-nowrap"
+                >
+                  {pickLocale({
+                    'pt-BR': 'Levar ao Diagnóstico',
+                    'es-CL': 'Ir al Diagnóstico',
+                    'en-US': 'Continue in Diagnosis',
+                    'fr-FR': 'Ouvrir le Diagnostic',
+                    'it-IT': 'Apri Diagnosi',
+                  })}
+                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="tools-draft-clear-btn"
+                  onClick={handleClearSavedDraft}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-[#475569] dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 transition-colors whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  {pickLocale({
+                    'pt-BR': 'Limpar rascunho',
+                    'es-CL': 'Limpiar borrador',
+                    'en-US': 'Clear draft',
+                    'fr-FR': 'Effacer',
+                    'it-IT': 'Cancella',
+                  })}
+                </button>
               </div>
             </div>
           )}

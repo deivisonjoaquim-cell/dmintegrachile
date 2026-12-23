@@ -6,6 +6,12 @@ import {
   EXTRA_DOCUMENT_CATEGORY_LABELS,
   evaluateDocumentLegalizationPlan,
 } from '../../utils/documentLegalizationCatalog';
+import {
+  getLocalizedApostilaLabel,
+  getLocalizedCatalogItemCopy,
+  getLocalizedLegalizationSummary,
+  getLocalizedTraducaoLabel,
+} from '../../utils/legalizationGuideI18n';
 import type { ExtraDocumentCategory } from '../../types/domain';
 
 interface HomeLegalizationGuideSectionProps {
@@ -142,7 +148,7 @@ export const HomeLegalizationGuideSection: React.FC<HomeLegalizationGuideSection
   onNavigateAction,
   onOpenLawModal,
 }) => {
-  const { pickLocale } = useLanguage();
+  const { locale, pickLocale } = useLanguage();
   const [isMercosulRoute, setIsMercosulRoute] = useState(true);
   const [activeCategory, setActiveCategory] = useState<ExtraDocumentCategory>('academicos');
 
@@ -265,7 +271,11 @@ export const HomeLegalizationGuideSection: React.FC<HomeLegalizationGuideSection
                   })}
             </p>
             <p className="text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed">
-              {docsInCategory.resumoLegalTraducao}
+              {getLocalizedLegalizationSummary(
+                isMercosulRoute,
+                locale,
+                docsInCategory.resumoLegalTraducao,
+              )}
             </p>
           </div>
         </div>
@@ -293,93 +303,96 @@ export const HomeLegalizationGuideSection: React.FC<HomeLegalizationGuideSection
           </div>
 
           <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-            {docsInCategory.itens.map((doc) => (
-              <div
-                key={doc.id}
-                className="px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-start"
-              >
-                <div className="lg:col-span-5 space-y-1">
-                  <p className="text-sm font-bold text-[#0B1628] dark:text-white">{doc.nome}</p>
-                  <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
-                    {pickLocale({
-                      'pt-BR': 'Órgão emissor:',
-                      'es-CL': 'Entidad emisora:',
-                      'en-US': 'Issuing body:',
-                      'fr-FR': 'Organisme émetteur :',
-                      'it-IT': 'Ente emittente:',
-                    })}{' '}
-                    {doc.orgaoEmissor}
-                  </p>
-                </div>
-                <div className="lg:col-span-4 space-y-1 text-xs">
-                  <p className="text-[#0B1628] dark:text-slate-100">
-                    <span className="text-[#6B7280] dark:text-slate-400">
+            {docsInCategory.itens.map((doc) => {
+              const docCopy = getLocalizedCatalogItemCopy(doc, locale);
+              return (
+                <div
+                  key={doc.id}
+                  className="px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-start"
+                >
+                  <div className="lg:col-span-5 space-y-1">
+                    <p className="text-sm font-bold text-[#0B1628] dark:text-white">{docCopy.nome}</p>
+                    <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
                       {pickLocale({
-                        'pt-BR': 'Apostila: ',
-                        'es-CL': 'Apostilla: ',
-                        'en-US': 'Apostille: ',
-                        'fr-FR': 'Apostille : ',
-                        'it-IT': 'Apostille: ',
-                      })}
-                    </span>
-                    <strong
-                      className={
-                        doc.exigeApostila === 'obrigatoria'
-                          ? 'text-[#8C6D14] dark:text-[#E5C77B]'
-                          : 'text-[#0B1628] dark:text-slate-200'
-                      }
-                    >
-                      {doc.apostilaLabel}
-                    </strong>
-                  </p>
-                  <p className="text-[#0B1628] dark:text-slate-100">
-                    <span className="text-[#6B7280] dark:text-slate-400">
-                      {pickLocale({
-                        'pt-BR': 'Tradução: ',
-                        'es-CL': 'Traducción: ',
-                        'en-US': 'Translation: ',
-                        'fr-FR': 'Traduction : ',
-                        'it-IT': 'Traduzione: ',
-                      })}
-                    </span>
-                    <strong
-                      className={
-                        doc.exigeTraducao === 'dispensada_mercosul'
-                          ? 'text-[#047857] dark:text-emerald-400'
-                          : doc.exigeTraducao === 'obrigatoria_oficial'
-                            ? 'text-[#0F3D91] dark:text-[#60A5FA]'
+                        'pt-BR': 'Órgão emissor:',
+                        'es-CL': 'Entidad emisora:',
+                        'en-US': 'Issuing body:',
+                        'fr-FR': 'Organisme émetteur :',
+                        'it-IT': 'Ente emittente:',
+                      })}{' '}
+                      {docCopy.orgaoEmissor}
+                    </p>
+                  </div>
+                  <div className="lg:col-span-4 space-y-1 text-xs">
+                    <p className="text-[#0B1628] dark:text-slate-100">
+                      <span className="text-[#6B7280] dark:text-slate-400">
+                        {pickLocale({
+                          'pt-BR': 'Apostila: ',
+                          'es-CL': 'Apostilla: ',
+                          'en-US': 'Apostille: ',
+                          'fr-FR': 'Apostille : ',
+                          'it-IT': 'Apostille: ',
+                        })}
+                      </span>
+                      <strong
+                        className={
+                          doc.exigeApostila === 'obrigatoria'
+                            ? 'text-[#8C6D14] dark:text-[#E5C77B]'
                             : 'text-[#0B1628] dark:text-slate-200'
-                      }
-                    >
-                      {doc.traducaoLabel}
-                    </strong>
-                  </p>
-                  <p className="text-[11px] text-[#6B7280] dark:text-slate-400 tabular-nums">
-                    {pickLocale({
-                      'pt-BR': 'Validade:',
-                      'es-CL': 'Vigencia:',
-                      'en-US': 'Validity:',
-                      'fr-FR': 'Validité :',
-                      'it-IT': 'Validità:',
-                    })}{' '}
-                    {doc.validadeResumo}
-                  </p>
+                        }
+                      >
+                        {getLocalizedApostilaLabel(doc.exigeApostila, locale, doc.apostilaLabel)}
+                      </strong>
+                    </p>
+                    <p className="text-[#0B1628] dark:text-slate-100">
+                      <span className="text-[#6B7280] dark:text-slate-400">
+                        {pickLocale({
+                          'pt-BR': 'Tradução: ',
+                          'es-CL': 'Traducción: ',
+                          'en-US': 'Translation: ',
+                          'fr-FR': 'Traduction : ',
+                          'it-IT': 'Traduzione: ',
+                        })}
+                      </span>
+                      <strong
+                        className={
+                          doc.exigeTraducao === 'dispensada_mercosul'
+                            ? 'text-[#047857] dark:text-emerald-400'
+                            : doc.exigeTraducao === 'obrigatoria_oficial'
+                              ? 'text-[#0F3D91] dark:text-[#60A5FA]'
+                              : 'text-[#0B1628] dark:text-slate-200'
+                        }
+                      >
+                        {getLocalizedTraducaoLabel(doc.exigeTraducao, locale, doc.traducaoLabel)}
+                      </strong>
+                    </p>
+                    <p className="text-[11px] text-[#6B7280] dark:text-slate-400 tabular-nums">
+                      {pickLocale({
+                        'pt-BR': 'Validade:',
+                        'es-CL': 'Vigencia:',
+                        'en-US': 'Validity:',
+                        'fr-FR': 'Validité :',
+                        'it-IT': 'Validità:',
+                      })}{' '}
+                      {docCopy.validadeResumo}
+                    </p>
+                  </div>
+                  <div className="lg:col-span-3 space-y-1 text-[11px] text-[#4B5563] dark:text-slate-300 leading-relaxed">
+                    <p>{docCopy.observacaoPratica}</p>
+                    <p className="text-[10px] text-[#6B7280] dark:text-slate-400">
+                      {pickLocale({
+                        'pt-BR': 'Base:',
+                        'es-CL': 'Base:',
+                        'en-US': 'Legal basis:',
+                        'fr-FR': 'Base légale :',
+                        'it-IT': 'Base legale:',
+                      })}{' '}
+                      {docCopy.fundamentoLegal}
+                    </p>
+                  </div>
                 </div>
-                <div className="lg:col-span-3 space-y-1 text-[11px] text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                  <p>{doc.observacaoPratica}</p>
-                  <p className="text-[10px] text-[#6B7280] dark:text-slate-400">
-                    {pickLocale({
-                      'pt-BR': 'Base:',
-                      'es-CL': 'Base:',
-                      'en-US': 'Legal basis:',
-                      'fr-FR': 'Base légale :',
-                      'it-IT': 'Base legale:',
-                    })}{' '}
-                    {doc.fundamentoLegal}
-                  </p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

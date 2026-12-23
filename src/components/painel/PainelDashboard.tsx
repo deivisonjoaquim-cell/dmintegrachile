@@ -216,6 +216,7 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
   const [docSearch, setDocSearch] = useState('');
   const [briefingCopied, setBriefingCopied] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [busyFocusId, setBusyFocusId] = useState<string | null>(null);
   const [replyingClientId, setReplyingClientId] = useState<string | null>(null);
   const [inlineReplyMsg, setInlineReplyMsg] = useState('');
   const [inlineReplySending, setInlineReplySending] = useState(false);
@@ -1255,53 +1256,82 @@ export const PainelDashboard: React.FC<PainelDashboardProps> = ({
                     </h3>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-[#1E2E47]">
-                    {dailyFocusItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                            <span
-                              className={`mr-1.5 font-semibold ${
-                                item.priority === 'critica'
-                                  ? 'text-[#C82333] dark:text-rose-400'
-                                  : item.priority === 'alta'
-                                    ? 'text-amber-700 dark:text-amber-400'
-                                    : 'text-[#0F3D91] dark:text-[#60A5FA]'
-                              }`}
-                            >
-                              {item.priority === 'critica'
-                                ? 'Urgente ·'
-                                : item.priority === 'alta'
-                                  ? 'Prioridade ·'
-                                  : 'Próximo ·'}
-                            </span>
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.detail}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (item.targetType === 'workTab' && item.targetWorkTab) {
-                              setWorkTab(item.targetWorkTab);
-                              if (item.id === 'focus_critical_urgencies') {
-                                setUrgencyFilter('Critica');
-                              }
-                            } else if (item.targetType === 'case' && item.targetCaseId) {
-                              onOpenCase(item.targetCaseId, 'resumo');
-                            } else if (item.targetType === 'section' && item.targetSection) {
-                              onNavigateSection?.(item.targetSection);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-[#0F3D91] dark:hover:border-[#E5C77B] whitespace-nowrap shrink-0 self-start sm:self-center transition-colors"
+                    {dailyFocusItems.map((item) => {
+                      const topCriticalUrgency =
+                        item.id === 'focus_critical_urgencies'
+                          ? urgencias.find((u) => u.severidade === 'Critica' && Boolean(u.clientWhatsapp))
+                          : undefined;
+                      const isFocusBusy = busyFocusId === item.id;
+
+                      return (
+                        <div
+                          key={item.id}
+                          className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                         >
-                          {item.ctaLabel}
-                          <ArrowRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              <span
+                                className={`mr-1.5 font-semibold ${
+                                  item.priority === 'critica'
+                                    ? 'text-[#C82333] dark:text-rose-400'
+                                    : item.priority === 'alta'
+                                      ? 'text-amber-700 dark:text-amber-400'
+                                      : 'text-[#0F3D91] dark:text-[#60A5FA]'
+                                }`}
+                              >
+                                {item.priority === 'critica'
+                                  ? 'Urgente ·'
+                                  : item.priority === 'alta'
+                                    ? 'Prioridade ·'
+                                    : 'Próximo ·'}
+                              </span>
+                              {item.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.detail}</p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-start sm:self-center">
+                            {topCriticalUrgency && (
+                              <button
+                                type="button"
+                                disabled={isFocusBusy}
+                                data-testid="daily-focus-notify-first-btn"
+                                onClick={async () => {
+                                  setBusyFocusId(item.id);
+                                  try {
+                                    await handleNotifyUrgency(topCriticalUrgency);
+                                  } finally {
+                                    setBusyFocusId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/40 whitespace-nowrap disabled:opacity-50 transition-colors"
+                              >
+                                <MessageCircle className="w-3 h-3" />
+                                {isFocusBusy ? 'Abrindo...' : 'Avisar 1º'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (item.targetType === 'workTab' && item.targetWorkTab) {
+                                  setWorkTab(item.targetWorkTab);
+                                  if (item.id === 'focus_critical_urgencies') {
+                                    setUrgencyFilter('Critica');
+                                  }
+                                } else if (item.targetType === 'case' && item.targetCaseId) {
+                                  onOpenCase(item.targetCaseId, 'resumo');
+                                } else if (item.targetType === 'section' && item.targetSection) {
+                                  onNavigateSection?.(item.targetSection);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:border-[#0F3D91] dark:hover:border-[#E5C77B] whitespace-nowrap transition-colors"
+                            >
+                              {item.ctaLabel}
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

@@ -439,12 +439,12 @@ export const SmartRelocationCopilot: React.FC<SmartRelocationCopilotProps> = ({
             'fr-FR': 'Ouvrir l’Assistant Intelligent D&M',
             'it-IT': 'Apri Assistente Intelligente D&M',
           })}
-          className={`fixed right-4 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B1628] hover:bg-[#132440] text-white dark:bg-[#E5C77B] dark:hover:bg-[#F0D692] dark:text-[#070E1C] border border-white/15 dark:border-[#C9A86A] shadow-[0_12px_30px_-10px_rgba(7,14,28,0.45)] transition-colors no-print cursor-pointer whitespace-nowrap shrink-0 ${
-            showMobileCtaBar ? 'bottom-16 md:bottom-6' : 'bottom-6'
+          className={`fixed right-3.5 md:right-4 z-40 inline-flex items-center justify-center md:gap-2 w-11 h-11 md:w-auto md:h-auto md:px-4 md:py-2.5 rounded-full md:rounded-xl bg-[#0B1628] hover:bg-[#132440] text-white dark:bg-[#E5C77B] dark:hover:bg-[#F0D692] dark:text-[#070E1C] border border-white/15 dark:border-[#C9A86A] shadow-[0_12px_30px_-10px_rgba(7,14,28,0.45)] transition-colors no-print cursor-pointer whitespace-nowrap shrink-0 ${
+            showMobileCtaBar ? 'bottom-20 md:bottom-6' : 'bottom-5 md:bottom-6'
           }`}
         >
           <Sparkles className="w-4 h-4 text-[#E5C77B] dark:text-[#070E1C] shrink-0" aria-hidden="true" />
-          <span className="text-xs font-semibold tracking-tight">
+          <span className="hidden md:inline text-xs font-semibold tracking-tight">
             {pickLocale({
               'pt-BR': 'Assistente D&M',
               'es-CL': 'Asistente D&M',

@@ -36,6 +36,10 @@ import {
 } from '../utils/portalAccess';
 import { BrandLogo, BrandRibbon, InstitutionalBrandMark, shouldUseInstitutionalMark } from '../components/BrandLogo';
 import { ProfileIdentityDocumentsCard } from '../components/ProfileIdentityDocumentsCard';
+import {
+  readRedirectTargetFromLocation,
+  resolvePostLoginDestination,
+} from '../utils/authRedirect';
 
 interface AuthGatePageProps {
   mode: 'cliente' | 'equipe';
@@ -115,19 +119,21 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     return () => window.clearInterval(timer);
   }, [resendCooldownSec]);
 
-  // Transição centralizada pelo AppContext: equipe ativa -> /painel; cliente contratado -> /portal
+  const pendingRedirectTarget = readRedirectTargetFromLocation();
+
+  // Transição centralizada pelo AppContext: respeita ?redirect= interno validado; caso contrário equipe -> /painel e cliente -> /portal
   useEffect(() => {
     if (authLoading || !userProfile) return;
     if (userProfile.role === 'admin' || userProfile.role === 'consultor' || userProfile.role === 'assistente') {
       if (userProfile.status === 'ativo') {
-        onNavigate('/painel');
+        onNavigate(resolvePostLoginDestination(userProfile.role, pendingRedirectTarget));
       }
       return;
     }
     if (userProfile.role === 'cliente' && portalStage === 'contratado') {
-      onNavigate('/portal');
+      onNavigate(resolvePostLoginDestination(userProfile.role, pendingRedirectTarget));
     }
-  }, [authLoading, userProfile, portalStage, onNavigate]);
+  }, [authLoading, userProfile, portalStage, pendingRedirectTarget, onNavigate]);
 
   const switchClientAuthTab = (nextTab: 'login' | 'signup' | 'reset') => {
     setClientAuthTab(nextTab);
@@ -145,7 +151,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
       const profile = await loginWithGoogle();
       if (profile) {
         if ((profile.role === 'admin' || profile.role === 'consultor' || profile.role === 'assistente') && profile.status === 'ativo') {
-          onNavigate('/painel');
+          onNavigate(resolvePostLoginDestination(profile.role, pendingRedirectTarget));
         }
       }
     } finally {
@@ -162,7 +168,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
       await logout();
       const profile = await loginWithGoogle();
       if (profile && (profile.role === 'admin' || profile.role === 'consultor' || profile.role === 'assistente') && profile.status === 'ativo') {
-        onNavigate('/painel');
+        onNavigate(resolvePostLoginDestination(profile.role, pendingRedirectTarget));
       }
     } finally {
       setSigningIn(false);
@@ -241,7 +247,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
         (res.profile.role === 'admin' || res.profile.role === 'consultor' || res.profile.role === 'assistente') &&
         res.profile.status === 'ativo'
       ) {
-        onNavigate('/painel');
+        onNavigate(resolvePostLoginDestination(res.profile.role, pendingRedirectTarget));
       }
     } finally {
       setEmailFormBusy(false);
@@ -319,7 +325,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     try {
       const resolved = await refreshClientPortalAccess();
       if (resolved?.kind === 'active_paid') {
-        onNavigate('/portal');
+        onNavigate(resolvePostLoginDestination('cliente', pendingRedirectTarget));
         return;
       }
       if (resolved?.kind === 'pending_release') {

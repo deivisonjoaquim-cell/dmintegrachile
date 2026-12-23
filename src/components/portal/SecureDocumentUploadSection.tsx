@@ -196,6 +196,7 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
   const resolvedPreviewDocUrl = useResolvedDocumentPreviewUrl(previewDoc?.arquivoUrl);
   const [cartorioGuideOpen, setCartorioGuideOpen] = useState(false);
   const dropInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileCameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadZoneRef = useRef<HTMLDivElement | null>(null);
 
   const cartorioGuide = useMemo(
@@ -487,13 +488,30 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
     }
   };
 
+  const stageSelectedFile = (file: File) => {
+    setUploadFeedback(null);
+    const check = validateClientUploadFile({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+    });
+    if (!check.valid) {
+      setStagedFile(null);
+      setUploadFeedback({
+        type: 'error',
+        text: check.error || 'Arquivo inválido. Use PDF, JPG, PNG ou WEBP de até 10 MB.',
+      });
+      return;
+    }
+    setStagedFile(file);
+  };
+
   const handleDropFile = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
     const droppedFile = e.dataTransfer.files?.[0];
     if (droppedFile && selectedDoc) {
-      setUploadFeedback(null);
-      setStagedFile(droppedFile);
+      stageSelectedFile(droppedFile);
     }
   };
 
@@ -749,8 +767,31 @@ export const SecureDocumentUploadSection: React.FC<SecureDocumentUploadSectionPr
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file && selectedDoc) {
-                        setUploadFeedback(null);
-                        setStagedFile(file);
+                        stageSelectedFile(file);
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingDocId !== null}
+                    data-testid="portal-upload-mobile-camera-btn"
+                    onClick={() => mobileCameraInputRef.current?.click()}
+                    className="md:hidden inline-flex items-center gap-2 px-4 min-h-[44px] rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap shrink-0 disabled:opacity-50"
+                  >
+                    <Camera className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" aria-hidden="true" />
+                    Câmera do celular
+                  </button>
+                  <input
+                    ref={mobileCameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file && selectedDoc) {
+                        stageSelectedFile(file);
                       }
                       e.target.value = '';
                     }}
