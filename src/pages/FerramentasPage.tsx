@@ -76,15 +76,23 @@ import {
   ChileCityMatcherTool,
   ChileInteractiveMapExplorer,
   DocumentFeeEstimatorTool,
-  LeadMagnetPdfModal,
   RelocationTimelinePlanner,
   SalaryPurchasingPowerTool,
   SermigRiskScannerTool,
   ToolsRegistrationGate,
-  TotalMoveCapitalSimulator,
   VisaQuizComparatorTool,
 } from '../components/tools';
-import { BrlClpHistoryChart } from '../components/exchange/BrlClpHistoryChart';
+import { lazyWithRetry } from '../utils/dynamicImportRecovery';
+
+const BrlClpHistoryChart = lazyWithRetry(() =>
+  import('../components/exchange/BrlClpHistoryChart').then((m) => ({ default: m.BrlClpHistoryChart })),
+);
+const LeadMagnetPdfModal = lazyWithRetry(() =>
+  import('../components/tools/LeadMagnetPdfModal').then((m) => ({ default: m.LeadMagnetPdfModal })),
+);
+const TotalMoveCapitalSimulator = lazyWithRetry(() =>
+  import('../components/tools/TotalMoveCapitalSimulator').then((m) => ({ default: m.TotalMoveCapitalSimulator })),
+);
 
 interface FerramentasPageProps {
   onNavigate: (path: string) => void;
@@ -1225,7 +1233,11 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               </button>
             </div>
 
-            <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+            <React.Suspense
+              fallback={<div className="h-[240px] w-full animate-pulse rounded-xl bg-slate-100/70 dark:bg-white/[0.03]" aria-hidden="true" />}
+            >
+              <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+            </React.Suspense>
           </div>
         ) : (
           <>
@@ -1270,14 +1282,18 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               />
             )}
             {activeTool === 'capital_total' && (
-              <TotalMoveCapitalSimulator
-                whatsapp={empresa.whatsapp}
-                onNavigate={onNavigate}
-                onRequestPdf={setPdfDossier}
-                sharedProfile={sharedProfile}
-                onUpdateProfile={handleUpdateSharedProfile}
-                onSelectTool={handleSelectTool}
-              />
+              <React.Suspense
+                fallback={<div className="h-[360px] w-full animate-pulse rounded-2xl bg-slate-100/70 dark:bg-white/[0.03]" aria-hidden="true" />}
+              >
+                <TotalMoveCapitalSimulator
+                  whatsapp={empresa.whatsapp}
+                  onNavigate={onNavigate}
+                  onRequestPdf={setPdfDossier}
+                  sharedProfile={sharedProfile}
+                  onUpdateProfile={handleUpdateSharedProfile}
+                  onSelectTool={handleSelectTool}
+                />
+              </React.Suspense>
             )}
             {activeTool === 'embarque' && (
               <RelocationTimelinePlanner
@@ -1320,7 +1336,11 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
               />
             )}
             {activePillarId === 'financas_cambio' && (
-              <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+              <React.Suspense
+                fallback={<div className="h-[240px] w-full animate-pulse rounded-xl bg-slate-100/70 dark:bg-white/[0.03]" aria-hidden="true" />}
+              >
+                <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} compact />
+              </React.Suspense>
             )}
           </>
         )}
@@ -1457,14 +1477,18 @@ export const FerramentasPage: React.FC<FerramentasPageProps> = ({ onNavigate }) 
         </div>
       </section>
 
-      {/* Instant Lead-Capture + Branded Executive PDF Modal */}
-      <LeadMagnetPdfModal
-        open={Boolean(pdfDossier)}
-        dossier={pdfDossier}
-        initialRegistrant={activeRegistrant}
-        onClose={() => setPdfDossier(null)}
-        onNavigate={onNavigate}
-      />
+      {/* Instant Lead-Capture + Branded Executive PDF Modal (lazy-loaded on demand) */}
+      {Boolean(pdfDossier) && (
+        <React.Suspense fallback={null}>
+          <LeadMagnetPdfModal
+            open={Boolean(pdfDossier)}
+            dossier={pdfDossier}
+            initialRegistrant={activeRegistrant}
+            onClose={() => setPdfDossier(null)}
+            onNavigate={onNavigate}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };

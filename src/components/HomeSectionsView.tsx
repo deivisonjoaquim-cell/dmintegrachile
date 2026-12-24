@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -20,22 +20,42 @@ import type {
 } from '../types/domain';
 import { fetchPublicClientTestimonials } from '../services/firestoreService';
 import { mergeVerifiedTestimonials } from '../utils/clientTestimonials';
+import { lazyWithRetry } from '../utils/dynamicImportRecovery';
 import { matchFaqToToolCta } from '../utils/faqToolLinks';
 import { buildWhatsAppUrl, openExternalSafe, sanitizeHtml } from '../utils/formatters';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { OptimizedImage } from './OptimizedImage';
-import {
-  FaqLegalAiAssistant,
-  HeroShowcase,
-  HomeDecisionToolsHub,
-  HomeExperienceHub,
-  HomePlanningHub,
-  HomeVideoGuidesShowcase,
-  SmartJourneyConcierge,
-} from './home';
-import { ClientResultsGallery } from './about/ClientResultsGallery';
-import { TrustedPartnersShowcase } from './partners/TrustedPartnersShowcase';
-import { HomeLegalizationGuideSection } from './home/HomeLegalizationGuideSection';
+import { HeroShowcase } from './home/HeroShowcase';
+import { SmartJourneyConcierge } from './home/SmartJourneyConcierge';
+
+const HomeDecisionToolsHub = lazyWithRetry(() =>
+  import('./home/HomeDecisionToolsHub').then((m) => ({ default: m.HomeDecisionToolsHub })),
+);
+const HomePlanningHub = lazyWithRetry(() =>
+  import('./home/HomePlanningHub').then((m) => ({ default: m.HomePlanningHub })),
+);
+const HomeExperienceHub = lazyWithRetry(() =>
+  import('./home/HomeExperienceHub').then((m) => ({ default: m.HomeExperienceHub })),
+);
+const HomeVideoGuidesShowcase = lazyWithRetry(() =>
+  import('./home/HomeVideoGuidesShowcase').then((m) => ({ default: m.HomeVideoGuidesShowcase })),
+);
+const HomeLegalizationGuideSection = lazyWithRetry(() =>
+  import('./home/HomeLegalizationGuideSection').then((m) => ({ default: m.HomeLegalizationGuideSection })),
+);
+const TrustedPartnersShowcase = lazyWithRetry(() =>
+  import('./partners/TrustedPartnersShowcase').then((m) => ({ default: m.TrustedPartnersShowcase })),
+);
+const ClientResultsGallery = lazyWithRetry(() =>
+  import('./about/ClientResultsGallery').then((m) => ({ default: m.ClientResultsGallery })),
+);
+const FaqLegalAiAssistant = lazyWithRetry(() =>
+  import('./home/FaqLegalAiAssistant').then((m) => ({ default: m.FaqLegalAiAssistant })),
+);
+
+const HomeSectionFallback: React.FC<{ heightClass?: string }> = ({ heightClass = 'min-h-[260px]' }) => (
+  <div className={`w-full ${heightClass} animate-pulse bg-slate-100/70 dark:bg-white/[0.02]`} aria-hidden="true" />
+);
 
 const ANDES_HORIZON_BANNER = '/src/assets/images/andes_horizon_banner_1795635435326.jpg';
 const EASE_EXECUTIVE = [0.16, 1, 0.3, 1] as const;
@@ -181,9 +201,9 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
     const meta = (sec.metadados || {}) as Record<string, unknown>;
     const maxItens = Math.max(6, Number(meta.maxItens || 6));
     return (
-      <TrustedPartnersShowcase
-        key={keyId}
-        variant="home"
+      <Suspense key={keyId} fallback={<HomeSectionFallback heightClass="min-h-[320px]" />}>
+        <TrustedPartnersShowcase
+          variant="home"
         locale={locale}
         whatsapp={empresa.whatsapp}
         partnersPublic={partnersPublic}
@@ -205,6 +225,7 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
         maxLiveItems={maxItens}
         onNavigate={navigateAction}
       />
+      </Suspense>
     );
   };
 
@@ -478,36 +499,41 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 </div>
               </div>
 
-              <HomeDecisionToolsHub
-                whatsapp={empresa.whatsapp}
-                showRouteComparator={showComparator}
-                onNavigateAction={navigateAction}
-              />
+              <Suspense fallback={<HomeSectionFallback heightClass="min-h-[300px]" />}>
+                <HomeDecisionToolsHub
+                  whatsapp={empresa.whatsapp}
+                  showRouteComparator={showComparator}
+                  onNavigateAction={navigateAction}
+                />
+              </Suspense>
             </div>
           </div>
           </section>
 
           {/* Dedicated Alternating Section: Live CLP/BRL Exchange Rate & 9 Free Interactive Tools Hub */}
-          <HomePlanningHub
-            sectionPad={sectionPad}
-            onNavigateAction={navigateAction}
-          />
+          <Suspense fallback={<HomeSectionFallback heightClass="min-h-[420px]" />}>
+            <HomePlanningHub
+              sectionPad={sectionPad}
+              onNavigateAction={navigateAction}
+            />
+          </Suspense>
         </React.Fragment>
       );
     }
 
     if (key === 'como_funciona') {
       return (
-        <HomeExperienceHub
-          key={sec.id}
-          sectionPad={sectionPad}
-          eyebrow={meta.eyebrow ? translateText(String(meta.eyebrow)) : undefined}
-          title={translateText(sec.titulo)}
-          subtitle={translateText(sec.subtitulo)}
-          imagemUrl={sec.imagemUrl}
-          whatsapp={empresa.whatsapp}
-          onNavigateAction={navigateAction}
-        />
+        <Suspense key={sec.id} fallback={<HomeSectionFallback heightClass="min-h-[360px]" />}>
+          <HomeExperienceHub
+            sectionPad={sectionPad}
+            eyebrow={meta.eyebrow ? translateText(String(meta.eyebrow)) : undefined}
+            title={translateText(sec.titulo)}
+            subtitle={translateText(sec.subtitulo)}
+            imagemUrl={sec.imagemUrl}
+            whatsapp={empresa.whatsapp}
+            onNavigateAction={navigateAction}
+          />
+        </Suspense>
       );
     }
 
@@ -737,13 +763,15 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
             {/* Galeria de Clientes Atendidos no Escritório (Entregas de Visto e RUT) */}
             <div className="max-w-7xl mx-auto px-5 sm:px-8 mt-14 pt-12 border-t border-[#E5E7EB] dark:border-[#1E293B]">
-              <ClientResultsGallery
-                variant="compact"
-                onViewMore={() => {
-                  prefetchRouteChunk('/quem-somos');
-                  navigateAction('/quem-somos');
-                }}
-              />
+              <Suspense fallback={<HomeSectionFallback heightClass="min-h-[220px]" />}>
+                <ClientResultsGallery
+                  variant="compact"
+                  onViewMore={() => {
+                    prefetchRouteChunk('/quem-somos');
+                    navigateAction('/quem-somos');
+                  }}
+                />
+              </Suspense>
             </div>
           </section>
 
@@ -765,13 +793,14 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
 
     if (key === 'videos') {
       return (
-        <HomeVideoGuidesShowcase
-          key={sec.id}
-          siteContent={siteContent}
-          whatsapp={empresa.whatsapp}
-          sectionPad={sectionPad}
-          onNavigate={navigateAction}
-        />
+        <Suspense key={sec.id} fallback={<HomeSectionFallback heightClass="min-h-[360px]" />}>
+          <HomeVideoGuidesShowcase
+            siteContent={siteContent}
+            whatsapp={empresa.whatsapp}
+            sectionPad={sectionPad}
+            onNavigate={navigateAction}
+          />
+        </Suspense>
       );
     }
 
@@ -889,18 +918,22 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
       return (
         <React.Fragment key={sec.id}>
           {!hasExplicitVideosSection && (
-            <HomeVideoGuidesShowcase
-              siteContent={siteContent}
-              whatsapp={empresa.whatsapp}
-              sectionPad={sectionPad}
-              onNavigate={navigateAction}
-            />
+            <Suspense fallback={<HomeSectionFallback heightClass="min-h-[360px]" />}>
+              <HomeVideoGuidesShowcase
+                siteContent={siteContent}
+                whatsapp={empresa.whatsapp}
+                sectionPad={sectionPad}
+                onNavigate={navigateAction}
+              />
+            </Suspense>
           )}
-          <HomeLegalizationGuideSection
-            sectionPad={sectionPad}
-            onNavigateAction={navigateAction}
-            onOpenLawModal={onOpenLawModal}
-          />
+          <Suspense fallback={<HomeSectionFallback heightClass="min-h-[340px]" />}>
+            <HomeLegalizationGuideSection
+              sectionPad={sectionPad}
+              onNavigateAction={navigateAction}
+              onOpenLawModal={onOpenLawModal}
+            />
+          </Suspense>
           <section
             id="sec-faq"
             className={`${sectionPad} bg-white dark:bg-[#0D1422] border-t border-[#E5E7EB] dark:border-[#1E293B] scroll-mt-20`}
@@ -1121,7 +1154,9 @@ export const HomeSectionsView: React.FC<HomeSectionsViewProps> = ({
                 })
               )}
               <div className="pt-2">
-                <FaqLegalAiAssistant onNavigateAction={navigateAction} />
+                <Suspense fallback={<HomeSectionFallback heightClass="min-h-[120px]" />}>
+                  <FaqLegalAiAssistant onNavigateAction={navigateAction} />
+                </Suspense>
               </div>
             </div>
           </div>

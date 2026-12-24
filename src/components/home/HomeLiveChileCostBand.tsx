@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Calculator, MapPin, RefreshCw, TrendingUp } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useLiveExchangeRate } from '../../hooks/useLiveExchangeRate';
@@ -21,7 +21,11 @@ import {
   readStoredToolsSharedProfile,
   saveStoredToolsSharedProfile,
 } from '../../utils/toolsSharedProfile';
-import { BrlClpHistoryChart } from '../exchange/BrlClpHistoryChart';
+import { lazyWithRetry } from '../../utils/dynamicImportRecovery';
+
+const BrlClpHistoryChart = lazyWithRetry(() =>
+  import('../exchange/BrlClpHistoryChart').then((m) => ({ default: m.BrlClpHistoryChart })),
+);
 
 interface HomeLiveChileCostBandProps {
   onNavigateAction: (dest: string) => void;
@@ -820,9 +824,15 @@ export const HomeLiveChileCostBand: React.FC<HomeLiveChileCostBandProps> = ({
         </div>
       </div>
 
-      {/* Interactive Recharts Historical BRL × CLP Chart */}
+      {/* Interactive Recharts Historical BRL × CLP Chart (lazy-loaded) */}
       <div className="border-t border-[#E5E7EB] dark:border-[#1E293B]">
-        <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} />
+        <Suspense
+          fallback={
+            <div className="h-[260px] w-full animate-pulse bg-[#F8FAFC] dark:bg-[#0B1220]" aria-hidden="true" />
+          }
+        >
+          <BrlClpHistoryChart currentBrlToClp={rate.brlToClp} />
+        </Suspense>
       </div>
     </div>
   );

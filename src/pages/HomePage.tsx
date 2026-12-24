@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { CalendlyModal } from '../components/CalendlyModal';
+import React, { Suspense, useState } from 'react';
 import { HomeSectionsView } from '../components/HomeSectionsView';
-import { LegalBaseModal } from '../components/LegalBaseModal';
 import { useSeoMetadata } from '../components/ui/DesignSystem';
+import { lazyWithRetry } from '../utils/dynamicImportRecovery';
+
+const CalendlyModal = lazyWithRetry(() =>
+  import('../components/CalendlyModal').then((m) => ({ default: m.CalendlyModal })),
+);
+const LegalBaseModal = lazyWithRetry(() =>
+  import('../components/LegalBaseModal').then((m) => ({ default: m.LegalBaseModal })),
+);
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 
@@ -41,15 +47,23 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         onOpenCalendly={() => setCalendlyOpen(true)}
       />
 
-      <CalendlyModal open={calendlyOpen} onClose={() => setCalendlyOpen(false)} />
+      {calendlyOpen && (
+        <Suspense fallback={null}>
+          <CalendlyModal open={calendlyOpen} onClose={() => setCalendlyOpen(false)} />
+        </Suspense>
+      )}
 
-      <LegalBaseModal
-        open={lawModalOpen}
-        onClose={() => setLawModalOpen(false)}
-        title={t.seo.legalModalTitle}
-        sources={legalSources}
-        clientFriendlyOnly
-      />
+      {lawModalOpen && (
+        <Suspense fallback={null}>
+          <LegalBaseModal
+            open={lawModalOpen}
+            onClose={() => setLawModalOpen(false)}
+            title={t.seo.legalModalTitle}
+            sources={legalSources}
+            clientFriendlyOnly
+          />
+        </Suspense>
+      )}
     </>
   );
 };

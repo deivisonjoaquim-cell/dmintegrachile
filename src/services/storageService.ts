@@ -8,7 +8,6 @@ import {
   validateClientUploadFile,
 } from '../utils/documentUploadMetadata';
 import { detectSermigDocumentProfile } from '../utils/sermigDocumentStandardizer';
-import { standardizeFileForSermigDocument } from '../utils/sermigDocumentProcessor';
 import { uploadFileToServer } from './firestoreService';
 
 export interface SecureClientDocumentUploadResult {
@@ -56,6 +55,7 @@ export async function uploadClientDocumentSecure(params: {
   let effectiveMimeType = validation.mimeType;
 
   if (!params.alreadyStandardized && validation.mimeType !== 'application/pdf') {
+    const { standardizeFileForSermigDocument } = await import('../utils/sermigDocumentProcessor');
     const std = await standardizeFileForSermigDocument(params.file, params.docItem);
     preparedFile = std.standardizedFile;
     effectiveMimeType = preparedFile.type || (sermigProfile === 'foto_sermig' ? 'image/jpeg' : 'application/pdf');

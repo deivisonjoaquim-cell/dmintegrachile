@@ -247,6 +247,16 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               {
+                name: 'vite-preload',
+                test: /preload-helper/,
+                priority: 60,
+              },
+              {
+                name: 'vendor-polyfills',
+                test: /node_modules\/(buffer|process|stream-browserify|readable-stream|events|util|safe-buffer|ieee754|base64-js|inherits|string_decoder|isarray|core-util-is|vite-plugin-node-polyfills)\//,
+                priority: 50,
+              },
+              {
                 name: 'vendor-react',
                 test: /node_modules\/(react|react-dom|scheduler)\//,
                 priority: 40,

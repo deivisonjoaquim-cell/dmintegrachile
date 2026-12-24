@@ -85,6 +85,7 @@ export interface SmartRelocationCopilotProps {
   externalPrompt?: { id: number; text: string } | null;
   onConsumeExternalPrompt?: () => void;
   showMobileCtaBar?: boolean;
+  defaultOpen?: boolean;
 }
 
 const HOUSEHOLD_OPTIONS: Array<{
@@ -104,12 +105,13 @@ export const SmartRelocationCopilot: React.FC<SmartRelocationCopilotProps> = ({
   externalPrompt,
   onConsumeExternalPrompt,
   showMobileCtaBar = false,
+  defaultOpen = false,
 }) => {
   const { empresa, legalSources, visaCategories, hasDiagnosticDraft } = useApp();
   const { locale, isEsCL, pickLocale } = useLanguage();
   const { rate } = useLiveExchangeRate({ autoRefreshMs: 5 * 60 * 1000 });
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<CopilotMessage[]>([]);

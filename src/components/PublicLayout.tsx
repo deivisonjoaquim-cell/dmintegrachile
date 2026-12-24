@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUp, ArrowUpRight, Mail, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { ArrowRight, ArrowUp, ArrowUpRight, Mail, Menu, MessageCircle, Moon, Search, Sparkles, Sun, X } from 'lucide-react';
 import { isCompleteHorizontalBrandLogo } from '../constants/brandAssets';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -9,12 +9,18 @@ import { trackFunnelEvent } from '../utils/analyticsTracker';
 import { useHeaderScrollState } from '../hooks/useHeaderScrollState';
 import { buildHeaderDynamicCssVars } from '../utils/headerScrollHelpers';
 import { shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
+import { lazyWithRetry } from '../utils/dynamicImportRecovery';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
 import { LanguageFlagSelector } from './LanguageFlagSelector';
 import { PWAInstallButton } from './PWAInstallButton';
-import { PublicQuickSearchModal } from './PublicQuickSearchModal';
-import { SmartRelocationCopilot } from './SmartRelocationCopilot';
+
+const PublicQuickSearchModal = lazyWithRetry(() =>
+  import('./PublicQuickSearchModal').then((m) => ({ default: m.PublicQuickSearchModal })),
+);
+const SmartRelocationCopilot = lazyWithRetry(() =>
+  import('./SmartRelocationCopilot').then((m) => ({ default: m.SmartRelocationCopilot })),
+);
 
 interface PublicLayoutProps {
   currentPath: string;
@@ -38,6 +44,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [copilotLoaded, setCopilotLoaded] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState<{ id: number; text: string } | null>(null);
   const { scrollY, scrollProgress, metrics: headerMetrics } = useHeaderScrollState({
     resetKey: currentPath,
@@ -976,19 +983,58 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
           <ArrowUp className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
-      <SmartRelocationCopilot
-        currentPath={currentPath}
-        onNavigate={onNavigate}
-        externalPrompt={copilotPrompt}
-        onConsumeExternalPrompt={() => setCopilotPrompt(null)}
-        showMobileCtaBar={showMobileCtaBar}
-      />
-      <PublicQuickSearchModal
-        open={quickSearchOpen}
-        onClose={() => setQuickSearchOpen(false)}
-        onNavigate={onNavigate}
-        onAskCopilot={(question) => setCopilotPrompt({ id: Date.now(), text: question })}
-      />
+      {copilotLoaded || copilotPrompt ? (
+        <Suspense fallback={null}>
+          <SmartRelocationCopilot
+            currentPath={currentPath}
+            onNavigate={onNavigate}
+            externalPrompt={copilotPrompt}
+            onConsumeExternalPrompt={() => setCopilotPrompt(null)}
+            showMobileCtaBar={showMobileCtaBar}
+            defaultOpen={copilotLoaded && !copilotPrompt}
+          />
+        </Suspense>
+      ) : (
+        <button
+          type="button"
+          data-testid="smart-copilot-trigger"
+          onClick={() => setCopilotLoaded(true)}
+          aria-label={pickLocale({
+            'pt-BR': 'Abrir Assistente Inteligente D&M',
+            'es-CL': 'Abrir Asistente Inteligente D&M',
+            'en-US': 'Open D&M Smart Assistant',
+            'fr-FR': 'Ouvrir l’Assistant Intelligent D&M',
+            'it-IT': 'Apri Assistente Intelligente D&M',
+          })}
+          className={`fixed right-3.5 md:right-4 z-40 inline-flex items-center justify-center md:gap-2 w-11 h-11 md:w-auto md:h-auto md:px-4 md:py-2.5 rounded-full md:rounded-xl bg-[#0B1628] hover:bg-[#132440] text-white dark:bg-[#E5C77B] dark:hover:bg-[#F0D692] dark:text-[#070E1C] border border-white/15 dark:border-[#C9A86A] shadow-[0_12px_30px_-10px_rgba(7,14,28,0.45)] transition-colors no-print cursor-pointer whitespace-nowrap shrink-0 ${
+            showMobileCtaBar ? 'bottom-20 md:bottom-6' : 'bottom-5 md:bottom-6'
+          }`}
+        >
+          <Sparkles className="w-4 h-4 text-[#E5C77B] dark:text-[#070E1C] shrink-0" aria-hidden="true" />
+          <span className="hidden md:inline text-xs font-semibold tracking-tight">
+            {pickLocale({
+              'pt-BR': 'Assistente D&M',
+              'es-CL': 'Asistente D&M',
+              'en-US': 'D&M Assistant',
+              'fr-FR': 'Assistant D&M',
+              'it-IT': 'Assistente D&M',
+            })}
+          </span>
+        </button>
+      )}
+      {quickSearchOpen && (
+        <Suspense fallback={null}>
+          <PublicQuickSearchModal
+            open={quickSearchOpen}
+            onClose={() => setQuickSearchOpen(false)}
+            onNavigate={onNavigate}
+            onAskCopilot={(question) => {
+              setCopilotLoaded(true);
+              setCopilotPrompt({ id: Date.now(), text: question });
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
