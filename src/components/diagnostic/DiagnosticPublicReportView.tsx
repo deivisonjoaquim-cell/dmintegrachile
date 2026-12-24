@@ -54,6 +54,15 @@ import {
   localizeVerdictLabel,
   translateAxisLabel,
 } from '../../utils/diagnosticoI18n';
+import {
+  localizeBasicDiagnosticSummary,
+  localizeConsultancyPlan,
+  localizeFamilyMemberDiagnosis,
+  localizeLegalDisclaimer,
+  localizeLegalizationMatrix,
+  localizePlainLegalRules,
+  localizeSmartDiagnosticBrief,
+} from '../../utils/diagnosticPublicProseI18n';
 
 export interface DiagnosticPublicReportViewProps {
   result: DiagnosticResult;
@@ -125,7 +134,9 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
   const togglePublicSimLever = onTogglePublicSimLever;
   const setPublicSimLevers = (_v: PublicSimLeverId[]) => onResetPublicSimLevers();
     const rc = getDiagnosticPublicReportCopy(locale);
-    const basic = buildBasicDiagnosticSummary(result, answers);
+    const basicRaw = buildBasicDiagnosticSummary(result, answers);
+    const basic = localizeBasicDiagnosticSummary(basicRaw, result, answers, locale);
+    const localizedSmartBrief = localizeSmartDiagnosticBrief(smartBrief, answers, result, locale);
     const localizedRouteName = result.recomendada
       ? localizeSermigRouteName(
           result.recomendada.visa.codigo,
@@ -134,13 +145,19 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         )
       : basic.subcategoriaNome;
     const localizedLocation = localizeLocationLabel(
-      basic.perfilResumo?.localizacao || answers.localizacao,
+      basicRaw.perfilResumo?.localizacao || answers.localizacao,
       locale,
     );
     const localizedConfidence = localizeConfidenceLabel(basic.confianca, locale);
-    const localizedVerdict = localizeVerdictLabel(basic.veredito, locale);
-    const planOrientativa = CONSULTANCY_PLANS.orientativa;
-    const planCompleta = CONSULTANCY_PLANS.completa;
+    const localizedVerdict = localizeVerdictLabel(basicRaw.veredito, locale);
+    const planOrientativa = localizeConsultancyPlan('orientativa', CONSULTANCY_PLANS.orientativa, locale);
+    const planCompleta = localizeConsultancyPlan('completa', CONSULTANCY_PLANS.completa, locale);
+    const isMercosulRoute = result.recomendada?.visa.codigo === '15';
+    const localizedLegalMatrix = result.planoLegalizacaoDocumentos
+      ? localizeLegalizationMatrix(result.planoLegalizacaoDocumentos, isMercosulRoute, locale)
+      : null;
+    const localizedFamily = result.diagnosticoPorPessoa?.map((p) => localizeFamilyMemberDiagnosis(p, locale));
+    const localizedDisclaimer = localizeLegalDisclaimer(empresa.avisoLegal, locale);
     const protocoloRef = savedLeadId ? savedLeadId.slice(-8).toUpperCase() : rc.protocolPreliminary;
     const dataEmissao = formatDateBR(basic.dataCalculo || new Date().toISOString());
 
@@ -182,7 +199,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         );
         const filename = await exportClientDiagnosticPdf({
           empresa,
-          summary: basic,
+          summary: basicRaw,
           result,
           answers,
           protocolo: protocoloRef,
@@ -209,7 +226,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         );
         const { blob, filename } = await buildClientDiagnosticPdfBlob({
           empresa,
-          summary: basic,
+          summary: basicRaw,
           result,
           answers,
           protocolo: protocoloRef,
@@ -466,10 +483,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   {rc.smartBriefKicker}
                 </p>
                 <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1628] dark:text-white leading-snug">
-                  {smartBrief.headline}
+                  {localizedSmartBrief.headline}
                 </h2>
                 <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
-                  {smartBrief.whyLeaderWon}
+                  {localizedSmartBrief.whyLeaderWon}
                 </p>
               </div>
 
@@ -477,29 +494,29 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="rounded-lg border border-emerald-200/80 dark:border-emerald-800/50 bg-white dark:bg-[#0D1422] p-3.5 space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                      {rc.strengthLabel} · {translateAxisLabel(smartBrief.topStrength.pillar, locale)}
+                      {rc.strengthLabel} · {translateAxisLabel(localizedSmartBrief.topStrength.pillar, locale)}
                     </span>
                     <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-                      {smartBrief.topStrength.scoreLabel}
+                      {localizedSmartBrief.topStrength.scoreLabel}
                     </span>
                   </div>
                   <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                    {smartBrief.topStrength.note}
+                    {localizedSmartBrief.topStrength.note}
                   </p>
                 </div>
 
-                {smartBrief.primaryBottleneck ? (
+                {localizedSmartBrief.primaryBottleneck ? (
                   <div className="rounded-lg border border-amber-200/80 dark:border-amber-800/50 bg-white dark:bg-[#0D1422] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-amber-800 dark:text-amber-300">
-                        {rc.bottleneckLabel} · {translateAxisLabel(smartBrief.primaryBottleneck.pillar, locale)}
+                        {rc.bottleneckLabel} · {translateAxisLabel(localizedSmartBrief.primaryBottleneck.pillar, locale)}
                       </span>
                       <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
-                        {smartBrief.primaryBottleneck.scoreLabel}
+                        {localizedSmartBrief.primaryBottleneck.scoreLabel}
                       </span>
                     </div>
                     <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                      {smartBrief.primaryBottleneck.note}
+                      {localizedSmartBrief.primaryBottleneck.note}
                     </p>
                   </div>
                 ) : (
@@ -514,13 +531,13 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 )}
               </div>
 
-              {smartBrief.smartNextMoves.length > 0 && (
+              {localizedSmartBrief.smartNextMoves.length > 0 && (
                 <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2">
                   <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
                     {rc.nextMovesHeading}
                   </p>
                   <ul className="space-y-1.5">
-                    {smartBrief.smartNextMoves.map((move, i) => (
+                    {localizedSmartBrief.smartNextMoves.map((move, i) => (
                       <li key={i} className="flex items-start gap-2 text-xs text-[#334155] dark:text-slate-300 leading-relaxed">
                         <span className="font-mono text-[11px] font-bold text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5">
                           0{i + 1}.
@@ -729,7 +746,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
             </div>
 
             {/* 4C. MATRIZ DE APOSTILA DE HAIA, TRADUÇÃO & VALIDADE (DOCUMENTOS COMPLEMENTARES) */}
-            {result.planoLegalizacaoDocumentos && result.planoLegalizacaoDocumentos.totalDocumentos > 0 && (
+            {localizedLegalMatrix && localizedLegalMatrix.totalDocumentos > 0 && (
               <div
                 data-testid="report-public-legalization-matrix"
                 className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] overflow-hidden"
@@ -740,23 +757,23 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       {rc.legalMatrixKicker}
                     </p>
                     <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                      {rc.legalMatrixHeading(result.planoLegalizacaoDocumentos.totalDocumentos)}
+                      {rc.legalMatrixHeading(localizedLegalMatrix.totalDocumentos)}
                     </h2>
                   </div>
                   <p className="text-xs font-mono tabular-nums text-[#4A5A6D] dark:text-slate-300">
                     {rc.legalMatrixSummary(
-                      result.planoLegalizacaoDocumentos.totalApostilaObrigatoria,
-                      result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria,
-                      result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul,
+                      localizedLegalMatrix.totalApostilaObrigatoria,
+                      localizedLegalMatrix.totalTraducaoObrigatoria,
+                      localizedLegalMatrix.totalDispensadosTraducaoMercosul,
                     )}
                   </p>
                 </div>
                 <div className="p-5 space-y-3">
                   <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                    {result.planoLegalizacaoDocumentos.resumoLegalTraducao}
+                    {localizedLegalMatrix.resumoLegalTraducao}
                   </p>
                   <div className="divide-y divide-[#EFECE3] dark:divide-[#1E2E47] border border-[#EFECE3] dark:border-[#1E2E47] rounded-xl overflow-hidden">
-                    {result.planoLegalizacaoDocumentos.itens.map((docItem) => (
+                    {localizedLegalMatrix.itens.map((docItem) => (
                       <div key={docItem.id} className="p-3.5 text-xs space-y-1 bg-white dark:bg-[#0D1422]">
                         <p className="font-bold text-[#0B1F33] dark:text-slate-100">{docItem.nome}</p>
                         <p className="text-[11px] text-[#334155] dark:text-slate-300">
@@ -774,7 +791,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
             )}
 
             {/* 4D. CONSOLIDADO FAMILIAR & REGRAS ETÁRIAS SERMIG (QUANDO HÁ DEPENDENTES) */}
-            {result.diagnosticoPorPessoa && result.diagnosticoPorPessoa.length > 0 && (
+            {localizedFamily && localizedFamily.length > 0 && (
               <div
                 data-testid="report-public-family-rules"
                 className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 space-y-4"
@@ -791,7 +808,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   </div>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                  {result.diagnosticoPorPessoa.map((p, idx) => (
+                  {localizedFamily.map((p, idx) => (
                     <div
                       key={idx}
                       className="p-3.5 rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] space-y-1.5 text-xs"
@@ -850,7 +867,11 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
 
             {/* 4D. BASE LEGAL DO SEU CASO — EXPLICADA EM PORTUGUÊS SIMPLES */}
             {(() => {
-              const plainLegalRules = buildPlainLegalRulesForProfile(answers, result);
+              const plainLegalRules = localizePlainLegalRules(
+                buildPlainLegalRulesForProfile(answers, result),
+                answers,
+                locale,
+              );
               return (
                 <div
                   data-testid="report-plain-legal-rules"
@@ -1183,7 +1204,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         </section>
 
         <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center max-w-3xl mx-auto leading-relaxed">
-          {empresa.avisoLegal}
+          {localizedDisclaimer}
         </p>
 
         <PdfPreviewModal

@@ -627,6 +627,18 @@ export function localizeJurisdictionLabel(pais: string | null | undefined, local
 export function localizeLegalExpirationLabel(rawLabel: string, locale: SiteLocale): string {
   if (locale === 'pt-BR') return rawLabel;
   const isEn = locale === 'en-US';
+  const expiredAgo = /Expirad[ao]?\s+h[aá]\s+(\d+)\s*d/i.exec(rawLabel);
+  if (expiredAgo) {
+    return isEn ? `Expired ${expiredAgo[1]}d ago` : `Vencida hace ${expiredAgo[1]}d`;
+  }
+  const expiresIn = /Expira\s+em\s+(\d+)\s*d/i.exec(rawLabel);
+  if (expiresIn) {
+    return isEn ? `Expires in ${expiresIn[1]}d` : `Vence en ${expiresIn[1]}d`;
+  }
+  const validUntil = /Vigente\s+at[eé]\s+(\d{2}\/\d{2}\/\d{4})/i.exec(rawLabel);
+  if (validUntil) {
+    return isEn ? `Valid until ${validUntil[1]}` : `Vigente hasta ${validUntil[1]}`;
+  }
   if (/Vigente/i.test(rawLabel)) return isEn ? 'In force' : 'Vigente';
   if (/Expirad|Revogad/i.test(rawLabel)) return isEn ? 'Expired / Repealed' : 'Vencida / Derogada';
   if (/Alterad/i.test(rawLabel)) return isEn ? 'Amended' : 'Modificada';

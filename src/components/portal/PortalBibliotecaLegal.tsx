@@ -19,6 +19,16 @@ import { formatDateBR, getSafeHref } from '../../utils/formatters';
 import { getJurisdictionTextClass } from '../../utils/legalJurisdiction';
 import { localizeSermigRouteName } from '../../utils/diagnosticoI18n';
 import { localizeSermigDocumentName } from '../../utils/sermigDocumentI18n';
+import { localizePermiteDentroShort } from '../../utils/diagnosticReportI18n';
+import {
+  buildLocalizedProceduralGuideSteps,
+  localizeFileBadgeLabel,
+  localizeLegalSource,
+  localizeLegalSourceStatus,
+  localizeLegalSourceType,
+  localizeVisaCategoryDescription,
+  localizeVisaRequirementMeta,
+} from '../../utils/legalSourcesI18n';
 import {
   getPortalLegalLibraryCopy,
   localizeJurisdictionLabel,
@@ -130,7 +140,15 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
     activeCaseVisa?.id,
   ]);
 
-  const proceduralSteps = useMemo(() => buildProceduralGuideSteps(selectedVisaObject), [selectedVisaObject]);
+  const proceduralSteps = useMemo(() => {
+    const rawSteps = buildProceduralGuideSteps(selectedVisaObject);
+    return buildLocalizedProceduralGuideSteps(selectedVisaObject, locale, rawSteps);
+  }, [selectedVisaObject, locale]);
+
+  const localizedReadingSource = useMemo(
+    () => (readingSource ? localizeLegalSource(readingSource, locale) : null),
+    [readingSource, locale],
+  );
 
   const visaChecklistReference = useMemo(() => {
     if (!selectedVisaObject) return [];
@@ -478,11 +496,15 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             })()}
           </div>
           <div className="p-5 space-y-3">
-            <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">{selectedVisaObject.descricao}</p>
+            <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
+              {localizeVisaCategoryDescription(selectedVisaObject, locale)}
+            </p>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#64748B] dark:text-slate-400 pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] font-mono tabular-nums">
               <span>
                 <span className="font-sans">{lib.applyInsideLabel}</span>{' '}
-                <strong className="font-sans text-[#090F1A] dark:text-white">{selectedVisaObject.permiteDentroChile}</strong>
+                <strong className="font-sans text-[#090F1A] dark:text-white">
+                  {localizePermiteDentroShort(selectedVisaObject.permiteDentroChile, locale)}
+                </strong>
               </span>
               <span>
                 <span className="font-sans">{lib.standardTermLabel}</span>{' '}
@@ -530,10 +552,11 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredSources.map((src) => {
-                const linkedVisas = getApplicableVisaCategories(src, activeVisas);
-                const fileMeta = resolveLegalSourceFileFormat(src);
-                const expMeta = resolveLegalSourceExpirationMeta(src);
+              {filteredSources.map((rawSrc) => {
+                const src = localizeLegalSource(rawSrc, locale);
+                const linkedVisas = getApplicableVisaCategories(rawSrc, activeVisas);
+                const fileMeta = resolveLegalSourceFileFormat(rawSrc);
+                const expMeta = resolveLegalSourceExpirationMeta(rawSrc);
                 return (
                   <article
                     key={src.id}
@@ -546,7 +569,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                             {localizeJurisdictionLabel(src.pais, locale)}
                           </span>
                           <span aria-hidden="true"> · </span>
-                          <span className="font-sans">{src.tipo}</span>
+                          <span className="font-sans">{localizeLegalSourceType(src.tipo, locale)}</span>
                           {src.numeroAno ? (
                             <>
                               <span aria-hidden="true"> · </span>
@@ -558,7 +581,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                         <p className="flex items-center gap-2 shrink-0 text-[11px] font-medium">
                           <span className="inline-flex items-center gap-1 font-mono font-semibold text-[#334155] dark:text-slate-300">
                             <FileText className="w-3 h-3 text-[#10B981]" aria-hidden="true" />
-                            {fileMeta.badgeLabel}
+                            {localizeFileBadgeLabel(fileMeta.badgeLabel, locale)}
                           </span>
                           <span aria-hidden="true" className="text-[#CBD5E1] dark:text-slate-600">·</span>
                           <span
@@ -612,7 +635,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
-                          onClick={() => setReadingSource(src)}
+                          onClick={() => setReadingSource(rawSrc)}
                           className="inline-flex items-center gap-1 font-semibold text-[#090F1A] dark:text-[#34D399] hover:underline whitespace-nowrap shrink-0"
                         >
                           <BookOpen className="w-3.5 h-3.5 text-[#10B981]" />
@@ -757,17 +780,19 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 </p>
               </div>
               <div className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47]">
-                {visaChecklistReference.map((req) => (
+                {visaChecklistReference.map((req) => {
+                  const localizedMeta = localizeVisaRequirementMeta(req, locale);
+                  return (
                   <div key={req.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <p className="text-xs font-mono text-[#8C6D14] dark:text-[#E5C76B] tabular-nums">
-                        {lib.priorityPrefix} #{req.ordemPrioridadeEmissao} · <span className="font-sans text-[#4A5A6D] dark:text-slate-300">{req.categoriaDoc} · {req.orgaoEmissor}</span>
+                        {lib.priorityPrefix} #{req.ordemPrioridadeEmissao} · <span className="font-sans text-[#4A5A6D] dark:text-slate-300">{localizedMeta.categoriaDoc} · {localizedMeta.orgaoEmissor}</span>
                         {req.validadeDias > 0 ? ` · ${lib.validityShort(req.validadeDias)}` : ` · ${lib.noShortExpiry}`}
                       </p>
                       <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
                         {localizeSermigDocumentName(req.nomeDocumento, locale)}
                       </p>
-                      <p className="text-xs text-[#4A5A6D] dark:text-slate-300">{req.comoObterInstrucoes}</p>
+                      <p className="text-xs text-[#4A5A6D] dark:text-slate-300">{localizedMeta.comoObterInstrucoes}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
                       <span className="text-[#4A5A6D] dark:text-slate-300 font-medium">
@@ -796,7 +821,8 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       })()}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -804,12 +830,12 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
       )}
 
       {/* Modal de Leitura Detalhada da Norma / Circular */}
-      {readingSource && (
+      {localizedReadingSource && (
         <div
           className="fixed inset-0 z-50 bg-[#071422]/75 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={readingSource.titulo}
+          aria-label={localizedReadingSource.titulo}
           onClick={(e) => {
             if (e.target === e.currentTarget) setReadingSource(null);
           }}
@@ -819,10 +845,10 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             <div className="px-6 py-4 bg-[#0B1F33] text-white flex items-start justify-between gap-4 shrink-0">
               <div className="space-y-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#E5C76B] font-mono tabular-nums">
-                  {localizeJurisdictionLabel(readingSource.pais, locale)} · {readingSource.tipo}
-                  {readingSource.numeroAno ? ` · ${readingSource.numeroAno}` : ''} · {readingSource.statusVigencia}
+                  {localizeJurisdictionLabel(localizedReadingSource.pais, locale)} · {localizeLegalSourceType(localizedReadingSource.tipo, locale)}
+                  {localizedReadingSource.numeroAno ? ` · ${localizedReadingSource.numeroAno}` : ''} · {localizeLegalSourceStatus(localizedReadingSource.statusVigencia, locale)}
                 </p>
-                <h2 className="font-display text-lg font-bold text-white leading-snug">{readingSource.titulo}</h2>
+                <h2 className="font-display text-lg font-bold text-white leading-snug">{localizedReadingSource.titulo}</h2>
               </div>
               <button
                 type="button"
@@ -837,30 +863,30 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             <div className="p-6 overflow-y-auto space-y-5">
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalPlainLabel}</p>
-                <p className="text-sm text-[#0B1F33] dark:text-slate-100 leading-relaxed">{readingSource.explicacaoCliente}</p>
+                <p className="text-sm text-[#0B1F33] dark:text-slate-100 leading-relaxed">{localizedReadingSource.explicacaoCliente}</p>
               </div>
 
-              {readingSource.resumoPortugues && (
+              {localizedReadingSource.resumoPortugues && (
                 <div className="space-y-1.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalTechSummaryLabel}</p>
                   <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                    {readingSource.resumoPortugues}
+                    {localizedReadingSource.resumoPortugues}
                   </p>
                 </div>
               )}
 
-              {readingSource.artigos && (
+              {localizedReadingSource.artigos && (
                 <div className="space-y-1 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalArticlesLabel}</p>
-                  <p className="text-sm text-[#0B1F33] dark:text-slate-100">{readingSource.artigos}</p>
+                  <p className="text-sm text-[#0B1F33] dark:text-slate-100">{localizedReadingSource.artigos}</p>
                 </div>
               )}
 
-              {readingSource.artigosEstruturados && readingSource.artigosEstruturados.length > 0 && (
+              {localizedReadingSource.artigosEstruturados && localizedReadingSource.artigosEstruturados.length > 0 && (
                 <div className="space-y-2.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalStructuredLabel}</p>
                   <div className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl bg-[#FAF9F6] dark:bg-[#111C30]">
-                    {readingSource.artigosEstruturados.map((art, idx) => (
+                    {localizedReadingSource.artigosEstruturados.map((art, idx) => (
                       <div key={idx} className="p-3.5 text-xs space-y-1">
                         <p className="font-bold text-[#0B1F33] dark:text-slate-100">
                           {art.numero}
@@ -873,17 +899,17 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 </div>
               )}
 
-              {readingSource.textoIntegral && (
+              {localizedReadingSource.textoIntegral && (
                 <div className="space-y-1.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
                   <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalFullTextLabel}</p>
                   <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47] text-xs text-[#0B1F33] dark:text-slate-100 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
-                    {readingSource.textoIntegral}
+                    {localizedReadingSource.textoIntegral}
                   </div>
                 </div>
               )}
 
               {(() => {
-                const visas = getApplicableVisaCategories(readingSource, activeVisas);
+                const visas = getApplicableVisaCategories(localizedReadingSource, activeVisas);
                 if (visas.length === 0) return null;
                 return (
                   <div className="pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47] space-y-1.5">
@@ -900,13 +926,13 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <div className="text-[#4A5A6D] dark:text-slate-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#146B43] dark:text-emerald-400" />
                 <span>
-                  {lib.modalIssuerLabel} {readingSource.orgaoEmissor}
-                  {readingSource.ultimaVerificacao ? ` · ${lib.modalReviewedOn(formatDateBR(readingSource.ultimaVerificacao))}` : ''}
+                  {lib.modalIssuerLabel} {localizedReadingSource.orgaoEmissor}
+                  {localizedReadingSource.ultimaVerificacao ? ` · ${lib.modalReviewedOn(formatDateBR(localizedReadingSource.ultimaVerificacao))}` : ''}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {(() => {
-                  const safePdf = getSafeHref(readingSource.arquivoPdfUrl, { allowSafeDataUrl: true });
+                  const safePdf = getSafeHref(localizedReadingSource.arquivoPdfUrl, { allowSafeDataUrl: true });
                   if (!safePdf) return null;
                   return (
                     <a
@@ -921,7 +947,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   );
                 })()}
                 {(() => {
-                  const safeOfficial = getSafeHref(readingSource.linkOficial);
+                  const safeOfficial = getSafeHref(localizedReadingSource.linkOficial);
                   if (!safeOfficial) return null;
                   return (
                     <a

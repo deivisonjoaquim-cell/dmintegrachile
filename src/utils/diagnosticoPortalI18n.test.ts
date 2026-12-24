@@ -30,6 +30,37 @@ import {
   localizeJurisdictionLabel,
   localizeLegalExpirationLabel,
 } from './portalLegalLibraryI18n';
+import {
+  buildLocalizedProceduralGuideSteps,
+  localizeFileBadgeLabel,
+  localizeLegalSource,
+  localizeLegalSourceStatus,
+  localizeLegalSourceType,
+  localizeVisaCategoryDescription,
+  localizeVisaRequirementMeta,
+} from './legalSourcesI18n';
+import {
+  localizeBasicDiagnosticSummary,
+  localizeConsultancyPlan,
+  localizeDimensionObservation,
+  localizeFamilyMemberDiagnosis,
+  localizeLegalDisclaimer,
+  localizeLegalizationMatrix,
+  localizePlainLegalRules,
+  localizeSmartDiagnosticBrief,
+} from './diagnosticPublicProseI18n';
+import { buildProceduralGuideSteps } from './legalLibrary';
+import { runDiagnosticEngine } from './diagnosticEngine';
+import { buildBasicDiagnosticSummary, CONSULTANCY_PLANS } from './portalAccess';
+import { buildSmartDiagnosticBrief } from './smartDiagnosticInterpreter';
+import { buildPlainLegalRulesForProfile } from './diagnosticLegalGuide';
+import {
+  DEFAULT_AVISO_LEGAL,
+  SEED_LEGAL_SOURCES,
+  SEED_VISA_CATEGORIES,
+  SEED_VISA_REQUIREMENTS,
+} from '../data/seeds';
+import type { DiagnosticAnswers } from '../types/domain';
 import type { SiteLocale } from './i18n';
 
 const LOCALES: SiteLocale[] = ['pt-BR', 'en-US', 'es-CL', 'fr-FR', 'it-IT'];
@@ -348,4 +379,174 @@ test('getPortalLegalLibraryCopy and status helpers localize all locales without 
   assert.equal(localizeLegalExpirationLabel('Vigente', 'en-US'), 'In force');
   assert.equal(localizeLegalExpirationLabel('Revogada', 'es-CL'), 'Vencida / Derogada');
   assert.equal(localizeLegalExpirationLabel('Revisão em 30d', 'en-US'), 'Review in 30d');
+  assert.equal(localizeLegalExpirationLabel('Expirada há 5d', 'en-US'), 'Expired 5d ago');
+  assert.equal(localizeLegalExpirationLabel('Expirada há 5d', 'es-CL'), 'Vencida hace 5d');
+  assert.equal(localizeLegalExpirationLabel('Expira em 12d', 'en-US'), 'Expires in 12d');
+  assert.equal(localizeLegalExpirationLabel('Expira em 12d', 'es-CL'), 'Vence en 12d');
+  assert.equal(localizeLegalExpirationLabel('Vigente até 31/12/2026', 'en-US'), 'Valid until 31/12/2026');
+  assert.equal(localizeLegalExpirationLabel('Vigente até 31/12/2026', 'es-CL'), 'Vigente hasta 31/12/2026');
+});
+
+test('legalSourcesI18n localizes all seeded sources, types, statuses, badges, visas, requirements, and guide steps', () => {
+  const ptLeakRe = /\b(Cidadãos|Aposentados|Acordo sobre|isenção|prazos práticos|Solicite|Emitido|exige)\b/i;
+
+  assert.equal(SEED_LEGAL_SOURCES.length > 20, true);
+  for (const src of SEED_LEGAL_SOURCES) {
+    const pt = localizeLegalSource(src, 'pt-BR');
+    assert.equal(pt.titulo, src.titulo);
+
+    const en = localizeLegalSource(src, 'en-US');
+    const es = localizeLegalSource(src, 'es-CL');
+    assert.notEqual(en.titulo, src.titulo, `EN missing titulo for ${src.id}`);
+    assert.notEqual(en.explicacaoCliente, src.explicacaoCliente, `EN missing explicacaoCliente for ${src.id}`);
+    assert.notEqual(en.resumoPortugues, src.resumoPortugues, `EN missing resumoPortugues for ${src.id}`);
+    assert.ok(!ptLeakRe.test(`${en.titulo} ${en.explicacaoCliente}`), `EN PT leak in ${src.id}: ${en.titulo}`);
+    assert.ok(es.titulo.trim().length > 0 && es.explicacaoCliente.trim().length > 0, `ES empty for ${src.id}`);
+  }
+
+  for (const tipo of ['Lei', 'Decreto', 'Circular', 'Resolução', 'Acordo Internacional', 'Portal Oficial', 'Jurisprudência'] as const) {
+    assert.ok(localizeLegalSourceType(tipo, 'en-US').length > 0);
+    assert.ok(localizeLegalSourceType(tipo, 'es-CL').length > 0);
+  }
+  assert.equal(localizeLegalSourceType('Acordo Internacional', 'en-US'), 'International Treaty');
+  assert.equal(localizeLegalSourceType('Resolução', 'es-CL'), 'Resolución');
+  assert.equal(localizeLegalSourceStatus('Vigente', 'en-US'), 'In force');
+  assert.equal(localizeLegalSourceStatus('Revogada', 'es-CL'), 'Derogada');
+  assert.equal(localizeFileBadgeLabel('PDF Normativo', 'en-US'), 'Regulatory PDF');
+  assert.equal(localizeFileBadgeLabel('Portal Web Oficial', 'es-CL'), 'Portal Web Oficial');
+
+  for (const visa of SEED_VISA_CATEGORIES) {
+    const enDesc = localizeVisaCategoryDescription(visa, 'en-US');
+    const esDesc = localizeVisaCategoryDescription(visa, 'es-CL');
+    assert.notEqual(enDesc, visa.descricao, `EN missing visa description for ${visa.codigo}`);
+    assert.ok(esDesc.trim().length > 0, `ES empty visa description for ${visa.codigo}`);
+  }
+
+  const sampleReq = SEED_VISA_REQUIREMENTS[0];
+  const enReq = localizeVisaRequirementMeta(sampleReq, 'en-US');
+  const esReq = localizeVisaRequirementMeta(sampleReq, 'es-CL');
+  assert.notEqual(enReq.comoObterInstrucoes, sampleReq.comoObterInstrucoes);
+  assert.ok(esReq.comoObterInstrucoes.trim().length > 0);
+
+  const mercosulVisa = SEED_VISA_CATEGORIES.find((v) => v.codigo === '15') || null;
+  const rawSteps = buildProceduralGuideSteps(mercosulVisa);
+  const enSteps = buildLocalizedProceduralGuideSteps(mercosulVisa, 'en-US', rawSteps);
+  const esSteps = buildLocalizedProceduralGuideSteps(mercosulVisa, 'es-CL', rawSteps);
+  assert.equal(enSteps.length, rawSteps.length);
+  assert.equal(esSteps.length, rawSteps.length);
+  assert.notEqual(enSteps[0].titulo, rawSteps[0].titulo);
+  assert.notEqual(esSteps[0].resumo, rawSteps[0].resumo);
+});
+
+test('diagnosticPublicProseI18n localizes complete DiagnosticPublicReportView prose without PT leaks in EN-US and ES-CL', () => {
+  const answers: DiagnosticAnswers = {
+    nome: 'Ana Silva',
+    whatsapp: '+5511999999999',
+    email: 'ana@example.com',
+    cidadeUf: 'São Paulo / SP',
+    origem: 'Site',
+    localizacao: 'No Brasil',
+    nacionalidadeBrasileira: true,
+    possuiSegundaNacionalidade: false,
+    estadoCivilTitular: 'Casado(a)',
+    objetivo: 'explorar',
+    possuiOfertaTrabalhoFormal: false,
+    possuiMatriculaReconhecida: false,
+    possuiRendaPassiva: false,
+    possuiCapitalComprovadoOrigem: false,
+    titularTemResidenciaChile: false,
+    prazoPretendido: '3 a 6 meses',
+    passaporteStatus: 'valido',
+    passaporteValidadeMeses: 24,
+    familiaAcompanhante: true,
+    composicaoFamiliar: 'casal',
+    quantidadeDependentes: 1,
+    pessoasFamilia: [
+      { nome: 'Ana Silva', papel: 'Titular', parentesco: 'Titular', idade: 34, nacionalidadeBrasileira: true },
+      { nome: 'Carlos Silva', papel: 'Dependente', parentesco: 'Cônjuge', idade: 36, nacionalidadeBrasileira: true },
+    ],
+    documentosJaPossui: ['Passaporte válido', 'Certidão de nascimento/casamento'],
+    documentosComplementares: ['doc_diploma_universitario', 'doc_cnh_canje'],
+    profissaoRegulamentada: true,
+    escolaridadeNivel: 'superior',
+    morouOutroPaisUltimos5Anos: true,
+    ingressoPassoNaoHabilitado: false,
+    overstay: false,
+    ordenAbandono: false,
+    rejeicaoAnterior: false,
+    expulsaoProibicaoIngresso: false,
+    antecedentesCriminais: false,
+    vinculoFamiliarChile: false,
+    vinculoFormalizado: false,
+    lgpdAceito: true,
+    lgpdVersao: '1.0',
+  };
+
+  const result = runDiagnosticEngine(
+    answers,
+    SEED_VISA_CATEGORIES,
+    SEED_VISA_REQUIREMENTS,
+    SEED_LEGAL_SOURCES,
+  );
+  const rawBasic = buildBasicDiagnosticSummary(result, answers);
+  const rawBrief = buildSmartDiagnosticBrief(answers, result);
+  const rawRules = buildPlainLegalRulesForProfile(answers, result);
+
+  const ptLeakEn = /\b(Com base nas informações|Aplicação individual|Seu perfil alcançou|subcategoria|antecedentes criminais|validade de 60 dias|Fazemos todo o processo|não substituem)\b/i;
+
+  const enBasic = localizeBasicDiagnosticSummary(rawBasic, result, answers, 'en-US');
+  const esBasic = localizeBasicDiagnosticSummary(rawBasic, result, answers, 'es-CL');
+  assert.ok(!ptLeakEn.test(enBasic.resumoBasico), `EN basic leaked PT: ${enBasic.resumoBasico}`);
+  assert.ok(!/Aplicação individual/i.test(enBasic.familiaResumo || ''));
+  assert.ok(!/Aplicação individual/i.test(esBasic.familiaResumo || ''));
+  assert.ok(!ptLeakEn.test((enBasic.itensBloqueados || []).join(' ')));
+  assert.ok(!/Sequência exata de emissão/i.test((esBasic.itensBloqueados || []).join(' ')));
+  for (const dim of enBasic.dimensoes || []) {
+    assert.ok(!/Enquadramento claro|Passaporte com vigência|Sem fatores de risco|Prazo compatível|Leva à Residência|Planejamento contempla/i.test(dim.observacao), `EN dim leak: ${dim.observacao}`);
+  }
+
+  const enBrief = localizeSmartDiagnosticBrief(rawBrief, answers, result, 'en-US');
+  const esBrief = localizeSmartDiagnosticBrief(rawBrief, answers, result, 'es-CL');
+  assert.ok(!ptLeakEn.test(`${enBrief.headline} ${enBrief.whyLeaderWon} ${enBrief.smartNextMoves.join(' ')}`));
+  assert.ok(!/Seu perfil alcançou/i.test(esBrief.headline));
+
+  const enRules = localizePlainLegalRules(rawRules, answers, 'en-US');
+  const esRules = localizePlainLegalRules(rawRules, answers, 'es-CL');
+  assert.equal(enRules.length, rawRules.length);
+  for (const r of enRules) {
+    assert.ok(!ptLeakEn.test(`${r.tituloSimples} ${r.regraNaPratica} ${r.oQueFazer}`), `EN rule leak in ${r.id}`);
+  }
+  for (const r of esRules) {
+    assert.ok(r.tituloSimples.length > 0 && r.regraNaPratica.length > 0);
+  }
+
+  const enFullPlan = localizeConsultancyPlan('completa', CONSULTANCY_PLANS.completa, 'en-US');
+  const esFullPlan = localizeConsultancyPlan('completa', CONSULTANCY_PLANS.completa, 'es-CL');
+  assert.equal(enFullPlan.badgeLabel, 'We handle the entire process');
+  assert.equal(esFullPlan.badgeLabel, 'Gestionamos todo el proceso');
+  assert.ok(!ptLeakEn.test(enFullPlan.inclui.join(' ')));
+
+  const enDisclaimer = localizeLegalDisclaimer(DEFAULT_AVISO_LEGAL, 'en-US');
+  const esDisclaimer = localizeLegalDisclaimer(DEFAULT_AVISO_LEGAL, 'es-CL');
+  assert.ok(!/não substituem/i.test(enDisclaimer));
+  assert.ok(!/não substituem/i.test(esDisclaimer));
+
+  assert.equal(
+    localizeDimensionObservation('Passaporte com vigência adequada e 2 documento(s) já sinalizado(s).', 'en-US'),
+    'Passport has adequate validity and 2 documents already marked ready.',
+  );
+  assert.equal(
+    localizeDimensionObservation('Leva à Residência Definitiva após 24 meses.', 'es-CL'),
+    'Conduce a la Residencia Definitiva tras 24 meses.',
+  );
+
+  if (result.planoLegalizacaoDocumentos) {
+    const enMat = localizeLegalizationMatrix(result.planoLegalizacaoDocumentos, true, 'en-US');
+    assert.ok(!/Vía Mercosur|Via Mercosul/i.test(enMat.resumoLegalTraducao));
+  }
+  if (result.diagnosticoPorPessoa && result.diagnosticoPorPessoa.length > 0) {
+    const enFam = localizeFamilyMemberDiagnosis(result.diagnosticoPorPessoa[0], 'en-US');
+    assert.equal(enFam.papel, 'Primary Applicant');
+    assert.ok(!/Responsável pelo protocolo/i.test(enFam.observacao));
+  }
 });
