@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Columns3,
   Compass,
   FileDown,
   FolderCheck,
@@ -96,6 +97,14 @@ import { formatDateBR } from '../../utils/formatters';
 import { ChileArrivalProjectionPanel } from './ChileArrivalProjectionPanel';
 import { ChileCostRankingPanel } from './ChileCostRankingPanel';
 import { ChileLocalitySelector } from './ChileLocalitySelector';
+import { ChileMultiCityComparePanel } from './ChileMultiCityComparePanel';
+import {
+  buildInitialComparisonTrio,
+  MAX_COMPARISON_CITIES,
+  readStoredComparisonCityIds,
+  saveStoredComparisonCityIds,
+  toggleComparisonCity,
+} from '../../utils/chileMultiCityCompare';
 
 interface ChileCostOfLivingSimulatorProps {
   userProfile: UserProfile;
@@ -107,7 +116,7 @@ interface ChileCostOfLivingSimulatorProps {
   exportConsolidatedBusy?: boolean;
 }
 
-type SimulatorAnalysisTab = 'distribuicao' | 'ranking' | 'chegada';
+type SimulatorAnalysisTab = 'distribuicao' | 'lado_a_lado' | 'ranking' | 'chegada';
 
 const SHORT_CATEGORY_LABELS: Record<CostCategoryKey, string> = {
   moradia: 'Aluguel',
@@ -177,6 +186,11 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   );
   const [displayCurrency, setDisplayCurrency] = useState<CostDisplayCurrency>('BRL');
   const [analysisTab, setAnalysisTab] = useState<SimulatorAnalysisTab>('distribuicao');
+  const [trioCityIds, setTrioCityIds] = useState<ChileCityId[]>(() =>
+    readStoredComparisonCityIds(
+      buildInitialComparisonTrio(diagnosticDefaults.cityId, diagnosticDefaults.compareCityId),
+    ),
+  );
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const [glossaryOpen, setGlossaryOpen] = useState<boolean>(false);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
@@ -234,6 +248,10 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
   }, [diagnosticDefaults, hasSyncedInitial]);
 
   useEffect(() => {
+    saveStoredComparisonCityIds(trioCityIds);
+  }, [trioCityIds]);
+
+  useEffect(() => {
     if (!userProfile?.uid) return;
     const unsub = subscribeUserCostSimulations(
       userProfile.uid,
@@ -283,6 +301,37 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
       ufRateClp,
       parsedMonthlyIncomeBrl,
       categoryOverridesClp,
+    ],
+  );
+
+  const sharedMultiCityInput = useMemo(
+    () => ({
+      housingProfile,
+      lifestyleTier,
+      healthPlan,
+      mobilityMode,
+      educationTier,
+      seasonMode,
+      withoutLocalGuarantor,
+      adults,
+      dependentsCount,
+      exchangeRateBrlClp,
+      ufRateClp,
+      monthlyIncomeBrl: parsedMonthlyIncomeBrl,
+    }),
+    [
+      housingProfile,
+      lifestyleTier,
+      healthPlan,
+      mobilityMode,
+      educationTier,
+      seasonMode,
+      withoutLocalGuarantor,
+      adults,
+      dependentsCount,
+      exchangeRateBrlClp,
+      ufRateClp,
+      parsedMonthlyIncomeBrl,
     ],
   );
 
@@ -1268,6 +1317,11 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
                 icon: <BarChart3 className="w-3.5 h-3.5 shrink-0" />,
               },
               {
+                id: 'lado_a_lado',
+                label: `Lado a lado (${trioCityIds.length}/${MAX_COMPARISON_CITIES})`,
+                icon: <Columns3 className="w-3.5 h-3.5 shrink-0" />,
+              },
+              {
                 id: 'ranking',
                 label: `Comparar ${CHILE_CITY_PROFILES.length} cidades`,
                 icon: <Compass className="w-3.5 h-3.5 shrink-0" />,
@@ -1550,25 +1604,32 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
         </div>
       )}
 
-      {/* ABA 2: RANKING DAS 16 CIDADES */}
+      {/* ABA 2: COMPARATIVO LADO A LADO (ATÉ 3 CIDADES) */}
+      {analysisTab === 'lado_a_lado' && (
+        <ChileMultiCityComparePanel
+          selectedCityIds={trioCityIds}
+          simulatorInput={sharedMultiCityInput}
+          primaryCityId={cityId}
+          displayCurrency={displayCurrency}
+          onChangeSelectedCityIds={setTrioCityIds}
+          onSetPrimaryCity={(id) => {
+            setCityId(id);
+            setCategoryOverridesClp({});
+            setActivePresetId(null);
+            setAnalysisTab('distribuicao');
+          }}
+        />
+      )}
+
+      {/* ABA 3: RANKING DAS CIDADES */}
       {analysisTab === 'ranking' && (
         <ChileCostRankingPanel
           simulatorInput={{
             cityId,
-            housingProfile,
-            lifestyleTier,
-            healthPlan,
-            mobilityMode,
-            educationTier,
-            seasonMode,
-            withoutLocalGuarantor,
-            adults,
-            dependentsCount,
-            exchangeRateBrlClp,
-            ufRateClp,
-            monthlyIncomeBrl: parsedMonthlyIncomeBrl,
+            ...sharedMultiCityInput,
           }}
           compareCityId={compareEnabled ? compareCityId : undefined}
+          trioCityIds={trioCityIds}
           displayCurrency={displayCurrency}
           onSelectPrimary={(id) => {
             setCityId(id);
@@ -1580,6 +1641,9 @@ export const ChileCostOfLivingSimulator: React.FC<ChileCostOfLivingSimulatorProp
             setCompareEnabled(true);
             setCompareCityId(id);
             setAnalysisTab('distribuicao');
+          }}
+          onToggleTrioCity={(id) => {
+            setTrioCityIds((prev) => toggleComparisonCity(prev, id));
           }}
         />
       )}

@@ -31,17 +31,21 @@ import {
 interface ChileCostRankingPanelProps {
   simulatorInput: Omit<CostSimulatorInput, 'compareCityId'>;
   compareCityId?: ChileCityId;
+  trioCityIds?: ChileCityId[];
   displayCurrency: CostDisplayCurrency;
   onSelectPrimary: (id: ChileCityId) => void;
   onSelectCompare: (id: ChileCityId) => void;
+  onToggleTrioCity?: (id: ChileCityId) => void;
 }
 
 export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
   simulatorInput,
   compareCityId,
+  trioCityIds = [],
   displayCurrency,
   onSelectPrimary,
   onSelectCompare,
+  onToggleTrioCity,
 }) => {
   const [zoneFilter, setZoneFilter] = useState<ChileMacroZone | 'todas'>('todas');
 
@@ -304,6 +308,32 @@ export const ChileCostRankingPanel: React.FC<ChileCostRankingPanelProps> = ({
                         >
                           Comparar
                         </button>
+                        {onToggleTrioCity && (() => {
+                          const inTrio = trioCityIds.includes(item.city.id);
+                          const trioFull = trioCityIds.length >= 3;
+                          const onlyOneLeft = trioCityIds.length <= 1;
+                          return (
+                            <button
+                              type="button"
+                              disabled={(!inTrio && trioFull) || (inTrio && onlyOneLeft)}
+                              onClick={() => onToggleTrioCity(item.city.id)}
+                              title={
+                                inTrio
+                                  ? 'Remover do comparativo lado a lado'
+                                  : trioFull
+                                    ? 'Limite de 3 cidades atingido'
+                                    : 'Adicionar ao comparativo lado a lado (até 3 cidades)'
+                              }
+                              className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                                inTrio
+                                  ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                                  : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[#0F3D91] dark:text-[#60A5FA] hover:bg-[#EFF6FF] dark:hover:bg-[#192842]'
+                              }`}
+                            >
+                              {inTrio ? 'No trio' : '+ Trio'}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </td>
                   </tr>
