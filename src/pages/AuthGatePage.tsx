@@ -19,7 +19,9 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
+import { getPortalAuthCopy } from '../utils/portalI18n';
 import {
   evaluatePasswordStrength,
   validateClientLoginInput,
@@ -75,6 +77,8 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
     refreshClientPortalAccess,
   } = useApp();
   const { isDark } = useTheme();
+  const { locale } = useLanguage();
+  const pa = getPortalAuthCopy(locale);
   const [signingIn, setSigningIn] = useState(false);
   const [staffEmailOpen, setStaffEmailOpen] = useState(false);
   const [staffResetMode, setStaffResetMode] = useState(false);
@@ -500,42 +504,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
 
   // Tela de entrada não autenticada: composição executiva em 2 colunas sem "ilha vazia"
   if (!userProfile) {
-    const capabilities =
-      mode === 'equipe'
-        ? [
-            {
-              num: '01',
-              title: 'Fluxo operacional em 6 etapas',
-              desc: 'Da triagem inicial de leads à revisão documental, protocolos SERMIG e entregas pós-chegada.',
-            },
-            {
-              num: '02',
-              title: 'Parecer assistido & base normativa',
-              desc: 'Controle centralizado da Ley Nº 21.325, Decreto Nº 177/2022 e alertas de vencimento.',
-            },
-            {
-              num: '03',
-              title: 'Gestão do Portal do Cliente',
-              desc: 'Liberação auditada de acesso completo, contratos, faturas e comunicação direta.',
-            },
-          ]
-        : [
-            {
-              num: '01',
-              title: 'Linha do tempo em 15 etapas',
-              desc: 'Acompanhe cada marco da sua residência — da preparação no Brasil à Cédula chilena.',
-            },
-            {
-              num: '02',
-              title: 'Cofre documental & câmera segura',
-              desc: 'Envie documentos de identificação e certidões direto pelo celular com validação da equipe.',
-            },
-            {
-              num: '03',
-              title: 'Dossiê Executivo PDF & parecer técnico',
-              desc: 'Consulte seu diagnóstico de 7 pilares, alertas de prazos e orientações do consultor.',
-            },
-          ];
+    const capabilities = mode === 'equipe' ? pa.staffCapabilities : pa.clientCapabilities;
 
     return (
       <div className="py-12 lg:py-20 bg-[#F7F8FA] dark:bg-[#070B12]">
@@ -563,15 +532,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                   )}
                   <div className="space-y-2.5 pt-2">
                     <p className="text-xs font-semibold tracking-[0.06em] text-[#C9A86A]">
-                      {mode === 'equipe' ? 'Ambiente Interno Corporativo' : 'Ambiente Seguro · LGPD'}
+                      {mode === 'equipe' ? pa.staffKicker : pa.clientKicker}
                     </p>
                     <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight text-balance">
-                      {mode === 'equipe' ? 'Painel da Equipe de Consultoria' : 'Portal do Cliente'}
+                      {mode === 'equipe' ? pa.staffTitle : pa.clientTitle}
                     </h1>
                     <p className="text-sm text-slate-300 leading-relaxed">
-                      {mode === 'equipe'
-                        ? 'Acesso exclusivo para consultores e administradores autorizados da D&M Integra Chile.'
-                        : 'Acompanhe exclusivamente sua assessoria de imigração (Visto SERMIG e RUT), envie documentos e acesse indicações curadas de parceiros de confiança.'}
+                      {mode === 'equipe' ? pa.staffSubtitle : pa.clientSubtitle}
                     </p>
                   </div>
                 </div>
@@ -599,17 +566,17 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                       <div className="space-y-2">
                         <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#E5C77B] flex items-center gap-1.5">
                           <MailCheck className="w-4 h-4 shrink-0" />
-                          Confirmação de E-mail Obrigatória
+                          {pa.verifyCardKicker}
                         </p>
                         <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white">
-                          Confirme seu e-mail para liberar seu acesso
+                          {pa.verifyCardTitle}
                         </h2>
                         <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                          Enviamos um link de confirmação para{' '}
+                          {pa.verifyEmailDescPrefix}
                           <strong className="text-[#0B1628] dark:text-white">
                             {pendingVerificationEmail || emailInput}
                           </strong>
-                          . Abra seu e-mail (verifique também a caixa de spam), clique no link de validação e depois confirme abaixo.
+                          {pa.verifyCardBodyAfter}
                         </p>
                       </div>
 
@@ -640,7 +607,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                           className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          {verifyBusy ? 'Verificando confirmação...' : 'Já confirmei meu e-mail — entrar agora'}
+                          {verifyBusy ? pa.verifyCardChecking : pa.verifyCardConfirmBtn}
                         </button>
 
                         <button
@@ -652,13 +619,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                         >
                           <Mail className="w-3.5 h-3.5" />
                           {resendCooldownSec > 0
-                            ? `Reenviar e-mail em ${resendCooldownSec}s`
-                            : 'Reenviar e-mail de confirmação'}
+                            ? `${pa.verifyCardResendPrefix}${resendCooldownSec}s`
+                            : pa.verifyCardResendBtn}
                         </button>
                       </div>
 
                       <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-[#4B5563] dark:text-slate-400">Cadastrou o e-mail errado?</span>
+                        <span className="text-[#4B5563] dark:text-slate-400">{pa.verifyCardWrongEmail}</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -668,7 +635,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                           }}
                           className="font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                         >
-                          Sair e usar outro e-mail
+                          {pa.verifyCardSignOutOther}
                         </button>
                       </div>
                     </div>
@@ -676,15 +643,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                     <>
                       <div className="space-y-1.5">
                         <p className="text-xs font-semibold tracking-[0.06em] text-[#0F3D91] dark:text-[#60A5FA]">
-                          {mode === 'equipe' ? 'Acesso Restrito' : 'Autenticação do Titular'}
+                          {mode === 'equipe' ? pa.rightStaffKicker : pa.rightClientKicker}
                         </p>
                         <h2 className="font-display text-2xl font-bold tracking-tight text-[#0B1628] dark:text-white">
-                          {mode === 'equipe' ? 'Entrar com conta corporativa' : 'Acesse seu processo'}
+                          {mode === 'equipe' ? pa.rightStaffTitle : pa.rightClientTitle}
                         </h2>
                         <p className="text-sm text-[#4B5563] dark:text-slate-300 leading-relaxed">
-                          {mode === 'equipe'
-                            ? 'Entre com a conta Google corporativa previamente habilitada pela administração.'
-                            : 'Entre em 1 clique com Google ou faça seu cadastro com e-mail e senha para usar o Portal do Cliente.'}
+                          {mode === 'equipe' ? pa.rightStaffSubtitle : pa.rightClientSubtitle}
                         </p>
                       </div>
 
@@ -716,7 +681,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                         className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg text-sm font-semibold text-white dark:text-[#0B1628] bg-[#0B1628] hover:bg-[#16233B] dark:bg-white dark:hover:bg-slate-200 disabled:opacity-50 transition-colors"
                       >
                         <LogIn className="w-4 h-4" />
-                        {signingIn ? 'Conectando...' : 'Continuar com Google'}
+                        {signingIn ? pa.googleConnecting : pa.googleContinue}
                       </button>
 
                       {mode === 'equipe' && !isEmbeddedIframe && (
@@ -728,7 +693,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                           className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] hover:bg-slate-50 dark:hover:bg-[#1A2842] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50 transition-colors"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
-                          Pop-up bloqueado? Entrar por redirecionamento Google
+                          {pa.googleRedirectFallback}
                         </button>
                       )}
 
@@ -778,9 +743,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                             }}
                             className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                           >
-                            {staffEmailOpen
-                              ? 'Ocultar entrada com e-mail e senha'
-                              : 'Entrar com e-mail e senha corporativo'}
+                            {staffEmailOpen ? pa.staffToggleHide : pa.staffToggleShow}
                           </button>
 
                           {staffEmailOpen && !staffResetMode && (
@@ -795,7 +758,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="staff-login-email"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  E-mail corporativo
+                                  {pa.staffEmailLabel}
                                 </label>
                                 <input
                                   id="staff-login-email"
@@ -816,7 +779,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     htmlFor="staff-login-password"
                                     className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                   >
-                                    Senha
+                                    {pa.passwordLabel}
                                   </label>
                                   <button
                                     type="button"
@@ -827,7 +790,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     }}
                                     className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                                   >
-                                    Esqueci minha senha
+                                    {pa.forgotPasswordBtn}
                                   </button>
                                 </div>
                                 <div className="relative">
@@ -839,13 +802,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     autoComplete="current-password"
                                     value={passwordInput}
                                     onChange={(e) => setPasswordInput(e.target.value)}
-                                    placeholder="Digite sua senha"
+                                    placeholder={pa.passwordPlaceholder}
                                     className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowPassword((prev) => !prev)}
-                                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                    aria-label={showPassword ? pa.hidePasswordAria : pa.showPasswordAria}
                                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                                   >
                                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -860,7 +823,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                               >
                                 <LogIn className="w-4 h-4" />
-                                {emailFormBusy ? 'Entrando...' : 'Entrar no Painel da Equipe'}
+                                {emailFormBusy ? pa.signingIn : pa.staffSignInBtn}
                               </button>
                             </form>
                           )}
@@ -876,7 +839,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="staff-reset-email"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  E-mail da conta corporativa
+                                  {pa.staffResetEmailLabel}
                                 </label>
                                 <input
                                   id="staff-reset-email"
@@ -895,14 +858,14 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                               >
                                 <KeyRound className="w-4 h-4" />
-                                {emailFormBusy ? 'Enviando link...' : 'Enviar link de redefinição'}
+                                {emailFormBusy ? pa.resetSending : pa.staffResetSendBtn}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setStaffResetMode(false)}
                                 className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                               >
-                                Voltar para login com senha
+                                {pa.staffBackToLoginBtn}
                               </button>
                             </form>
                           )}
@@ -914,7 +877,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                           <div className="relative flex items-center">
                             <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E2E47]" />
                             <span className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B] dark:text-slate-400">
-                              Não usa Google? Use e-mail e senha
+                              {pa.orEmailDivider}
                             </span>
                             <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E2E47]" />
                           </div>
@@ -922,7 +885,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                           {/* Alternância entre Criar cadastro e Entrar com e-mail */}
                           <div
                             role="tablist"
-                            aria-label="Acesso por e-mail e senha"
+                            aria-label={pa.emailTabsAria}
                             className="grid grid-cols-2 border-b border-[#E5E7EB] dark:border-[#1E2E47]"
                           >
                             <button
@@ -938,7 +901,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                               }`}
                             >
                               <UserPlus className="w-3.5 h-3.5" />
-                              Criar cadastro
+                              {pa.tabSignup}
                             </button>
                             <button
                               type="button"
@@ -953,7 +916,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                               }`}
                             >
                               <Mail className="w-3.5 h-3.5" />
-                              Já tenho cadastro
+                              {pa.tabLogin}
                             </button>
                           </div>
 
@@ -969,7 +932,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="portal-signup-nome"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  Nome completo *
+                                  {pa.fullNameLabel}
                                 </label>
                                 <input
                                   id="portal-signup-nome"
@@ -979,7 +942,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   autoComplete="name"
                                   value={signupNome}
                                   onChange={(e) => setSignupNome(e.target.value)}
-                                  placeholder="Ex.: Mariana Oliveira"
+                                  placeholder={pa.fullNamePlaceholder}
                                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                 />
                               </div>
@@ -989,7 +952,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="portal-signup-email"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  E-mail *
+                                  {pa.emailLabel}
                                 </label>
                                 <input
                                   id="portal-signup-email"
@@ -999,11 +962,11 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   autoComplete="email"
                                   value={emailInput}
                                   onChange={(e) => setEmailInput(e.target.value)}
-                                  placeholder="voce@email.com"
+                                  placeholder={pa.emailPlaceholder}
                                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                 />
                                 <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                                  Aceita qualquer e-mail (Outlook, Hotmail, iCloud, Yahoo ou corporativo). Acesso imediato ao cadastrar — não depende de e-mail de confirmação.
+                                  {pa.emailHint}
                                 </p>
                               </div>
 
@@ -1013,7 +976,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     htmlFor="portal-signup-password"
                                     className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                   >
-                                    Criar senha *
+                                    {pa.createPasswordLabel}
                                   </label>
                                   <div className="relative">
                                     <input
@@ -1024,13 +987,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                       autoComplete="new-password"
                                       value={passwordInput}
                                       onChange={(e) => setPasswordInput(e.target.value)}
-                                      placeholder="Mín. 6 caracteres"
+                                      placeholder={pa.createPasswordPlaceholder}
                                       className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                     />
                                     <button
                                       type="button"
                                       onClick={() => setShowPassword((prev) => !prev)}
-                                      aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                      aria-label={showPassword ? pa.hidePasswordAria : pa.showPasswordAria}
                                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                                     >
                                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1043,7 +1006,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     htmlFor="portal-signup-confirm"
                                     className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                   >
-                                    Confirmar senha *
+                                    {pa.confirmPasswordLabel}
                                   </label>
                                   <input
                                     id="portal-signup-confirm"
@@ -1053,7 +1016,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     autoComplete="new-password"
                                     value={confirmPasswordInput}
                                     onChange={(e) => setConfirmPasswordInput(e.target.value)}
-                                    placeholder="Repita a senha"
+                                    placeholder={pa.confirmPasswordPlaceholder}
                                     className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                   />
                                 </div>
@@ -1078,7 +1041,8 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     ))}
                                   </div>
                                   <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                                    Força da senha: <span className="font-medium text-[#0B1628] dark:text-slate-200">{passwordStrength.label}</span>
+                                    {pa.passwordStrengthLabel}{' '}
+                                    <span className="font-medium text-[#0B1628] dark:text-slate-200">{passwordStrength.label}</span>
                                   </p>
                                 </div>
                               )}
@@ -1092,7 +1056,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   className="mt-0.5 rounded accent-[#0F3D91] dark:accent-[#E5C77B]"
                                 />
                                 <span className="leading-relaxed">
-                                  Concordo com o tratamento seguro dos meus dados conforme a LGPD para acesso ao Portal do Cliente.
+                                  {pa.lgpdCheckboxText}
                                 </span>
                               </label>
 
@@ -1103,7 +1067,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                               >
                                 <UserPlus className="w-4 h-4" />
-                                {emailFormBusy ? 'Criando sua conta...' : 'Criar conta no Portal do Cliente'}
+                                {emailFormBusy ? pa.creatingAccount : pa.createAccountBtn}
                               </button>
                             </form>
                           )}
@@ -1120,7 +1084,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="portal-login-email"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  E-mail cadastrado
+                                  {pa.registeredEmailLabel}
                                 </label>
                                 <input
                                   id="portal-login-email"
@@ -1130,7 +1094,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   autoComplete="email"
                                   value={emailInput}
                                   onChange={(e) => setEmailInput(e.target.value)}
-                                  placeholder="voce@email.com"
+                                  placeholder={pa.emailPlaceholder}
                                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                 />
                               </div>
@@ -1141,7 +1105,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     htmlFor="portal-login-password"
                                     className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                   >
-                                    Senha
+                                    {pa.passwordLabel}
                                   </label>
                                   <button
                                     type="button"
@@ -1149,7 +1113,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     onClick={() => switchClientAuthTab('reset')}
                                     className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                                   >
-                                    Esqueci minha senha
+                                    {pa.forgotPasswordBtn}
                                   </button>
                                 </div>
                                 <div className="relative">
@@ -1161,13 +1125,13 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                     autoComplete="current-password"
                                     value={passwordInput}
                                     onChange={(e) => setPasswordInput(e.target.value)}
-                                    placeholder="Digite sua senha"
+                                    placeholder={pa.passwordPlaceholder}
                                     className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowPassword((prev) => !prev)}
-                                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                                    aria-label={showPassword ? pa.hidePasswordAria : pa.showPasswordAria}
                                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                                   >
                                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1182,7 +1146,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                               >
                                 <LogIn className="w-4 h-4" />
-                                {emailFormBusy ? 'Entrando...' : 'Entrar com e-mail e senha'}
+                                {emailFormBusy ? pa.signingIn : pa.signInEmailBtn}
                               </button>
                             </form>
                           )}
@@ -1199,7 +1163,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   htmlFor="portal-reset-email"
                                   className="block text-xs font-semibold text-[#0B1628] dark:text-slate-200"
                                 >
-                                  E-mail da sua conta
+                                  {pa.resetEmailLabel}
                                 </label>
                                 <input
                                   id="portal-reset-email"
@@ -1209,11 +1173,11 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                   autoComplete="email"
                                   value={emailInput}
                                   onChange={(e) => setEmailInput(e.target.value)}
-                                  placeholder="voce@email.com"
+                                  placeholder={pa.emailPlaceholder}
                                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#131D30] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91] dark:focus:ring-[#E5C77B]"
                                 />
                                 <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                                  Enviaremos um link seguro para você criar uma nova senha.
+                                  {pa.resetHint}
                                 </p>
                               </div>
 
@@ -1224,7 +1188,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692] disabled:opacity-50 transition-colors"
                               >
                                 <KeyRound className="w-4 h-4" />
-                                {emailFormBusy ? 'Enviando link...' : 'Enviar link de recuperação'}
+                                {emailFormBusy ? pa.resetSending : pa.resetSendBtn}
                               </button>
 
                               <button
@@ -1232,7 +1196,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                                 onClick={() => switchClientAuthTab('login')}
                                 className="w-full text-center text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                               >
-                                Voltar para entrar com e-mail e senha
+                                {pa.backToEmailLoginBtn}
                               </button>
                             </form>
                           )}
@@ -1241,33 +1205,31 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
 
                       <p className="text-xs text-[#6B7280] dark:text-slate-400 flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
-                        {mode === 'equipe'
-                          ? 'Sessão protegida via Firebase Authentication (Google OAuth).'
-                          : 'Sessão criptografada via Firebase Authentication com validação de e-mail.'}
+                        {mode === 'equipe' ? pa.sessionEncryptedStaff : pa.sessionEncryptedClient}
                       </p>
 
                       <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3 text-xs">
                         {mode === 'cliente' ? (
                           <>
-                            <span className="text-[#4B5563] dark:text-slate-400">Ainda não fez sua avaliação inicial?</span>
+                            <span className="text-[#4B5563] dark:text-slate-400">{pa.footerNoDiagPrompt}</span>
                             <button
                               type="button"
                               onClick={() => onNavigate('/diagnostico')}
                               className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                             >
-                              Fazer Diagnóstico Gratuito
+                              {pa.footerFreeDiagCta}
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           </>
                         ) : (
                           <>
-                            <span className="text-[#4B5563] dark:text-slate-400">É cliente da consultoria?</span>
+                            <span className="text-[#4B5563] dark:text-slate-400">{pa.footerIsClientPrompt}</span>
                             <button
                               type="button"
                               onClick={() => onNavigate('/acompanhar')}
                               className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline underline-offset-4"
                             >
-                              Ir para Portal do Cliente
+                              {pa.goToPortalBtn}
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           </>
@@ -1310,7 +1272,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
           )}
 
           <h1 className="font-display text-2xl font-bold text-[#090F1A] dark:text-white">
-            {mode === 'equipe' ? 'Área da Equipe — Acesso Restrito' : 'Portal do Cliente'}
+            {mode === 'equipe' ? pa.postAuthStaffHeading : pa.clientTitle}
           </h1>
 
           {accessResolution?.kind === 'inactive' || userProfile.status === 'inativo' ? (
@@ -1318,11 +1280,11 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
               <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-[#C82333] dark:text-red-200 text-sm flex items-start gap-2.5 text-left">
                 <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Acesso desativado</p>
+                  <p className="font-semibold">{pa.accessDeactivatedTitle}</p>
                   <p className="text-xs mt-1">
                     {accessResolution?.kind === 'inactive'
                       ? accessResolution.reason
-                      : `Sua conta (${userProfile.email}) está inativa no momento. Entre em contato com nossa equipe.`}
+                      : pa.inactiveFallbackReason}
                   </p>
                 </div>
               </div>
@@ -1331,7 +1293,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                 onClick={logout}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D]"
               >
-                Sair desta conta
+                {pa.signOutAccountBtn}
               </button>
             </div>
           ) : mode === 'equipe' ? (
@@ -1341,9 +1303,9 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                 <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-950 dark:text-emerald-100 text-sm flex items-start gap-2.5 text-left">
                   <CheckCircle2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold">Acesso de equipe validado</p>
+                    <p className="font-semibold">{pa.staffAccessValidated}</p>
                     <p className="text-xs mt-1 leading-relaxed">
-                      Conectado como <strong>{userProfile.email}</strong> ({userProfile.role}). Redirecionando para o Painel da Equipe...
+                      <strong>{userProfile.email}</strong> ({userProfile.role})
                     </p>
                   </div>
                 </div>
@@ -1353,7 +1315,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                     onClick={() => onNavigate('/painel')}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-[#070E1C] bg-[#E5C77B] hover:bg-[#F0D692]"
                   >
-                    Abrir Painel da Equipe
+                    {pa.staffOpenPanelBtn}
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <button
@@ -1362,7 +1324,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
                     disabled={signingIn}
                     className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#243E5C] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#11263D] disabled:opacity-50"
                   >
-                    Trocar conta Google
+                    {pa.staffSwitchGoogleBtn}
                   </button>
                 </div>
               </div>
@@ -1436,7 +1398,7 @@ export const AuthGatePage: React.FC<AuthGatePageProps> = ({ mode, onNavigate }) 
           ) : checkingAccess ? (
             <div className="py-6 text-sm text-slate-600 dark:text-slate-300 flex items-center justify-center gap-2">
               <RefreshCw className="w-4 h-4 animate-spin" />
-              Verificando liberação do seu Portal do Cliente...
+              {pa.staffCheckingAccess}
             </div>
           ) : accessResolution?.kind === 'free_diagnostic_only' ? (
             <div className="space-y-5">

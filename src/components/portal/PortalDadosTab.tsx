@@ -9,6 +9,7 @@ import {
   Shield,
   Trash2,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   Case,
   CaseDocument,
@@ -18,6 +19,7 @@ import type {
   UserProfile,
 } from '../../types/domain';
 import { formatDateTimeBR } from '../../utils/formatters';
+import { getPortalTabsCopy } from '../../utils/portalTabsI18n';
 import { DependentManagerSection } from '../shared/DependentManagerSection';
 import { ClientBasicProfileForm } from './ClientBasicProfileForm';
 import { ClientTestimonialOptInCard } from './ClientTestimonialOptInCard';
@@ -81,6 +83,8 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
   onTestNotification,
   onLgpdRequest,
 }) => {
+  const { locale } = useLanguage();
+  const t = getPortalTabsCopy(locale).dados;
   return (
     <div className="space-y-5">
       <ClientBasicProfileForm
@@ -94,7 +98,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
       />
 
       <section
-        aria-label="Preferências de notificações push do processo"
+        aria-label={t.pushSectionAria}
         className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4 no-print"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -105,17 +109,17 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
               <Bell className="w-5 h-5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />
             )}
             <div>
-              <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Notificações do Processo</h3>
+              <h3 className="text-base font-bold text-[#070E1C] dark:text-white">{t.pushHeading}</h3>
               <p className="text-xs text-[#475569] dark:text-slate-400">
                 {!pushSupport.supported
-                  ? 'Alertas disponíveis somente dentro do portal neste dispositivo.'
+                  ? t.pushUnsupported
                   : pushSupport.permission === 'denied'
-                    ? 'Notificações bloqueadas nas permissões do navegador.'
+                    ? t.pushDenied
                     : pushActive
                       ? pushMode === 'fcm'
-                        ? 'Alertas instantâneos (Push) ativos neste dispositivo.'
-                        : 'Alertas do navegador ativos.'
-                      : 'Ative alertas para ser avisado assim que um documento for conferido.'}
+                        ? t.pushFcmActive
+                        : t.pushBrowserActive
+                      : t.pushDefaultHint}
               </p>
             </div>
           </div>
@@ -128,7 +132,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0B2E6E] dark:bg-[#3B82F6] text-xs font-semibold text-white whitespace-nowrap disabled:opacity-50"
               >
                 <BellRing className="w-3.5 h-3.5" />
-                {pushBusy ? 'Ativando...' : 'Ativar alertas'}
+                {pushBusy ? t.enablingBtn : t.enableBtn}
               </button>
             )}
             {pushSupport.supported && pushSupport.permission !== 'denied' && pushActive && (
@@ -139,7 +143,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#475569] dark:text-slate-300 disabled:opacity-50"
               >
                 <BellOff className="w-3.5 h-3.5" />
-                Desativar
+                {t.disableBtn}
               </button>
             )}
             <button
@@ -147,7 +151,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
               onClick={onTogglePushSettingsOpen}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100"
             >
-              {pushSettingsOpen ? 'Ocultar categorias' : 'Escolher categorias'}
+              {pushSettingsOpen ? t.hideCategories : t.chooseCategories}
               {pushSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
@@ -160,18 +164,18 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
                 [
                   {
                     key: 'statusProcesso' as const,
-                    label: 'Etapas e status SERMIG',
-                    desc: 'Mudanças de fase, prazos e pareceres',
+                    label: t.catStatusLabel,
+                    desc: t.catStatusDesc,
                   },
                   {
                     key: 'documentos' as const,
-                    label: 'Documentos e checklist',
-                    desc: 'Aprovações, pendências e solicitações',
+                    label: t.catDocsLabel,
+                    desc: t.catDocsDesc,
                   },
                   {
                     key: 'mensagensEquipe' as const,
-                    label: 'Mensagens da equipe',
-                    desc: 'Respostas do consultor no chat',
+                    label: t.catMsgsLabel,
+                    desc: t.catMsgsDesc,
                   },
                 ] as const
               ).map((cat) => {
@@ -218,7 +222,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs font-semibold text-[#0B1628] dark:text-slate-100 disabled:opacity-50"
               >
                 <Bell className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA]" />
-                {testNotifBusy ? 'Enviando...' : 'Testar alerta neste navegador'}
+                {testNotifBusy ? t.sendingTest : t.testBtn}
               </button>
             )}
           </div>
@@ -227,7 +231,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
 
       {resolvedClient?.id && (
         <section
-          aria-label="Dependentes familiares e regras documentais"
+          aria-label={t.dependentsSectionAria}
           className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6"
         >
           <DependentManagerSection
@@ -254,11 +258,13 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
       <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <Shield className="w-5 h-5 text-[#9A7B3E] dark:text-[#C9A86A]" />
-          <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Privacidade e Direitos LGPD (Lei nº 13.709/2018)</h3>
+          <h3 className="text-base font-bold text-[#070E1C] dark:text-white">{t.lgpdHeading}</h3>
         </div>
         <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
-          Consentimento registrado na versão {client?.lgpdVersao || empresa.termoLgpdVersao}
-          {client?.lgpdAceitoEm ? ` em ${formatDateTimeBR(client.lgpdAceitoEm)}` : ''}.
+          {t.lgpdConsentText(
+            client?.lgpdVersao || empresa.termoLgpdVersao,
+            client?.lgpdAceitoEm ? formatDateTimeBR(client.lgpdAceitoEm) : undefined,
+          )}
         </p>
         <div className="flex flex-wrap gap-3">
           <button
@@ -267,7 +273,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
           >
             <Download className="w-3.5 h-3.5" />
-            Solicitar exportação de dados
+            {t.exportBtn}
           </button>
           <button
             type="button"
@@ -275,7 +281,7 @@ export const PortalDadosTab: React.FC<PortalDadosTabProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-200 dark:border-red-900/50 text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Solicitar exclusão de dados
+            {t.deleteBtn}
           </button>
         </div>
       </div>

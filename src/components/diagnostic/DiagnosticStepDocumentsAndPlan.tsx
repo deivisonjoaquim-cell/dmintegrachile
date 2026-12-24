@@ -1,23 +1,26 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Pencil, Search } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DiagnosticAnswers, ExtraDocumentCategory } from '../../types/domain';
 import {
   DOCUMENT_LEGALIZATION_CATALOG,
-  EXTRA_DOCUMENT_CATEGORY_LABELS,
   evaluateDocumentLegalizationPlan,
   getSuggestedExtraDocumentIds,
 } from '../../utils/documentLegalizationCatalog';
 import { isMercosulEligibleNationality } from '../../utils/diagnosticEngine';
 import { buildDiagnosticPreSubmitSummary } from '../../utils/diagnosticWorkflowHelpers';
+import {
+  localizeDocMetaLabel,
+  localizeDocSubcategoryLabel,
+  localizeLocationLabel,
+} from '../../utils/diagnosticoI18n';
+import { getDiagnosticStepsCopy } from '../../utils/diagnosticoStepsI18n';
 
-const TIMELINE_OPTIONS: ReadonlyArray<{
-  value: DiagnosticAnswers['prazoPretendido'];
-  label: string;
-}> = [
-  { value: 'Imediato (até 30 dias)', label: 'Até 30 dias' },
-  { value: '1 a 3 meses', label: '1 a 3 meses' },
-  { value: '3 a 6 meses', label: '3 a 6 meses' },
-  { value: 'Mais de 6 meses', label: '+6 meses' },
+const TIMELINE_VALUES: ReadonlyArray<DiagnosticAnswers['prazoPretendido']> = [
+  'Imediato (até 30 dias)',
+  '1 a 3 meses',
+  '3 a 6 meses',
+  'Mais de 6 meses',
 ];
 
 const EXTRA_CATEGORIES_ORDER: ExtraDocumentCategory[] = [
@@ -61,6 +64,9 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
   onJumpToStep,
   onOpenLgpdModal,
 }) => {
+  const { locale } = useLanguage();
+  const stepsCopy = getDiagnosticStepsCopy(locale);
+  const t = stepsCopy.step4;
   const selectedExtraIds = answers.documentosComplementares || [];
   const [extraDocsOpen, setExtraDocsOpen] = useState<boolean>(
     selectedExtraIds.length > 0 || Boolean(answers.outrosDocumentosDescricao?.trim()),
@@ -86,33 +92,33 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
     <div className="space-y-5">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-[#0B1628] dark:text-white">
-          4. Documentos e geração do seu plano
+          {t.heading}
         </h2>
         <p className="text-xs text-[#64748B] dark:text-slate-400">
-          Marque o que você já tem pronto para calcularmos a ordem ideal de emissão e liberar seu Plano Migratório.
+          {t.subtitle}
         </p>
       </div>
 
       {/* Prazo pretendido (4 botões segmentados) */}
       <div className="space-y-2">
         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Quando pretende iniciar o protocolo?
+          {t.timelineLabel}
         </label>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {TIMELINE_OPTIONS.map((opt) => {
-            const active = answers.prazoPretendido === opt.value;
+          {TIMELINE_VALUES.map((val) => {
+            const active = answers.prazoPretendido === val;
             return (
               <button
-                key={opt.value}
+                key={val}
                 type="button"
-                onClick={() => updateAnswers({ prazoPretendido: opt.value })}
+                onClick={() => updateAnswers({ prazoPretendido: val })}
                 className={`px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white border-[#0B1628] dark:border-[#3B82F6]'
                     : 'bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 border-[#D1D5DB] dark:border-[#24324A] hover:border-[#0F3D91] dark:hover:border-[#60A5FA]'
                 }`}
               >
-                {opt.label}
+                {t.timelines[val] || val}
               </button>
             );
           })}
@@ -123,10 +129,10 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
       <div className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-            Documentos que você já tem em mãos ({dynamicDocs.subcategoriaLabel})
+            {t.checklistHeading(localizeDocSubcategoryLabel(dynamicDocs.subcategoriaLabel, locale))}
           </p>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {answers.documentosJaPossui.length}/{dynamicDocs.options.length} marcados
+            {t.checkedCount(answers.documentosJaPossui.length, dynamicDocs.options.length)}
           </span>
         </div>
         <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl bg-[#F7F8FA]/60 dark:bg-[#0B1220]">
@@ -150,7 +156,9 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-[#0B1628] dark:text-white">{docOpt.label}</span>
-                  <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">{docOpt.meta}</span>
+                  <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
+                    {localizeDocMetaLabel(docOpt.meta, locale)}
+                  </span>
                 </span>
               </label>
             );
@@ -174,12 +182,16 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
             )}
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                Vai levar diplomas, CNH, certificados ou outros documentos para validar? (opcional)
+                {t.extraDocsTitle}
               </p>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400">
                 {liveLegalPlan.totalDocumentos > 0
-                  ? `${liveLegalPlan.totalDocumentos} selecionado(s) · ${liveLegalPlan.totalApostilaObrigatoria} apostila(s) · ${liveLegalPlan.totalTraducaoObrigatoria} tradução(ões)`
-                  : 'Clique para verificar Apostila de Haia e Tradução Oficial de documentos extras.'}
+                  ? t.extraDocsSummary(
+                      liveLegalPlan.totalDocumentos,
+                      liveLegalPlan.totalApostilaObrigatoria,
+                      liveLegalPlan.totalTraducaoObrigatoria,
+                    )
+                  : t.extraDocsHint}
               </p>
             </div>
           </button>
@@ -193,14 +205,12 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
               updateAnswers({ documentosComplementares: merged });
               setExtraDocsOpen(true);
               setExtraDocFeedback(
-                addedCount > 0
-                  ? `${addedCount} documento(s) sugerido(s) para o seu perfil.`
-                  : 'Os documentos sugeridos para o seu perfil já estão selecionados.',
+                addedCount > 0 ? t.suggestAdded(addedCount) : t.suggestAlreadyDone,
               );
             }}
             className="px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-[11px] font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap shrink-0"
           >
-            Sugerir para meu perfil
+            {t.suggestBtn}
           </button>
         </div>
 
@@ -221,7 +231,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                       : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-300'
                   }`}
                 >
-                  Todas
+                  {t.allCategories}
                 </button>
                 {EXTRA_CATEGORIES_ORDER.map((catKey) => {
                   const catItems = DOCUMENT_LEGALIZATION_CATALOG.filter((d) => d.categoria === catKey);
@@ -238,7 +248,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                           : 'border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-slate-700 dark:text-slate-300'
                       }`}
                     >
-                      {EXTRA_DOCUMENT_CATEGORY_LABELS[catKey].split(' & ')[0]}
+                      {t.categoryShortLabels[catKey]}
                       {selectedInCat > 0 ? ` · ${selectedInCat}` : ''}
                     </button>
                   );
@@ -250,8 +260,8 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                   type="search"
                   value={extraDocSearch}
                   onChange={(e) => setExtraDocSearch(e.target.value)}
-                  placeholder="Buscar diploma, CNH..."
-                  aria-label="Buscar documento extra"
+                  placeholder={t.searchPlaceholder}
+                  aria-label={t.searchAria}
                   className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0D1422] text-xs text-[#0B1628] dark:text-white"
                 />
               </div>
@@ -272,7 +282,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                 return (
                   <div key={catKey} className="space-y-1.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      {EXTRA_DOCUMENT_CATEGORY_LABELS[catKey]}
+                      {t.categoryFullLabels[catKey]}
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {docsInCat.map((item) => {
@@ -320,14 +330,14 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
               type="text"
               value={answers.outrosDocumentosDescricao || ''}
               onChange={(e) => updateAnswers({ outrosDocumentosDescricao: e.target.value })}
-              placeholder="Outro documento específico? Separe por vírgula (ex.: Diploma Mestrado, Certidão Divórcio)"
+              placeholder={t.otherDocPlaceholder}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
             />
 
             {liveLegalPlan.totalDocumentos > 0 && (
               <div className="rounded-lg border border-[#DDD6C7] dark:border-[#24324A] bg-white dark:bg-[#0D1422] p-3 space-y-1.5 text-xs">
                 <p className="font-semibold text-[#0B1628] dark:text-white tabular-nums">
-                  Resumo legalização: {liveLegalPlan.totalApostilaObrigatoria} apostila(s) · {liveLegalPlan.totalTraducaoObrigatoria} tradução(ões) obrigatória(s)
+                  {t.legalizationSummary(liveLegalPlan.totalApostilaObrigatoria, liveLegalPlan.totalTraducaoObrigatoria)}
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                   {liveLegalPlan.resumoLegalTraducao}
@@ -344,7 +354,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
         className="p-3.5 rounded-xl border border-[#CBD5E1] dark:border-[#24324A] bg-white dark:bg-[#0D1422] space-y-2"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-[#0B1628] dark:text-white">Resumo do seu perfil</p>
+          <p className="text-xs font-bold text-[#0B1628] dark:text-white">{t.profileSummaryTitle}</p>
           <div className="flex items-center gap-2 text-[11px]">
             <button
               type="button"
@@ -352,7 +362,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
               className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
             >
               <Pencil className="w-3 h-3" />
-              Situação/Objetivo
+              {t.editSituationObjective}
             </button>
             <span className="text-slate-300 dark:text-slate-600">·</span>
             <button
@@ -361,18 +371,23 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
               className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline"
             >
               <Pencil className="w-3 h-3" />
-              Família/Histórico
+              {t.editFamilyHistory}
             </button>
           </div>
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-          <strong className="text-[#0B1628] dark:text-white">{preSubmitSummary.localizacaoLabel}</strong>
+          <strong className="text-[#0B1628] dark:text-white">
+            {localizeLocationLabel(answers.localizacao || preSubmitSummary.localizacaoLabel, locale)}
+          </strong>
           {' · '}
-          <strong className="text-[#0B1628] dark:text-white">{preSubmitSummary.objetivoLabel}</strong>
+          <strong className="text-[#0B1628] dark:text-white">
+            {(answers.objetivo && stepsCopy.step2.objectives[answers.objetivo]?.title) ||
+              preSubmitSummary.objetivoLabel}
+          </strong>
           {' · '}
           {preSubmitSummary.dependentsCount > 0
-            ? `${preSubmitSummary.dependentsCount} dependente(s)${preSubmitSummary.minorsCount > 0 ? ` (${preSubmitSummary.minorsCount} menor)` : ''}`
-            : 'Individual'}
+            ? t.dependentsSummary(preSubmitSummary.dependentsCount, preSubmitSummary.minorsCount)
+            : t.individualSummary}
         </p>
 
         {preSubmitSummary.alertas.length > 0 && (
@@ -395,7 +410,7 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                       onClick={() => onJumpToStep(targetStep)}
                       className="font-semibold underline whitespace-nowrap shrink-0"
                     >
-                      Revisar
+                      {t.reviewBtn}
                     </button>
                   )}
                 </div>
@@ -415,14 +430,15 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
           className="mt-0.5 rounded border-slate-300 dark:border-slate-600"
         />
         <span>
-          Concordo com o tratamento dos meus dados exclusivamente para pré-análise migratória e contato da consultoria, nos termos da{' '}
-          <strong className="text-[#0B1628] dark:text-white">LGPD (Lei nº 13.709/2018)</strong> e do{' '}
+          {t.lgpdPrefix}
+          <strong className="text-[#0B1628] dark:text-white">{t.lgpdLawName}</strong>
+          {t.lgpdAnd}
           <button
             type="button"
             onClick={onOpenLgpdModal}
             className="font-semibold underline text-[#0F3D91] dark:text-[#60A5FA]"
           >
-            Termo LGPD (v{termoLgpdVersao})
+            {t.lgpdTermLink(termoLgpdVersao)}
           </button>
           . *
         </span>

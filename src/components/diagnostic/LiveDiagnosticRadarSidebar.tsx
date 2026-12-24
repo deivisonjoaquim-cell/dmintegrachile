@@ -19,6 +19,16 @@ import { getStepLiveRecommendation, type LiveSermigPreview } from '../../utils/s
 import { getJurisdictionTextClass } from '../../utils/legalJurisdiction';
 import type { LiveDiagnosticIntelligence } from '../../utils/smartDiagnosticInterpreter';
 import { buildPlainLegalRulesForProfile } from '../../utils/diagnosticLegalGuide';
+import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  getDiagnosticWizardCopy,
+  localizeLocationLabel,
+  localizeRouteAdvantageTag,
+  localizeSermigRouteName,
+  localizeSituacaoResidencia,
+  localizeVerdictLabel,
+  translateAxisLabel,
+} from '../../utils/diagnosticoI18n';
 import { LiveViabilityGauge } from './DiagnosticRadarChart';
 
 interface StepItem {
@@ -53,6 +63,8 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
   onOpenLaw,
   onJumpToStep,
 }) => {
+  const { locale } = useLanguage();
+  const dx = getDiagnosticWizardCopy(locale);
   const plainLegalRules = buildPlainLegalRulesForProfile(answers, liveResult);
   const stepRelevantRules = plainLegalRules
     .filter((r) => r.stepRelevance.includes(step as 1 | 2 | 3 | 4))
@@ -77,21 +89,21 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
     totalSteps === 4 && step === 2
       ? {
           ...rawStepRecommendation,
-          acaoPratica: 'Avance para a etapa 3 para informar acompanhantes, família no Chile e histórico.',
+          acaoPratica: dx.radarStep2Action,
         }
       : totalSteps === 4 && step === 3
         ? {
             ...rawStepRecommendation,
-            acaoPratica: 'Avance para a etapa 4 para marcar seus documentos e gerar seu Plano de Mudança.',
+            acaoPratica: dx.radarStep3Action,
           }
         : rawStepRecommendation;
 
   const protocolRuleText =
     answers.localizacao === 'No Chile como turista'
-      ? 'Pela Ley Nº 21.325, a troca de turista para residência dentro do Chile sofre restrição legal, salvo exceções como reunificação familiar formalizada.'
+      ? dx.radarProtocolTourist
       : answers.localizacao === 'No Chile com residência'
-        ? 'Residentes vigentes podem protocolar prorrogação, mudança de subcategoria ou Residência Definitiva dentro do Chile (janela legal de 90 a 10 dias antes do vencimento).'
-        : 'Protocolo digital realizado pelo portal oficial SERMIG ainda fora do Chile, com aprovação prévia ao embarque.';
+        ? dx.radarProtocolResident
+        : dx.radarProtocolAbroad;
 
   const impact = intelligence?.impactBanner || null;
   const routeRace = intelligence?.routeRace || [];
@@ -108,10 +120,10 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
             <div>
               <p className="text-xs font-semibold text-[#C9A86A] flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
-                Radar de Viabilidade ao vivo
+                {dx.radarTitle}
               </p>
               <p className="text-xs text-slate-300 mt-1">
-                Recalculado em tempo real pela base SERMIG
+                {dx.radarSubtitle}
               </p>
             </div>
             <span className="font-mono text-[11px] font-bold text-slate-300 tabular-nums shrink-0">
@@ -156,25 +168,31 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
 
             <div className="min-w-0 flex-1 space-y-1.5">
               <p className="text-[11px] font-medium text-slate-400">
-                Tendência atual SERMIG
+                {dx.radarTrendLabel}
               </p>
               {livePreview.subcategoriaLider ? (
                 <>
                   <p data-testid="live-radar-route" className="text-sm font-bold text-white leading-snug">
-                    {livePreview.subcategoriaLider.nomePortugues}
+                    {localizeSermigRouteName(
+                      livePreview.subcategoriaLider.codigo,
+                      livePreview.subcategoriaLider.nomePortugues,
+                      locale,
+                    )}
                   </p>
-                  <p className="text-[11px] text-slate-300 italic leading-snug line-clamp-2">
-                    {livePreview.subcategoriaLider.nomeEspanhol}
-                  </p>
+                  {locale !== 'es-CL' && (
+                    <p className="text-[11px] text-slate-300 italic leading-snug line-clamp-2">
+                      {livePreview.subcategoriaLider.nomeEspanhol}
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Avance nas etapas para identificar sua rota principal.
+                  {dx.radarAdvanceHint}
                 </p>
               )}
               {livePreview.situacaoResidenciaAtual && (
                 <p className="text-[11px] font-semibold text-[#C9A86A] pt-0.5">
-                  {livePreview.situacaoResidenciaAtual}
+                  {localizeSituacaoResidencia(livePreview.situacaoResidenciaAtual, locale)}
                 </p>
               )}
             </div>
@@ -184,7 +202,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
           {routeRace.length > 1 && (
             <div data-testid="live-route-race" className="pt-3.5 border-t border-white/10 space-y-2.5">
               <p className="text-[11px] font-medium text-slate-300">
-                Disputa ao vivo · Top {routeRace.length} rotas SERMIG
+                {dx.radarRaceHeader(routeRace.length)}
               </p>
               <div className="space-y-2">
                 {routeRace.map((item) => (
@@ -194,10 +212,10 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                         className={`truncate ${
                           item.isLeader ? 'font-semibold text-white' : 'text-slate-300'
                         }`}
-                        title={item.nomePortugues}
+                        title={localizeSermigRouteName(item.codigo, item.nomePortugues, locale)}
                       >
-                        <span className="font-mono text-[#C9A86A] mr-1">Cód.{item.codigo}</span>
-                        {item.nomePortugues}
+                        <span className="font-mono text-[#C9A86A] mr-1">{dx.radarCodePrefix}{item.codigo}</span>
+                        {localizeSermigRouteName(item.codigo, item.nomePortugues, locale)}
                       </span>
                       <span className="font-mono font-semibold text-slate-200 tabular-nums shrink-0">
                         {item.compatibilityPct}%
@@ -214,7 +232,9 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                         transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                       />
                     </div>
-                    <p className="text-[10px] text-slate-400">{item.highlightTag}</p>
+                    <p className="text-[10px] text-slate-400">
+                      {localizeRouteAdvantageTag(item.highlightTag, locale)}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -226,10 +246,12 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
             <div className="pt-3.5 border-t border-white/10 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-medium text-slate-300">
-                  7 pilares do Radar em tempo real
+                  {dx.radarPillarsHeader}
                 </p>
                 <span className="font-mono text-[10px] text-[#60A5FA] tabular-nums">
-                  {liveResult.viabilidade?.veredito || 'Em cálculo'}
+                  {liveResult.viabilidade?.veredito
+                    ? localizeVerdictLabel(liveResult.viabilidade.veredito, locale)
+                    : dx.radarCalculating}
                 </span>
               </div>
               <div className="space-y-2">
@@ -241,7 +263,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                     <div key={dim.nome} className="space-y-1">
                       <div className="flex items-baseline justify-between gap-2 text-[11px]">
                         <span className="text-slate-200 truncate" title={dim.observacao}>
-                          {dim.nome}
+                          {translateAxisLabel(dim.nome, locale)}
                         </span>
                         <span className="font-mono font-semibold text-white tabular-nums shrink-0">
                           {dim.pontos}/{dim.maximo}
@@ -271,7 +293,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-semibold text-[#C9A86A] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  Maior alavanca do seu índice
+                  {dx.radarOptimizerHeader}
                 </p>
                 <span className="font-mono text-[11px] font-bold text-emerald-300 tabular-nums">
                   +{optimizer.potentialBoostPts} pts
@@ -285,7 +307,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                   onClick={() => onJumpToStep(optimizer.targetStep)}
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#60A5FA] hover:text-white transition-colors pt-0.5"
                 >
-                  Revisar na Etapa 0{optimizer.targetStep}
+                  {dx.radarReviewStep(optimizer.targetStep)}
                   <ArrowUpRight className="w-3 h-3" />
                 </button>
               )}
@@ -298,8 +320,8 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
               <AlertTriangle className="w-4 h-4 text-[#C9A86A] shrink-0 mt-0.5" />
               <span>
                 {contradictionsCount === 1
-                  ? '1 inconsistência detectada — use a correção em 1 clique no formulário.'
-                  : `${contradictionsCount} inconsistências detectadas — revise os alertas no formulário.`}
+                  ? dx.radarSingleInconsistency
+                  : dx.radarMultiInconsistency(contradictionsCount)}
               </span>
             </div>
           ) : livePreview.alertaPrincipal ? (
@@ -310,7 +332,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
           ) : (
             <div className="p-3 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-xs text-emerald-100 flex items-start gap-2 leading-relaxed">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span>Sem contradições normativas detectadas até o momento.</span>
+              <span>{dx.radarNoContradictions}</span>
             </div>
           )}
 
@@ -322,7 +344,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold text-[#C9A86A] flex items-center gap-1.5">
                 <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Leis aplicadas ao seu perfil
+                {dx.radarAppliedLawsHeader}
               </p>
               {onOpenLaw && (
                 <button
@@ -330,7 +352,7 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                   onClick={onOpenLaw}
                   className="text-[11px] font-semibold text-sky-300 hover:text-white hover:underline whitespace-nowrap"
                 >
-                  Base Legal →
+                  {dx.legalBaseBtn} →
                 </button>
               )}
             </div>
@@ -356,17 +378,19 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                 <div className="rounded-lg bg-white/[0.05] border border-white/10 p-2.5">
                   <p className="text-[10px] text-slate-400 flex items-center gap-1">
                     <FileCheck2 className="w-3 h-3 text-[#60A5FA]" />
-                    Obrigatórios
+                    {dx.radarAdminRequired}
                   </p>
                   <p className="font-mono text-sm font-bold text-white tabular-nums mt-0.5">
-                    {livePreview.requisitosObrigatoriosCount} itens
+                    {dx.radarAdminItems(livePreview.requisitosObrigatoriosCount)}
                   </p>
                 </div>
                 <div className="rounded-lg bg-white/[0.05] border border-white/10 p-2.5">
-                  <p className="text-[10px] text-slate-400">Validade 60 dias</p>
+                  <p className="text-[10px] text-slate-400">{dx.radarAdminValidity}</p>
                   <p className="font-mono text-sm font-bold text-white tabular-nums mt-0.5">
                     {livePreview.requisitosPrazoCurtoCount}{' '}
-                    {livePreview.requisitosPrazoCurtoCount === 1 ? 'certidão' : 'certidões'}
+                    {livePreview.requisitosPrazoCurtoCount === 1
+                      ? dx.radarAdminCertSingular
+                      : dx.radarAdminCertPlural}
                   </p>
                 </div>
               </div>
@@ -387,12 +411,12 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
           }`}
         >
           <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-            Orientação da etapa 0{step}
+            {dx.radarStepGuidance(step)}
           </p>
           <p className="text-xs font-bold text-[#0B1628] dark:text-white leading-snug">{stepRecommendation.titulo}</p>
           <p className="text-[11px] text-[#475569] dark:text-slate-300 leading-relaxed">{stepRecommendation.orientacao}</p>
           <p className="text-[11px] font-medium text-[#0B1628] dark:text-slate-100 pt-1 border-t border-black/5 dark:border-white/10">
-            <strong>Ação prática:</strong> {stepRecommendation.acaoPratica}
+            <strong>{dx.radarPracticalAction}</strong> {stepRecommendation.acaoPratica}
           </p>
         </div>
 
@@ -401,17 +425,17 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
           <div className="rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#111A2C] p-3.5 space-y-2">
             <p className="text-xs font-semibold text-[#0B1628] dark:text-white flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-[#C9A86A] shrink-0" />
-              Previsão de Cronograma SERMIG
+              {dx.radarTimelineHeader}
             </p>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div>
-                <span className="text-[#64748B] dark:text-slate-400 block">Preparo documental</span>
+                <span className="text-[#64748B] dark:text-slate-400 block">{dx.radarDocPrep}</span>
                 <span className="font-mono font-semibold text-[#0B1628] dark:text-white tabular-nums">
                   {timeline.docPrep}
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] dark:text-slate-400 block">Análise SERMIG</span>
+                <span className="text-[#64748B] dark:text-slate-400 block">{dx.radarSermigWait}</span>
                 <span className="font-mono font-semibold text-[#0B1628] dark:text-white tabular-nums">
                   {timeline.sermigWait}
                 </span>
@@ -426,14 +450,14 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA] flex items-center gap-1.5">
             <Scale className="w-3.5 h-3.5 shrink-0" />
-            Jurisdição SERMIG · {answers.localizacao}
+            {dx.radarJurisdictionHeader} · {localizeLocationLabel(answers.localizacao, locale)}
           </p>
           <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">{protocolRuleText}</p>
         </div>
 
         <div className="pt-3.5 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-1.5">
           <p className="text-xs font-semibold text-[#0B1628] dark:text-white mb-2">
-            Progresso das {totalSteps} etapas
+            {dx.radarProgressHeader(totalSteps)}
           </p>
           {steps.map((item) => {
             const done = item.num < step;
@@ -462,19 +486,23 @@ export const LiveDiagnosticRadarSidebar: React.FC<LiveDiagnosticRadarSidebarProp
                   <span className="truncate">{item.title}</span>
                 </span>
                 {done && <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />}
-                {active && <span className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA]">Atual</span>}
+                {active && <span className="text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA]">{dx.radarCurrentTag}</span>}
               </button>
             );
           })}
         </div>
 
         <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] text-[11px] text-[#64748B] dark:text-slate-400 leading-relaxed">
-          Ao concluir a etapa {totalSteps}, você libera imediatamente o <strong className="text-[#0B1628] dark:text-white">Gráfico Radar</strong>, o{' '}
-          <strong className="text-[#0B1628] dark:text-white">Simulador &ldquo;E se...&rdquo;</strong> e o{' '}
-          <strong className="text-[#0B1628] dark:text-white">Dossiê PDF de 2 páginas</strong>.
+          {dx.radarFooterIntro(totalSteps)}
+          <strong className="text-[#0B1628] dark:text-white">{dx.radarFooterChart}</strong>
+          {dx.radarFooterAnd}
+          <strong className="text-[#0B1628] dark:text-white">{dx.radarFooterSim}</strong>
+          {dx.radarFooterAnd}
+          <strong className="text-[#0B1628] dark:text-white">{dx.radarFooterPdf}</strong>
+          {dx.radarFooterEnd}
           {isAdmin && (
             <span className={`block mt-1 ${getJurisdictionTextClass('Brasil')}`}>
-              Proteção de dados conforme LGPD (Lei nº 13.709/2018).
+              {dx.radarLgpdNote}
             </span>
           )}
         </div>

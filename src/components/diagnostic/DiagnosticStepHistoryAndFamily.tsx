@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { SafeDateInput } from '../shared/SafeDateInput';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DiagnosticAnswers, DiagnosticFamilyMemberInput, RiskFieldKey } from '../../types/domain';
 import {
   buildDependentDocumentPlan,
@@ -14,42 +15,15 @@ import {
   syncFamilyMembersOnCountChange,
   syncFamilyMembersOnToggle,
 } from '../../utils/diagnosticWorkflowHelpers';
+import { getDiagnosticStepsCopy } from '../../utils/diagnosticoStepsI18n';
 
-const SENSITIVE_RISK_ITEMS: ReadonlyArray<{
-  key: RiskFieldKey;
-  label: string;
-  hint: string;
-}> = [
-  {
-    key: 'overstay',
-    label: 'Já excedeu o prazo de permanência regular (Overstay) no Chile?',
-    hint: 'Permanecer além dos 90 dias de turismo ou após visto vencido.',
-  },
-  {
-    key: 'ordenAbandono',
-    label: 'Já recebeu Orden de Abandono ou notificação de saída?',
-    hint: 'Resolução administrativa da Ley Nº 21.325 determinando saída.',
-  },
-  {
-    key: 'rejeicaoAnterior',
-    label: 'Teve algum pedido de visto ou residência rejeitado pelo SERMIG?',
-    hint: 'Ajuda a revisar o motivo anterior e evitar nova negativa.',
-  },
-  {
-    key: 'antecedentesCriminais',
-    label: 'Possui alguma anotação em certidão de antecedentes criminais?',
-    hint: 'O SERMIG exige certidão da Polícia Federal apostilada.',
-  },
-  {
-    key: 'ingressoPassoNaoHabilitado',
-    label: 'Já entrou no Chile por passo fronteiriço não habilitado (sem registro PDI)?',
-    hint: 'Art. 32 nº 3 / Ley Nº 21.655 — exige avaliação jurídica individual.',
-  },
-  {
-    key: 'expulsaoProibicaoIngresso',
-    label: 'Possui decreto de expulsão ou proibição vigente de ingresso no Chile?',
-    hint: 'Arts. 32, 127 e 136 da Ley Nº 21.325.',
-  },
+const SENSITIVE_RISK_KEYS: ReadonlyArray<RiskFieldKey> = [
+  'overstay',
+  'ordenAbandono',
+  'rejeicaoAnterior',
+  'antecedentesCriminais',
+  'ingressoPassoNaoHabilitado',
+  'expulsaoProibicaoIngresso',
 ];
 
 interface DiagnosticStepHistoryAndFamilyProps {
@@ -63,11 +37,16 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
   updateAnswers,
   setSensitiveChoice,
 }) => {
+  const { locale } = useLanguage();
+  const stepsCopy = getDiagnosticStepsCopy(locale);
+  const t = stepsCopy.step3;
+  const tc = stepsCopy.common;
+
   const hasAnyRiskOrConsultor =
-    SENSITIVE_RISK_ITEMS.some((item) => answers[item.key] === true) ||
+    SENSITIVE_RISK_KEYS.some((key) => answers[key] === true) ||
     (answers.riscoConsultaConsultor || []).length > 0;
   const allRisksExplicitlyClean =
-    SENSITIVE_RISK_ITEMS.every((item) => answers[item.key] === false) &&
+    SENSITIVE_RISK_KEYS.every((key) => answers[key] === false) &&
     (answers.riscoConsultaConsultor || []).length === 0;
 
   const [showDetailedHistory, setShowDetailedHistory] = useState<boolean>(hasAnyRiskOrConsultor);
@@ -99,10 +78,10 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
     <div className="space-y-6">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-[#0B1628] dark:text-white">
-          3. Família e histórico migratório
+          {t.heading}
         </h2>
         <p className="text-xs text-[#64748B] dark:text-slate-400">
-          Reunimos aqui quem vai com você, eventuais familiares já no Chile e uma checagem rápida do seu histórico (LGPD).
+          {t.subtitle}
         </p>
       </div>
 
@@ -113,16 +92,16 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#0B1628] dark:text-white">
-                Vai se mudar acompanhado(a) de cônjuge ou filhos?
+                {t.movingWithFamilyTitle}
               </p>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                Calcula isenção de taxa SERMIG (&lt;18 anos) e lista documental individual.
+                {t.movingWithFamilySubtitle}
               </p>
             </div>
             <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] p-0.5 shrink-0 self-start">
               {[
-                { label: 'Não, vou só', val: false },
-                { label: 'Sim, com família', val: true },
+                { label: t.goingSolo, val: false },
+                { label: t.withFamily, val: true },
               ].map((opt) => {
                 const active = Boolean(answers.familiaAcompanhante) === opt.val;
                 return (
@@ -148,7 +127,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-comp-fam">
-                    Composição do grupo
+                    {t.groupCompositionLabel}
                   </label>
                   <select
                     id="diag-comp-fam"
@@ -160,13 +139,13 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-sm bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                   >
-                    <option value="casal">Casal (Titular + Cônjuge)</option>
-                    <option value="familia_com_filhos">Família com filhos / dependentes</option>
+                    <option value="casal">{t.compCouple}</option>
+                    <option value="familia_com_filhos">{t.compFamilyWithKids}</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-deps">
-                    Quantidade de dependentes
+                    {t.dependentsCountLabel}
                   </label>
                   <input
                     id="diag-deps"
@@ -185,7 +164,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    Dependentes (informe nome e nascimento para regras exatas)
+                    {t.dependentsListHeader}
                   </p>
                   <button
                     type="button"
@@ -193,7 +172,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E47] whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Adicionar
+                    {t.addBtn}
                   </button>
                 </div>
 
@@ -237,26 +216,26 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                         <input
                           value={p.nome}
                           onChange={(e) => updateFamilyMember(idx, { nome: e.target.value })}
-                          placeholder="Nome do familiar"
-                          aria-label={`Nome do familiar ${idx + 1}`}
+                          placeholder={t.memberNamePlaceholder}
+                          aria-label={t.memberNameAria(idx)}
                           className="sm:col-span-5 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
                         />
                         <select
                           value={p.parentesco || 'Cônjuge'}
                           onChange={(e) => updateFamilyMember(idx, { parentesco: e.target.value })}
-                          aria-label={`Parentesco do familiar ${idx + 1}`}
+                          aria-label={t.memberRelAria(idx)}
                           className="sm:col-span-3 px-2.5 py-1.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100"
                         >
-                          <option value="Cônjuge">Cônjuge</option>
-                          <option value="Companheiro(a)">Companheiro(a)</option>
-                          <option value="Filho(a)">Filho(a)</option>
-                          <option value="Enteado(a)">Enteado(a)</option>
-                          <option value="Pai/Mãe">Pai/Mãe</option>
-                          <option value="Outro">Outro</option>
+                          <option value="Cônjuge">{t.relationships['Cônjuge']}</option>
+                          <option value="Companheiro(a)">{t.relationships['Companheiro(a)']}</option>
+                          <option value="Filho(a)">{t.relationships['Filho(a)']}</option>
+                          <option value="Enteado(a)">{t.relationships['Enteado(a)']}</option>
+                          <option value="Pai/Mãe">{t.relationships['Pai/Mãe']}</option>
+                          <option value="Outro">{t.relationships.Outro}</option>
                         </select>
                         <div className="sm:col-span-3">
                           <SafeDateInput
-                            aria-label={`Data de nascimento do familiar ${idx + 1}`}
+                            aria-label={t.memberDobAria(idx)}
                             value={p.dataNascimento || ''}
                             onChange={(val) => {
                               const nextAge = calculateDependentAge({ dataNascimento: val });
@@ -272,7 +251,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                           <button
                             type="button"
                             onClick={() => updateAnswers(removeFamilyMemberSafe(answers, idx))}
-                            aria-label="Remover familiar"
+                            aria-label={t.removeMemberAria}
                             className="p-1.5 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -293,15 +272,15 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                 })
                               }
                             />
-                            Brasileiro(a)
+                            {t.brazilianCheckbox}
                           </label>
                           {!p.nacionalidadeBrasileira && (
                             <input
                               type="text"
                               value={p.nacionalidade || ''}
                               onChange={(e) => updateFamilyMember(idx, { nacionalidade: e.target.value })}
-                              placeholder="Qual nacionalidade?"
-                              aria-label={`Nacionalidade do familiar ${idx + 1}`}
+                              placeholder={t.whichNatPlaceholder}
+                              aria-label={t.memberNatAria(idx)}
                               className="w-32 px-2 py-0.5 rounded border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 text-[11px]"
                             />
                           )}
@@ -312,7 +291,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                 checked={Boolean(p.estudante)}
                                 onChange={(e) => updateFamilyMember(idx, { estudante: e.target.checked })}
                               />
-                              Estudante (18–24)
+                              {t.studentToggle}
                             </label>
                           )}
                           {showDisabilityToggle && (
@@ -322,7 +301,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                 checked={Boolean(p.possuiDeficiencia)}
                                 onChange={(e) => updateFamilyMember(idx, { possuiDeficiencia: e.target.checked })}
                               />
-                              PcD (Art. 74)
+                              {t.disabilityToggle}
                             </label>
                           )}
                           {showMinorToggle && (
@@ -338,7 +317,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                     })
                                   }
                                 />
-                                Viaja com ambos os pais
+                                {t.bothParentsToggle}
                               </label>
                               {p.viajaComAmbosOsPais === false && (
                                 <label className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
@@ -347,7 +326,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                     checked={Boolean(p.possuiGuardaUnica)}
                                     onChange={(e) => updateFamilyMember(idx, { possuiGuardaUnica: e.target.checked })}
                                   />
-                                  Guarda unilateral
+                                  {t.soleCustodyToggle}
                                 </label>
                               )}
                             </>
@@ -361,13 +340,13 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                                 : 'text-slate-500 dark:text-slate-400'
                             }
                           >
-                            {depAge !== null ? `${depAge} anos · ` : ''}
+                            {depAge !== null ? t.ageYearsSuffix(depAge) : ''}
                             {depProfile.bracket === 'menor_18'
-                              ? 'Isento taxa SERMIG + PF'
+                              ? t.exemptFees
                               : depProfile.bracket === 'adulto_com_deficiencia'
-                                ? 'Elegível sem limite de idade'
+                                ? t.eligibleNoAgeLimit
                                 : !depProfile.elegivelComoDependente
-                                  ? 'Recomendado protocolo próprio'
+                                  ? t.recommendOwnFiling
                                   : depProfile.bracketLabel}
                           </span>
                         )}
@@ -385,16 +364,16 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-[#0B1628] dark:text-white">
-                Já tem cônjuge, união civil, filho(a) chileno(a) ou pais morando no Chile?
+                {t.familyInChileTitle}
               </p>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                Pode habilitar Reunificação Familiar (inclusive pedido de dentro do Chile).
+                {t.familyInChileSubtitle}
               </p>
             </div>
             <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] p-0.5 shrink-0 self-start">
               {[
-                { label: 'Não', val: false },
-                { label: 'Sim', val: true },
+                { label: tc.no, val: false },
+                { label: tc.yes, val: true },
               ].map((opt) => {
                 const active = Boolean(answers.vinculoFamiliarChile) === opt.val;
                 return (
@@ -419,7 +398,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
             <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-vinc-tipo">
-                  Tipo de vínculo
+                  {t.tieTypeLabel}
                 </label>
                 <select
                   id="diag-vinc-tipo"
@@ -429,15 +408,15 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                   }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="Cônjuge/União Civil">Cônjuge / União Civil</option>
-                  <option value="Filho(a) chileno(a)">Filho(a) chileno(a)</option>
-                  <option value="Pais/Dependente">Pais / Dependente direto</option>
-                  <option value="Outro">Outro</option>
+                  <option value="Cônjuge/União Civil">{t.tieTypes['Cônjuge/União Civil']}</option>
+                  <option value="Filho(a) chileno(a)">{t.tieTypes['Filho(a) chileno(a)']}</option>
+                  <option value="Pais/Dependente">{t.tieTypes['Pais/Dependente']}</option>
+                  <option value="Outro">{t.tieTypes.Outro}</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-fam-status">
-                  Status no Chile
+                  {t.relativeStatusLabel}
                 </label>
                 <select
                   id="diag-fam-status"
@@ -449,15 +428,15 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                   }
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Selecione...</option>
-                  <option value="chileno">Cidadão chileno</option>
-                  <option value="residente_definitivo">Residente Definitivo</option>
-                  <option value="residente_temporal">Residente Temporal</option>
+                  <option value="">{tc.selectPlaceholder}</option>
+                  <option value="chileno">{t.statusChilean}</option>
+                  <option value="residente_definitivo">{t.statusPr}</option>
+                  <option value="residente_temporal">{t.statusTemp}</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-vinc-form">
-                  Vínculo formalizado?
+                  {t.formalizedTieLabel}
                 </label>
                 <select
                   id="diag-vinc-form"
@@ -465,8 +444,8 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                   onChange={(e) => updateAnswers({ vinculoFormalizado: e.target.value === 'sim' })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="sim">Sim (casamento / AUC / certidão)</option>
-                  <option value="nao">Ainda não formalizado</option>
+                  <option value="sim">{t.formalizedYes}</option>
+                  <option value="nao">{t.formalizedNo}</option>
                 </select>
               </div>
             </div>
@@ -480,10 +459,10 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
           <Lock className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA] shrink-0 mt-0.5" />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#0B1628] dark:text-white">
-              Histórico migratório e antecedentes (sigilo LGPD)
+              {t.historyTitle}
             </p>
             <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-              Você já teve overstay, orden de abandono, visto rejeitado, entrada irregular, expulsão ou anotação criminal?
+              {t.historySubtitle}
             </p>
           </div>
         </div>
@@ -500,13 +479,13 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold">Tudo certo — nenhum imprevisto</span>
+              <span className="text-xs font-bold">{t.allCleanTitle}</span>
               {allRisksExplicitlyClean && !showDetailedHistory && (
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               )}
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-              Marca todas as 6 checagens de risco como &ldquo;Não&rdquo; em 1 clique.
+              {t.allCleanDesc}
             </p>
           </button>
 
@@ -521,7 +500,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold">Tenho um detalhe / revisar item a item</span>
+              <span className="text-xs font-bold">{t.detailsToggleTitle}</span>
               {showDetailedHistory ? (
                 <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
               ) : (
@@ -529,18 +508,19 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
               )}
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-              Responda cada ponto ou escolha &ldquo;Falar com consultor&rdquo;.
+              {t.detailsToggleDesc}
             </p>
           </button>
         </div>
 
         {showDetailedHistory && (
           <div className="rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
-            {SENSITIVE_RISK_ITEMS.map((item) => {
-              const isConsultor = (answers.riscoConsultaConsultor || []).includes(item.key);
-              const val = answers[item.key];
+            {SENSITIVE_RISK_KEYS.map((riskKey) => {
+              const item = t.riskItems[riskKey];
+              const isConsultor = (answers.riscoConsultaConsultor || []).includes(riskKey);
+              const val = answers[riskKey];
               return (
-                <div key={item.key} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div key={riskKey} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-[#0B1628] dark:text-white">{item.label}</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.hint}</p>
@@ -548,15 +528,15 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
                   <div className="inline-flex items-center gap-1 shrink-0">
                     {(
                       [
-                        { id: 'nao', label: 'Não', active: !isConsultor && val === false },
-                        { id: 'sim', label: 'Sim', active: !isConsultor && val === true },
-                        { id: 'consultor', label: 'Consultor', active: isConsultor },
+                        { id: 'nao', label: tc.no, active: !isConsultor && val === false },
+                        { id: 'sim', label: tc.yes, active: !isConsultor && val === true },
+                        { id: 'consultor', label: t.consultantChoice, active: isConsultor },
                       ] as const
                     ).map((btn) => (
                       <button
                         key={btn.id}
                         type="button"
-                        onClick={() => setSensitiveChoice(item.key, btn.id)}
+                        onClick={() => setSensitiveChoice(riskKey, btn.id)}
                         className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-colors ${
                           btn.active
                             ? 'bg-[#0B1628] dark:bg-[#3B82F6] text-white border-[#0B1628] dark:border-[#3B82F6]'
@@ -578,16 +558,16 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                Morou mais de 1 ano em outro país (além do Brasil) nos últimos 5 anos?
+                {t.otherCountryTitle}
               </p>
               <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                O SERMIG pode pedir antecedentes criminais desse país (D.S. Nº 177/2022).
+                {t.otherCountrySubtitle}
               </p>
             </div>
             <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] p-0.5 shrink-0 self-start">
               {[
-                { label: 'Não', val: false },
-                { label: 'Sim', val: true },
+                { label: tc.no, val: false },
+                { label: tc.yes, val: true },
               ].map((opt) => {
                 const active = answers.morouOutroPaisUltimos5Anos === opt.val;
                 return (
@@ -620,7 +600,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
               type="text"
               value={answers.outrosPaisesResidencia || ''}
               onChange={(e) => updateAnswers({ outrosPaisesResidencia: e.target.value })}
-              placeholder="Quais países? Ex.: Portugal, Estados Unidos, Argentina"
+              placeholder={t.otherCountryPlaceholder}
               className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-xs text-slate-900 dark:text-slate-100"
             />
           )}
@@ -630,7 +610,7 @@ export const DiagnosticStepHistoryAndFamily: React.FC<DiagnosticStepHistoryAndFa
       {allRisksExplicitlyClean && !showDetailedHistory && (
         <p className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
           <Check className="w-3.5 h-3.5 shrink-0" />
-          Histórico migratório regular confirmado. Você pode avançar para a etapa final.
+          {t.cleanConfirmed}
         </p>
       )}
     </div>

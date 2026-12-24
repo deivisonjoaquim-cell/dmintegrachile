@@ -12,9 +12,11 @@ import {
   Wallet,
 } from 'lucide-react';
 import { SafeDateInput } from '../shared/SafeDateInput';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DiagnosticAnswers, DiagnosticLocation, DiagnosticObjective } from '../../types/domain';
 import { calculateDependentAge } from '../../utils/dependentDocumentRules';
 import { isMercosulEligibleNationality } from '../../utils/diagnosticEngine';
+import { getDiagnosticStepsCopy } from '../../utils/diagnosticoStepsI18n';
 
 interface ResidentSubcatOption {
   codigo: string;
@@ -28,135 +30,45 @@ interface DiagnosticStepSituationAndObjectiveProps {
   updateAnswers: (patch: Partial<DiagnosticAnswers>) => void;
 }
 
-const LOCATION_OPTIONS: ReadonlyArray<{
-  value: DiagnosticLocation;
-  title: string;
-  subtitle: string;
-}> = [
-  {
-    value: 'No Brasil',
-    title: 'No Brasil',
-    subtitle: 'Planejando a mudança a partir do Brasil',
-  },
-  {
-    value: 'No Chile como turista',
-    title: 'No Chile (turista)',
-    subtitle: 'Em permanência transitória de até 90 dias',
-  },
-  {
-    value: 'No Chile com residência',
-    title: 'No Chile (residente)',
-    subtitle: 'Já possui residência vigente ou renovação',
-  },
-  {
-    value: 'Em outro país',
-    title: 'Em outro país',
-    subtitle: 'Reside atualmente fora do Brasil e do Chile',
-  },
+const LOCATION_VALUES: ReadonlyArray<DiagnosticLocation> = [
+  'No Brasil',
+  'No Chile como turista',
+  'No Chile com residência',
+  'Em outro país',
 ];
 
 const PRIMARY_OBJECTIVES: ReadonlyArray<{
   value: DiagnosticObjective;
-  title: string;
-  subtitle: string;
   icon: React.FC<{ className?: string }>;
 }> = [
-  {
-    value: 'explorar',
-    title: 'Morar e trabalhar livremente',
-    subtitle: 'Acordo Mercosul — sem oferta prévia',
-    icon: Compass,
-  },
-  {
-    value: 'trabalho_formal',
-    title: 'Trabalho com proposta',
-    subtitle: 'Contrato com empresa no Chile',
-    icon: Briefcase,
-  },
-  {
-    value: 'nomade_digital',
-    title: 'Trabalho remoto',
-    subtitle: 'Renda do Brasil ou exterior',
-    icon: Laptop,
-  },
-  {
-    value: 'empreender_investir',
-    title: 'Empreender ou investir',
-    subtitle: 'Abrir empresa ou aportar capital',
-    icon: Building2,
-  },
-  {
-    value: 'estudar',
-    title: 'Estudar no Chile',
-    subtitle: 'Graduação, pós ou intercâmbio',
-    icon: GraduationCap,
-  },
-  {
-    value: 'aposentado_renda',
-    title: 'Aposentadoria ou renda',
-    subtitle: 'INSS, aluguéis ou renda passiva',
-    icon: Wallet,
-  },
+  { value: 'explorar', icon: Compass },
+  { value: 'trabalho_formal', icon: Briefcase },
+  { value: 'nomade_digital', icon: Laptop },
+  { value: 'empreender_investir', icon: Building2 },
+  { value: 'estudar', icon: GraduationCap },
+  { value: 'aposentado_renda', icon: Wallet },
 ];
 
-const SECONDARY_OBJECTIVES: ReadonlyArray<{
-  value: DiagnosticObjective;
-  title: string;
-  subtitle: string;
-}> = [
-  {
-    value: 'servicos_90d',
-    title: 'Serviços / projeto (+90 dias)',
-    subtitle: 'Atividade profissional remunerada',
-  },
-  {
-    value: 'dependente_titular',
-    title: 'Acompanhar titular de visto',
-    subtitle: 'Cônjuge, filhos ou dependente',
-  },
-  {
-    value: 'ex_titular_definitiva',
-    title: 'Recuperar Definitiva (Cód. 12)',
-    subtitle: 'Já teve Residência Definitiva antes',
-  },
-  {
-    value: 'negocios_multipla_entrada',
-    title: 'Negócios múltipla entrada (Cód. 14)',
-    subtitle: 'Viagens executivas frequentes',
-  },
-  {
-    value: 'acordo_internacional',
-    title: 'Outro acordo internacional (Cód. 08)',
-    subtitle: 'Working Holiday / Aliança do Pacífico',
-  },
-  {
-    value: 'tratamento_medico',
-    title: 'Tratamento médico (Cód. 10)',
-    subtitle: 'Centro acreditado no Chile',
-  },
-  {
-    value: 'religioso',
-    title: 'Atividade religiosa (Cód. 09)',
-    subtitle: 'Entidade reconhecida no Chile',
-  },
-  {
-    value: 'temporada',
-    title: 'Trabalho sazonal (Cód. 04)',
-    subtitle: 'Contrato por temporada específica',
-  },
-  {
-    value: 'humanitario',
-    title: 'Razões humanitárias',
-    subtitle: 'Gestante, proteção ou refúgio',
-  },
+const SECONDARY_OBJECTIVE_VALUES: ReadonlyArray<DiagnosticObjective> = [
+  'servicos_90d',
+  'dependente_titular',
+  'ex_titular_definitiva',
+  'negocios_multipla_entrada',
+  'acordo_internacional',
+  'tratamento_medico',
+  'religioso',
+  'temporada',
+  'humanitario',
 ];
 
 const InlineYesNo: React.FC<{
   label: string;
   hint?: string;
+  yesLabel: string;
+  noLabel: string;
   value: boolean | null | undefined;
   onChange: (val: boolean) => void;
-}> = ({ label, hint, value, onChange }) => (
+}> = ({ label, hint, yesLabel, noLabel, value, onChange }) => (
   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-2.5 first:pt-0 last:pb-0">
     <div className="min-w-0">
       <p className="text-xs font-semibold text-[#0B1628] dark:text-white leading-snug">{label}</p>
@@ -164,8 +76,8 @@ const InlineYesNo: React.FC<{
     </div>
     <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0D1422] p-0.5 shrink-0 self-start sm:self-center">
       {[
-        { label: 'Sim', val: true },
-        { label: 'Não', val: false },
+        { label: yesLabel, val: true },
+        { label: noLabel, val: false },
       ].map((opt) => {
         const active = value === opt.val;
         return (
@@ -192,7 +104,13 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
   residentSubcatOptions,
   updateAnswers,
 }) => {
-  const isSecondaryObjective = SECONDARY_OBJECTIVES.some((o) => o.value === answers.objetivo);
+  const { locale } = useLanguage();
+  const stepsCopy = getDiagnosticStepsCopy(locale);
+  const t = stepsCopy.step2;
+  const tc = stepsCopy.common;
+
+  const isSecondaryObjective =
+    answers.objetivo !== '' && SECONDARY_OBJECTIVE_VALUES.includes(answers.objetivo);
   const [showMoreObjectives, setShowMoreObjectives] = useState<boolean>(isSecondaryObjective);
   const [showOptionalProfile, setShowOptionalProfile] = useState<boolean>(false);
 
@@ -224,32 +142,33 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
     <div className="space-y-6">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-[#0B1628] dark:text-white">
-          2. Situação atual e objetivo no Chile
+          {t.heading}
         </h2>
         <p className="text-xs text-[#64748B] dark:text-slate-400">
-          Indique onde você está hoje, o que busca no Chile e a situação do seu passaporte.
+          {t.subtitle}
         </p>
       </div>
 
       {/* 2.1 Localização atual */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-xs font-semibold text-[#0B1628] dark:text-white">Onde você está agora?</p>
+          <p className="text-xs font-semibold text-[#0B1628] dark:text-white">{t.locationLabel}</p>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Define se o protocolo pode ser feito dentro ou fora do Chile (Ley Nº 21.325)
+            {t.locationHint}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Localização atual">
-          {LOCATION_OPTIONS.map((opt) => {
-            const selected = answers.localizacao === opt.value;
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label={t.locationAria}>
+          {LOCATION_VALUES.map((val) => {
+            const opt = t.locations[val];
+            const selected = answers.localizacao === val;
             return (
               <button
-                key={opt.value}
+                key={val}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => updateAnswers({ localizacao: opt.value })}
+                onClick={() => updateAnswers({ localizacao: val })}
                 className={`p-3.5 rounded-xl border text-left transition-colors ${
                   selected
                     ? 'border-[#0B1628] dark:border-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
@@ -271,17 +190,17 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                Detalhes da residência vigente
+                {t.residentDetailsTitle}
               </p>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Janela legal de renovação / Definitiva: 90 a 10 dias (D.S. Nº 296/2022)
+                {t.residentDetailsWindow}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-subcat">
-                  Subcategoria atual
+                  {t.residentSubcatLabel}
                 </label>
                 <select
                   id="diag-res-subcat"
@@ -289,7 +208,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   onChange={(e) => updateAnswers({ residenteSubcategoriaAtual: e.target.value || undefined })}
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Selecione sua subcategoria...</option>
+                  <option value="">{t.residentSubcatPlaceholder}</option>
                   {residentSubcatOptions.map((opt) => (
                     <option key={opt.codigo} value={opt.codigo}>
                       {opt.label}
@@ -298,14 +217,14 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                 </select>
                 {selectedResidentSubcat && !selectedResidentSubcat.levaDefinitiva && (
                   <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
-                    Esta subcategoria não leva diretamente à Definitiva — avaliamos mudança dentro do Chile.
+                    {t.residentNoDefinitivaWarn}
                   </p>
                 )}
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-meses-res">
-                  Meses de residência vigente
+                  {t.residentMonthsLabel}
                 </label>
                 <input
                   id="diag-meses-res"
@@ -320,7 +239,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-venc-data">
-                  Data de vencimento (opcional)
+                  {t.residentExpiryDateLabel}
                 </label>
                 <SafeDateInput
                   id="diag-res-venc-data"
@@ -351,7 +270,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-vence">
-                  Prazo até o vencimento
+                  {t.residentTimeToExpiryLabel}
                 </label>
                 <select
                   id="diag-res-vence"
@@ -363,18 +282,18 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Selecione...</option>
-                  <option value="mais_90">Mais de 90 dias</option>
-                  <option value="entre_90_e_10">Entre 90 e 10 dias (janela legal aberta)</option>
-                  <option value="menos_10">Menos de 10 dias (urgente)</option>
-                  <option value="vencida">Já vencida</option>
+                  <option value="">{tc.selectPlaceholder}</option>
+                  <option value="mais_90">{t.residentExpiryMore90}</option>
+                  <option value="entre_90_e_10">{t.residentExpiry90to10}</option>
+                  <option value="menos_10">{t.residentExpiryLess10}</option>
+                  <option value="vencida">{t.residentExpiryExpired}</option>
                 </select>
               </div>
 
               {(answers.mesesResidenciaChile ?? 0) >= 12 && (
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-res-fora">
-                    Meses fora do Chile nos últimos 12 meses (Art. 79 Ley Nº 21.325)
+                    {t.residentMonthsOutLabel}
                   </label>
                   <input
                     id="diag-res-fora"
@@ -396,17 +315,17 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                Controle de permanência como turista (Art. 50 / Art. 107 Ley Nº 21.325)
+                {t.touristTitle}
               </p>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Prazo inicial de 90 dias (+90d via prorrogação)
+                {t.touristWindow}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-entrada-turista">
-                  Data de entrada (opcional)
+                  {t.touristEntryDateLabel}
                 </label>
                 <SafeDateInput
                   id="diag-entrada-turista"
@@ -437,7 +356,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-dias-turista">
-                  Tempo atual no Chile
+                  {t.touristTimeLabel}
                 </label>
                 <select
                   id="diag-dias-turista"
@@ -449,17 +368,17 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Selecione...</option>
-                  <option value="ate_74">Até 74 dias (regular)</option>
-                  <option value="entre_75_90">75 a 90 dias (janela de prorrogação)</option>
-                  <option value="entre_91_180">91 a 180 dias (exige prorrogação)</option>
-                  <option value="mais_180">Mais de 180 dias (irregularidade)</option>
+                  <option value="">{tc.selectPlaceholder}</option>
+                  <option value="ate_74">{t.touristUpTo74}</option>
+                  <option value="entre_75_90">{t.tourist75to90}</option>
+                  <option value="entre_91_180">{t.tourist91to180}</option>
+                  <option value="mais_180">{t.touristOver180}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-prorrog-tur">
-                  Já prorrogou (+90 dias)?
+                  {t.touristExtendedLabel}
                 </label>
                 <select
                   id="diag-prorrog-tur"
@@ -478,9 +397,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Selecione...</option>
-                  <option value="nao">Não prorroguei</option>
-                  <option value="sim">Sim, já prorroguei</option>
+                  <option value="">{tc.selectPlaceholder}</option>
+                  <option value="nao">{t.touristExtendedNo}</option>
+                  <option value="sim">{t.touristExtendedYes}</option>
                 </select>
               </div>
             </div>
@@ -492,21 +411,22 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
       <div className="space-y-2.5 pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-            Qual é o seu principal objetivo no Chile?
+            {t.objectiveLabel}
           </p>
           <button
             type="button"
             onClick={() => setShowMoreObjectives((v) => !v)}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap"
           >
-            {showMoreObjectives ? 'Ocultar opções específicas' : 'Outros objetivos específicos (9)'}
+            {showMoreObjectives ? t.hideMoreObjectives : t.showMoreObjectives}
             {showMoreObjectives ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" role="radiogroup" aria-label="Objetivo principal no Chile">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5" role="radiogroup" aria-label={t.objectiveAria}>
           {PRIMARY_OBJECTIVES.map((item) => {
             const Icon = item.icon;
+            const copy = t.objectives[item.value];
             const selected = answers.objetivo === item.value;
             return (
               <button
@@ -530,10 +450,10 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   {selected && <Check className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />}
                 </div>
                 <p className="text-xs font-semibold text-[#0B1628] dark:text-white mt-2 leading-snug">
-                  {item.title}
+                  {copy.title}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                  {item.subtitle}
+                  {copy.subtitle}
                 </p>
               </button>
             );
@@ -542,13 +462,14 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
 
         {showMoreObjectives && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            {SECONDARY_OBJECTIVES.map((item) => {
-              const selected = answers.objetivo === item.value;
+            {SECONDARY_OBJECTIVE_VALUES.map((val) => {
+              const copy = t.objectives[val];
+              const selected = answers.objetivo === val;
               return (
                 <button
-                  key={item.value}
+                  key={val}
                   type="button"
-                  onClick={() => updateAnswers({ objetivo: item.value })}
+                  onClick={() => updateAnswers({ objetivo: val })}
                   className={`px-3 py-2.5 rounded-lg border text-left transition-colors ${
                     selected
                       ? 'border-[#0B1628] dark:border-[#60A5FA] bg-[#F7F8FA] dark:bg-[#111C30]'
@@ -557,11 +478,11 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-xs font-semibold text-[#0B1628] dark:text-white leading-snug">
-                      {item.title}
+                      {copy.title}
                     </span>
                     {selected && <Check className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#60A5FA] shrink-0" />}
                   </div>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{item.subtitle}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{copy.subtitle}</p>
                 </button>
               );
             })}
@@ -572,14 +493,18 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {(answers.objetivo === 'trabalho_formal' || answers.objetivo === 'servicos_90d') && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
             <InlineYesNo
-              label="Já possui contrato assinado ou oferta formal de empresa no Chile?"
+              label={t.jobOfferLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiOfertaTrabalhoFormal}
               onChange={(val) => updateAnswers({ possuiOfertaTrabalhoFormal: val })}
             />
             {answers.possuiOfertaTrabalhoFormal && (
               <InlineYesNo
-                label="O contrato já está assinado em Notaría Pública no Chile por empregador com RUT ativo?"
-                hint="Exigência do Decreto Supremo Nº 177/2022 para a Subcategoria 02."
+                label={t.jobContractNotarizedLabel}
+                hint={t.jobContractNotarizedHint}
+                yesLabel={tc.yes}
+                noLabel={tc.no}
                 value={answers.contratoNotariadoEmpresaChilena ?? null}
                 onChange={(val) => updateAnswers({ contratoNotariadoEmpresaChilena: val })}
               />
@@ -590,8 +515,10 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'estudar' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="Já possui matrícula ou carta de aceitação de instituição reconhecida pelo Estado chileno?"
-              hint="Sem matrícula formal, avaliamos rotas alternativas como o Acordo Mercosul."
+              label={t.studyEnrollmentLabel}
+              hint={t.studyEnrollmentHint}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiMatriculaReconhecida}
               onChange={(val) => updateAnswers({ possuiMatriculaReconhecida: val })}
             />
@@ -601,13 +528,15 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'aposentado_renda' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
             <InlineYesNo
-              label="Possui comprovação mensal de aposentadoria (INSS) ou renda passiva recorrente?"
+              label={t.passiveIncomeLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiRendaPassiva}
               onChange={(val) => updateAnswers({ possuiRendaPassiva: val })}
             />
             <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-renda">
-                Faixa aproximada da renda passiva mensal (USD)
+                {t.passiveIncomeRangeLabel}
               </label>
               <select
                 id="diag-renda"
@@ -619,9 +548,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                 }
                 className="w-full sm:w-72 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
               >
-                <option value="abaixo_1000">Abaixo de USD 1.000/mês</option>
-                <option value="1000_2500">Entre USD 1.000 e USD 2.500/mês</option>
-                <option value="acima_2500">Acima de USD 2.500/mês</option>
+                <option value="abaixo_1000">{t.incomeBelow1000}</option>
+                <option value="1000_2500">{t.income1000to2500}</option>
+                <option value="acima_2500">{t.incomeAbove2500}</option>
               </select>
             </div>
           </div>
@@ -630,14 +559,18 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'empreender_investir' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
             <InlineYesNo
-              label="Possui capital com origem lícita comprovada (IR, extratos, contratos) para investir?"
+              label={t.capitalOriginLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiCapitalComprovadoOrigem}
               onChange={(val) => updateAnswers({ possuiCapitalComprovadoOrigem: val })}
             />
             {answers.possuiCapitalComprovadoOrigem && (
               <InlineYesNo
-                label="O projeto de investimento ultrapassa USD 500.000 (critério InvestChile)?"
-                hint="Para valores menores, brasileiros costumam ter rota mais ágil via Acordo Mercosul."
+                label={t.investOver500kLabel}
+                hint={t.investOver500kHint}
+                yesLabel={tc.yes}
+                noLabel={tc.no}
                 value={answers.investimentoAcima500kUsd ?? null}
                 onChange={(val) => updateAnswers({ investimentoAcima500kUsd: val })}
               />
@@ -648,7 +581,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'tratamento_medico' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="Já possui laudo de instituição acreditada no Chile e comprovação de custeio?"
+              label={t.medicalCertLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiCertificadoMedicoChile ?? null}
               onChange={(val) => updateAnswers({ possuiCertificadoMedicoChile: val })}
             />
@@ -658,7 +593,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'religioso' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="Já possui carta de respaldo de entidade religiosa registrada no Chile?"
+              label={t.religiousLetterLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiRespaldoEntidadeReligiosa ?? null}
               onChange={(val) => updateAnswers({ possuiRespaldoEntidadeReligiosa: val })}
             />
@@ -668,7 +605,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'temporada' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="Já possui contrato de trabalho sazonal assinado com empregador no Chile?"
+              label={t.seasonalContractLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiContratoSazonal ?? null}
               onChange={(val) => updateAnswers({ possuiContratoSazonal: val })}
             />
@@ -678,7 +617,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'humanitario' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <label className="block text-xs font-semibold text-[#0B1628] dark:text-white mb-1.5" htmlFor="diag-hum-tipo">
-              Qual hipótese humanitária se aplica ao seu caso? (D.S. Nº 177/2022)
+              {t.humanitarianLabel}
             </label>
             <select
               id="diag-hum-tipo"
@@ -690,12 +629,12 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
               }
               className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
             >
-              <option value="">Selecione a hipótese...</option>
-              <option value="gestante">Gestante em acompanhamento de saúde no Chile</option>
-              <option value="violencia_domestica">Vítima de violência intrafamiliar ou de gênero</option>
-              <option value="menor_desacompanhado">Criança ou adolescente em situação de proteção</option>
-              <option value="refugio_asilo">Solicitação de refúgio ou proteção internacional</option>
-              <option value="outro">Outra situação humanitária</option>
+              <option value="">{t.humanitarianPlaceholder}</option>
+              <option value="gestante">{t.humanitarianOptions.gestante}</option>
+              <option value="violencia_domestica">{t.humanitarianOptions.violencia_domestica}</option>
+              <option value="menor_desacompanhado">{t.humanitarianOptions.menor_desacompanhado}</option>
+              <option value="refugio_asilo">{t.humanitarianOptions.refugio_asilo}</option>
+              <option value="outro">{t.humanitarianOptions.outro}</option>
             </select>
           </div>
         )}
@@ -703,7 +642,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'dependente_titular' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="O titular principal já possui residência vigente ou protocolo em andamento no SERMIG?"
+              label={t.dependentHolderLabel}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.titularTemResidenciaChile}
               onChange={(val) => updateAnswers({ titularTemResidenciaChile: val })}
             />
@@ -713,14 +654,16 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'ex_titular_definitiva' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3">
             <InlineYesNo
-              label="Possui registro ou certificado da antiga Residência Definitiva / RUT?"
-              hint="Subcategoria 12 (D.S. Nº 177/2022) — pode encurtar retorno à Definitiva para 12 meses."
+              label={t.formerPrRecordLabel}
+              hint={t.formerPrRecordHint}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.jaTeveResidenciaDefinitiva ?? null}
               onChange={(val) => updateAnswers({ jaTeveResidenciaDefinitiva: val })}
             />
             <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-motivo-perda">
-                Motivo da perda da Residência Definitiva anterior
+                {t.formerPrReasonLabel}
               </label>
               <select
                 id="diag-motivo-perda"
@@ -732,11 +675,11 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                 }
                 className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
               >
-                <option value="">Selecione o motivo...</option>
-                <option value="ausencia_mais_2_anos">Ausência superior a 2 anos fora do Chile (Art. 83)</option>
-                <option value="renuncia">Renúncia voluntária</option>
-                <option value="revogacao">Revogação administrativa pelo SERMIG</option>
-                <option value="outro">Outro / não tenho certeza</option>
+                <option value="">{t.formerPrReasonPlaceholder}</option>
+                <option value="ausencia_mais_2_anos">{t.formerPrReasons.ausencia_mais_2_anos}</option>
+                <option value="renuncia">{t.formerPrReasons.renuncia}</option>
+                <option value="revogacao">{t.formerPrReasons.revogacao}</option>
+                <option value="outro">{t.formerPrReasons.outro}</option>
               </select>
             </div>
           </div>
@@ -745,8 +688,10 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'negocios_multipla_entrada' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <InlineYesNo
-              label="Possui carta-convite de empresa chilena ou vínculo corporativo?"
-              hint="Subcategoria 14 — permite múltiplas entradas curtas, sem conduzir à Definitiva."
+              label={t.businessInviteLabel}
+              hint={t.businessInviteHint}
+              yesLabel={tc.yes}
+              noLabel={tc.no}
               value={answers.possuiCartaConviteNegocios ?? null}
               onChange={(val) => updateAnswers({ possuiCartaConviteNegocios: val })}
             />
@@ -756,7 +701,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         {answers.objetivo === 'acordo_internacional' && (
           <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220]">
             <label className="block text-xs font-semibold text-[#0B1628] dark:text-white mb-1.5" htmlFor="diag-acordo-tipo">
-              Qual acordo internacional se aplica? (Subcategoria 08)
+              {t.agreementLabel}
             </label>
             <select
               id="diag-acordo-tipo"
@@ -768,10 +713,10 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
               }
               className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
             >
-              <option value="">Selecione o acordo...</option>
-              <option value="working_holiday">Working Holiday (jovens 18–30/35 anos)</option>
-              <option value="alianca_pacifico">Aliança do Pacífico (Colômbia, México, Peru)</option>
-              <option value="outro_bilateral">Outro acordo bilateral</option>
+              <option value="">{t.agreementPlaceholder}</option>
+              <option value="working_holiday">{t.agreementOptions.working_holiday}</option>
+              <option value="alianca_pacifico">{t.agreementOptions.alianca_pacifico}</option>
+              <option value="outro_bilateral">{t.agreementOptions.outro_bilateral}</option>
             </select>
           </div>
         )}
@@ -780,8 +725,10 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
       {/* 2.3 Nacionalidade & Passaporte (faixa compacta) */}
       <div className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] space-y-3.5">
         <InlineYesNo
-          label="Possui nacionalidade brasileira?"
-          hint="Ativa elegibilidade ao Acordo Internacional Mercosul (Subcategoria 15)."
+          label={t.brazilianNatLabel}
+          hint={t.brazilianNatHint}
+          yesLabel={tc.yes}
+          noLabel={tc.no}
           value={answers.nacionalidadeBrasileira}
           onChange={(val) => updateAnswers({ nacionalidadeBrasileira: val })}
         />
@@ -789,14 +736,14 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
           <div className={answers.passaporteStatus !== 'nao_possui' ? 'sm:col-span-8' : 'sm:col-span-12'}>
             <label className="block text-xs font-semibold text-[#0B1628] dark:text-white mb-1.5" htmlFor="diag-pass-status">
-              Situação do passaporte
+              {t.passportStatusLabel}
             </label>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
-                  { value: 'valido', label: 'Válido' },
-                  { value: 'vencido', label: 'Vencido' },
-                  { value: 'nao_possui', label: 'Não possuo' },
+                  { value: 'valido', label: t.passportValid },
+                  { value: 'vencido', label: t.passportExpired },
+                  { value: 'nao_possui', label: t.passportNone },
                 ] as const
               ).map((opt) => {
                 const active = (answers.passaporteStatus || 'valido') === opt.value;
@@ -827,7 +774,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
           {answers.passaporteStatus !== 'nao_possui' && (
             <div className="sm:col-span-4">
               <label className="block text-xs font-semibold text-[#0B1628] dark:text-white mb-1.5" htmlFor="diag-pass">
-                Validade (meses)
+                {t.passportValidityMonths}
               </label>
               <input
                 id="diag-pass"
@@ -846,7 +793,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
           answers.passaporteValidadeMeses > 0 &&
           answers.passaporteValidadeMeses < 12 && (
             <p className="text-[11px] text-amber-800 dark:text-amber-300">
-              Recomendado mínimo de 12 meses de validade no protocolo SERMIG para evitar vencimento antes do Estampado.
+              {t.passportLowValidityWarn}
             </p>
           )}
       </div>
@@ -861,15 +808,15 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
         >
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-              Dados complementares para refinar o plano (opcional)
+              {t.optionalToggleTitle}
               {filledOptionalCount > 0 && (
                 <span className="ml-1.5 font-mono text-[11px] font-medium text-[#0F3D91] dark:text-[#60A5FA] tabular-nums">
-                  · {filledOptionalCount} preenchido(s)
+                  {t.optionalFilledCount(filledOptionalCount)}
                 </span>
               )}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Data de nascimento, segunda nacionalidade, profissão regulamentada e reserva financeira
+              {t.optionalToggleSubtitle}
             </p>
           </div>
           {showOptionalProfile ? (
@@ -884,7 +831,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-nasc-titular">
-                  Data de nascimento
+                  {t.dobLabel}
                 </label>
                 <SafeDateInput
                   id="diag-nasc-titular"
@@ -907,7 +854,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-faixa-etaria">
-                  Faixa etária
+                  {t.ageBracketLabel}
                 </label>
                 <select
                   id="diag-faixa-etaria"
@@ -915,15 +862,15 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   onChange={(e) => updateAnswers({ faixaEtaria: e.target.value as DiagnosticAnswers['faixaEtaria'] })}
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="maior_18">Maior de 18 anos</option>
-                  <option value="menor_18_com_pais">Menor de 18 com pais</option>
-                  <option value="menor_18_desacompanhado">Menor de 18 desacompanhado</option>
+                  <option value="maior_18">{t.ageAdult}</option>
+                  <option value="menor_18_com_pais">{t.ageMinorWithParents}</option>
+                  <option value="menor_18_desacompanhado">{t.ageMinorAlone}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-estado-civil">
-                  Estado civil
+                  {t.maritalStatusLabel}
                 </label>
                 <select
                   id="diag-estado-civil"
@@ -935,19 +882,21 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                 >
-                  <option value="">Prefiro não informar</option>
-                  <option value="Solteiro(a)">Solteiro(a)</option>
-                  <option value="Casado(a)">Casado(a)</option>
-                  <option value="União Estável / AUC">União Estável / AUC</option>
-                  <option value="Divorciado(a)">Divorciado(a)</option>
-                  <option value="Viúvo(a)">Viúvo(a)</option>
+                  <option value="">{tc.preferNotToSay}</option>
+                  <option value="Solteiro(a)">{t.maritalOptions['Solteiro(a)']}</option>
+                  <option value="Casado(a)">{t.maritalOptions['Casado(a)']}</option>
+                  <option value="União Estável / AUC">{t.maritalOptions['União Estável / AUC']}</option>
+                  <option value="Divorciado(a)">{t.maritalOptions['Divorciado(a)']}</option>
+                  <option value="Viúvo(a)">{t.maritalOptions['Viúvo(a)']}</option>
                 </select>
               </div>
             </div>
 
             <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2.5">
               <InlineYesNo
-                label="Possui segunda nacionalidade?"
+                label={t.secondNatLabel}
+                yesLabel={tc.yes}
+                noLabel={tc.no}
                 value={answers.possuiSegundaNacionalidade}
                 onChange={(val) => updateAnswers({ possuiSegundaNacionalidade: val })}
               />
@@ -955,19 +904,19 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
               {answers.possuiSegundaNacionalidade && (
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-seg-nac">
-                    Qual segunda nacionalidade?
+                    {t.whichSecondNatLabel}
                   </label>
                   <input
                     id="diag-seg-nac"
                     value={answers.segundaNacionalidadeQual || ''}
                     onChange={(e) => updateAnswers({ segundaNacionalidadeQual: e.target.value })}
-                    placeholder="Ex.: Argentina, Uruguaia, Italiana, Portuguesa"
+                    placeholder={t.whichSecondNatPlaceholder}
                     className="w-full px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-[#0B1628] dark:text-white"
                   />
                   {mercosulViaSegundaNac && (
                     <p className="text-[11px] text-[#1E7E34] dark:text-emerald-400 font-medium flex items-center gap-1 mt-1">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                      Elegível ao Acordo Internacional Mercosul (Subcategoria 15).
+                      {t.mercosulSecondNatBadge}
                     </p>
                   )}
                 </div>
@@ -976,7 +925,9 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
               {(answers.localizacao === 'No Brasil' || answers.localizacao === 'Em outro país') && (
                 <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B]">
                   <InlineYesNo
-                    label="Esteve no Chile recentemente como turista com alguma pendência de saída?"
+                    label={t.recentTouristExitLabel}
+                    yesLabel={tc.yes}
+                    noLabel={tc.no}
                     value={answers.entradaRecenteChileTurista ?? false}
                     onChange={(val) => updateAnswers({ entradaRecenteChileTurista: val })}
                   />
@@ -987,7 +938,7 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
             <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-modalidade-trabalho">
-                  Modalidade de trabalho / renda
+                  {t.workModalityLabel}
                 </label>
                 <select
                   id="diag-modalidade-trabalho"
@@ -999,17 +950,17 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-2.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
-                  <option value="">Prefiro não informar</option>
-                  <option value="remoto_exterior">Trabalho remoto (Brasil / exterior)</option>
-                  <option value="emprego_chile">Emprego formal em empresa chilena</option>
-                  <option value="autonomo_empresa">Autônomo / empresário / investidor</option>
-                  <option value="nao_trabalha">Estudante / aposentado / sem renda laboral</option>
+                  <option value="">{tc.preferNotToSay}</option>
+                  <option value="remoto_exterior">{t.workModalityOptions.remoto_exterior}</option>
+                  <option value="emprego_chile">{t.workModalityOptions.emprego_chile}</option>
+                  <option value="autonomo_empresa">{t.workModalityOptions.autonomo_empresa}</option>
+                  <option value="nao_trabalha">{t.workModalityOptions.nao_trabalha}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-escolaridade">
-                  Escolaridade
+                  {t.educationLabel}
                 </label>
                 <select
                   id="diag-escolaridade"
@@ -1021,16 +972,16 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-2.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
-                  <option value="">Prefiro não informar</option>
-                  <option value="medio_tecnico">Ensino médio ou técnico</option>
-                  <option value="superior">Graduação / ensino superior</option>
-                  <option value="pos_mestrado_doutorado">Pós-graduação / mestrado / doutorado</option>
+                  <option value="">{tc.preferNotToSay}</option>
+                  <option value="medio_tecnico">{t.educationOptions.medio_tecnico}</option>
+                  <option value="superior">{t.educationOptions.superior}</option>
+                  <option value="pos_mestrado_doutorado">{t.educationOptions.pos_mestrado_doutorado}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-prof-reg">
-                  Profissão regulamentada?
+                  {t.regulatedProfLabel}
                 </label>
                 <select
                   id="diag-prof-reg"
@@ -1049,15 +1000,15 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-2.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
-                  <option value="">Não informado</option>
-                  <option value="nao">Não / área livre</option>
-                  <option value="sim">Sim (Saúde, Direito, Eng., Arq.)</option>
+                  <option value="">{t.notInformed}</option>
+                  <option value="nao">{t.regulatedNo}</option>
+                  <option value="sim">{t.regulatedYes}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-reserva">
-                  Reserva inicial estimada (USD)
+                  {t.reserveLabel}
                 </label>
                 <select
                   id="diag-reserva"
@@ -1069,17 +1020,17 @@ export const DiagnosticStepSituationAndObjective: React.FC<DiagnosticStepSituati
                   }
                   className="w-full px-2.5 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] text-xs bg-white dark:bg-[#0D1422] text-slate-900 dark:text-slate-100"
                 >
-                  <option value="">Prefiro não informar</option>
-                  <option value="ate_3000">Até USD 3.000</option>
-                  <option value="3000_10000">De USD 3.000 a USD 10.000</option>
-                  <option value="acima_10000">Acima de USD 10.000</option>
+                  <option value="">{tc.preferNotToSay}</option>
+                  <option value="ate_3000">{t.reserveOptions.ate_3000}</option>
+                  <option value="3000_10000">{t.reserveOptions['3000_10000']}</option>
+                  <option value="acima_10000">{t.reserveOptions.acima_10000}</option>
                 </select>
               </div>
             </div>
 
             {answers.profissaoRegulamentada === true && (
               <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 rounded-lg px-3 py-2 leading-relaxed">
-                <strong>Revalidação no Chile (D.F.L. Nº 3/2006 · Univ. de Chile / MINEDUC):</strong> profissões regulamentadas (como Medicina via EUNACOM, Direito, Odontologia, Psicologia e Engenharia) exigem apostilamento de diploma, histórico e ementas ainda no Brasil.
+                <strong>{t.regulatedWarnTitle}</strong> {t.regulatedWarnBody}
               </p>
             )}
           </div>

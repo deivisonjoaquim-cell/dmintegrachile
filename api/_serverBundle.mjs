@@ -1,13 +1,13 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import crypto5 from "node:crypto";
+import crypto6 from "node:crypto";
 import fs10 from "node:fs";
 import http from "node:http";
 import os2 from "node:os";
 import path10 from "node:path";
 import zlib from "node:zlib";
-import multer from "multer";
+import multer2 from "multer";
 
 // server/geminiRoutes.ts
 import fs2 from "node:fs";
@@ -4275,4184 +4275,12 @@ function createMediaLibraryRouter({
   return router;
 }
 
-// server/firebaseServerConfig.ts
-import fs5 from "node:fs";
-import path5 from "node:path";
-var FALLBACK_CONFIG = {
-  projectId: "gen-lang-client-0947959506",
-  firestoreDatabaseId: "ai-studio-9fb61fde-cee1-40db-bb8b-ce86ef2d5c98",
-  authDomain: "gen-lang-client-0947959506.firebaseapp.com",
-  storageBucket: "gen-lang-client-0947959506.firebasestorage.app",
-  messagingSenderId: "1076872213311",
-  appId: "1:1076872213311:web:07abae77b1858f0646198a"
-};
-var cachedConfig = null;
-function loadFirebaseServerConfig() {
-  if (cachedConfig) return cachedConfig;
-  const candidates = [
-    path5.resolve(process.cwd(), "firebase-applet-config.json"),
-    path5.resolve(process.cwd(), "src", "firebase-applet-config.json")
-  ];
-  for (const candidate of candidates) {
-    try {
-      if (fs5.existsSync(candidate)) {
-        const raw = fs5.readFileSync(candidate, "utf8");
-        const parsed = JSON.parse(raw);
-        if (parsed.projectId) {
-          cachedConfig = {
-            ...FALLBACK_CONFIG,
-            ...parsed,
-            projectId: parsed.projectId,
-            firestoreDatabaseId: parsed.firestoreDatabaseId || "(default)"
-          };
-          return cachedConfig;
-        }
-      }
-    } catch {
-    }
-  }
-  cachedConfig = {
-    ...FALLBACK_CONFIG,
-    projectId: process.env.FIREBASE_PROJECT_ID || FALLBACK_CONFIG.projectId,
-    firestoreDatabaseId: process.env.FIRESTORE_DATABASE_ID || FALLBACK_CONFIG.firestoreDatabaseId
-  };
-  return cachedConfig;
-}
-
-// server/fcmService.ts
-var firebaseConfig = loadFirebaseServerConfig();
-function isTokenSubscribedToType(tipo, preferencias) {
-  if (!preferencias || typeof preferencias !== "object") return true;
-  if (tipo === "documento") return preferencias.documentos !== false;
-  if (tipo === "mensagem_equipe") return preferencias.mensagensEquipe !== false;
-  return preferencias.statusProcesso !== false;
-}
-var UNREGISTERED_ERROR_CODES = /* @__PURE__ */ new Set([
-  "messaging/registration-token-not-registered",
-  "messaging/invalid-registration-token",
-  "messaging/invalid-argument"
-]);
-function isUnregisteredFcmErrorCode(code) {
-  return Boolean(code && UNREGISTERED_ERROR_CODES.has(code));
-}
-function isIamPermissionError(err) {
-  if (!err || typeof err !== "object") return false;
-  const record = err;
-  const msg = typeof record.message === "string" ? record.message : "";
-  return record.code === 7 || record.code === "PERMISSION_DENIED" || record.code === "permission-denied" || msg.includes("PERMISSION_DENIED") || msg.includes("Missing or insufficient permissions") || msg.includes("Could not load the default credentials") || msg.includes("Unable to detect a Project Id");
-}
-function buildProcessNotificationMessage(input) {
-  const safeTitle = (input.titulo || "Atualiza\xE7\xE3o do Processo \u2014 D&M Integra Chile").trim().slice(0, 140);
-  const safeBody = (input.mensagem || "Seu processo migrat\xF3rio recebeu uma atualiza\xE7\xE3o no Portal do Cliente.").trim().slice(0, 480);
-  const data = {
-    title: safeTitle,
-    body: safeBody,
-    tipo: input.tipo || "geral",
-    clientId: (input.clientId || "").slice(0, 100),
-    caseId: (input.caseId || "").slice(0, 100),
-    notificationId: (input.notificationId || "").slice(0, 100),
-    url: (input.targetUrl || "/portal").slice(0, 160)
-  };
-  if (typeof input.etapaPipeline === "number" && Number.isFinite(input.etapaPipeline)) {
-    data.etapaPipeline = String(Math.round(input.etapaPipeline));
-  }
-  if (input.statusSermig) {
-    data.statusSermig = String(input.statusSermig).slice(0, 80);
-  }
-  return { title: safeTitle, body: safeBody, data };
-}
-var cachedAdminApp = null;
-var cachedAdminMessaging = null;
-async function getAdminMessaging() {
-  const [{ getApp, getApps, initializeApp }, { getMessaging }] = await Promise.all([
-    import("firebase-admin/app"),
-    import("firebase-admin/messaging")
-  ]);
-  if (!cachedAdminApp) {
-    cachedAdminApp = getApps().length ? getApp() : initializeApp({ projectId: firebaseConfig.projectId });
-  }
-  if (!cachedAdminMessaging) {
-    cachedAdminMessaging = getMessaging(cachedAdminApp);
-  }
-  return cachedAdminMessaging;
-}
-async function dispatchProcessPushNotification(input) {
-  if (!input.clientId || !input.clientId.trim()) {
-    return {
-      ok: false,
-      sentCount: 0,
-      failedCount: 0,
-      totalTokens: 0,
-      deactivatedTokens: 0,
-      warning: "clientId \xE9 obrigat\xF3rio para envio de notifica\xE7\xE3o push."
-    };
-  }
-  try {
-    const store = getLocalSqliteStore();
-    const tokenRows = store.listCollection("fcmTokens", {
-      where: [
-        { field: "clientId", op: "==", value: input.clientId.trim() },
-        { field: "ativo", op: "==", value: true }
-      ]
-    });
-    if (tokenRows.length === 0) {
-      if (input.notificationId) {
-        try {
-          store.setDoc(
-            `clientNotifications/${input.notificationId}`,
-            {
-              pushEnviado: false,
-              pushEnviadosQtd: 0,
-              updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-            },
-            { merge: true }
-          );
-        } catch {
-        }
-      }
-      return {
-        ok: true,
-        sentCount: 0,
-        failedCount: 0,
-        totalTokens: 0,
-        deactivatedTokens: 0,
-        warning: "Cliente ainda n\xE3o ativou notifica\xE7\xF5es push no navegador; alerta registrado no Portal do Cliente."
-      };
-    }
-    const tokenDocs = tokenRows.map((row) => {
-      const data = row.data;
-      return {
-        docId: row.id,
-        token: typeof data.token === "string" ? data.token.trim() : "",
-        preferencias: data.preferencias
-      };
-    }).filter(
-      (item) => item.token.length >= 20 && isTokenSubscribedToType(input.tipo, item.preferencias)
-    );
-    if (tokenDocs.length === 0) {
-      return {
-        ok: true,
-        sentCount: 0,
-        failedCount: 0,
-        totalTokens: 0,
-        deactivatedTokens: 0,
-        warning: "Cliente optou por n\xE3o receber alertas push desta categoria; aviso registrado no Portal do Cliente."
-      };
-    }
-    const adminMessaging = await getAdminMessaging();
-    const msg = buildProcessNotificationMessage(input);
-    const batchResp = await adminMessaging.sendEachForMulticast({
-      tokens: tokenDocs.map((t) => t.token),
-      notification: {
-        title: msg.title,
-        body: msg.body
-      },
-      data: msg.data,
-      webpush: {
-        notification: {
-          title: msg.title,
-          body: msg.body,
-          tag: msg.data.notificationId || msg.data.caseId || "dm-integra-processo"
-        },
-        fcmOptions: {
-          link: msg.data.url
-        }
-      }
-    });
-    let deactivatedTokens = 0;
-    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-    for (let idx = 0; idx < batchResp.responses.length; idx++) {
-      const resp = batchResp.responses[idx];
-      if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
-        const targetDocId = tokenDocs[idx]?.docId;
-        if (targetDocId) {
-          deactivatedTokens += 1;
-          try {
-            store.setDoc(`fcmTokens/${targetDocId}`, { ativo: false, updatedAt: nowIso }, { merge: true });
-          } catch {
-          }
-        }
-      }
-    }
-    if (input.notificationId) {
-      try {
-        store.setDoc(
-          `clientNotifications/${input.notificationId}`,
-          {
-            pushEnviado: batchResp.successCount > 0,
-            pushEnviadosQtd: batchResp.successCount,
-            updatedAt: nowIso
-          },
-          { merge: true }
-        );
-      } catch {
-      }
-    }
-    return {
-      ok: true,
-      sentCount: batchResp.successCount,
-      failedCount: batchResp.failureCount,
-      totalTokens: tokenDocs.length,
-      deactivatedTokens
-    };
-  } catch (err) {
-    if (isIamPermissionError(err)) {
-      return {
-        ok: false,
-        iamPending: true,
-        sentCount: 0,
-        failedCount: 0,
-        totalTokens: 0,
-        deactivatedTokens: 0,
-        warning: "Permiss\xE3o IAM pendente no projeto Firebase para envio via Cloud Messaging no servidor; o alerta j\xE1 est\xE1 dispon\xEDvel no Portal do Cliente."
-      };
-    }
-    return {
-      ok: false,
-      sentCount: 0,
-      failedCount: 0,
-      totalTokens: 0,
-      deactivatedTokens: 0,
-      warning: err instanceof Error ? err.message : "N\xE3o foi poss\xEDvel concluir o disparo FCM no momento."
-    };
-  }
-}
-
-// src/utils/dateUtils.ts
-function parseFlexibleDate(str) {
-  if (!str) return null;
-  const trimmed = str.trim();
-  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
-  if (brMatch) {
-    const [, dd, mm, yyyy] = brMatch;
-    const d = /* @__PURE__ */ new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (isoDateOnly) {
-    const d = /* @__PURE__ */ new Date(`${trimmed}T12:00:00-03:00`);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  const parsed = new Date(trimmed);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-function formatDateBR(input) {
-  if (!input) return "\u2014";
-  const d = typeof input === "string" ? parseFlexibleDate(input) : input;
-  if (!d || Number.isNaN(d.getTime())) return "\u2014";
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric"
-  }).format(d);
-}
-
-// src/utils/emailReminderSchedule.ts
-var EMAIL_REMINDER_TIMEZONE_OPTIONS = [
-  { id: "America/Sao_Paulo", label: "Bras\xEDlia (GMT-3)", utcOffsetHours: -3 },
-  { id: "America/Santiago", label: "Santiago do Chile (GMT-3 / GMT-4)", utcOffsetHours: -3 },
-  { id: "UTC", label: "UTC (GMT+0)", utcOffsetHours: 0 }
-];
-var EMAIL_TEMPLATE_PRESETS = [
-  {
-    id: "padrao_sermig",
-    label: "Padr\xE3o SERMIG",
-    description: "Tom institucional equilibrado para acompanhamento preventivo.",
-    subjectTemplate: "Lembrete de Vencimento ({{dias}}d): {{documento}} \u2014 {{empresa}}",
-    introTemplate: 'Identificamos no seu processo junto ao SERMIG que o item "{{documento}}" possui validade pr\xF3xima do vencimento. Recomendamos providenciar a renova\xE7\xE3o ou o envio da vers\xE3o atualizada pelo Portal do Cliente para evitar atrasos na an\xE1lise migrat\xF3ria.'
-  },
-  {
-    id: "urgente_renovacao",
-    label: "Urg\xEAncia & Prorroga\xE7\xE3o",
-    description: "Ideal para janelas curtas (\u2264 15 dias) e vistos/resid\xEAncias.",
-    subjectTemplate: "[A\xC7\xC3O PRIORIT\xC1RIA] Validade pr\xF3xima: {{documento}} ({{dias}}d) \u2014 {{empresa}}",
-    introTemplate: 'Aten\xE7\xE3o priorit\xE1ria: restam poucos dias para o vencimento de "{{documento}}". Para preservar sua regularidade migrat\xF3ria no Chile e evitar exig\xEAncias ou perda de prazo, encaminhe o documento renovado o quanto antes no Portal do Cliente.'
-  },
-  {
-    id: "preventivo_cordial",
-    label: "Preventivo Antecipado",
-    description: "Comunica\xE7\xE3o acolhedora para avisos com 30 a 60 dias de anteced\xEAncia.",
-    subjectTemplate: "Aviso preventivo de validade: {{documento}} \u2014 {{empresa}}",
-    introTemplate: 'Passando com anteced\xEAncia para lembrar que "{{documento}}" entrar\xE1 em breve na janela de renova\xE7\xE3o. Como certid\xF5es, apostilas e tradu\xE7\xF5es podem exigir alguns dias \xFAteis, este aviso ajuda voc\xEA a se organizar com tranquilidade.'
-  }
-];
-var DEFAULT_EMAIL_REMINDER_POLICY = {
-  enabled: true,
-  alertThresholdsDays: [30, 15, 7],
-  cooldownDays: 7,
-  scheduleTime: "09:00",
-  timezone: "America/Sao_Paulo",
-  frequency: "daily",
-  includeCaseDocuments: true,
-  includePassports: true,
-  includeVisaAndResidence: true,
-  copyConsultant: false,
-  copyCustomEmail: "",
-  subjectTemplate: EMAIL_TEMPLATE_PRESETS[0].subjectTemplate,
-  introTemplate: EMAIL_TEMPLATE_PRESETS[0].introTemplate,
-  updatedAt: (/* @__PURE__ */ new Date(0)).toISOString()
-};
-var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-var TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
-function isValidScheduleTime(raw) {
-  return Boolean(raw && TIME_RE.test(raw.trim()));
-}
-function isValidOptionalEmail(raw) {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return true;
-  if (/[\r\n]/.test(trimmed) || trimmed.length > 254) return false;
-  return EMAIL_RE.test(trimmed);
-}
-function normalizeAlertThresholds(raw) {
-  if (!Array.isArray(raw)) return [...DEFAULT_EMAIL_REMINDER_POLICY.alertThresholdsDays];
-  const unique = /* @__PURE__ */ new Set();
-  for (const val of raw) {
-    const n = Math.round(Number(val));
-    if (Number.isFinite(n) && n >= 1 && n <= 180) {
-      unique.add(n);
-    }
-  }
-  const sorted = Array.from(unique).sort((a, b) => b - a);
-  return sorted.length > 0 ? sorted.slice(0, 8) : [30, 15, 7];
-}
-function normalizeEmailReminderPolicy(raw) {
-  const src = raw || {};
-  const frequency = src.frequency === "daily" || src.frequency === "weekdays" || src.frequency === "every_12h" ? src.frequency : DEFAULT_EMAIL_REMINDER_POLICY.frequency;
-  const timezone = src.timezone === "America/Sao_Paulo" || src.timezone === "America/Santiago" || src.timezone === "UTC" ? src.timezone : DEFAULT_EMAIL_REMINDER_POLICY.timezone;
-  const scheduleTime = isValidScheduleTime(src.scheduleTime) ? src.scheduleTime.trim() : DEFAULT_EMAIL_REMINDER_POLICY.scheduleTime;
-  const cooldownRaw = Math.round(Number(src.cooldownDays ?? DEFAULT_EMAIL_REMINDER_POLICY.cooldownDays));
-  const cooldownDays = Number.isFinite(cooldownRaw) ? Math.min(60, Math.max(1, cooldownRaw)) : 7;
-  const subjectTemplate = (src.subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate).replace(/[\r\n]+/g, " ").trim().slice(0, 200);
-  const introTemplate = (src.introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate).trim().slice(0, 1500);
-  const copyCustomEmail = (src.copyCustomEmail || "").trim().slice(0, 200);
-  return {
-    enabled: src.enabled ?? DEFAULT_EMAIL_REMINDER_POLICY.enabled,
-    alertThresholdsDays: normalizeAlertThresholds(src.alertThresholdsDays),
-    cooldownDays,
-    scheduleTime,
-    timezone,
-    frequency,
-    includeCaseDocuments: src.includeCaseDocuments ?? true,
-    includePassports: src.includePassports ?? true,
-    includeVisaAndResidence: src.includeVisaAndResidence ?? true,
-    copyConsultant: Boolean(src.copyConsultant),
-    ...copyCustomEmail ? { copyCustomEmail } : {},
-    subjectTemplate: subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate,
-    introTemplate: introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate,
-    ...src.lastScheduledRunAt ? { lastScheduledRunAt: src.lastScheduledRunAt } : {},
-    ...src.lastScheduledStatus ? { lastScheduledStatus: src.lastScheduledStatus } : {},
-    ...src.lastScheduledSummary ? { lastScheduledSummary: src.lastScheduledSummary.slice(0, 400) } : {},
-    ...src.nextScheduledRunAt ? { nextScheduledRunAt: src.nextScheduledRunAt } : {},
-    ...src.updatedByUid ? { updatedByUid: src.updatedByUid } : {},
-    ...src.updatedByEmail ? { updatedByEmail: src.updatedByEmail } : {},
-    updatedAt: src.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function validateEmailReminderPolicy(policy) {
-  const errors = [];
-  if (!Array.isArray(policy.alertThresholdsDays) || policy.alertThresholdsDays.length === 0) {
-    errors.push("Selecione ao menos uma janela de anteced\xEAncia (ex.: 30, 15 ou 7 dias).");
-  } else {
-    const invalid = policy.alertThresholdsDays.some((d) => !Number.isFinite(d) || d < 1 || d > 180);
-    if (invalid) {
-      errors.push("Cada janela de anteced\xEAncia deve estar entre 1 e 180 dias.");
-    }
-  }
-  if (!Number.isFinite(policy.cooldownDays) || policy.cooldownDays < 1 || policy.cooldownDays > 60) {
-    errors.push("O intervalo anti-spam (cooldown) deve estar entre 1 e 60 dias.");
-  }
-  if (!isValidScheduleTime(policy.scheduleTime)) {
-    errors.push("Informe um hor\xE1rio v\xE1lido no formato HH:MM (ex.: 09:00).");
-  }
-  if (!policy.includeCaseDocuments && !policy.includePassports && !policy.includeVisaAndResidence) {
-    errors.push("Ative ao menos uma categoria monitorada (Documentos, Passaportes ou Vistos/Resid\xEAncias).");
-  }
-  if (!isValidOptionalEmail(policy.copyCustomEmail)) {
-    errors.push("O e-mail adicional em c\xF3pia (CC) informado \xE9 inv\xE1lido.");
-  }
-  if (!policy.subjectTemplate || policy.subjectTemplate.trim().length < 5) {
-    errors.push("Defina um modelo de assunto com ao menos 5 caracteres.");
-  }
-  if (!policy.introTemplate || policy.introTemplate.trim().length < 15) {
-    errors.push("Defina um texto introdut\xF3rio com ao menos 15 caracteres.");
-  }
-  return errors;
-}
-function getMaxAlertWindowDays(policy) {
-  const normalized = normalizeAlertThresholds(policy.alertThresholdsDays);
-  return Math.max(...normalized, 30);
-}
-function getTimezoneUtcOffsetHours(tz) {
-  const found = EMAIL_REMINDER_TIMEZONE_OPTIONS.find((item) => item.id === tz);
-  return found ? found.utcOffsetHours : -3;
-}
-function computeNextReminderRunIso(policy, now = /* @__PURE__ */ new Date()) {
-  const match = TIME_RE.exec((policy.scheduleTime || "09:00").trim());
-  const targetHour = match ? Number(match[1]) : 9;
-  const targetMinute = match ? Number(match[2]) : 0;
-  const offsetHours = getTimezoneUtcOffsetHours(policy.timezone);
-  const offsetMs = offsetHours * 3600 * 1e3;
-  const localNowMs = now.getTime() + offsetMs;
-  const localNow = new Date(localNowMs);
-  const buildLocalCandidateUtc = (year, month, day, hour, minute) => Date.UTC(year, month, day, hour, minute, 0, 0) - offsetMs;
-  if (policy.frequency === "every_12h") {
-    const firstSlot = buildLocalCandidateUtc(
-      localNow.getUTCFullYear(),
-      localNow.getUTCMonth(),
-      localNow.getUTCDate(),
-      targetHour,
-      targetMinute
-    );
-    const secondHour = (targetHour + 12) % 24;
-    const secondDayOffset = targetHour + 12 >= 24 ? 1 : 0;
-    const secondSlot = buildLocalCandidateUtc(
-      localNow.getUTCFullYear(),
-      localNow.getUTCMonth(),
-      localNow.getUTCDate() + secondDayOffset,
-      secondHour,
-      targetMinute
-    );
-    const nextDaySlot = buildLocalCandidateUtc(
-      localNow.getUTCFullYear(),
-      localNow.getUTCMonth(),
-      localNow.getUTCDate() + 1,
-      targetHour,
-      targetMinute
-    );
-    const candidates = [firstSlot, secondSlot, nextDaySlot].sort((a, b) => a - b);
-    const chosen = candidates.find((ts) => ts > now.getTime() + 3e4) ?? nextDaySlot;
-    return new Date(chosen).toISOString();
-  }
-  let dayOffset = 0;
-  for (let i = 0; i < 8; i++) {
-    const candidateUtc = buildLocalCandidateUtc(
-      localNow.getUTCFullYear(),
-      localNow.getUTCMonth(),
-      localNow.getUTCDate() + dayOffset,
-      targetHour,
-      targetMinute
-    );
-    const candidateLocal = new Date(candidateUtc + offsetMs);
-    const weekday = candidateLocal.getUTCDay();
-    const isWeekdayOk = policy.frequency !== "weekdays" || weekday >= 1 && weekday <= 5;
-    if (candidateUtc > now.getTime() + 3e4 && isWeekdayOk) {
-      return new Date(candidateUtc).toISOString();
-    }
-    dayOffset += 1;
-  }
-  const fallback = buildLocalCandidateUtc(
-    localNow.getUTCFullYear(),
-    localNow.getUTCMonth(),
-    localNow.getUTCDate() + 1,
-    targetHour,
-    targetMinute
-  );
-  return new Date(fallback).toISOString();
-}
-function renderEmailTemplatePreview(params) {
-  const daysText = params.daysRemaining === null ? "\u2014" : params.daysRemaining <= 0 ? "0" : String(params.daysRemaining);
-  const replaceTokens = (raw) => raw.replace(/\{\{\s*cliente\s*\}\}/gi, params.clientName || "Cliente").replace(/\{\{\s*documento\s*\}\}/gi, params.documentName || "Documento").replace(/\{\{\s*dias\s*\}\}/gi, daysText).replace(/\{\{\s*validade\s*\}\}/gi, params.expirationDateBR || "\u2014").replace(/\{\{\s*processo\s*\}\}/gi, params.caseTitle || "Processo Migrat\xF3rio").replace(/\{\{\s*empresa\s*\}\}/gi, params.brandName || "D&M Integra Chile");
-  return {
-    subject: replaceTokens(params.subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate).replace(/[\r\n]+/g, " ").trim(),
-    intro: replaceTokens(params.introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate).trim()
-  };
-}
-
-// server/emailReminderService.ts
-function extractGmailAddress(raw) {
-  if (!raw) return "";
-  const match = raw.match(/([a-zA-Z0-9._%+-]+@(?:gmail|googlemail)\.com)\b/i);
-  return match ? match[1].trim().toLowerCase() : "";
-}
-function getSmtpConfigFromEnv(env = process.env) {
-  const gmailAppPassRaw = (env.GMAIL_APP_PASSWORD || "").trim();
-  const hasGmailAppPass = Boolean(gmailAppPassRaw);
-  const gmailUserExplicit = (env.GMAIL_USER || "").trim();
-  const smtpUserExplicit = (env.SMTP_USER || "").trim();
-  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
-  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
-  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || "7");
-  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
-  const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
-  if (hasGmailAppPass) {
-    const inferredGmailUser = gmailUserExplicit || extractGmailAddress(smtpUserExplicit) || extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS);
-    const user2 = inferredGmailUser;
-    const host2 = "smtp.gmail.com";
-    const port2 = 465;
-    const secure2 = true;
-    const pass2 = gmailAppPassRaw.replace(/\s+/g, "");
-    const from2 = user2 ? `D&M Integra Chile <${user2}>` : "D&M Integra Chile <noreply@dmintegrachile.com>";
-    const missingVars2 = [];
-    if (!user2) missingVars2.push("GMAIL_USER");
-    if (!pass2) missingVars2.push("GMAIL_APP_PASSWORD");
-    return {
-      host: host2,
-      port: port2,
-      secure: secure2,
-      user: user2,
-      pass: pass2,
-      from: from2,
-      replyTo,
-      alertDays,
-      cooldownDays,
-      configured: missingVars2.length === 0,
-      missingVars: missingVars2
-    };
-  }
-  const user = smtpUserExplicit || gmailUserExplicit;
-  const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
-  const rawHost = (env.SMTP_HOST || "").trim();
-  const host = rawHost || (isGmailUser ? "smtp.gmail.com" : "");
-  const isGmailHost = host.toLowerCase().includes("gmail.com");
-  const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
-  const portRaw = Number(env.SMTP_PORT || String(defaultPort));
-  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : defaultPort;
-  const secureEnv = (env.SMTP_SECURE || "").trim().toLowerCase();
-  const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
-  const rawPass = (env.SMTP_PASS || "").trim();
-  const pass = isGmailHost ? rawPass.replace(/\s+/g, "") : rawPass;
-  const from = (env.SMTP_FROM || (user ? `D&M Integra Chile <${user}>` : "D&M Integra Chile <noreply@dmintegrachile.com>")).trim();
-  const missingVars = [];
-  if (!host) missingVars.push("SMTP_HOST");
-  if (!user) missingVars.push("SMTP_USER");
-  if (!pass) missingVars.push("SMTP_PASS");
-  const configured = missingVars.length === 0;
-  return {
-    host,
-    port,
-    secure,
-    user,
-    pass,
-    from,
-    replyTo,
-    alertDays,
-    cooldownDays,
-    configured,
-    missingVars
-  };
-}
-function isValidEmailAddress(email) {
-  if (!email) return false;
-  const trimmed = email.trim();
-  if (/[\r\n]/.test(trimmed) || trimmed.length > 254) return false;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
-}
-function sanitizeHeaderLine(raw) {
-  return String(raw || "").replace(/[\r\n]+/g, " ").trim();
-}
-function sanitizeHttpUrl(raw) {
-  const trimmed = (raw || "").trim();
-  if (!trimmed) return "";
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return parsed.toString();
-    }
-    return "";
-  } catch {
-    return "";
-  }
-}
-function escapeHtml(raw) {
-  return String(raw || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-function isReminderInEmailCooldown(params) {
-  const {
-    docId,
-    caseId,
-    nomeDocumento,
-    severity,
-    communicationLogs,
-    cooldownDays = 7,
-    now = /* @__PURE__ */ new Date()
-  } = params;
-  const effectiveCooldownDays = severity === "vencido" || severity === "critico" ? Math.min(cooldownDays, 2) : cooldownDays;
-  const matching = communicationLogs.filter((log) => {
-    if (log.canal !== "E-mail") return false;
-    if (log.documentId && log.documentId === docId) return true;
-    if (caseId && nomeDocumento && log.caseId === caseId && (log.assunto || "").includes("Vencimento") && (log.assunto || "").includes(nomeDocumento)) {
-      return true;
-    }
-    return false;
-  }).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-  const latest = matching[0];
-  if (!latest?.createdAt) {
-    return { inCooldown: false, effectiveCooldownDays };
-  }
-  const parsedMs = Date.parse(latest.createdAt);
-  if (!Number.isFinite(parsedMs)) {
-    return { inCooldown: false, effectiveCooldownDays };
-  }
-  const diffDays = (now.getTime() - parsedMs) / 864e5;
-  return {
-    inCooldown: diffDays < effectiveCooldownDays,
-    lastSentAt: latest.createdAt,
-    effectiveCooldownDays
-  };
-}
-function buildExpirationEmailTemplate(params) {
-  const {
-    brandName,
-    clientName,
-    caseTitle,
-    items,
-    portalUrl = "",
-    replyTo,
-    alertDays = 30,
-    subjectTemplate,
-    introTemplate
-  } = params;
-  const safeBrand = escapeHtml(brandName || "D&M Integra Chile \u2013 Relocation & Assessoria");
-  const safeClient = escapeHtml(clientName || "Cliente");
-  const safeCase = escapeHtml(caseTitle || "Processo Migrat\xF3rio");
-  const cleanPortalUrl = sanitizeHttpUrl(portalUrl);
-  const hasUrgent = items.some((i) => i.severity === "vencido" || i.severity === "critico");
-  const hasVisaItem = items.some((i) => i.itemKind === "visto" || i.itemKind === "prazo_visto");
-  const cleanBrandLine = sanitizeHeaderLine(brandName || "D&M Integra Chile");
-  const subjectPrefix = hasUrgent ? "[URGENTE] " : hasVisaItem ? "[ALERTA DE VISTO \xB7 30 DIAS] " : "";
-  const renderedCustom = subjectTemplate || introTemplate ? renderEmailTemplatePreview({
-    subjectTemplate: subjectTemplate || "",
-    introTemplate: introTemplate || "",
-    clientName: clientName || "Cliente",
-    documentName: items.length === 1 ? items[0].nomeDocumento : `${items.length} documentos/itens monitorados`,
-    daysRemaining: items[0]?.daysRemaining ?? alertDays,
-    expirationDateBR: items[0]?.dataValidadeBR || "\u2014",
-    caseTitle: caseTitle || "Processo Migrat\xF3rio",
-    brandName: cleanBrandLine
-  }) : null;
-  const subject = sanitizeHeaderLine(
-    subjectTemplate && renderedCustom?.subject ? `${hasUrgent && !renderedCustom.subject.toUpperCase().includes("URGENTE") ? "[URGENTE] " : ""}${renderedCustom.subject}` : items.length === 1 ? `${subjectPrefix}Lembrete de Vencimento: ${items[0].nomeDocumento} \u2014 ${cleanBrandLine}` : `${subjectPrefix}Lembrete de Vencimento (${items.length} itens \u2264 ${alertDays} dias) \u2014 ${cleanBrandLine}`
-  );
-  const rowsHtml = items.map((item) => {
-    const badgeColor = item.severity === "vencido" || item.severity === "critico" ? "#A61C2B" : "#8C6D14";
-    const badgeBg = item.severity === "vencido" || item.severity === "critico" ? "#FEF2F2" : "#FEF9EC";
-    const kindLabel = item.itemKind === "visto" ? "Visto / Resid\xEAncia" : item.itemKind === "prazo_visto" ? "Prazo Migrat\xF3rio" : item.obrigatorio ? "Documento Obrigat\xF3rio" : "Documento Complementar";
-    const emissaoBr = item.dataEmissao ? formatDateBR(item.dataEmissao) : "\u2014";
-    return `
-        <tr>
-          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;vertical-align:top;">
-            <div style="font-size:10px;letter-spacing:0.8px;text-transform:uppercase;color:${item.itemKind === "visto" || item.itemKind === "prazo_visto" ? "#146B43" : "#8C6D14"};font-weight:700;margin-bottom:3px;">${escapeHtml(kindLabel)}</div>
-            <div style="font-weight:700;color:#0B1F33;font-size:14px;">${escapeHtml(item.nomeDocumento)}</div>
-            <div style="font-size:12px;color:#4A5A6D;margin-top:2px;">Titular/Pessoa: ${escapeHtml(item.pessoa)}</div>
-          </td>
-          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;font-size:13px;color:#334155;white-space:nowrap;vertical-align:top;">
-            <div>Emiss\xE3o/Ref.: ${escapeHtml(emissaoBr)}</div>
-            <div style="font-weight:700;color:#0B1F33;margin-top:2px;">Validade: ${escapeHtml(item.dataValidadeBR)}</div>
-          </td>
-          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;vertical-align:top;text-align:right;">
-            <span style="display:inline-block;padding:4px 9px;border-radius:6px;background:${badgeBg};color:${badgeColor};font-weight:700;font-size:12px;white-space:nowrap;border:1px solid ${badgeColor}33;">
-              ${escapeHtml(item.statusLabel)}
-            </span>
-          </td>
-        </tr>
-      `;
-  }).join("");
-  const portalSectionHtml = cleanPortalUrl ? `<div style="margin:24px 0 8px 0;">
-        <a href="${escapeHtml(cleanPortalUrl)}" style="display:inline-block;background:#0B1F33;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:8px;border-bottom:2px solid #C8A236;">
-          Acessar Portal do Cliente
-        </a>
-      </div>` : "";
-  const introContext = introTemplate && renderedCustom?.intro ? escapeHtml(renderedCustom.intro).replace(/\n/g, "<br />") : hasVisaItem ? `Identificamos no processo <strong>${safeCase}</strong> alerta(s) cr\xEDtico(s) de vencimento de visto, resid\xEAncia ou documento dentro da janela preventiva de <strong>${alertDays} dias</strong>. Recomendamos iniciar imediatamente os procedimentos de prorroga\xE7\xE3o, emiss\xE3o ou envio no Portal do Cliente para preservar sua regularidade junto ao SERMIG (Chile).` : `Identificamos no processo <strong>${safeCase}</strong> ${items.length === 1 ? `um documento exigido com validade vencida ou expirando dentro de ${alertDays} dias` : `${items.length} documentos exigidos com validade vencida ou expirando dentro de ${alertDays} dias`}. Recomendamos providenciar a reemiss\xE3o ou o envio da vers\xE3o atualizada para evitar atrasos junto ao SERMIG.`;
-  const html = `<!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:0;background:#F7F5F0;font-family:'Plus Jakarta Sans',Arial,Helvetica,sans-serif;color:#0B1523;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F7F5F0;padding:24px 12px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="620" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5DFD2;">
-          <tr>
-            <td style="height:5px;background:linear-gradient(90deg,#146B43 0%,#146B43 24%,#C8A236 24%,#C8A236 42%,#0B1F33 42%,#0B1F33 78%,#A61C2B 78%,#A61C2B 100%);font-size:0;line-height:0;">&nbsp;</td>
-          </tr>
-          <tr>
-            <td style="padding:24px 28px;border-bottom:1px solid #1C324B;background:#0B1F33;color:#FFFFFF;">
-              <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#E5C76B;font-weight:700;">
-                Alerta Preventivo Autom\xE1tico \xB7 Janela de ${alertDays} Dias
-              </div>
-              <div style="font-size:21px;font-weight:800;margin-top:4px;color:#FFFFFF;font-family:Georgia,serif;">
-                ${safeBrand}
-              </div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:24px 28px;">
-              <p style="margin:0 0 12px 0;font-size:15px;line-height:1.5;">
-                Ol\xE1, <strong>${safeClient}</strong>,
-              </p>
-              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#334155;">
-                ${introContext}
-              </p>
-
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E5DFD2;border-radius:8px;overflow:hidden;border-collapse:collapse;">
-                <thead>
-                  <tr style="background:#FAF9F6;border-bottom:1px solid #E5DFD2;">
-                    <th align="left" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Item / Documento</th>
-                    <th align="left" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Datas</th>
-                    <th align="right" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Prazo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rowsHtml}
-                </tbody>
-              </table>
-
-              ${portalSectionHtml}
-
-              <p style="margin:18px 0 0 0;font-size:12.5px;line-height:1.5;color:#4A5A6D;">
-                Caso voc\xEA j\xE1 tenha renovado, reemitido ou apostilado ${items.length === 1 ? "este item" : "estes itens"}, basta anexar o novo arquivo diretamente no Portal do Cliente${replyTo ? ` ou responder a este e-mail (${escapeHtml(replyTo)})` : ""}.
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:14px 28px;background:#FAF9F6;border-top:1px solid #E5DFD2;font-size:11px;color:#64748B;">
-              ${safeBrand} \xB7 Monitoramento autom\xE1tico de vistos e prazos migrat\xF3rios (SERMIG \xB7 Ley N\xBA 21.325).
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-  const lines = [
-    `${brandName} \u2014 Alerta Preventivo de Vencimento (\u2264 ${alertDays} dias)`,
-    "",
-    `Ol\xE1, ${clientName || "Cliente"},`,
-    `No processo "${caseTitle || "Processo Migrat\xF3rio"}", identificamos o(s) seguinte(s) visto(s)/documento(s) com vencimento em at\xE9 ${alertDays} dias ou vencidos:`,
-    "",
-    ...items.map(
-      (i) => `- [${i.itemKind === "visto" ? "VISTO" : i.itemKind === "prazo_visto" ? "PRAZO" : "DOC"}] ${i.nomeDocumento} (${i.pessoa}): ${i.statusLabel} | Validade: ${i.dataValidadeBR}`
-    ),
-    "",
-    cleanPortalUrl ? `Envie a atualiza\xE7\xE3o pelo Portal do Cliente: ${cleanPortalUrl}` : "Envie a atualiza\xE7\xE3o pelo Portal do Cliente."
-  ];
-  return { subject, html, text: lines.join("\n") };
-}
-function createNodemailerTransporter(config) {
-  let innerPromise = null;
-  const getInner = async () => {
-    if (!innerPromise) {
-      innerPromise = import("nodemailer").then((mod) => {
-        const nm = mod.default ?? mod;
-        return nm.createTransport({
-          host: config.host,
-          port: config.port,
-          secure: config.secure,
-          auth: {
-            user: config.user,
-            pass: config.pass
-          },
-          connectionTimeout: 1e4,
-          greetingTimeout: 1e4,
-          socketTimeout: 15e3
-        });
-      });
-    }
-    return innerPromise;
-  };
-  return {
-    async verify() {
-      const t = await getInner();
-      if (typeof t.verify === "function") {
-        return t.verify();
-      }
-      return true;
-    },
-    async sendMail(mailOptions) {
-      const t = await getInner();
-      return t.sendMail(mailOptions);
-    }
-  };
-}
-async function verifySmtpConnection(params) {
-  const smtp = params?.smtpOverride ?? getSmtpConfigFromEnv();
-  const hostLabel = smtp.host ? `${smtp.host}:${smtp.port}` : "N\xE3o configurado";
-  if (!smtp.configured && !params?.transporterOverride) {
-    return {
-      ok: false,
-      smtpConfigured: false,
-      hostLabel,
-      port: smtp.port,
-      secure: smtp.secure,
-      alertDays: smtp.alertDays,
-      cooldownDays: smtp.cooldownDays,
-      message: "Defina GMAIL_USER e GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas vari\xE1veis/segredos do servidor onde o app est\xE1 hospedado e republique para habilitar o envio real."
-    };
-  }
-  const transporter = params?.transporterOverride ?? createNodemailerTransporter(smtp);
-  try {
-    if (typeof transporter.verify === "function") {
-      await transporter.verify();
-    }
-    return {
-      ok: true,
-      smtpConfigured: true,
-      hostLabel,
-      port: smtp.port,
-      secure: smtp.secure,
-      alertDays: smtp.alertDays,
-      cooldownDays: smtp.cooldownDays,
-      message: `Conex\xE3o SMTP validada com sucesso (${hostLabel}). Alertas autom\xE1ticos configurados para \u2264 ${smtp.alertDays} dias antes do vencimento.`
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      smtpConfigured: smtp.configured,
-      hostLabel,
-      port: smtp.port,
-      secure: smtp.secure,
-      alertDays: smtp.alertDays,
-      cooldownDays: smtp.cooldownDays,
-      message: err instanceof Error ? `Falha na autentica\xE7\xE3o/conex\xE3o SMTP: ${err.message}` : "N\xE3o foi poss\xEDvel validar a conex\xE3o com o servidor SMTP."
-    };
-  }
-}
-async function sendTestExpirationEmail(params) {
-  const smtp = params.smtpOverride ?? getSmtpConfigFromEnv();
-  const effectiveAlertDays = typeof params.alertDays === "number" && Number.isFinite(params.alertDays) ? Math.min(180, Math.max(1, Math.round(params.alertDays))) : smtp.alertDays;
-  if (!isValidEmailAddress(params.toEmail)) {
-    return {
-      ok: false,
-      smtpConfigured: smtp.configured,
-      message: "Informe um endere\xE7o de e-mail v\xE1lido para receber o teste."
-    };
-  }
-  if (!smtp.configured && !params.transporterOverride) {
-    return {
-      ok: false,
-      smtpConfigured: false,
-      message: "SMTP n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique)."
-    };
-  }
-  const sampleDate = new Date(Date.now() + effectiveAlertDays * 864e5);
-  const sampleIso = sampleDate.toISOString().slice(0, 10);
-  const sampleItems = [
-    {
-      docId: "test_visa_30d",
-      itemKind: "visto",
-      caseId: "case_test",
-      caseTitle: "Teste de Alerta Autom\xE1tico \u2014 Resid\xEAncia Temporal Mercosul",
-      clientId: "cli_test",
-      clientName: "Teste Administrativo",
-      clientEmail: params.toEmail.trim(),
-      nomeDocumento: "Visto / Resid\xEAncia Temporal (Subcategoria 15 \u2014 Mercosul)",
-      pessoa: "Titular",
-      obrigatorio: true,
-      status: "Aprovado",
-      severity: "atencao",
-      daysRemaining: effectiveAlertDays,
-      dataValidadeEfetiva: sampleIso,
-      dataValidadeBR: formatDateBR(sampleIso),
-      statusLabel: `Expira em ${effectiveAlertDays} dias`
-    }
-  ];
-  const tpl = buildExpirationEmailTemplate({
-    brandName: params.brandName || "D&M Integra Chile \u2013 Relocation & Assessoria",
-    clientName: "Equipe / Teste de Automa\xE7\xE3o",
-    caseTitle: "Valida\xE7\xE3o de Envio Autom\xE1tico (Nodemailer SMTP)",
-    items: sampleItems,
-    portalUrl: params.portalUrl,
-    replyTo: smtp.replyTo,
-    alertDays: effectiveAlertDays,
-    subjectTemplate: params.subjectTemplate,
-    introTemplate: params.introTemplate
-  });
-  const transporter = params.transporterOverride ?? createNodemailerTransporter(smtp);
-  try {
-    const info = await transporter.sendMail({
-      from: smtp.from,
-      to: params.toEmail.trim(),
-      replyTo: smtp.replyTo,
-      subject: `[TESTE SMTP] ${tpl.subject}`,
-      text: tpl.text,
-      html: tpl.html
-    });
-    return {
-      ok: true,
-      smtpConfigured: true,
-      messageId: info.messageId,
-      message: `E-mail de teste enviado com sucesso para ${params.toEmail.trim()} via Nodemailer.`
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      smtpConfigured: true,
-      message: err instanceof Error ? `Erro SMTP ao enviar teste: ${err.message}` : "Falha ao enviar e-mail de teste."
-    };
-  }
-}
-async function persistCommunicationLogViaRest(params) {
-  const { log } = params;
-  const record = {
-    id: log.id,
-    canal: "E-mail",
-    assunto: log.assunto.slice(0, 250),
-    mensagem: log.mensagem.slice(0, 5e3),
-    lidaPelaEquipe: true,
-    lidaPeloCliente: false,
-    createdAt: log.createdAt
-  };
-  if (log.clientId) record.clientId = log.clientId;
-  if (log.caseId) record.caseId = log.caseId;
-  if (log.autorNome) record.autorNome = log.autorNome.slice(0, 200);
-  if (log.origem) record.origem = log.origem;
-  if (log.remetenteUid) record.remetenteUid = log.remetenteUid;
-  if (log.documentId) record.documentId = log.documentId;
-  if (log.documentNome) record.documentNome = log.documentNome.slice(0, 250);
-  try {
-    getLocalSqliteStore().setDoc(`communicationLogs/${log.id}`, record);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function dispatchExpirationReminderEmails(input) {
-  const now = input.now ?? /* @__PURE__ */ new Date();
-  const smtp = input.smtpOverride ?? getSmtpConfigFromEnv();
-  const effectiveAlertDays = typeof input.alertDaysOverride === "number" && Number.isFinite(input.alertDaysOverride) ? Math.min(180, Math.max(1, Math.round(input.alertDaysOverride))) : smtp.alertDays;
-  const effectiveCooldownDays = typeof input.cooldownDaysOverride === "number" && Number.isFinite(input.cooldownDaysOverride) ? Math.min(60, Math.max(1, Math.round(input.cooldownDaysOverride))) : smtp.cooldownDays;
-  const brandName = (input.brandName || "D&M Integra Chile \u2013 Relocation & Assessoria").trim();
-  const communicationLogs = input.communicationLogs || [];
-  const eligibleItems = input.items.filter(
-    (i) => i.severity === "vencido" || i.severity === "critico" || i.severity === "atencao" || typeof i.daysRemaining === "number" && i.daysRemaining <= effectiveAlertDays
-  );
-  const outcomes = [];
-  const toSend = [];
-  let skippedCooldown = 0;
-  let skippedNoEmail = 0;
-  for (const item of eligibleItems) {
-    if (!isValidEmailAddress(item.clientEmail)) {
-      skippedNoEmail += 1;
-      outcomes.push({
-        docId: item.docId,
-        clientEmail: item.clientEmail || "",
-        status: "skipped_no_email",
-        reason: "Cliente sem e-mail v\xE1lido cadastrado."
-      });
-      continue;
-    }
-    if (!input.forceSend && !input.previewOnly) {
-      const cd = isReminderInEmailCooldown({
-        docId: item.docId,
-        caseId: item.caseId,
-        nomeDocumento: item.nomeDocumento,
-        severity: item.severity,
-        communicationLogs,
-        cooldownDays: effectiveCooldownDays,
-        now
-      });
-      if (cd.inCooldown) {
-        skippedCooldown += 1;
-        outcomes.push({
-          docId: item.docId,
-          clientEmail: item.clientEmail,
-          status: "skipped_cooldown",
-          reason: `Lembrete j\xE1 enviado recentemente (intervalo de ${cd.effectiveCooldownDays} dias).`
-        });
-        continue;
-      }
-    }
-    toSend.push(item);
-  }
-  const grouped = /* @__PURE__ */ new Map();
-  for (const item of toSend) {
-    const key = `${item.clientEmail.trim().toLowerCase()}::${item.caseId}`;
-    const bucket = grouped.get(key) || [];
-    bucket.push(item);
-    grouped.set(key, bucket);
-  }
-  if (input.previewOnly) {
-    const previewSource = toSend.length > 0 ? Array.from(grouped.values())[0] : eligibleItems.slice(0, 3);
-    if (previewSource.length === 0) {
-      return {
-        ok: false,
-        smtpConfigured: smtp.configured,
-        alertDays: smtp.alertDays,
-        sentEmails: 0,
-        coveredDocs: 0,
-        skippedCooldown,
-        skippedNoEmail,
-        failedCount: 0,
-        warning: `N\xE3o h\xE1 vistos ou documentos com vencimento em at\xE9 ${smtp.alertDays} dias para pr\xE9-visualizar.`,
-        outcomes,
-        createdLogs: []
-      };
-    }
-    const tpl = buildExpirationEmailTemplate({
-      brandName,
-      clientName: previewSource[0].clientName,
-      caseTitle: previewSource[0].caseTitle,
-      items: previewSource,
-      portalUrl: input.portalUrl,
-      replyTo: smtp.replyTo,
-      alertDays: effectiveAlertDays,
-      subjectTemplate: input.subjectTemplate,
-      introTemplate: input.introTemplate
-    });
-    return {
-      ok: true,
-      smtpConfigured: smtp.configured,
-      alertDays: effectiveAlertDays,
-      sentEmails: 0,
-      coveredDocs: previewSource.length,
-      skippedCooldown,
-      skippedNoEmail,
-      failedCount: 0,
-      previewHtml: tpl.html,
-      previewSubject: tpl.subject,
-      previewTo: previewSource[0].clientEmail || "(sem e-mail cadastrado)",
-      outcomes: previewSource.map((i) => ({
-        docId: i.docId,
-        clientEmail: i.clientEmail,
-        status: "preview"
-      })),
-      createdLogs: []
-    };
-  }
-  if (toSend.length === 0) {
-    return {
-      ok: true,
-      smtpConfigured: smtp.configured,
-      alertDays: smtp.alertDays,
-      sentEmails: 0,
-      coveredDocs: 0,
-      skippedCooldown,
-      skippedNoEmail,
-      failedCount: 0,
-      warning: skippedCooldown > 0 ? "Todos os lembretes eleg\xEDveis j\xE1 receberam e-mail recentemente dentro da janela de controle." : "Nenhum visto ou documento eleg\xEDvel com e-mail v\xE1lido para envio neste momento.",
-      outcomes,
-      createdLogs: []
-    };
-  }
-  if (!smtp.configured && !input.transporterOverride) {
-    return {
-      ok: false,
-      smtpConfigured: false,
-      alertDays: smtp.alertDays,
-      sentEmails: 0,
-      coveredDocs: 0,
-      skippedCooldown,
-      skippedNoEmail,
-      failedCount: 0,
-      warning: 'Servi\xE7o SMTP ainda n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique). Use "Pr\xE9-visualizar E-mail" para validar o modelo.',
-      outcomes,
-      createdLogs: []
-    };
-  }
-  const transporter = input.transporterOverride ?? createNodemailerTransporter(smtp);
-  const createdLogs = [];
-  let sentEmails = 0;
-  let coveredDocs = 0;
-  let failedCount = 0;
-  for (const [, groupItems] of grouped.entries()) {
-    const first = groupItems[0];
-    const tpl = buildExpirationEmailTemplate({
-      brandName,
-      clientName: first.clientName,
-      caseTitle: first.caseTitle,
-      items: groupItems,
-      portalUrl: input.portalUrl,
-      replyTo: smtp.replyTo,
-      alertDays: effectiveAlertDays,
-      subjectTemplate: input.subjectTemplate,
-      introTemplate: input.introTemplate
-    });
-    try {
-      const ccList = [];
-      const clientLower = first.clientEmail.trim().toLowerCase();
-      for (const candidate of [input.copyConsultantEmail, input.copyCustomEmail]) {
-        if (candidate && isValidEmailAddress(candidate) && candidate.trim().toLowerCase() !== clientLower && !ccList.includes(candidate.trim().toLowerCase())) {
-          ccList.push(candidate.trim());
-        }
-      }
-      const ccTarget = ccList.length > 0 ? ccList.join(", ") : void 0;
-      const info = await transporter.sendMail({
-        from: smtp.from,
-        to: first.clientEmail.trim(),
-        cc: ccTarget,
-        replyTo: smtp.replyTo,
-        subject: tpl.subject,
-        text: tpl.text,
-        html: tpl.html
-      });
-      sentEmails += 1;
-      coveredDocs += groupItems.length;
-      const nowIso = now.toISOString();
-      for (const item of groupItems) {
-        outcomes.push({
-          docId: item.docId,
-          clientEmail: item.clientEmail,
-          status: "sent",
-          messageId: info.messageId
-        });
-        const logId = `comm_email_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const kindTag = item.itemKind === "visto" ? `Alerta de Visto (\u2264 ${effectiveAlertDays}d)` : item.itemKind === "prazo_visto" ? "Alerta de Prazo Migrat\xF3rio" : "Lembrete de Vencimento";
-        const logEntry = {
-          id: logId,
-          clientId: item.clientId,
-          caseId: item.caseId,
-          canal: "E-mail",
-          assunto: `${kindTag}: ${item.nomeDocumento}`,
-          mensagem: `E-mail autom\xE1tico enviado via Nodemailer para ${item.clientEmail} (${item.statusLabel} \xB7 Validade: ${item.dataValidadeBR}).`,
-          autorNome: input.staffName || "Automa\xE7\xE3o de E-mails (Nodemailer)",
-          origem: "equipe",
-          remetenteUid: input.staffUid,
-          documentId: item.docId,
-          documentNome: item.nomeDocumento,
-          lidaPelaEquipe: true,
-          lidaPeloCliente: false,
-          createdAt: nowIso
-        };
-        if (input.rawToken && input.projectId && input.databaseId) {
-          await persistCommunicationLogViaRest({
-            log: logEntry,
-            rawToken: input.rawToken,
-            projectId: input.projectId,
-            databaseId: input.databaseId
-          });
-        }
-        createdLogs.push(logEntry);
-      }
-    } catch (err) {
-      failedCount += groupItems.length;
-      const reason = err instanceof Error ? err.message : "Falha SMTP ao enviar lembrete.";
-      for (const item of groupItems) {
-        outcomes.push({
-          docId: item.docId,
-          clientEmail: item.clientEmail,
-          status: "failed",
-          reason
-        });
-      }
-    }
-  }
-  return {
-    ok: failedCount === 0,
-    smtpConfigured: true,
-    alertDays: effectiveAlertDays,
-    sentEmails,
-    coveredDocs,
-    skippedCooldown,
-    skippedNoEmail,
-    failedCount,
-    outcomes,
-    createdLogs
-  };
-}
-async function dispatchClientSelfExpirationAlert(input) {
-  const smtp = input.smtpOverride ?? getSmtpConfigFromEnv();
-  const safeAlertDays = Math.min(180, Math.max(1, Math.round(Number(input.alertDays) || smtp.alertDays || 30)));
-  const recipientEmail = (input.recipientEmail || "").trim().toLowerCase();
-  if (!isValidEmailAddress(recipientEmail)) {
-    return {
-      ok: false,
-      mode: input.mode,
-      smtpConfigured: smtp.configured,
-      sent: false,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: 0,
-      subject: "",
-      previewHtml: "",
-      message: "Sua conta n\xE3o possui um e-mail v\xE1lido verificado para receber alertas."
-    };
-  }
-  const eligible = (input.items || []).slice(0, 30).filter((item) => typeof item.daysRemaining === "number" && item.daysRemaining <= safeAlertDays).map((item) => ({
-    ...item,
-    clientEmail: recipientEmail,
-    clientName: (input.clientName || item.clientName || "Cliente").slice(0, 140)
-  }));
-  if (eligible.length === 0) {
-    return {
-      ok: true,
-      mode: input.mode,
-      smtpConfigured: smtp.configured,
-      sent: false,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: 0,
-      subject: "",
-      previewHtml: "",
-      message: `Nenhum visto ou documento com vencimento dentro dos pr\xF3ximos ${safeAlertDays} dias.`
-    };
-  }
-  const tpl = buildExpirationEmailTemplate({
-    brandName: (input.brandName || "D&M Integra Chile \u2013 Assessoria de Imigra\xE7\xE3o").trim(),
-    clientName: (input.clientName || "Cliente").trim().slice(0, 140),
-    caseTitle: (input.caseTitle || "Acompanhamento de Visto e RUT").trim().slice(0, 180),
-    items: eligible,
-    portalUrl: input.portalUrl,
-    replyTo: smtp.replyTo,
-    alertDays: safeAlertDays
-  });
-  if (input.mode === "preview") {
-    return {
-      ok: true,
-      mode: "preview",
-      smtpConfigured: smtp.configured,
-      sent: false,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: eligible.length,
-      subject: tpl.subject,
-      previewHtml: tpl.html,
-      message: `Pr\xE9via pronta com ${eligible.length} item(ns) na janela de ${safeAlertDays} dias.`
-    };
-  }
-  if (!smtp.configured && !input.transporterOverride) {
-    return {
-      ok: false,
-      mode: input.mode,
-      smtpConfigured: false,
-      sent: false,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: eligible.length,
-      subject: tpl.subject,
-      previewHtml: tpl.html,
-      message: "O servidor de e-mail (SMTP) ainda n\xE3o foi ativado pelo administrador. Voc\xEA j\xE1 pode visualizar a pr\xE9via do alerta aqui no painel."
-    };
-  }
-  const transporter = input.transporterOverride ?? createNodemailerTransporter(smtp);
-  try {
-    const info = await transporter.sendMail({
-      from: smtp.from,
-      to: recipientEmail,
-      replyTo: smtp.replyTo,
-      subject: tpl.subject,
-      text: tpl.text,
-      html: tpl.html
-    });
-    return {
-      ok: true,
-      mode: input.mode,
-      smtpConfigured: true,
-      sent: true,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: eligible.length,
-      subject: tpl.subject,
-      previewHtml: tpl.html,
-      messageId: info.messageId,
-      message: `Alerta enviado via SMTP para ${recipientEmail} (${eligible.length} item(ns) com vencimento em at\xE9 ${safeAlertDays} dias).`
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      mode: input.mode,
-      smtpConfigured: true,
-      sent: false,
-      alertDays: safeAlertDays,
-      recipientEmail,
-      eligibleCount: eligible.length,
-      subject: tpl.subject,
-      previewHtml: tpl.html,
-      message: err instanceof Error ? `Falha ao enviar alerta por e-mail: ${err.message}` : "N\xE3o foi poss\xEDvel concluir o envio SMTP no momento."
-    };
-  }
-}
-var EmailReminderScheduler = class {
-  constructor() {
-    this.policy = normalizeEmailReminderPolicy(DEFAULT_EMAIL_REMINDER_POLICY);
-    this.queuedItems = [];
-    this.communicationLogs = [];
-    this.brandName = "D&M Integra Chile \u2013 Relocation & Assessoria";
-    this.portalUrl = "";
-    this.syncedAt = null;
-    this.nextRunAt = null;
-    this.lastRunAt = null;
-    this.lastRunStatus = "idle";
-    this.lastRunSummary = "Aguardando sincroniza\xE7\xE3o do painel administrativo.";
-    this.totalRuns = 0;
-    this.recentRuns = [];
-    this.timer = null;
-    this.running = false;
-  }
-  syncSchedule(params) {
-    const now = params.now ?? /* @__PURE__ */ new Date();
-    this.policy = normalizeEmailReminderPolicy(params.policy);
-    this.queuedItems = (params.items || []).slice(0, 150);
-    this.communicationLogs = (params.communicationLogs || []).slice(0, 500);
-    if (params.brandName) this.brandName = params.brandName.trim().slice(0, 140);
-    if (params.portalUrl) this.portalUrl = sanitizeHttpUrl(params.portalUrl);
-    this.copyConsultantEmail = params.copyConsultantEmail && isValidEmailAddress(params.copyConsultantEmail) ? params.copyConsultantEmail.trim() : void 0;
-    this.syncedAt = now.toISOString();
-    this.nextRunAt = this.policy.enabled ? computeNextReminderRunIso(this.policy, now) : null;
-    if (this.lastRunStatus === "idle") {
-      this.lastRunSummary = this.policy.enabled ? `Agendado (${this.policy.scheduleTime} \xB7 ${this.policy.timezone}) com ${this.queuedItems.length} item(ns) na fila.` : "Agendamento pausado pelo administrador.";
-    }
-    return this.getStatus();
-  }
-  getStatus() {
-    return {
-      active: Boolean(this.timer),
-      enabled: this.policy.enabled,
-      scheduleTime: this.policy.scheduleTime,
-      timezone: this.policy.timezone,
-      frequency: this.policy.frequency,
-      alertThresholdsDays: [...this.policy.alertThresholdsDays],
-      cooldownDays: this.policy.cooldownDays,
-      queuedCount: this.queuedItems.length,
-      nextRunAt: this.nextRunAt,
-      lastRunAt: this.lastRunAt,
-      lastRunStatus: this.lastRunStatus,
-      lastRunSummary: this.lastRunSummary,
-      syncedAt: this.syncedAt,
-      totalRuns: this.totalRuns,
-      recentRuns: [...this.recentRuns]
-    };
-  }
-  async checkDueAndRun(opts) {
-    const now = opts?.now ?? /* @__PURE__ */ new Date();
-    if (this.running || !this.policy.enabled || !this.nextRunAt) {
-      return { ran: false, status: this.getStatus() };
-    }
-    const nextMs = Date.parse(this.nextRunAt);
-    if (!Number.isFinite(nextMs) || now.getTime() < nextMs) {
-      return { ran: false, status: this.getStatus() };
-    }
-    this.running = true;
-    try {
-      const smtp = opts?.smtpOverride ?? getSmtpConfigFromEnv();
-      const maxWindow = getMaxAlertWindowDays(this.policy);
-      if (!smtp.configured && !opts?.transporterOverride) {
-        this.recordRun({
-          ranAt: now.toISOString(),
-          trigger: "scheduled",
-          status: "skipped",
-          sentEmails: 0,
-          coveredDocs: 0,
-          failedCount: 0,
-          summary: `Execu\xE7\xE3o adiada: vari\xE1veis ausentes no .env (${smtp.missingVars.join(", ")}).`
-        });
-      } else if (this.queuedItems.length === 0) {
-        this.recordRun({
-          ranAt: now.toISOString(),
-          trigger: "scheduled",
-          status: "skipped",
-          sentEmails: 0,
-          coveredDocs: 0,
-          failedCount: 0,
-          summary: "Nenhum documento eleg\xEDvel na fila agendada para este ciclo."
-        });
-      } else {
-        const result = await dispatchExpirationReminderEmails({
-          items: this.queuedItems,
-          communicationLogs: this.communicationLogs,
-          brandName: this.brandName,
-          portalUrl: this.portalUrl,
-          copyConsultantEmail: this.policy.copyConsultant ? this.copyConsultantEmail : void 0,
-          copyCustomEmail: this.policy.copyCustomEmail,
-          alertDaysOverride: maxWindow,
-          cooldownDaysOverride: this.policy.cooldownDays,
-          subjectTemplate: this.policy.subjectTemplate,
-          introTemplate: this.policy.introTemplate,
-          staffName: "Agendador Autom\xE1tico SMTP (.env)",
-          now,
-          smtpOverride: opts?.smtpOverride,
-          transporterOverride: opts?.transporterOverride
-        });
-        if (result.createdLogs.length > 0) {
-          this.communicationLogs = [...result.createdLogs, ...this.communicationLogs].slice(0, 500);
-        }
-        const status = result.failedCount > 0 ? "failed" : result.sentEmails > 0 ? "sent" : "skipped";
-        const summary = result.sentEmails > 0 ? `${result.sentEmails} e-mail(s) agendado(s) enviado(s) cobrindo ${result.coveredDocs} item(ns).` : result.warning || "Nenhum envio necess\xE1rio (itens em cooldown ou sem e-mail v\xE1lido).";
-        this.recordRun({
-          ranAt: now.toISOString(),
-          trigger: "scheduled",
-          status,
-          sentEmails: result.sentEmails,
-          coveredDocs: result.coveredDocs,
-          failedCount: result.failedCount,
-          summary
-        });
-      }
-      this.nextRunAt = computeNextReminderRunIso(this.policy, new Date(now.getTime() + 6e4));
-      return { ran: true, status: this.getStatus() };
-    } finally {
-      this.running = false;
-    }
-  }
-  recordRun(entry) {
-    this.lastRunAt = entry.ranAt;
-    this.lastRunStatus = entry.status;
-    this.lastRunSummary = entry.summary;
-    this.totalRuns += 1;
-    this.recentRuns = [entry, ...this.recentRuns].slice(0, 15);
-  }
-  start(intervalMs = 6e4) {
-    if (this.timer) return;
-    this.timer = setInterval(() => {
-      void this.checkDueAndRun().catch(() => void 0);
-    }, Math.max(1e4, intervalMs));
-    if (typeof this.timer.unref === "function") {
-      this.timer.unref();
-    }
-  }
-  stop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  }
-};
-
-// server/sermigPhotoCutoutService.ts
-import sharp from "sharp";
-var cachedRemoveBackground = null;
-async function loadRemoveBackground() {
-  if (cachedRemoveBackground) return cachedRemoveBackground;
-  const mod = await import("@imgly/background-removal-node");
-  const fn = mod.removeBackground || mod.default;
-  if (typeof fn !== "function") {
-    throw new Error("Motor de recorte de est\xFAdio indispon\xEDvel neste servidor.");
-  }
-  cachedRemoveBackground = fn;
-  return fn;
-}
-var MAX_INPUT_BYTES = 6 * 1024 * 1024;
-var INFERENCE_TIMEOUT_MS = 25e3;
-var inferenceQueue = Promise.resolve();
-function runSerialized(task) {
-  const next = inferenceQueue.then(task, task);
-  inferenceQueue = next.then(
-    () => void 0,
-    () => void 0
-  );
-  return next;
-}
-function clampDim(value, fallback) {
-  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : fallback;
-  return Math.max(64, Math.min(1200, n));
-}
-function decodeBase64Image(raw) {
-  const trimmed = raw.trim();
-  const commaIdx = trimmed.indexOf(",");
-  const base64Payload = trimmed.startsWith("data:") && commaIdx >= 0 ? trimmed.slice(commaIdx + 1) : trimmed;
-  if (!base64Payload || base64Payload.length > Math.ceil(MAX_INPUT_BYTES * 4 / 3) + 128) {
-    throw new Error("Imagem inv\xE1lida ou acima do limite permitido (6 MB).");
-  }
-  const buf = Buffer.from(base64Payload, "base64");
-  if (buf.byteLength < 64 || buf.byteLength > MAX_INPUT_BYTES) {
-    throw new Error("Tamanho da imagem inv\xE1lido para recorte de fundo.");
-  }
-  return buf;
-}
-async function withTimeout(promise, ms, label) {
-  let timer = null;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(label)), ms);
-      })
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-async function generateStudioPortraitAlphaMask(input) {
-  const startedAt = Date.now();
-  const targetWidth = clampDim(input.targetWidth, 600);
-  const targetHeight = clampDim(input.targetHeight, 750);
-  const rawBuffer = decodeBase64Image(input.imageBase64);
-  const normalizedBuffer = await sharp(rawBuffer).rotate().resize(targetWidth, targetHeight, { fit: "fill" }).flatten({ background: { r: 255, g: 255, b: 255 } }).jpeg({ quality: 92 }).toBuffer();
-  return runSerialized(async () => {
-    const removeBackground = await loadRemoveBackground();
-    const inputBlob = new Blob([new Uint8Array(normalizedBuffer)], { type: "image/jpeg" });
-    const matteBlob = await withTimeout(
-      removeBackground(inputBlob, {
-        model: "small",
-        output: {
-          format: "image/png"
-        }
-      }),
-      INFERENCE_TIMEOUT_MS,
-      "Tempo limite excedido ao recortar o fundo da fotografia."
-    );
-    const matteArrayBuf = await matteBlob.arrayBuffer();
-    const matteBuf = Buffer.from(matteArrayBuf);
-    const { data: alphaRaw, info } = await sharp(matteBuf).resize(targetWidth, targetHeight, { fit: "fill" }).ensureAlpha().extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
-    let fgPixels = 0;
-    for (let i = 0; i < alphaRaw.length; i++) {
-      if (alphaRaw[i] >= 128) fgPixels++;
-    }
-    const subjectRatio = alphaRaw.length > 0 ? fgPixels / alphaRaw.length : 0;
-    if (subjectRatio < 0.04 || subjectRatio > 0.97) {
-      throw new Error(
-        `N\xE3o foi poss\xEDvel identificar um retrato n\xEDtido na imagem (cobertura=${(subjectRatio * 100).toFixed(1)}%).`
-      );
-    }
-    const alphaPngBuf = await sharp(alphaRaw, {
-      raw: {
-        width: info.width,
-        height: info.height,
-        channels: 1
-      }
-    }).png({ compressionLevel: 9 }).toBuffer();
-    return {
-      alphaMaskDataUrl: `data:image/png;base64,${alphaPngBuf.toString("base64")}`,
-      width: info.width,
-      height: info.height,
-      subjectRatio,
-      engine: "studio_isnet_server",
-      durationMs: Date.now() - startedAt
-    };
-  });
-}
-
-// server/partnerSynergyService.ts
-import { GoogleGenAI as GoogleGenAI2, ThinkingLevel as ThinkingLevel2, Type as Type2 } from "@google/genai";
-var LOCAL_SYNERGY_ENGINE_MODEL = "motor-local-gratuito";
-var VALID_PRIORITIES = /* @__PURE__ */ new Set(["Essencial", "Recomendado", "Complementar"]);
-function sanitizeSynergyInput(body) {
-  const rawProfile = body.profile && typeof body.profile === "object" ? body.profile : null;
-  const rawPartners = Array.isArray(body.partners) ? body.partners : null;
-  if (!rawProfile) {
-    return { ok: false, error: "Informe o perfil do cliente para an\xE1lise de sinergia." };
-  }
-  if (!rawPartners || rawPartners.length === 0) {
-    return { ok: false, error: "N\xE3o h\xE1 parceiros homologados dispon\xEDveis para an\xE1lise." };
-  }
-  const locale = rawProfile.locale === "es-CL" ? "es-CL" : "pt-BR";
-  const objetivo = typeof rawProfile.objetivo === "string" ? rawProfile.objetivo.trim().slice(0, 160) : "";
-  const etapaAtual = typeof rawProfile.etapaAtual === "string" ? rawProfile.etapaAtual.trim().slice(0, 160) : "";
-  const composicaoFamiliar = typeof rawProfile.composicaoFamiliar === "string" ? rawProfile.composicaoFamiliar.trim().slice(0, 120) : "";
-  const urgencia = typeof rawProfile.urgencia === "string" ? rawProfile.urgencia.trim().slice(0, 120) : "";
-  const paisAtual = typeof rawProfile.paisAtual === "string" ? rawProfile.paisAtual.trim().slice(0, 80) : "";
-  const necessidadesExtras = typeof rawProfile.necessidadesExtras === "string" ? rawProfile.necessidadesExtras.trim().slice(0, 600) : "";
-  if (!objetivo || !etapaAtual) {
-    return {
-      ok: false,
-      error: locale === "es-CL" ? "Selecciona tu objetivo principal y etapa actual antes de analizar la sinergia." : "Selecione o objetivo principal e a etapa atual antes de analisar a sinergia."
-    };
-  }
-  const seenIds = /* @__PURE__ */ new Set();
-  const partners = [];
-  for (const item of rawPartners.slice(0, 40)) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item;
-    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 128) : "";
-    const nome = typeof rec.nome === "string" ? rec.nome.trim().slice(0, 160) : "";
-    if (!id || !nome || seenIds.has(id)) continue;
-    seenIds.add(id);
-    partners.push({
-      id,
-      nome,
-      categoria: typeof rec.categoria === "string" ? rec.categoria.trim().slice(0, 100) : "Outro",
-      pais: typeof rec.pais === "string" ? rec.pais.trim().slice(0, 60) : "Chile",
-      cidadeRegiao: typeof rec.cidadeRegiao === "string" ? rec.cidadeRegiao.trim().slice(0, 140) : "",
-      avaliacao: typeof rec.avaliacao === "number" && Number.isFinite(rec.avaliacao) ? Math.min(5, Math.max(1, Number(rec.avaliacao.toFixed(1)))) : 5,
-      descricaoPublica: typeof rec.descricaoPublica === "string" ? rec.descricaoPublica.trim().slice(0, 500) : ""
-    });
-  }
-  if (partners.length === 0) {
-    return {
-      ok: false,
-      error: locale === "es-CL" ? "No se encontraron aliados v\xE1lidos para realizar la evaluaci\xF3n." : "Nenhum parceiro v\xE1lido foi enviado para an\xE1lise."
-    };
-  }
-  return {
-    ok: true,
-    profile: {
-      objetivo,
-      etapaAtual,
-      composicaoFamiliar: composicaoFamiliar || (locale === "es-CL" ? "Individual" : "Individual"),
-      urgencia: urgencia || (locale === "es-CL" ? "1 a 3 meses" : "1 a 3 meses"),
-      paisAtual: paisAtual || void 0,
-      necessidadesExtras: necessidadesExtras || void 0,
-      locale
-    },
-    partners
-  };
-}
-function normalizePriority(raw) {
-  if (typeof raw === "string") {
-    const clean = raw.trim();
-    if (VALID_PRIORITIES.has(clean)) {
-      return clean;
-    }
-    const lower = clean.toLowerCase();
-    if (lower.includes("essenc") || lower.includes("esenc") || lower.includes("alta") || lower.includes("crit")) {
-      return "Essencial";
-    }
-    if (lower.includes("recom") || lower.includes("m\xE9d") || lower.includes("med")) {
-      return "Recomendado";
-    }
-  }
-  return "Complementar";
-}
-function buildPartnerSynergySchema() {
-  return {
-    type: Type2.OBJECT,
-    properties: {
-      resumoEstrategico: { type: Type2.STRING },
-      etapaSugerida: { type: Type2.STRING },
-      recomendacoes: {
-        type: Type2.ARRAY,
-        items: {
-          type: Type2.OBJECT,
-          properties: {
-            partnerId: { type: Type2.STRING },
-            scoreSinergia: { type: Type2.NUMBER },
-            prioridade: { type: Type2.STRING },
-            justificativa: { type: Type2.STRING },
-            momentoIdeal: { type: Type2.STRING },
-            proximoPasso: { type: Type2.STRING }
-          },
-          required: [
-            "partnerId",
-            "scoreSinergia",
-            "prioridade",
-            "justificativa",
-            "momentoIdeal",
-            "proximoPasso"
-          ]
-        }
-      }
-    },
-    required: ["resumoEstrategico", "etapaSugerida", "recomendacoes"]
-  };
-}
-function normalizeLookupKey(raw) {
-  return raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
-function parseSynergyScore(raw) {
-  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-  if (typeof raw === "string") {
-    const match = raw.trim().match(/^(\d+(?:[.,]\d+)?)/);
-    if (match) {
-      const parsed = Number(match[1].replace(",", "."));
-      if (Number.isFinite(parsed)) return parsed;
-    }
-  }
-  return null;
-}
-function validateAndGroundSynergyResponse(parsed, catalogPartners) {
-  const unwrapped = parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) ? parsed.data : parsed.analise && typeof parsed.analise === "object" && !Array.isArray(parsed.analise) ? parsed.analise : parsed.resultado && typeof parsed.resultado === "object" && !Array.isArray(parsed.resultado) ? parsed.resultado : parsed;
-  const rawResumo = unwrapped.resumoEstrategico ?? unwrapped.resumo_estrategico ?? unwrapped.resumo;
-  const rawEtapa = unwrapped.etapaSugerida ?? unwrapped.etapa_sugerida ?? unwrapped.etapa;
-  const rawRecs = unwrapped.recomendacoes ?? unwrapped.recommendations;
-  const resumoEstrategico = typeof rawResumo === "string" ? rawResumo.trim().slice(0, 900) : "";
-  const etapaSugerida = typeof rawEtapa === "string" ? rawEtapa.trim().slice(0, 180) : "";
-  if (!resumoEstrategico || !Array.isArray(rawRecs)) {
-    return null;
-  }
-  const partnerIdByExact = /* @__PURE__ */ new Map();
-  const partnerIdByLower = /* @__PURE__ */ new Map();
-  const partnerIdByName = /* @__PURE__ */ new Map();
-  for (const p of catalogPartners) {
-    partnerIdByExact.set(p.id, p.id);
-    partnerIdByLower.set(p.id.toLowerCase(), p.id);
-    partnerIdByName.set(normalizeLookupKey(p.nome), p.id);
-  }
-  const seen = /* @__PURE__ */ new Set();
-  const grounded = [];
-  for (const item of rawRecs) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item;
-    const rawCandidateId = typeof (rec.partnerId ?? rec.partner_id ?? rec.id) === "string" ? String(rec.partnerId ?? rec.partner_id ?? rec.id).trim() : "";
-    const rawCandidateName = typeof (rec.nome ?? rec.partnerName ?? rec.parceiro) === "string" ? String(rec.nome ?? rec.partnerName ?? rec.parceiro).trim() : "";
-    const resolvedPartnerId = partnerIdByExact.get(rawCandidateId) || partnerIdByLower.get(rawCandidateId.toLowerCase()) || partnerIdByName.get(normalizeLookupKey(rawCandidateId)) || (rawCandidateName ? partnerIdByName.get(normalizeLookupKey(rawCandidateName)) : void 0);
-    if (!resolvedPartnerId || seen.has(resolvedPartnerId)) continue;
-    const rawScore = parseSynergyScore(rec.scoreSinergia ?? rec.score_sinergia ?? rec.score);
-    if (rawScore === null) continue;
-    const rawJust = rec.justificativa ?? rec.motivo ?? rec.razao;
-    const rawMomento = rec.momentoIdeal ?? rec.momento_ideal;
-    const rawProximo = rec.proximoPasso ?? rec.proximo_passo;
-    const justificativa = typeof rawJust === "string" ? rawJust.trim().slice(0, 420) : "";
-    const momentoIdeal = typeof rawMomento === "string" ? rawMomento.trim().slice(0, 140) : "";
-    const proximoPasso = typeof rawProximo === "string" ? rawProximo.trim().slice(0, 220) : "";
-    if (!justificativa) continue;
-    seen.add(resolvedPartnerId);
-    grounded.push({
-      partnerId: resolvedPartnerId,
-      scoreSinergia: Math.round(Math.min(100, Math.max(0, rawScore))),
-      prioridade: normalizePriority(rec.prioridade),
-      justificativa,
-      momentoIdeal: momentoIdeal || "Imediato",
-      proximoPasso: proximoPasso || "Solicitar or\xE7amento inicial"
-    });
-  }
-  if (grounded.length === 0) {
-    return null;
-  }
-  grounded.sort((a, b) => b.scoreSinergia - a.scoreSinergia);
-  return {
-    resumoEstrategico,
-    etapaSugerida: etapaSugerida || "Planejamento e Execu\xE7\xE3o",
-    recomendacoes: grounded.slice(0, 6)
-  };
-}
-function detectPartnerBucket(partner) {
-  const combined = normalizeLookupKey(`${partner.categoria} ${partner.nome} ${partner.descricaoPublica}`);
-  if (/tradut|traducc|jurament/.test(combined)) return "traducao";
-  if (/cartor|apostil|notari|haia|haya/.test(combined)) return "cartorio";
-  if (/contab|empresa|spa|tribut|sii|invest|fiscal/.test(combined)) return "contabilidade";
-  if (/imob|inmob|reloc|alugu|arriend|apartament|morad|viviend|depto/.test(combined)) return "imobiliaria";
-  if (/advoc|abog|jurid|legal|direit|derech/.test(combined)) return "juridico";
-  if (/segur|saud|salud|isapre|fonasa|medic|plan/.test(combined)) return "saude";
-  if (/escol|coleg|univers|educ|idiom|espanhol|espanol/.test(combined)) return "educacao";
-  if (/cambi|remess|banco|financ/.test(combined)) return "cambio";
-  return "geral";
-}
-function buildLocalPartnerSynergyAnalysis(profile, partners) {
-  const isEs = profile.locale === "es-CL";
-  const objNorm = normalizeLookupKey(profile.objetivo);
-  const etapaNorm = normalizeLookupKey(profile.etapaAtual);
-  const famNorm = normalizeLookupKey(profile.composicaoFamiliar);
-  const urgNorm = normalizeLookupKey(profile.urgencia);
-  const extrasNorm = normalizeLookupKey(profile.necessidadesExtras || "");
-  const isEntrepreneur = /empreend|empres|spa|negoc|invest/.test(objNorm) || /spa|empres|sii|cnpj|rut invest/.test(extrasNorm);
-  const isWork = /trabalh|trabaj|contrat|laboral/.test(objNorm);
-  const isStudy = /estud|pos|postgrad|univers/.test(objNorm);
-  const isRetire = /aposent|jubil|rentist|renda/.test(objNorm);
-  const isFamilyRelocation = /reloc|famil|filh|hij|escol|coleg/.test(`${objNorm} ${famNorm} ${extrasNorm}`);
-  const hasKids = /filh|hij|menor|escol|coleg/.test(`${famNorm} ${extrasNorm}`);
-  const isCouple = /casal|parej|conjuge|conyuge/.test(famNorm);
-  const isEarlyBrazil = /brasil|planej|planif|inicial/.test(etapaNorm);
-  const isDocsStage = /document|apostil|traduc/.test(etapaNorm);
-  const isArrivingSoon = /chegad|llegad|30|90/.test(etapaNorm);
-  const isAlreadyInChile = /ja estou no chile|ya estoy en chile|instalac|regulariz/.test(etapaNorm);
-  const isUrgent = /imediat|inmediat|30 dias/.test(urgNorm);
-  const SHORT_DOMAIN_TERMS = /* @__PURE__ */ new Set(["spa", "sii", "rut", "pdi", "cnj", "pet"]);
-  const extraTokens = extrasNorm.split(/[^a-z0-9]+/).filter((tok) => tok.length >= 4 || SHORT_DOMAIN_TERMS.has(tok));
-  const scored = partners.map((partner) => {
-    const bucket = detectPartnerBucket(partner);
-    const partnerText = normalizeLookupKey(
-      `${partner.nome} ${partner.categoria} ${partner.pais} ${partner.cidadeRegiao} ${partner.descricaoPublica}`
-    );
-    const partnerWords = partnerText.split(/[^a-z0-9]+/).filter(Boolean);
-    let rawScore = 66 + Math.round((partner.avaliacao - 4) * 4);
-    if (isEarlyBrazil || isDocsStage) {
-      if (bucket === "traducao" || bucket === "cartorio") rawScore += 14;
-      if (bucket === "juridico") rawScore += 10;
-      if (bucket === "imobiliaria") rawScore += 6;
-    }
-    if (isArrivingSoon || isAlreadyInChile) {
-      if (bucket === "imobiliaria") rawScore += 18;
-      if (bucket === "saude") rawScore += 14;
-      if (bucket === "contabilidade") rawScore += 10;
-      if (bucket === "juridico") rawScore += 10;
-      if (bucket === "traducao") rawScore += 8;
-    }
-    if (isEntrepreneur) {
-      if (bucket === "contabilidade") rawScore += 30;
-      if (bucket === "juridico") rawScore += 12;
-      if (bucket === "traducao") rawScore += 4;
-    }
-    if (isWork) {
-      if (bucket === "traducao" || bucket === "cartorio") rawScore += 12;
-      if (bucket === "imobiliaria") rawScore += 12;
-      if (bucket === "saude") rawScore += 10;
-    }
-    if (isStudy) {
-      if (bucket === "educacao") rawScore += 28;
-      if (bucket === "traducao" || bucket === "cartorio") rawScore += 12;
-      if (bucket === "imobiliaria") rawScore += 10;
-    }
-    if (isRetire) {
-      if (bucket === "traducao" || bucket === "cartorio") rawScore += 14;
-      if (bucket === "saude") rawScore += 18;
-      if (bucket === "imobiliaria") rawScore += 12;
-    }
-    if (isFamilyRelocation || hasKids) {
-      if (bucket === "educacao") rawScore += hasKids ? 22 : 8;
-      if (bucket === "imobiliaria") rawScore += 14;
-      if (bucket === "saude") rawScore += 12;
-    } else if (isCouple) {
-      if (bucket === "imobiliaria") rawScore += 8;
-    }
-    for (const tok of extraTokens) {
-      const matched = tok.length <= 4 ? partnerWords.includes(tok) : partnerWords.some((w) => w.startsWith(tok.slice(0, tok.length - 1)));
-      if (matched) {
-        rawScore += 7;
-      }
-    }
-    const isBrazilPartner = /brasil/i.test(partner.pais);
-    const isChilePartner = /chile/i.test(partner.pais);
-    if ((isEarlyBrazil || isDocsStage) && isBrazilPartner) rawScore += 4;
-    if ((isArrivingSoon || isAlreadyInChile) && isChilePartner) rawScore += 4;
-    return {
-      partner,
-      bucket,
-      rawScore,
-      score: Math.min(96, Math.max(65, Math.round(rawScore)))
-    };
-  });
-  scored.sort((a, b) => b.rawScore - a.rawScore || b.partner.avaliacao - a.partner.avaliacao);
-  const selected = scored.slice(0, Math.min(4, scored.length));
-  const buildBucketTexts = (item, idx) => {
-    const { partner, bucket } = item;
-    const regionSuffix = partner.cidadeRegiao ? ` (${partner.cidadeRegiao})` : "";
-    if (bucket === "traducao") {
-      return isEs ? {
-        justificativa: `${partner.nome} agiliza traducciones oficiales exigidas por el SERMIG y organismos chilenos para tu objetivo (${profile.objetivo}), evitando rechazos por formato documental.`,
-        momentoIdeal: isAlreadyInChile ? "Inmediato para regularizaci\xF3n" : "Antes de cargar el expediente en SERMIG",
-        proximoPasso: "Enviar PDFs legibles de tus certificados para cotizaci\xF3n por p\xE1gina y plazo."
-      } : {
-        justificativa: `${partner.nome} agiliza tradu\xE7\xF5es juramentadas aceitas pelo SERMIG e \xF3rg\xE3os chilenos para o seu objetivo (${profile.objetivo}), evitando exig\xEAncias ou retrabalho documental.`,
-        momentoIdeal: isAlreadyInChile ? "Imediato para regulariza\xE7\xE3o" : "Antes do protocolo no SERMIG",
-        proximoPasso: "Enviar os PDFs das certid\xF5es para or\xE7amento de prazo e valor por p\xE1gina."
-      };
-    }
-    if (bucket === "cartorio") {
-      return isEs ? {
-        justificativa: `${partner.nome} facilita la emisi\xF3n actualizada y Apostilla de La Haya en Brasil, etapa cr\xEDtica para mantener la vigencia de antecedentes y actas civiles.`,
-        momentoIdeal: "En la etapa documental en Brasil",
-        proximoPasso: "Validar la lista de certificados que requieren apostilla f\xEDsica o digital."
-      } : {
-        justificativa: `${partner.nome} facilita emiss\xF5es atualizadas e Apostila de Haia no Brasil, etapa cr\xEDtica para preservar a validade de certid\xF5es civis e antecedentes criminais.`,
-        momentoIdeal: "Na prepara\xE7\xE3o documental no Brasil",
-        proximoPasso: "Confirmar quais certid\xF5es precisam de 2\xAA via atualizada antes do apostilamento."
-      };
-    }
-    if (bucket === "contabilidade") {
-      return isEs ? {
-        justificativa: `${partner.nome}${regionSuffix} ofrece soporte especializado para estructurar SpA, RUT de inversionista y cumplimiento tributario ante el SII alineado a ${profile.objetivo}.`,
-        momentoIdeal: isEntrepreneur ? "En paralelo a tu tr\xE1mite migratorio" : "Al iniciar actividades econ\xF3micas en Chile",
-        proximoPasso: "Agendar reuni\xF3n inicial para definir giro comercial, capital y r\xE9gimen tributario."
-      } : {
-        justificativa: `${partner.nome}${regionSuffix} apoia na estrutura\xE7\xE3o societ\xE1ria (SpA), RUT de investidor e enquadramento tribut\xE1rio no SII alinhados ao seu objetivo (${profile.objetivo}).`,
-        momentoIdeal: isEntrepreneur ? "Em paralelo ao planejamento do visto" : "Ao estruturar renda ou empresa no Chile",
-        proximoPasso: "Agendar alinhamento inicial sobre objeto social, capital e obriga\xE7\xF5es no SII."
-      };
-    }
-    if (bucket === "imobiliaria") {
-      return isEs ? {
-        justificativa: `${partner.nome}${regionSuffix} reduce el riesgo al arrendar sin historial crediticio local, adaptando barrios y contratos a tu perfil (${profile.composicaoFamiliar}).`,
-        momentoIdeal: isAlreadyInChile || isUrgent ? "Inmediato" : "30 a 45 d\xEDas antes del viaje",
-        proximoPasso: "Definir comunas prioritarias, presupuesto mensual y requisitos de garant\xEDa."
-      } : {
-        justificativa: `${partner.nome}${regionSuffix} reduz riscos ao alugar sem hist\xF3rico local no Chile, adequando bairros e garantias ao perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
-        momentoIdeal: isAlreadyInChile || isUrgent ? "Imediato" : "30 a 45 dias antes do embarque",
-        proximoPasso: "Alinhar bairros desejados, or\xE7amento mensal em CLP/UF e documenta\xE7\xE3o de loca\xE7\xE3o."
-      };
-    }
-    if (bucket === "saude") {
-      return isEs ? {
-        justificativa: `${partner.nome} cubre la protecci\xF3n m\xE9dica inicial y transici\xF3n al sistema de salud en Chile (Isapre/Fonasa o seguro internacional) para ${profile.composicaoFamiliar}.`,
-        momentoIdeal: isAlreadyInChile ? "Durante tu instalaci\xF3n en Chile" : "Antes de emitir pasajes",
-        proximoPasso: "Solicitar comparativo de coberturas para el periodo de llegada y residencia."
-      } : {
-        justificativa: `${partner.nome} garante prote\xE7\xE3o m\xE9dica na chegada e apoio na transi\xE7\xE3o para o sistema de sa\xFAde chileno (Fonasa/Isapre ou seguro internacional) para perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
-        momentoIdeal: isAlreadyInChile ? "Durante a instala\xE7\xE3o no Chile" : "Antes do embarque",
-        proximoPasso: "Solicitar comparativo de cobertura inicial e car\xEAncias para o seu n\xFAcleo familiar."
-      };
-    }
-    if (bucket === "educacao") {
-      return isEs ? {
-        justificativa: `${partner.nome}${regionSuffix} acompa\xF1a la inserci\xF3n acad\xE9mica o b\xFAsqueda de colegios y convalidaciones clave para ${profile.composicaoFamiliar}.`,
-        momentoIdeal: "60 a 90 d\xEDas antes del inicio del semestre escolar",
-        proximoPasso: "Consultar calendario de admisi\xF3n y certificados escolares apostillados requeridos."
-      } : {
-        justificativa: `${partner.nome}${regionSuffix} apoia na matr\xEDcula escolar/acad\xEAmica e orienta\xE7\xE3o sobre documenta\xE7\xE3o estudantil para ${profile.composicaoFamiliar.toLowerCase()}.`,
-        momentoIdeal: "60 a 90 dias antes do per\xEDodo letivo",
-        proximoPasso: "Verificar calend\xE1rio de admiss\xE3o e hist\xF3ricos escolares que exigem apostila."
-      };
-    }
-    if (bucket === "juridico") {
-      return isEs ? {
-        justificativa: `${partner.nome}${regionSuffix} aporta respaldo legal especializado en contratos, poderes o situaciones complejas vinculadas a ${profile.objetivo}.`,
-        momentoIdeal: idx === 0 ? "Desde el inicio de tu planificaci\xF3n" : "Al revisar contratos o poderes bilaterales",
-        proximoPasso: "Compartir tu escenario para validar si requieres representaci\xF3n o poderes espec\xEDficos."
-      } : {
-        justificativa: `${partner.nome}${regionSuffix} oferece respaldo jur\xEDdico especializado para contratos, procura\xE7\xF5es ou valida\xE7\xF5es bilaterais ligadas ao objetivo (${profile.objetivo}).`,
-        momentoIdeal: idx === 0 ? "Desde o in\xEDcio do planejamento" : "Na revis\xE3o de contratos e procura\xE7\xF5es",
-        proximoPasso: "Apresentar seu cen\xE1rio para confirmar necessidade de procura\xE7\xE3o ou revis\xE3o contratual."
-      };
-    }
-    return isEs ? {
-      justificativa: `${partner.nome} (${partner.categoria}) complementa tu transici\xF3n a Chile con foco pr\xE1ctico en ${profile.objetivo} y etapa ${profile.etapaAtual}.`,
-      momentoIdeal: isUrgent ? "Corto plazo" : "Seg\xFAn avance de tu cronograma",
-      proximoPasso: "Solicitar una orientaci\xF3n inicial indicando tu fecha estimada de llegada."
-    } : {
-      justificativa: `${partner.nome} (${partner.categoria}) complementa sua mudan\xE7a para o Chile com ader\xEAncia ao objetivo (${profile.objetivo}) e \xE0 etapa atual.`,
-      momentoIdeal: isUrgent ? "Curto prazo" : "Conforme avan\xE7o do seu cronograma",
-      proximoPasso: "Solicitar contato inicial informando seu objetivo e janela prevista de mudan\xE7a."
-    };
-  };
-  const recomendacoes = selected.map((item, idx) => {
-    const prioridade = idx === 0 || item.score >= 86 ? "Essencial" : item.score >= 76 ? "Recomendado" : "Complementar";
-    const texts = buildBucketTexts(item, idx);
-    return {
-      partnerId: item.partner.id,
-      scoreSinergia: item.score,
-      prioridade,
-      ...texts
-    };
-  });
-  const etapaSugerida = isAlreadyInChile ? isEs ? "Instalaci\xF3n, vivienda y regularizaci\xF3n en Chile" : "Instala\xE7\xE3o, moradia e regulariza\xE7\xE3o no Chile" : isEntrepreneur ? isEs ? "Documentaci\xF3n base y estructura societaria (SpA)" : "Documenta\xE7\xE3o base e estrutura\xE7\xE3o societ\xE1ria (SpA)" : isDocsStage ? isEs ? "Apostilla, traducciones y protocolo SERMIG" : "Apostilamento, tradu\xE7\xF5es e protocolo SERMIG" : isEs ? "Planificaci\xF3n documental y preparaci\xF3n de llegada" : "Planejamento documental e prepara\xE7\xE3o da chegada";
-  const topNames = selected.slice(0, 2).map((s) => s.partner.nome).join(isEs ? " y " : " e ");
-  const resumoEstrategico = isEs ? `Para tu perfil (${profile.objetivo} \xB7 ${profile.composicaoFamiliar}) en la etapa "${profile.etapaAtual}", priorizamos ${selected.length} aliados homologados comenzando por ${topNames}, ordenados para evitar retrasos documentales y costos duplicados.` : `Para o seu perfil (${profile.objetivo} \xB7 ${profile.composicaoFamiliar}) na etapa "${profile.etapaAtual}", priorizamos ${selected.length} parceiros homologados come\xE7ando por ${topNames}, na ordem mais segura para evitar retrabalho documental e custos duplicados.`;
-  return {
-    resumoEstrategico,
-    etapaSugerida,
-    recomendacoes
-  };
-}
-async function analyzePartnerSynergy(options) {
-  const { profile, partners } = options;
-  const isEs = profile.locale === "es-CL";
-  const isLiveExecution = !options.generateFn;
-  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
-  const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
-  const silentConsole = !isLiveExecution;
-  const traceId = createAiTraceId();
-  const startedAtMs = Date.now();
-  const sleep = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const rng = options.rngFn ?? Math.random;
-  const maxAttemptsPerModel = Math.max(1, Math.min(4, options.maxAttemptsPerModel ?? 2));
-  const baseDelayMs = options.baseDelayMs ?? (isLiveExecution ? 600 : 0);
-  const model = resolveGeminiModelFromEnv(
-    options.model ?? process.env.GEMINI_MODEL_PRIMARY,
-    DEFAULT_GEMINI_PRIMARY_MODEL
-  );
-  const fallbackModel = resolveGeminiModelFromEnv(
-    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
-    DEFAULT_GEMINI_FALLBACK_MODEL
-  );
-  const timeoutMs = Math.max(2e3, Math.min(45e3, options.timeoutMs ?? 3e4));
-  logAiLifecycleEvent({
-    traceId,
-    route: "/api/ai/parceiros-sinergia",
-    phase: "request_start",
-    level: "info",
-    model,
-    detail: `backup=${fallbackModel} timeoutMs=${timeoutMs} maxAttemptsPerModel=${maxAttemptsPerModel}`,
-    silentConsole
-  });
-  const recordOutcome = (outcome, usedModel, attempts, statusCode2, reason) => {
-    if (!shouldRecordTelemetry) return;
-    recordAiCallOutcome({
-      route: "/api/ai/parceiros-sinergia",
-      traceId,
-      outcome,
-      model: usedModel,
-      latencyMs: Date.now() - startedAtMs,
-      attempts,
-      statusCode: statusCode2,
-      reason
-    });
-  };
-  const languageDirective = isEs ? "Responde EXCLUSIVAMENTE en espa\xF1ol de Chile (es-CL), tono ejecutivo, claro y pr\xE1ctico." : "Responda EXCLUSIVAMENTE em portugu\xEAs do Brasil (pt-BR), em tom executivo, claro e objetivo.";
-  const systemInstruction = [
-    "Voc\xEA \xE9 um especialista s\xEAnior em imigra\xE7\xE3o Brasil-Chile e relocation corporativo da D&M Integra Chile.",
-    languageDirective,
-    "Sua tarefa \xE9 analisar o perfil migrat\xF3rio do cliente e cruzar com a lista de parceiros homologados fornecida em JSON.",
-    "REGRAS OBRIGAT\xD3RIAS:",
-    '1. Recomende SOMENTE parceiros cujo "partnerId" exista exatamente no array "partners" enviado na entrada. Nunca invente parceiros ou IDs.',
-    "2. Selecione at\xE9 4 parceiros com maior sinergia real para o momento e objetivo do cliente, ordenados do maior scoreSinergia (0 a 100) para o menor.",
-    '3. O campo "prioridade" deve ser exatamente um destes valores: "Essencial", "Recomendado" ou "Complementar".',
-    '4. Justifique de forma personalizada por que cada parceiro ajuda esse perfil espec\xEDfico (ex.: tradu\xE7\xE3o juramentada, apostilamento no Brasil, abertura de empresa no Chile, im\xF3vel, seguro sa\xFAde, assessoria jur\xEDdica), indicando "momentoIdeal" e "proximoPasso" pr\xE1ticos.',
-    "5. Nunca invente pre\xE7os, leis n\xE3o citadas ou garantias de aprova\xE7\xE3o de visto."
-  ].join("\n");
-  const contents = JSON.stringify({
-    clientProfile: {
-      objetivo: profile.objetivo,
-      etapaAtual: profile.etapaAtual,
-      composicaoFamiliar: profile.composicaoFamiliar,
-      urgencia: profile.urgencia,
-      paisAtual: profile.paisAtual || "",
-      necessidadesExtras: profile.necessidadesExtras || ""
-    },
-    partners
-  });
-  const buildLocalFallbackOutcome = (reason, attemptsSoFar) => {
-    const localData = buildLocalPartnerSynergyAnalysis(profile, partners);
-    logAiLifecycleEvent({
-      traceId,
-      route: "/api/ai/parceiros-sinergia",
-      phase: "fallback_rules",
-      level: "info",
-      model: LOCAL_SYNERGY_ENGINE_MODEL,
-      tier: "regras",
-      latencyMs: Date.now() - startedAtMs,
-      statusCode: 200,
-      reason,
-      silentConsole
-    });
-    recordOutcome("fallback_rules", LOCAL_SYNERGY_ENGINE_MODEL, attemptsSoFar, 200, reason);
-    return {
-      ok: true,
-      traceId,
-      usedFallbackModel: true,
-      localFallback: true,
-      data: {
-        ...localData,
-        modeloUsado: LOCAL_SYNERGY_ENGINE_MODEL,
-        analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
-        traceId
-      }
-    };
-  };
-  const tryAlternativeCloudProviders = async (attemptsSoFar) => {
-    if (!isLiveExecution) return null;
-    const altProviders = resolveAlternativeAiProvidersFromEnv();
-    for (const provider of altProviders) {
-      const altStart = Date.now();
-      const altResp = await callOpenAiCompatibleProvider({
-        provider,
-        systemInstruction,
-        responseSchema: buildPartnerSynergySchema(),
-        contents,
-        validateJson: (parsed) => validateAndGroundSynergyResponse(parsed, partners),
-        timeoutMs: Math.min(timeoutMs, 18e3)
-      });
-      if (altResp.ok) {
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/parceiros-sinergia",
-          phase: "attempt_success",
-          level: "info",
-          model: provider.model,
-          tier: "reserva",
-          latencyMs: Date.now() - altStart,
-          reason: `alt_${provider.id}_ok`,
-          silentConsole
-        });
-        recordOutcome("alt_provider_success", provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
-        return {
-          ok: true,
-          traceId,
-          usedFallbackModel: true,
-          localFallback: false,
-          data: {
-            ...altResp.data,
-            modeloUsado: provider.model,
-            analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
-            traceId
-          }
-        };
-      }
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/parceiros-sinergia",
-        phase: "attempt_error",
-        level: "warn",
-        model: provider.model,
-        tier: "reserva",
-        latencyMs: Date.now() - altStart,
-        reason: altResp.reason,
-        silentConsole
-      });
-    }
-    return null;
-  };
-  let generateFn = options.generateFn;
-  if (!generateFn) {
-    const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
-    if (!apiKey) {
-      const altResult = await tryAlternativeCloudProviders(0);
-      if (altResult) return altResult;
-      if (allowLocalFallback) {
-        return buildLocalFallbackOutcome("missing_api_key_local_rules", 0);
-      }
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/parceiros-sinergia",
-        phase: "request_failed",
-        level: "warn",
-        model,
-        statusCode: 503,
-        reason: "missing_api_key",
-        silentConsole
-      });
-      recordOutcome("error", model, 0, 503, "missing_api_key");
-      return {
-        ok: false,
-        statusCode: 503,
-        code: "missing_api_key",
-        traceId,
-        error: isEs ? "El m\xF3dulo de inteligencia artificial a\xFAn no tiene clave configurada en el servidor. Intenta nuevamente m\xE1s tarde." : "O m\xF3dulo de intelig\xEAncia artificial ainda n\xE3o possui chave configurada no servidor. Tente novamente mais tarde."
-      };
-    }
-    const ai = new GoogleGenAI2({
-      apiKey,
-      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
-    });
-    generateFn = (args) => ai.models.generateContent({
-      model: args.model,
-      contents: args.contents,
-      config: args.config
-    });
-  }
-  const candidateModels = fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
-  let lastClassified = null;
-  let totalAttempts = 0;
-  for (let idx = 0; idx < candidateModels.length; idx += 1) {
-    const activeModel = candidateModels[idx];
-    const tier = idx === 0 ? "principal" : "reserva";
-    const hasMoreCandidates = idx + 1 < candidateModels.length;
-    const isGemini4 = /^gemini-4-/i.test(activeModel);
-    const attemptTimeoutMs = hasMoreCandidates && isLiveExecution ? Math.min(timeoutMs, 2e4) : timeoutMs;
-    let omitThinkingConfig = false;
-    let retriedWithoutThinking = false;
-    let malformedRetriesLeft = 1;
-    let transientAttempt = 0;
-    while (true) {
-      totalAttempts += 1;
-      const attemptStartedAt = Date.now();
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/parceiros-sinergia",
-        phase: "attempt_start",
-        level: "info",
-        model: activeModel,
-        tier,
-        attempt: transientAttempt + 1,
-        maxAttempts: maxAttemptsPerModel,
-        silentConsole
-      });
-      const controller = new AbortController();
-      let timer;
-      let settled = false;
-      try {
-        const timeoutPromise = new Promise((_resolve, reject) => {
-          timer = setTimeout(() => {
-            controller.abort();
-            reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
-          }, attemptTimeoutMs);
-        });
-        const callPromise = generateFn({
-          model: activeModel,
-          contents,
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema: buildPartnerSynergySchema(),
-            ...isGemini4 && !omitThinkingConfig ? { thinkingConfig: { thinkingLevel: ThinkingLevel2.LOW } } : {},
-            abortSignal: controller.signal
-          }
-        });
-        callPromise.catch((lateErr) => {
-          if (settled) {
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/parceiros-sinergia",
-              phase: "late_promise_rejection",
-              level: "warn",
-              model: activeModel,
-              tier,
-              reason: "late_rejection_after_timeout",
-              detail: lateErr,
-              silentConsole
-            });
-          }
-        });
-        const response = await Promise.race([callPromise, timeoutPromise]);
-        settled = true;
-        const extracted = extractAndValidateJson(
-          response,
-          (parsed) => validateAndGroundSynergyResponse(parsed, partners)
-        );
-        if (!extracted.ok) {
-          if (extracted.blocked) {
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/parceiros-sinergia",
-              phase: "request_failed",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              statusCode: 400,
-              reason: "response_blocked",
-              silentConsole
-            });
-            recordOutcome("error", activeModel, totalAttempts, 400, "response_blocked");
-            return {
-              ok: false,
-              statusCode: 400,
-              code: "response_blocked",
-              traceId,
-              error: isEs ? "La consulta fue bloqueada por filtros de seguridad. Ajusta la descripci\xF3n e intenta nuevamente." : "A an\xE1lise foi bloqueada pelos filtros de seguran\xE7a. Ajuste a descri\xE7\xE3o e tente novamente."
-            };
-          }
-          if (malformedRetriesLeft > 0) {
-            malformedRetriesLeft -= 1;
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/parceiros-sinergia",
-              phase: "malformed_json_retry",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              reason: "malformed_json",
-              silentConsole
-            });
-            continue;
-          }
-          if (hasMoreCandidates) {
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/parceiros-sinergia",
-              phase: "model_failover",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              reason: "malformed_json",
-              detail: `failover_to=${candidateModels[idx + 1]}`,
-              silentConsole
-            });
-            break;
-          }
-          recordOutcome("error", activeModel, totalAttempts, 502, "invalid_ai_response");
-          return {
-            ok: false,
-            statusCode: 502,
-            code: "invalid_ai_response",
-            traceId,
-            error: isEs ? "La IA devolvi\xF3 una respuesta incompleta. Intenta analizar nuevamente en unos segundos." : "A IA retornou uma resposta incompleta. Tente analisar novamente em alguns segundos."
-          };
-        }
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/parceiros-sinergia",
-          phase: "attempt_success",
-          level: "info",
-          model: activeModel,
-          tier,
-          attempt: transientAttempt + 1,
-          maxAttempts: maxAttemptsPerModel,
-          latencyMs: Date.now() - attemptStartedAt,
-          reason: tier === "principal" ? "ok" : "ok_reserva",
-          silentConsole
-        });
-        recordOutcome(
-          tier === "principal" ? "primary_success" : "backup_success",
-          activeModel,
-          totalAttempts,
-          200,
-          tier === "principal" ? "ok" : "ok_reserva"
-        );
-        return {
-          ok: true,
-          traceId,
-          usedFallbackModel: tier === "reserva",
-          data: {
-            ...extracted.data,
-            modeloUsado: activeModel,
-            analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
-            traceId
-          }
-        };
-      } catch (err) {
-        settled = true;
-        const classified2 = classifyGeminiError(err);
-        lastClassified = classified2;
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/parceiros-sinergia",
-          phase: "attempt_error",
-          level: "error",
-          model: activeModel,
-          tier,
-          attempt: transientAttempt + 1,
-          maxAttempts: maxAttemptsPerModel,
-          latencyMs: Date.now() - attemptStartedAt,
-          statusCode: classified2.statusCode,
-          reason: classified2.safeReason,
-          detail: redactSensitiveAiText(err, 180),
-          silentConsole
-        });
-        if (isGemini4 && classified2.statusCode === 400 && !retriedWithoutThinking) {
-          omitThinkingConfig = true;
-          retriedWithoutThinking = true;
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/parceiros-sinergia",
-            phase: "thinking_config_retry",
-            level: "warn",
-            model: activeModel,
-            tier,
-            statusCode: 400,
-            reason: "retry_without_thinking_config",
-            silentConsole
-          });
-          continue;
-        }
-        const shouldBackoffSameModel = classified2.retryable && classified2.kind !== "timeout" && transientAttempt + 1 < maxAttemptsPerModel && (!hasMoreCandidates || !classified2.isHighDemand);
-        if (shouldBackoffSameModel) {
-          transientAttempt += 1;
-          const delayMs = computeExponentialBackoffMs({
-            attempt: transientAttempt,
-            baseDelayMs,
-            maxDelayMs: 6e3,
-            retryAfterMs: classified2.retryAfterMs,
-            rng
-          });
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/parceiros-sinergia",
-            phase: "retry_backoff",
-            level: "warn",
-            model: activeModel,
-            tier,
-            attempt: transientAttempt + 1,
-            maxAttempts: maxAttemptsPerModel,
-            delayMs,
-            statusCode: classified2.statusCode,
-            reason: classified2.safeReason,
-            silentConsole
-          });
-          if (delayMs > 0) {
-            await sleep(delayMs);
-          }
-          continue;
-        }
-        if ((classified2.retryable || classified2.statusCode === 404 || classified2.statusCode === 400 || isGemini4 && classified2.statusCode === 403) && hasMoreCandidates) {
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/parceiros-sinergia",
-            phase: "model_failover",
-            level: "warn",
-            model: activeModel,
-            tier,
-            statusCode: classified2.statusCode,
-            reason: classified2.safeReason,
-            detail: `failover_to=${candidateModels[idx + 1]}`,
-            silentConsole
-          });
-          break;
-        }
-        idx = candidateModels.length;
-        break;
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
-  }
-  if (isLiveExecution) {
-    const altResult = await tryAlternativeCloudProviders(totalAttempts);
-    if (altResult) return altResult;
-  }
-  if (allowLocalFallback) {
-    return buildLocalFallbackOutcome(lastClassified?.safeReason || "cloud_error_local_fallback", totalAttempts);
-  }
-  const classified = lastClassified || {
-    kind: "temporary",
-    isHighDemand: false,
-    retryable: true,
-    safeReason: "transient_unknown"
-  };
-  const statusCode = classified.kind === "timeout" ? 504 : classified.statusCode === 429 ? 429 : classified.statusCode === 401 || classified.statusCode === 403 ? 502 : classified.statusCode === 400 ? 400 : 502;
-  const isAuthError = classified.statusCode === 401 || classified.statusCode === 403 || classified.safeReason === "auth_api_error";
-  const errorMessage = isAuthError ? isEs ? "No fue posible autenticar en el servicio de IA. Verifica la clave configurada en el servidor." : "N\xE3o foi poss\xEDvel autenticar no servi\xE7o de IA. Verifique a chave configurada no servidor." : classified.isHighDemand || statusCode === 429 || statusCode === 504 ? isEs ? "El servicio de IA est\xE1 con alta demanda en este momento. Intenta nuevamente en unos segundos." : "O servi\xE7o de IA est\xE1 com alta demanda no momento. Tente novamente em alguns segundos." : isEs ? "No fue posible completar el an\xE1lisis de sinergia con IA en este momento." : "N\xE3o foi poss\xEDvel concluir a an\xE1lise de sinergia com IA no momento.";
-  logAiLifecycleEvent({
-    traceId,
-    route: "/api/ai/parceiros-sinergia",
-    phase: "request_failed",
-    level: "error",
-    model: candidateModels[candidateModels.length - 1],
-    latencyMs: Date.now() - startedAtMs,
-    statusCode: classified.statusCode ?? statusCode,
-    reason: classified.safeReason,
-    silentConsole
-  });
-  recordOutcome(
-    "error",
-    candidateModels[candidateModels.length - 1],
-    totalAttempts,
-    classified.statusCode ?? statusCode,
-    classified.safeReason
-  );
-  return {
-    ok: false,
-    statusCode,
-    code: classified.safeReason,
-    traceId,
-    error: errorMessage
-  };
-}
-
-// server/faqLegalService.ts
-import { GoogleGenAI as GoogleGenAI3, ThinkingLevel as ThinkingLevel3, Type as Type3 } from "@google/genai";
-var LOCAL_FAQ_ENGINE_MODEL = "motor-local-gratuito";
-function sanitizeFaqLegalInput(body) {
-  const locale = body.locale === "es-CL" ? "es-CL" : "pt-BR";
-  const rawQuestion = typeof body.question === "string" ? body.question.trim().replace(/\s+/g, " ") : "";
-  if (rawQuestion.length < 4) {
-    return {
-      ok: false,
-      error: locale === "es-CL" ? "Escribe una pregunta de al menos 4 caracteres para consultar la Base Legal." : "Digite uma d\xFAvida com pelo menos 4 caracteres para consultar a Base Legal."
-    };
-  }
-  const question = rawQuestion.slice(0, 420);
-  const rawSources = Array.isArray(body.legalSources) ? body.legalSources : [];
-  const seenSourceIds = /* @__PURE__ */ new Set();
-  const legalSources = [];
-  for (const item of rawSources.slice(0, 32)) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item;
-    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 128) : "";
-    const titulo = typeof rec.titulo === "string" ? rec.titulo.trim().slice(0, 260) : "";
-    if (!id || !titulo || seenSourceIds.has(id)) continue;
-    seenSourceIds.add(id);
-    const statusVigencia = typeof rec.statusVigencia === "string" ? rec.statusVigencia.trim().slice(0, 40) : "Vigente";
-    if (statusVigencia === "Revogada") continue;
-    const resumoRaw = typeof rec.explicacaoCliente === "string" && rec.explicacaoCliente.trim() || typeof rec.resumoPortugues === "string" && rec.resumoPortugues.trim() || typeof rec.resumo === "string" && rec.resumo.trim() || "";
-    legalSources.push({
-      id,
-      titulo,
-      tipo: typeof rec.tipo === "string" ? rec.tipo.trim().slice(0, 60) : "Norma",
-      pais: typeof rec.pais === "string" ? rec.pais.trim().slice(0, 40) : "Chile",
-      numeroAno: typeof rec.numeroAno === "string" ? rec.numeroAno.trim().slice(0, 100) : "",
-      orgaoEmissor: typeof rec.orgaoEmissor === "string" ? rec.orgaoEmissor.trim().slice(0, 160) : "SERMIG",
-      artigos: typeof rec.artigos === "string" ? rec.artigos.trim().slice(0, 260) : void 0,
-      resumo: resumoRaw.slice(0, 900),
-      versao: typeof rec.versao === "string" ? rec.versao.trim().slice(0, 40) : void 0,
-      statusVigencia,
-      ultimaVerificacao: typeof rec.ultimaVerificacao === "string" ? rec.ultimaVerificacao.trim().slice(0, 40) : void 0,
-      linkOficial: typeof rec.linkOficial === "string" ? rec.linkOficial.trim().slice(0, 400) : void 0
-    });
-  }
-  const rawVisas = Array.isArray(body.visaCategories) ? body.visaCategories : [];
-  const seenVisaCodes = /* @__PURE__ */ new Set();
-  const visaCategories = [];
-  for (const item of rawVisas.slice(0, 24)) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item;
-    if (rec.ativo === false) continue;
-    const codigo = typeof rec.codigo === "string" ? rec.codigo.trim().slice(0, 24) : "";
-    const nomePortugues = typeof rec.nomePortugues === "string" ? rec.nomePortugues.trim().slice(0, 180) : "";
-    if (!codigo || !nomePortugues || seenVisaCodes.has(codigo)) continue;
-    seenVisaCodes.add(codigo);
-    visaCategories.push({
-      codigo,
-      nomePortugues,
-      nomeEspanhol: typeof rec.nomeEspanhol === "string" ? rec.nomeEspanhol.trim().slice(0, 180) : nomePortugues,
-      permiteDentroChile: typeof rec.permiteDentroChile === "string" ? rec.permiteDentroChile.trim().slice(0, 30) : "Condicional",
-      vigenciaMeses: typeof rec.vigenciaMeses === "number" && Number.isFinite(rec.vigenciaMeses) ? rec.vigenciaMeses : 24,
-      levaDefinitiva: Boolean(rec.levaDefinitiva),
-      permiteTrabalhar: Boolean(rec.permiteTrabalhar),
-      exigeRenda: Boolean(rec.exigeRenda),
-      ultimaVerificacao: typeof rec.ultimaVerificacao === "string" ? rec.ultimaVerificacao.trim().slice(0, 40) : void 0
-    });
-  }
-  if (legalSources.length === 0 && visaCategories.length === 0) {
-    return {
-      ok: false,
-      error: locale === "es-CL" ? "La Base Legal interna a\xFAn no est\xE1 cargada para responder consultas." : "A Base Legal interna ainda n\xE3o est\xE1 carregada para responder d\xFAvidas."
-    };
-  }
-  const ultimaRevisaoNormativa = typeof body.ultimaRevisaoNormativa === "string" ? body.ultimaRevisaoNormativa.trim().slice(0, 40) : void 0;
-  return {
-    ok: true,
-    input: {
-      question,
-      locale,
-      legalSources,
-      visaCategories,
-      ultimaRevisaoNormativa
-    }
-  };
-}
-function buildFaqLegalSchema() {
-  return {
-    type: Type3.OBJECT,
-    properties: {
-      resposta: { type: Type3.STRING },
-      cobertura: { type: Type3.STRING },
-      citedSourceIds: {
-        type: Type3.ARRAY,
-        items: { type: Type3.STRING }
-      },
-      citedVisaCodes: {
-        type: Type3.ARRAY,
-        items: { type: Type3.STRING }
-      },
-      alertaImportante: { type: Type3.STRING },
-      proximoPassoSugerido: { type: Type3.STRING }
-    },
-    required: ["resposta", "cobertura", "citedSourceIds", "citedVisaCodes", "proximoPassoSugerido"]
-  };
-}
-function normalizeCoverage(raw) {
-  if (typeof raw === "string") {
-    const clean = raw.trim().toLowerCase();
-    if (clean === "coberto" || clean === "covered") return "coberto";
-    if (clean === "parcial" || clean === "partial") return "parcial";
-    if (clean === "fora_da_base" || clean.includes("fora") || clean.includes("fuera")) return "fora_da_base";
-  }
-  return "parcial";
-}
-function normalizeNextStep(raw) {
-  if (typeof raw === "string") {
-    const clean = raw.trim().toLowerCase();
-    if (clean === "diagnostico") return "diagnostico";
-    if (clean === "atendimento") return "atendimento";
-    if (clean === "leitura") return "leitura";
-  }
-  return "diagnostico";
-}
-function resolveLatestLegalBaseDate(sources, visas, fallbackDate) {
-  const candidates = [];
-  if (fallbackDate && /^\d{4}-\d{2}-\d{2}/.test(fallbackDate)) {
-    candidates.push(fallbackDate.slice(0, 10));
-  }
-  for (const src of sources) {
-    if (src.ultimaVerificacao && /^\d{4}-\d{2}-\d{2}/.test(src.ultimaVerificacao)) {
-      candidates.push(src.ultimaVerificacao.slice(0, 10));
-    }
-  }
-  for (const visa of visas) {
-    if (visa.ultimaVerificacao && /^\d{4}-\d{2}-\d{2}/.test(visa.ultimaVerificacao)) {
-      candidates.push(visa.ultimaVerificacao.slice(0, 10));
-    }
-  }
-  if (candidates.length === 0) {
-    return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  }
-  candidates.sort((a, b) => b.localeCompare(a));
-  return candidates[0];
-}
-function normalizeMatchKey(value) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-function unwrapFaqEnvelope(raw) {
-  if (typeof raw.resposta === "string") return raw;
-  for (const key of ["data", "resultado", "faq", "result"]) {
-    const nested = raw[key];
-    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
-      return nested;
-    }
-  }
-  return raw;
-}
-function validateAndGroundFaqResponse(rawParsed, input) {
-  const parsed = unwrapFaqEnvelope(rawParsed);
-  const resposta = typeof parsed.resposta === "string" ? parsed.resposta.trim().slice(0, 1800) : "";
-  if (!resposta) {
-    return null;
-  }
-  const sourceMap = new Map(input.legalSources.map((s) => [s.id, s]));
-  const sourceByLowerId = new Map(input.legalSources.map((s) => [s.id.toLowerCase(), s]));
-  const sourceByNumeroOrTitle = /* @__PURE__ */ new Map();
-  for (const s of input.legalSources) {
-    if (s.numeroAno) {
-      sourceByNumeroOrTitle.set(normalizeMatchKey(s.numeroAno), s);
-    }
-    sourceByNumeroOrTitle.set(normalizeMatchKey(s.titulo), s);
-  }
-  const visaMap = new Map(input.visaCategories.map((v) => [v.codigo, v]));
-  const visaByLowerCode = new Map(input.visaCategories.map((v) => [v.codigo.toLowerCase(), v]));
-  const visaByName = /* @__PURE__ */ new Map();
-  for (const v of input.visaCategories) {
-    visaByName.set(normalizeMatchKey(v.nomePortugues), v);
-    if (v.nomeEspanhol) {
-      visaByName.set(normalizeMatchKey(v.nomeEspanhol), v);
-    }
-  }
-  const rawCitedIds = Array.isArray(parsed.citedSourceIds) ? parsed.citedSourceIds : Array.isArray(parsed.cited_source_ids) ? parsed.cited_source_ids : [];
-  const seenIds = /* @__PURE__ */ new Set();
-  const normasCitadas = [];
-  for (const rawId of rawCitedIds) {
-    if (typeof rawId !== "string") continue;
-    const cleanId = rawId.trim();
-    if (!cleanId) continue;
-    const src = sourceMap.get(cleanId) ?? sourceByLowerId.get(cleanId.toLowerCase()) ?? sourceByNumeroOrTitle.get(normalizeMatchKey(cleanId));
-    if (!src || seenIds.has(src.id)) continue;
-    seenIds.add(src.id);
-    normasCitadas.push({
-      id: src.id,
-      titulo: src.titulo,
-      numeroAno: src.numeroAno || src.tipo,
-      orgaoEmissor: src.orgaoEmissor,
-      ultimaVerificacao: src.ultimaVerificacao || input.ultimaRevisaoNormativa || "Vigente",
-      statusVigencia: src.statusVigencia,
-      linkOficial: src.linkOficial
-    });
-    if (normasCitadas.length >= 4) break;
-  }
-  const rawVisaCodes = Array.isArray(parsed.citedVisaCodes) ? parsed.citedVisaCodes : Array.isArray(parsed.cited_visa_codes) ? parsed.cited_visa_codes : [];
-  const seenVisaCodes = /* @__PURE__ */ new Set();
-  const subcategoriasRelacionadas = [];
-  for (const rawCode of rawVisaCodes) {
-    if (typeof rawCode !== "string") continue;
-    const cleanCode = rawCode.trim();
-    if (!cleanCode) continue;
-    const visa = visaMap.get(cleanCode) ?? visaByLowerCode.get(cleanCode.toLowerCase()) ?? visaByName.get(normalizeMatchKey(cleanCode));
-    if (!visa || seenVisaCodes.has(visa.codigo)) continue;
-    seenVisaCodes.add(visa.codigo);
-    const label = input.locale === "es-CL" ? visa.nomeEspanhol : visa.nomePortugues;
-    subcategoriasRelacionadas.push(`${visa.codigo} \u2014 ${label}`);
-    if (subcategoriasRelacionadas.length >= 4) break;
-  }
-  let cobertura = normalizeCoverage(parsed.cobertura);
-  if (cobertura === "coberto" && normasCitadas.length === 0 && subcategoriasRelacionadas.length === 0) {
-    cobertura = "parcial";
-  }
-  const rawAlert = parsed.alertaImportante ?? parsed.alerta_importante;
-  const alertaImportante = typeof rawAlert === "string" && rawAlert.trim() ? rawAlert.trim().slice(0, 320) : void 0;
-  return {
-    resposta,
-    cobertura,
-    normasCitadas,
-    subcategoriasRelacionadas,
-    alertaImportante,
-    proximoPassoSugerido: normalizeNextStep(
-      parsed.proximoPassoSugerido ?? parsed.proximo_passo_sugerido
-    ),
-    dataBaseLegal: resolveLatestLegalBaseDate(
-      input.legalSources,
-      input.visaCategories,
-      input.ultimaRevisaoNormativa
-    )
-  };
-}
-var FAQ_STOPWORDS = /* @__PURE__ */ new Set([
-  "a",
-  "o",
-  "os",
-  "as",
-  "um",
-  "uma",
-  "uns",
-  "umas",
-  "de",
-  "da",
-  "do",
-  "das",
-  "dos",
-  "em",
-  "no",
-  "na",
-  "nos",
-  "nas",
-  "para",
-  "pra",
-  "por",
-  "com",
-  "sem",
-  "que",
-  "qual",
-  "quais",
-  "como",
-  "quando",
-  "onde",
-  "posso",
-  "pode",
-  "podem",
-  "preciso",
-  "precisa",
-  "precisam",
-  "meu",
-  "minha",
-  "meus",
-  "minhas",
-  "seu",
-  "sua",
-  "seus",
-  "suas",
-  "eu",
-  "voce",
-  "nos",
-  "eles",
-  "elas",
-  "esta",
-  "estar",
-  "estou",
-  "estando",
-  "ja",
-  "se",
-  "ou",
-  "e",
-  "ao",
-  "aos",
-  "ter",
-  "tenho",
-  "tem",
-  "fazer",
-  "pedir",
-  "solicitar",
-  "el",
-  "la",
-  "los",
-  "las",
-  "un",
-  "una",
-  "unos",
-  "unas",
-  "del",
-  "al",
-  "en",
-  "con",
-  "sin",
-  "por",
-  "para",
-  "que",
-  "cual",
-  "cuales",
-  "como",
-  "cuando",
-  "donde",
-  "puedo",
-  "puede",
-  "pueden",
-  "necesito",
-  "necesita",
-  "mi",
-  "mis",
-  "tu",
-  "tus",
-  "yo",
-  "soy",
-  "estoy",
-  "esta",
-  "estan",
-  "ya",
-  "si",
-  "o",
-  "y",
-  "tener",
-  "hacer",
-  "visto",
-  "visa",
-  "chile",
-  "brasileiro",
-  "brasileiros",
-  "brasileno",
-  "brasilenos",
-  "brasil"
-]);
-var FAQ_DOMAIN_TOPICS = [
-  {
-    id: "mercosul",
-    triggers: ["mercosul", "mercosur", "acordo", "acuerdo", "177"],
-    boostTerms: ["mercosul", "mercosur", "177", "acordo", "acuerdo", "residencia"]
-  },
-  {
-    id: "turista_dentro_chile",
-    triggers: ["turista", "dentro", "fronteira", "frontera", "transitoria", "permanencia", "entrar", "consulado", "fora", "fuera"],
-    boostTerms: ["fora", "fuera", "dentro", "transitoria", "turista", "21325", "21 325", "177", "consulado", "plataforma"]
-  },
-  {
-    id: "definitiva_prazo",
-    triggers: ["definitiva", "permanente", "24", "meses", "tempo", "dura", "duracao", "duracion", "prazo", "plazo", "renovacao", "prorroga", "vigencia", "cuanto", "quanto"],
-    boostTerms: ["definitiva", "permanente", "temporal", "24", "prorroga", "renovacao", "vigencia", "21325", "21 325"]
-  },
-  {
-    id: "apostila_docs",
-    triggers: ["apostila", "apostilla", "haia", "haya", "antecedentes", "policia", "federal", "certidao", "certificado", "traducao", "traduccion", "juramentada", "documento", "documentos", "60", "passaporte", "pasaporte"],
-    boostTerms: ["apostila", "apostilla", "haia", "haya", "antecedentes", "certidao", "traducao", "documento", "cnj", "policia"]
-  },
-  {
-    id: "trabalho_nomade",
-    triggers: ["trabalho", "trabalhar", "trabajar", "trabajo", "emprego", "empleo", "contrato", "autonomo", "freelancer", "nomade", "nomada", "digital", "remoto", "empresa", "empreender", "emprender", "spa", "investidor", "inversionista"],
-    boostTerms: ["trabalho", "trabajo", "laboral", "remunerada", "atividade", "licita", "autonomo", "empreender", "inversion", "mercosul"]
-  },
-  {
-    id: "familia",
-    triggers: ["familia", "conjuge", "conyuge", "esposa", "marido", "casamento", "matrimonio", "filho", "filhos", "hijo", "hijos", "menor", "menores", "reunificacao", "reunificacion", "dependente", "dependiente", "uniao", "estavel"],
-    boostTerms: ["familia", "reunificacao", "reunificacion", "vinculo", "dependente", "conjuge", "filho"]
-  },
-  {
-    id: "estudo",
-    triggers: ["estudo", "estudar", "estudios", "estudiar", "estudante", "estudiante", "universidade", "universidad", "faculdade", "pos", "postgrado", "mestrado", "doutorado", "graduacao"],
-    boostTerms: ["estudante", "estudiante", "estudo", "estudios", "educacao", "academico"]
-  },
-  {
-    id: "renda_aposentado",
-    triggers: ["renda", "rentista", "aposentado", "aposentadoria", "jubilado", "jubilacion", "passiva", "pasiva", "financeiro", "salario", "comprovar"],
-    boostTerms: ["renda", "rentista", "aposentado", "jubilado", "subsistencia", "financeira"]
-  },
-  {
-    id: "rut_pos_chegada",
-    triggers: ["rut", "run", "cedula", "carnet", "estampado", "pdi", "registro", "civil", "sermig", "clave", "unica", "multa", "irregular"],
-    boostTerms: ["rut", "cedula", "estampado", "pdi", "registro", "civil", "sermig", "multa", "sancion"]
-  }
-];
-function tokenizeFaqText(raw) {
-  return normalizeMatchKey(raw).split(/\s+/).filter((token) => token.length >= 2 && !FAQ_STOPWORDS.has(token));
-}
-function tokenMatches(needle, haystack) {
-  const words = haystack.split(" ");
-  const needleWords = needle.split(" ");
-  if (needleWords.length > 1) {
-    return ` ${haystack} `.includes(` ${needle} `);
-  }
-  if (needle.length <= 4) {
-    return words.includes(needle);
-  }
-  const stem = needle.length >= 6 ? needle.slice(0, needle.length - 1) : needle;
-  return words.some((w) => w === needle || w.startsWith(needle) || stem.length >= 5 && w.startsWith(stem));
-}
-function buildLocalFaqLegalAnswer(input) {
-  const isEs = input.locale === "es-CL";
-  const normalizedQ = normalizeMatchKey(input.question);
-  const qTokens = tokenizeFaqText(input.question);
-  const activeTopics = /* @__PURE__ */ new Set();
-  const expandedTerms = new Set(qTokens);
-  for (const topic of FAQ_DOMAIN_TOPICS) {
-    if (topic.triggers.some((trig) => tokenMatches(trig, normalizedQ))) {
-      activeTopics.add(topic.id);
-      for (const b of topic.boostTerms) {
-        expandedTerms.add(b);
-      }
-    }
-  }
-  const scoredSources = input.legalSources.map((src) => {
-    const titleNorm = normalizeMatchKey(`${src.titulo} ${src.numeroAno} ${src.artigos || ""}`);
-    const bodyNorm = normalizeMatchKey(`${src.resumo} ${src.orgaoEmissor} ${src.tipo} ${src.pais}`);
-    const fullNorm = `${titleNorm} ${bodyNorm}`;
-    let score = 0;
-    for (const tok of qTokens) {
-      if (tokenMatches(tok, titleNorm)) score += 6;
-      else if (tokenMatches(tok, bodyNorm)) score += 3;
-    }
-    for (const term of expandedTerms) {
-      if (qTokens.includes(term)) continue;
-      if (tokenMatches(term, titleNorm)) score += 3;
-      else if (tokenMatches(term, bodyNorm)) score += 1.5;
-    }
-    if (activeTopics.has("mercosul") && /mercosul|mercosur|177/.test(fullNorm)) score += 8;
-    if (activeTopics.has("turista_dentro_chile") && /fora do chile|fuera de chile|21 325|21325|177|transitoria/.test(fullNorm)) score += 6;
-    if (activeTopics.has("apostila_docs") && /apostil|haia|haya|antecedente|traduc|cnj/.test(fullNorm)) score += 8;
-    if (activeTopics.has("definitiva_prazo") && /definitiv|permanen|24|prorroga|temporal/.test(fullNorm)) score += 6;
-    if (activeTopics.has("rut_pos_chegada") && /rut|cedula|pdi|estampado|registro civil|sermig/.test(fullNorm)) score += 6;
-    return { src, score };
-  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
-  const scoredVisas = input.visaCategories.map((visa) => {
-    const nameNorm = normalizeMatchKey(`${visa.codigo} ${visa.nomePortugues} ${visa.nomeEspanhol}`);
-    let score = 0;
-    for (const tok of qTokens) {
-      if (tokenMatches(tok, nameNorm)) score += 7;
-    }
-    for (const term of expandedTerms) {
-      if (qTokens.includes(term)) continue;
-      if (tokenMatches(term, nameNorm)) score += 2.5;
-    }
-    if (activeTopics.has("mercosul") && /mercosul|mercosur/.test(nameNorm)) score += 10;
-    if (activeTopics.has("trabalho_nomade") && visa.permiteTrabalhar) score += 3;
-    if (activeTopics.has("trabalho_nomade") && /trabalh|laboral|nomad|autonom|atividades|actividades|empreend|invest/.test(nameNorm)) score += 7;
-    if (activeTopics.has("estudo") && /estud/.test(nameNorm)) score += 10;
-    if (activeTopics.has("familia") && /famil|reunif|vincul/.test(nameNorm)) score += 10;
-    if (activeTopics.has("renda_aposentado") && (visa.exigeRenda || /aposent|jubil|rentist|renda/.test(nameNorm))) score += 8;
-    if (activeTopics.has("definitiva_prazo") && visa.levaDefinitiva) score += 2;
-    if (activeTopics.has("turista_dentro_chile") && visa.permiteDentroChile) score += 2;
-    return { visa, score };
-  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
-  const topSources = scoredSources.slice(0, 3).map((e) => e.src);
-  const topVisas = scoredVisas.slice(0, 3).map((e) => e.visa);
-  const bestScore = Math.max(scoredSources[0]?.score ?? 0, scoredVisas[0]?.score ?? 0);
-  const normasCitadas = topSources.map((src) => ({
-    id: src.id,
-    titulo: src.titulo,
-    numeroAno: src.numeroAno || src.tipo,
-    orgaoEmissor: src.orgaoEmissor,
-    ultimaVerificacao: src.ultimaVerificacao || input.ultimaRevisaoNormativa || "Vigente",
-    statusVigencia: src.statusVigencia,
-    linkOficial: src.linkOficial
-  }));
-  const subcategoriasRelacionadas = topVisas.map((visa) => {
-    const label = isEs ? visa.nomeEspanhol : visa.nomePortugues;
-    return `${visa.codigo} \u2014 ${label}`;
-  });
-  const dataBaseLegal = resolveLatestLegalBaseDate(
-    input.legalSources,
-    input.visaCategories,
-    input.ultimaRevisaoNormativa
-  );
-  if (topSources.length === 0 && topVisas.length === 0) {
-    return {
-      resposta: isEs ? "Este tema espec\xEDfico no figura de manera directa en las normas resumidas de nuestra Base Legal interna actual. Para evitar interpretaciones imprecisas, te recomendamos realizar el Diagn\xF3stico Gratuito o validar tu situaci\xF3n directamente con nuestro equipo consultor." : "Este tema espec\xEDfico n\xE3o consta de forma direta nas normas resumidas da nossa Base Legal interna atual. Para evitar interpreta\xE7\xF5es imprecisas, recomendamos realizar o Diagn\xF3stico Gratuito ou validar sua situa\xE7\xE3o diretamente com nossa equipe consultora.",
-      cobertura: "fora_da_base",
-      normasCitadas: [],
-      subcategoriasRelacionadas: [],
-      alertaImportante: isEs ? "Las reglas del SERMIG pueden variar seg\xFAn historial migratorio, plazos vigentes y subcategor\xEDa aplicable." : "As exig\xEAncias do SERMIG podem variar conforme hist\xF3rico migrat\xF3rio, prazos vigentes e subcategoria aplic\xE1vel.",
-      proximoPassoSugerido: "atendimento",
-      dataBaseLegal
-    };
-  }
-  const sentences = [];
-  const primarySrc = topSources[0];
-  if (primarySrc) {
-    const refLabel = primarySrc.numeroAno ? `${primarySrc.titulo} (${primarySrc.numeroAno})` : primarySrc.titulo;
-    const cleanResumo = primarySrc.resumo.trim().replace(/\s+/g, " ");
-    if (cleanResumo) {
-      const normalizedResumo = /[.!?]$/.test(cleanResumo) ? cleanResumo : `${cleanResumo}.`;
-      sentences.push(
-        isEs ? `Seg\xFAn nuestra Base Legal interna (${refLabel}): ${normalizedResumo}` : `Conforme nossa Base Legal interna (${refLabel}): ${normalizedResumo}`
-      );
-    } else {
-      sentences.push(
-        isEs ? `La referencia aplicable en nuestra Base Legal es ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.` : `A refer\xEAncia aplic\xE1vel em nossa Base Legal \xE9 ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.`
-      );
-    }
-  }
-  if (topSources.length > 1 && scoredSources[1].score >= 6) {
-    const secondSrc = topSources[1];
-    const secondResumo = secondSrc.resumo.trim().replace(/\s+/g, " ");
-    if (secondResumo) {
-      const ref2 = secondSrc.numeroAno ? `${secondSrc.titulo} (${secondSrc.numeroAno})` : secondSrc.titulo;
-      const truncated = secondResumo.length > 220 ? `${secondResumo.slice(0, 217).trim()}...` : secondResumo;
-      sentences.push(
-        isEs ? `De forma complementaria, ${ref2} se\xF1ala: ${truncated}` : `De forma complementar, ${ref2} estabelece: ${truncated}`
-      );
-    }
-  }
-  const primaryVisa = topVisas[0];
-  if (primaryVisa) {
-    const visaName = isEs ? primaryVisa.nomeEspanhol : primaryVisa.nomePortugues;
-    const insideNorm = normalizeMatchKey(primaryVisa.permiteDentroChile);
-    const allowsInsideText = insideNorm === "nao" || insideNorm === "no" ? isEs ? "requiere solicitud inicial fuera de Chile (plataforma SERMIG)" : "exige protocolo inicial fora do Chile (plataforma SERMIG)" : insideNorm === "sim" || insideNorm === "si" ? isEs ? "admite solicitud dentro de Chile seg\xFAn requisitos vigentes" : "admite pedido dentro do Chile conforme requisitos vigentes" : isEs ? "depende de excepciones o condiciones espec\xEDficas para tramitar dentro de Chile" : "depende de exce\xE7\xF5es ou condi\xE7\xF5es espec\xEDficas para protocolo dentro do Chile";
-    const workText = primaryVisa.permiteTrabalhar ? isEs ? "permite realizar actividades remuneradas" : "permite exercer atividade remunerada" : isEs ? "no habilita trabajo remunerado por defecto" : "n\xE3o habilita trabalho remunerado por padr\xE3o";
-    const definitivaText = primaryVisa.levaDefinitiva ? isEs ? "habilita postular a Residencia Definitiva cumpliendo el plazo legal" : "permite evoluir para Resid\xEAncia Definitiva cumprido o prazo legal" : isEs ? "no conduce directamente a Residencia Definitiva" : "n\xE3o conduz diretamente \xE0 Resid\xEAncia Definitiva";
-    const incomeText = primaryVisa.exigeRenda ? isEs ? " y exige acreditaci\xF3n de ingresos o sustento econ\xF3mico" : " e exige comprova\xE7\xE3o de renda ou sustento econ\xF4mico" : "";
-    sentences.push(
-      isEs ? `En la subcategor\xEDa ${visaName} (${primaryVisa.codigo}): vigencia referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} y ${definitivaText}${incomeText}.` : `Na subcategoria ${visaName} (${primaryVisa.codigo}): vig\xEAncia referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} e ${definitivaText}${incomeText}.`
-    );
-  }
-  let alertaImportante;
-  if (activeTopics.has("turista_dentro_chile") && primaryVisa && /^n[aã]o|^no/i.test(primaryVisa.permiteDentroChile)) {
-    alertaImportante = isEs ? "Atenci\xF3n: ingresar como turista sin validar la regla de solicitud fuera de Chile puede obligarte a salir del pa\xEDs para iniciar el tr\xE1mite. Confirma tu ruta antes de viajar." : "Aten\xE7\xE3o: entrar como turista sem validar a regra de pedido fora do Chile pode exigir sa\xEDda do pa\xEDs para protocolar a resid\xEAncia. Confirme sua rota antes de viajar.";
-  } else if (activeTopics.has("apostila_docs")) {
-    alertaImportante = isEs ? "Recuerda verificar la vigencia de los antecedentes (frecuentemente 60 d\xEDas corridos desde la emisi\xF3n) antes de apostillar o protocolar en el SERMIG." : "Lembre-se de respeitar a janela de validade dos antecedentes criminais (em regra 60 dias da emiss\xE3o) antes de apostilar e protocolar no SERMIG.";
-  } else {
-    alertaImportante = isEs ? "Orientaci\xF3n generada sobre nuestra Base Legal interna verificada (SERMIG/BCN). La aprobaci\xF3n final depende siempre del an\xE1lisis oficial del SERMIG." : "Orienta\xE7\xE3o gerada sobre a nossa Base Legal interna verificada (SERMIG/BCN). A aprova\xE7\xE3o final depende sempre da an\xE1lise oficial do SERMIG.";
-  }
-  const cobertura = bestScore >= 7 ? "coberto" : "parcial";
-  const proximoPassoSugerido = activeTopics.has("rut_pos_chegada") && /multa|irregular/.test(normalizedQ) ? "atendimento" : cobertura === "coberto" ? "diagnostico" : "atendimento";
-  return {
-    resposta: sentences.join("\n\n"),
-    cobertura,
-    normasCitadas,
-    subcategoriasRelacionadas,
-    alertaImportante,
-    proximoPassoSugerido,
-    dataBaseLegal
-  };
-}
-async function answerFaqFromLegalBase(options) {
-  const { input } = options;
-  const isEs = input.locale === "es-CL";
-  const isLiveExecution = !options.generateFn;
-  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
-  const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
-  const silentConsole = !isLiveExecution;
-  const traceId = createAiTraceId();
-  const startedAtMs = Date.now();
-  const sleep = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const rng = options.rngFn ?? Math.random;
-  const maxAttemptsPerModel = Math.max(1, Math.min(4, options.maxAttemptsPerModel ?? 2));
-  const baseDelayMs = options.baseDelayMs ?? (isLiveExecution ? 600 : 0);
-  const model = resolveGeminiModelFromEnv(
-    options.model ?? process.env.GEMINI_MODEL_PRIMARY,
-    DEFAULT_GEMINI_PRIMARY_MODEL
-  );
-  const timeoutMs = Math.max(2e3, Math.min(5e4, options.timeoutMs ?? 3e4));
-  const fallbackModel = resolveGeminiModelFromEnv(
-    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
-    DEFAULT_GEMINI_FALLBACK_MODEL
-  );
-  logAiLifecycleEvent({
-    traceId,
-    route: "/api/ai/faq",
-    phase: "request_start",
-    level: "info",
-    model,
-    detail: `backup=${fallbackModel} timeoutMs=${timeoutMs} maxAttemptsPerModel=${maxAttemptsPerModel}`,
-    silentConsole
-  });
-  const recordOutcome = (outcome, usedModel, attempts, statusCode2, reason) => {
-    if (!shouldRecordTelemetry) return;
-    recordAiCallOutcome({
-      route: "/api/ai/faq",
-      traceId,
-      outcome,
-      model: usedModel,
-      latencyMs: Date.now() - startedAtMs,
-      attempts,
-      statusCode: statusCode2,
-      reason
-    });
-  };
-  const languageDirective = isEs ? "Responde EXCLUSIVAMENTE en espa\xF1ol de Chile (es-CL), de forma clara, ejecutiva y directa." : "Responda EXCLUSIVAMENTE em portugu\xEAs do Brasil (pt-BR), em linguagem clara, executiva e direta.";
-  const systemInstruction = [
-    "Voc\xEA \xE9 o Assistente Jur\xEDdico-Informativo da D&M Integra Chile respons\xE1vel pelo FAQ Inteligente da p\xE1gina inicial.",
-    languageDirective,
-    "MODO ESTRITO \u2014 BASE LEGAL INTERNA EXCLUSIVA:",
-    '1. Responda APENAS utilizando as normas em "legalSources" e subcategorias em "visaCategories" enviadas no JSON de entrada. \xC9 PROIBIDO usar conhecimento externo, suposi\xE7\xF5es ou citar leis/valores que n\xE3o constem no JSON recebido.',
-    '2. Cite no array "citedSourceIds" somente os IDs exatos presentes em "legalSources" usados na resposta.',
-    '3. Cite no array "citedVisaCodes" somente os c\xF3digos exatos presentes em "visaCategories" relevantes \xE0 pergunta.',
-    '4. Defina "cobertura" como:',
-    '   - "coberto": a d\xFAvida \xE9 respondida diretamente pelas normas/subcategorias internas fornecidas.',
-    '   - "parcial": h\xE1 base geral nas normas internas, mas depende de an\xE1lise individual do caso.',
-    '   - "fora_da_base": o tema perguntado n\xE3o est\xE1 coberto nas normas internas fornecidas (explique com transpar\xEAncia que o tema n\xE3o consta na Base Legal interna atual e recomende valida\xE7\xE3o com a equipe ou Diagn\xF3stico).',
-    '5. Defina "proximoPassoSugerido" como "diagnostico", "atendimento" ou "leitura".',
-    "6. Seja objetivo (entre 2 e 5 frases na resposta) e nunca garanta aprova\xE7\xE3o de visto pelo SERMIG."
-  ].join("\n");
-  const contents = JSON.stringify({
-    question: input.question,
-    ultimaRevisaoNormativa: input.ultimaRevisaoNormativa || "",
-    legalSources: input.legalSources,
-    visaCategories: input.visaCategories
-  });
-  const buildLocalFallbackOutcome = (reason, attemptsSoFar) => {
-    const localData = buildLocalFaqLegalAnswer(input);
-    logAiLifecycleEvent({
-      traceId,
-      route: "/api/ai/faq",
-      phase: "fallback_rules",
-      level: "info",
-      model: LOCAL_FAQ_ENGINE_MODEL,
-      tier: "regras",
-      latencyMs: Date.now() - startedAtMs,
-      statusCode: 200,
-      reason,
-      silentConsole
-    });
-    recordOutcome("fallback_rules", LOCAL_FAQ_ENGINE_MODEL, attemptsSoFar, 200, reason);
-    return {
-      ok: true,
-      traceId,
-      usedFallbackModel: true,
-      localFallback: true,
-      data: {
-        ...localData,
-        modeloUsado: LOCAL_FAQ_ENGINE_MODEL,
-        respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
-        traceId
-      }
-    };
-  };
-  const tryAlternativeCloudProviders = async (attemptsSoFar) => {
-    if (!isLiveExecution) return null;
-    const altProviders = resolveAlternativeAiProvidersFromEnv();
-    for (const provider of altProviders) {
-      const altStart = Date.now();
-      const altResp = await callOpenAiCompatibleProvider({
-        provider,
-        systemInstruction,
-        responseSchema: buildFaqLegalSchema(),
-        contents,
-        validateJson: (parsed) => validateAndGroundFaqResponse(parsed, input),
-        timeoutMs: Math.min(timeoutMs, 18e3)
-      });
-      if (altResp.ok) {
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/faq",
-          phase: "attempt_success",
-          level: "info",
-          model: provider.model,
-          tier: "reserva",
-          latencyMs: Date.now() - altStart,
-          reason: `alt_${provider.id}_ok`,
-          silentConsole
-        });
-        recordOutcome("alt_provider_success", provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
-        return {
-          ok: true,
-          traceId,
-          usedFallbackModel: true,
-          localFallback: false,
-          data: {
-            ...altResp.data,
-            modeloUsado: provider.model,
-            respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
-            traceId
-          }
-        };
-      }
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/faq",
-        phase: "attempt_error",
-        level: "warn",
-        model: provider.model,
-        tier: "reserva",
-        latencyMs: Date.now() - altStart,
-        reason: altResp.reason,
-        silentConsole
-      });
-    }
-    return null;
-  };
-  let generateFn = options.generateFn;
-  if (!generateFn) {
-    const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
-    if (!apiKey) {
-      const altResult = await tryAlternativeCloudProviders(0);
-      if (altResult) return altResult;
-      if (allowLocalFallback) {
-        return buildLocalFallbackOutcome("missing_api_key_local_rules", 0);
-      }
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/faq",
-        phase: "request_failed",
-        level: "warn",
-        model,
-        statusCode: 503,
-        reason: "missing_api_key",
-        silentConsole
-      });
-      recordOutcome("error", model, 0, 503, "missing_api_key");
-      return {
-        ok: false,
-        statusCode: 503,
-        code: "missing_api_key",
-        traceId,
-        error: isEs ? "El asistente de Base Legal a\xFAn no tiene clave configurada en el servidor." : "O assistente da Base Legal ainda n\xE3o possui chave configurada no servidor."
-      };
-    }
-    const ai = new GoogleGenAI3({
-      apiKey,
-      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
-    });
-    generateFn = (args) => ai.models.generateContent({
-      model: args.model,
-      contents: args.contents,
-      config: args.config
-    });
-  }
-  const candidateModels = fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
-  const invokeModelOnce = async (activeModel, attemptTimeoutMs, includeThinkingConfig) => {
-    const controller = new AbortController();
-    let timer;
-    let settled = false;
-    try {
-      const timeoutPromise = new Promise((_resolve, reject) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
-        }, attemptTimeoutMs);
-      });
-      const callPromise = generateFn({
-        model: activeModel,
-        contents,
-        config: {
-          systemInstruction,
-          responseMimeType: "application/json",
-          responseSchema: buildFaqLegalSchema(),
-          ...includeThinkingConfig ? { thinkingConfig: { thinkingLevel: ThinkingLevel3.LOW } } : {},
-          abortSignal: controller.signal
-        }
-      });
-      callPromise.catch((lateErr) => {
-        if (settled) {
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/faq",
-            phase: "late_promise_rejection",
-            level: "warn",
-            model: activeModel,
-            reason: "late_rejection_after_timeout",
-            detail: lateErr,
-            silentConsole
-          });
-        }
-      });
-      const res = await Promise.race([callPromise, timeoutPromise]);
-      settled = true;
-      return res;
-    } catch (err) {
-      settled = true;
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  };
-  let lastClassified = null;
-  let lastMalformed = false;
-  let totalAttempts = 0;
-  for (let idx = 0; idx < candidateModels.length; idx += 1) {
-    const activeModel = candidateModels[idx];
-    const tier = idx === 0 ? "principal" : "reserva";
-    const hasMoreCandidates = idx + 1 < candidateModels.length;
-    const isGemini4 = /^gemini-4-/i.test(activeModel);
-    const attemptTimeoutMs = hasMoreCandidates && isLiveExecution ? Math.min(timeoutMs, 2e4) : timeoutMs;
-    let includeThinkingConfig = isGemini4;
-    let retriedWithoutThinking = false;
-    let retriedMalformedJson = false;
-    let transientAttempt = 0;
-    while (true) {
-      totalAttempts += 1;
-      const attemptStartedAt = Date.now();
-      logAiLifecycleEvent({
-        traceId,
-        route: "/api/ai/faq",
-        phase: "attempt_start",
-        level: "info",
-        model: activeModel,
-        tier,
-        attempt: transientAttempt + 1,
-        maxAttempts: maxAttemptsPerModel,
-        silentConsole
-      });
-      try {
-        const response = await invokeModelOnce(activeModel, attemptTimeoutMs, includeThinkingConfig);
-        const extracted = extractAndValidateJson(
-          response,
-          (parsed) => validateAndGroundFaqResponse(parsed, input)
-        );
-        if (!extracted.ok) {
-          if (extracted.blocked) {
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/faq",
-              phase: "request_failed",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              statusCode: 400,
-              reason: "response_blocked",
-              silentConsole
-            });
-            recordOutcome("error", activeModel, totalAttempts, 400, "response_blocked");
-            return {
-              ok: false,
-              statusCode: 400,
-              code: "response_blocked",
-              traceId,
-              error: isEs ? "La consulta fue bloqueada por filtros de seguridad. Reformula tu pregunta." : "A consulta foi bloqueada pelos filtros de seguran\xE7a. Reformule sua pergunta."
-            };
-          }
-          lastMalformed = true;
-          if (!retriedMalformedJson && isLiveExecution) {
-            retriedMalformedJson = true;
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/faq",
-              phase: "malformed_json_retry",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              reason: "malformed_json",
-              silentConsole
-            });
-            continue;
-          }
-          if (hasMoreCandidates) {
-            logAiLifecycleEvent({
-              traceId,
-              route: "/api/ai/faq",
-              phase: "model_failover",
-              level: "warn",
-              model: activeModel,
-              tier,
-              latencyMs: Date.now() - attemptStartedAt,
-              reason: "malformed_json",
-              detail: `failover_to=${candidateModels[idx + 1]}`,
-              silentConsole
-            });
-            break;
-          }
-          recordOutcome("error", activeModel, totalAttempts, 502, "invalid_ai_response");
-          return {
-            ok: false,
-            statusCode: 502,
-            code: "invalid_ai_response",
-            traceId,
-            error: isEs ? "No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente." : "N\xE3o foi poss\xEDvel estruturar a resposta da Base Legal. Tente novamente."
-          };
-        }
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/faq",
-          phase: "attempt_success",
-          level: "info",
-          model: activeModel,
-          tier,
-          attempt: transientAttempt + 1,
-          maxAttempts: maxAttemptsPerModel,
-          latencyMs: Date.now() - attemptStartedAt,
-          reason: tier === "principal" ? "ok" : "ok_reserva",
-          silentConsole
-        });
-        recordOutcome(
-          tier === "principal" ? "primary_success" : "backup_success",
-          activeModel,
-          totalAttempts,
-          200,
-          tier === "principal" ? "ok" : "ok_reserva"
-        );
-        return {
-          ok: true,
-          traceId,
-          usedFallbackModel: tier === "reserva",
-          data: {
-            ...extracted.data,
-            modeloUsado: activeModel,
-            respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
-            traceId
-          }
-        };
-      } catch (err) {
-        const classified2 = classifyGeminiError(err);
-        lastClassified = classified2;
-        logAiLifecycleEvent({
-          traceId,
-          route: "/api/ai/faq",
-          phase: "attempt_error",
-          level: "error",
-          model: activeModel,
-          tier,
-          attempt: transientAttempt + 1,
-          maxAttempts: maxAttemptsPerModel,
-          latencyMs: Date.now() - attemptStartedAt,
-          statusCode: classified2.statusCode,
-          reason: classified2.safeReason,
-          detail: redactSensitiveAiText(err, 180),
-          silentConsole
-        });
-        if (classified2.statusCode === 400 && includeThinkingConfig && !retriedWithoutThinking) {
-          retriedWithoutThinking = true;
-          includeThinkingConfig = false;
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/faq",
-            phase: "thinking_config_retry",
-            level: "warn",
-            model: activeModel,
-            tier,
-            statusCode: 400,
-            reason: "retry_without_thinking_config",
-            silentConsole
-          });
-          continue;
-        }
-        const shouldBackoffSameModel = classified2.retryable && classified2.kind !== "timeout" && transientAttempt + 1 < maxAttemptsPerModel && (!hasMoreCandidates || !classified2.isHighDemand);
-        if (shouldBackoffSameModel) {
-          transientAttempt += 1;
-          const delayMs = computeExponentialBackoffMs({
-            attempt: transientAttempt,
-            baseDelayMs,
-            maxDelayMs: 6e3,
-            retryAfterMs: classified2.retryAfterMs,
-            rng
-          });
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/faq",
-            phase: "retry_backoff",
-            level: "warn",
-            model: activeModel,
-            tier,
-            attempt: transientAttempt + 1,
-            maxAttempts: maxAttemptsPerModel,
-            delayMs,
-            statusCode: classified2.statusCode,
-            reason: classified2.safeReason,
-            silentConsole
-          });
-          if (delayMs > 0) {
-            await sleep(delayMs);
-          }
-          continue;
-        }
-        if ((classified2.retryable || classified2.statusCode === 404 || classified2.statusCode === 400 || isGemini4 && classified2.statusCode === 403) && hasMoreCandidates) {
-          logAiLifecycleEvent({
-            traceId,
-            route: "/api/ai/faq",
-            phase: "model_failover",
-            level: "warn",
-            model: activeModel,
-            tier,
-            statusCode: classified2.statusCode,
-            reason: classified2.safeReason,
-            detail: `failover_to=${candidateModels[idx + 1]}`,
-            silentConsole
-          });
-          break;
-        }
-        idx = candidateModels.length;
-        break;
-      }
-    }
-  }
-  if (isLiveExecution) {
-    const altResult = await tryAlternativeCloudProviders(totalAttempts);
-    if (altResult) return altResult;
-  }
-  if (allowLocalFallback) {
-    const fallbackReason = lastMalformed && !lastClassified ? "invalid_ai_response_local_fallback" : lastClassified?.safeReason || "cloud_error_local_fallback";
-    return buildLocalFallbackOutcome(fallbackReason, totalAttempts);
-  }
-  if (lastMalformed && !lastClassified) {
-    logAiLifecycleEvent({
-      traceId,
-      route: "/api/ai/faq",
-      phase: "request_failed",
-      level: "error",
-      model: candidateModels[candidateModels.length - 1],
-      latencyMs: Date.now() - startedAtMs,
-      statusCode: 502,
-      reason: "invalid_ai_response",
-      silentConsole
-    });
-    recordOutcome("error", candidateModels[candidateModels.length - 1], totalAttempts, 502, "invalid_ai_response");
-    return {
-      ok: false,
-      statusCode: 502,
-      code: "invalid_ai_response",
-      traceId,
-      error: isEs ? "No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente." : "N\xE3o foi poss\xEDvel estruturar a resposta da Base Legal. Tente novamente."
-    };
-  }
-  const classified = lastClassified || {
-    kind: "temporary",
-    isHighDemand: false,
-    retryable: true,
-    safeReason: "transient_unknown"
-  };
-  const statusCode = classified.kind === "timeout" ? 504 : classified.statusCode === 429 ? 429 : classified.statusCode === 401 || classified.statusCode === 403 ? 502 : classified.statusCode === 400 ? 400 : 502;
-  const errorMessage = classified.statusCode === 401 || classified.statusCode === 403 ? isEs ? "Error de autenticaci\xF3n en el servicio de IA en el servidor. Verifica la clave configurada." : "Falha de autentica\xE7\xE3o no servi\xE7o de IA do servidor. Verifique a chave configurada." : classified.isHighDemand || statusCode === 429 || statusCode === 504 ? isEs ? "El asistente de Base Legal est\xE1 con alta demanda. Intenta nuevamente en unos segundos." : "O assistente da Base Legal est\xE1 com alta demanda no momento. Tente novamente em alguns segundos." : isEs ? "No fue posible consultar la Base Legal en este momento." : "N\xE3o foi poss\xEDvel consultar a Base Legal neste momento.";
-  logAiLifecycleEvent({
-    traceId,
-    route: "/api/ai/faq",
-    phase: "request_failed",
-    level: "error",
-    model: candidateModels[candidateModels.length - 1],
-    latencyMs: Date.now() - startedAtMs,
-    statusCode: classified.statusCode ?? statusCode,
-    reason: classified.safeReason,
-    silentConsole
-  });
-  recordOutcome(
-    "error",
-    candidateModels[candidateModels.length - 1],
-    totalAttempts,
-    classified.statusCode ?? statusCode,
-    classified.safeReason
-  );
-  return {
-    ok: false,
-    statusCode,
-    code: classified.safeReason,
-    traceId,
-    error: errorMessage
-  };
-}
-
-// server/testimonialVideoService.ts
-import crypto2 from "node:crypto";
-import fs6 from "node:fs";
-import path6 from "node:path";
-var MAX_TESTIMONIAL_VIDEO_BYTES = 8 * 1024 * 1024;
-var ALLOWED_VIDEO_MIMES = /* @__PURE__ */ new Set([
-  "video/webm",
-  "video/mp4",
-  "video/quicktime"
-]);
-function normalizeVideoMimeType(rawMime) {
-  return (rawMime || "").split(";")[0].trim().toLowerCase();
-}
-function isAllowedTestimonialVideoMime(rawMime) {
-  return ALLOWED_VIDEO_MIMES.has(normalizeVideoMimeType(rawMime));
-}
-function detectVideoContainerByMagicBytes(header, declaredMime) {
-  if (!header || header.length < 12) {
-    return { ok: false, error: "Arquivo de v\xEDdeo incompleto ou corrompido." };
-  }
-  const normalizedMime = normalizeVideoMimeType(declaredMime);
-  if (!ALLOWED_VIDEO_MIMES.has(normalizedMime)) {
-    return {
-      ok: false,
-      error: "Formato de v\xEDdeo n\xE3o suportado. Grave via webcam ou envie WebM/MP4 at\xE9 8 MB."
-    };
-  }
-  const isEbml = header[0] === 26 && header[1] === 69 && header[2] === 223 && header[3] === 163;
-  if (isEbml) {
-    return {
-      ok: true,
-      ext: ".webm",
-      canonicalMime: "video/webm"
-    };
-  }
-  const boxType = header.subarray(4, 8).toString("ascii");
-  if (boxType === "ftyp") {
-    const brand = header.subarray(8, 12).toString("ascii").toLowerCase();
-    if (brand === "qt  " || normalizedMime === "video/quicktime") {
-      return {
-        ok: true,
-        ext: ".mov",
-        canonicalMime: "video/quicktime"
-      };
-    }
-    return {
-      ok: true,
-      ext: ".mp4",
-      canonicalMime: "video/mp4"
-    };
-  }
-  return {
-    ok: false,
-    error: "O conte\xFAdo do arquivo n\xE3o corresponde a um v\xEDdeo WebM ou MP4 v\xE1lido."
-  };
-}
-function saveValidatedTestimonialVideo(params) {
-  const { buffer, declaredMime, uploadDir } = params;
-  if (!buffer || buffer.length === 0) {
-    return { ok: false, error: "Nenhum v\xEDdeo foi recebido.", statusCode: 400 };
-  }
-  if (buffer.length > MAX_TESTIMONIAL_VIDEO_BYTES) {
-    return {
-      ok: false,
-      error: "O v\xEDdeo excede o limite de 8 MB. Grave um depoimento curto de at\xE9 30 segundos.",
-      statusCode: 413
-    };
-  }
-  const detected = detectVideoContainerByMagicBytes(buffer.subarray(0, 32), declaredMime);
-  if (!detected.ok) {
-    return { ok: false, error: detected.error, statusCode: 400 };
-  }
-  const testimonialsDir = assertPathInsideBaseDir(
-    path6.join(uploadDir, "testimonials"),
-    uploadDir
-  );
-  fs6.mkdirSync(testimonialsDir, { recursive: true });
-  const randomToken = crypto2.randomBytes(6).toString("hex");
-  const filename = `depoimento_${Date.now()}_${randomToken}${detected.ext}`;
-  const targetPath = assertPathInsideBaseDir(
-    path6.join(testimonialsDir, filename),
-    testimonialsDir
-  );
-  fs6.writeFileSync(targetPath, buffer);
-  return {
-    ok: true,
-    url: `/uploads/testimonials/${filename}`,
-    filename,
-    mimeType: detected.canonicalMime,
-    size: buffer.length
-  };
-}
-
-// server/explainerVideoService.ts
-import crypto3 from "node:crypto";
-import fs7 from "node:fs";
-import path7 from "node:path";
-var MAX_EXPLAINER_VIDEO_BYTES = 25 * 1024 * 1024;
-function isAllowedExplainerVideoMime(rawMime) {
-  return isAllowedTestimonialVideoMime(rawMime);
-}
-function saveValidatedExplainerVideo(params) {
-  const { buffer, declaredMime, uploadDir } = params;
-  if (!buffer || buffer.length === 0) {
-    return { ok: false, error: "Nenhum arquivo de v\xEDdeo foi enviado.", statusCode: 400 };
-  }
-  if (buffer.length > MAX_EXPLAINER_VIDEO_BYTES) {
-    return {
-      ok: false,
-      error: "O v\xEDdeo excede o limite de 25 MB. Comprima ou grave um clipe de at\xE9 90 segundos.",
-      statusCode: 413
-    };
-  }
-  const detected = detectVideoContainerByMagicBytes(buffer.subarray(0, 32), declaredMime);
-  if (!detected.ok) {
-    return { ok: false, error: detected.error, statusCode: 400 };
-  }
-  const explainersDir = assertPathInsideBaseDir(
-    path7.join(uploadDir, "explainers"),
-    uploadDir
-  );
-  fs7.mkdirSync(explainersDir, { recursive: true });
-  const randomToken = crypto3.randomBytes(6).toString("hex");
-  const filename = `guia_${Date.now()}_${randomToken}${detected.ext}`;
-  const targetPath = assertPathInsideBaseDir(
-    path7.join(explainersDir, filename),
-    explainersDir
-  );
-  fs7.writeFileSync(targetPath, buffer);
-  return {
-    ok: true,
-    url: `/uploads/explainers/${filename}`,
-    filename,
-    mimeType: detected.canonicalMime,
-    size: buffer.length
-  };
-}
-function deleteValidatedExplainerVideo(params) {
-  const safeName = path7.basename(params.filename || "");
-  if (!safeName || safeName !== params.filename || safeName.includes("..")) {
-    throw new Error("Nome de arquivo de v\xEDdeo inv\xE1lido.");
-  }
-  const explainersDir = assertPathInsideBaseDir(
-    path7.join(params.uploadDir, "explainers"),
-    params.uploadDir
-  );
-  const fullPath = assertPathInsideBaseDir(path7.join(explainersDir, safeName), explainersDir);
-  if (!fs7.existsSync(fullPath)) {
-    return false;
-  }
-  fs7.unlinkSync(fullPath);
-  return true;
-}
-
-// server/localDbAuthz.ts
-var PUBLIC_READ_COLLECTIONS = /* @__PURE__ */ new Set([
-  "siteContent",
-  "partnersPublic",
-  "legalSources",
-  "visaCategories",
-  "visaRequirements",
-  "diagnosticRuleVersions"
-]);
-var STAFF_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
-  "mediaAssets",
-  "ruleEngineDecisionLogs",
-  "messageTemplates",
-  "documentTemplates",
-  "auditLogs"
-]);
-var CONSULTOR_AND_ADMIN_COLLECTIONS = /* @__PURE__ */ new Set([
-  "partners",
-  "partnerProposals"
-]);
-var ADMIN_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
-  "b2bProspects",
-  "b2bFollowUpCampaigns",
-  "b2bProspectionConfig"
-]);
-var FINANCIAL_STAFF_COLLECTIONS = /* @__PURE__ */ new Set([
-  "caseFinancials",
-  "budgets"
-]);
-var CLIENT_OWNED_COLLECTIONS = /* @__PURE__ */ new Set([
-  "dependents",
-  "cases",
-  "caseDocuments",
-  "deadlines",
-  "tasks",
-  "appointments",
-  "clientNotifications"
-]);
-function isActiveStaff(actor) {
-  return actor.authenticated && actor.status === "ativo" && (actor.role === "admin" || actor.role === "consultor" || actor.role === "assistente");
-}
-function isActiveAdmin(actor) {
-  return actor.authenticated && (actor.isPrimaryAdmin || actor.status === "ativo" && actor.role === "admin");
-}
-function isActiveAdminOrConsultor(actor) {
-  return isActiveAdmin(actor) || actor.authenticated && actor.status === "ativo" && actor.role === "consultor";
-}
-function resolveDbActor(store, tokenUser, adminEmails) {
-  if (!tokenUser) {
-    return {
-      authenticated: false,
-      uid: "",
-      email: "",
-      role: "anon",
-      status: "anon",
-      clientId: null,
-      isPrimaryAdmin: false
-    };
-  }
-  const email = (tokenUser.email || "").trim().toLowerCase();
-  const emailVerifiedForStaff = tokenUser.emailVerified !== false;
-  const isPrimaryAdmin = Boolean(emailVerifiedForStaff && email && adminEmails.has(email));
-  const userDoc = store.getDoc(`users/${tokenUser.uid}`);
-  const rawRole = typeof userDoc?.data?.role === "string" ? userDoc.data.role.trim().toLowerCase() : "";
-  const rawStatus = typeof userDoc?.data?.status === "string" ? userDoc.data.status.trim().toLowerCase() : "";
-  const clientId = typeof userDoc?.data?.clientId === "string" && userDoc.data.clientId.trim() ? userDoc.data.clientId.trim() : null;
-  if (isPrimaryAdmin) {
-    return {
-      authenticated: true,
-      uid: tokenUser.uid,
-      email,
-      role: "admin",
-      status: "ativo",
-      clientId,
-      isPrimaryAdmin: true
-    };
-  }
-  const parsedRole = rawRole === "admin" || rawRole === "consultor" || rawRole === "assistente" || rawRole === "cliente" ? rawRole : "cliente";
-  const validRole = parsedRole !== "cliente" && !emailVerifiedForStaff ? "cliente" : parsedRole;
-  const validStatus = rawStatus === "ativo" || rawStatus === "pendente" || rawStatus === "inativo" ? rawStatus : "ativo";
-  return {
-    authenticated: true,
-    uid: tokenUser.uid,
-    email,
-    role: validRole,
-    status: validStatus,
-    clientId,
-    isPrimaryAdmin: false
-  };
-}
-function actorOwnsClientId(store, actor, targetClientId) {
-  if (!actor.authenticated || typeof targetClientId !== "string" || !targetClientId.trim()) {
-    return false;
-  }
-  const cid = targetClientId.trim();
-  if (actor.clientId && actor.clientId === cid) return true;
-  const clientDoc = store.getDoc(`clients/${cid}`);
-  if (!clientDoc) return false;
-  const cUid = typeof clientDoc.data.userId === "string" ? clientDoc.data.userId : "";
-  const cEmail = typeof clientDoc.data.email === "string" ? clientDoc.data.email.trim().toLowerCase() : "";
-  return cUid !== "" && cUid === actor.uid || actor.email !== "" && cEmail === actor.email;
-}
-function splitPath(p) {
-  return p.split("/").filter(Boolean);
-}
-function canReadDocument(store, actor, docPath, docData) {
-  const { collectionPath, docId } = normalizeDocPath(docPath);
-  const segs = splitPath(collectionPath);
-  const root = segs[0];
-  if (isActiveAdmin(actor)) return { allowed: true };
-  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) {
-    if (root === "siteContent" && docData && docData.ativo === false && !isActiveStaff(actor)) {
-      return { allowed: false, reason: "Conte\xFAdo inativo." };
-    }
-    return { allowed: true };
-  }
-  if (collectionPath === "config") {
-    if (docId === "empresa") return { allowed: true };
-    if (docId === "bancario") return { allowed: false, reason: "Somente administradores podem ler dados banc\xE1rios." };
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Permiss\xE3o restrita \xE0 equipe." };
-  }
-  if (collectionPath === "diagnosticSessions") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (docId.length >= 20 && (!docData || typeof docData.expiraEmMs !== "number" || docData.expiraEmMs > Date.now())) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Sess\xE3o de diagn\xF3stico inv\xE1lida ou expirada." };
-  }
-  if (collectionPath === "clientTestimonials") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!docData) return { allowed: true };
-    return docData.aprovado === true && docData.autorizado === true ? { allowed: true } : { allowed: false, reason: "Depoimento aguardando modera\xE7\xE3o." };
-  }
-  if (collectionPath === "users") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (actor.authenticated && docId === actor.uid) return { allowed: true };
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este perfil." };
-  }
-  if (collectionPath === "userPresence") {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (actor.authenticated && docId === actor.uid) return { allowed: true };
-    return { allowed: false, reason: "Presen\xE7a ao vivo restrita \xE0 equipe ou ao pr\xF3prio usu\xE1rio." };
-  }
-  if (collectionPath === "accessDeniedLogs") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
-  }
-  if (segs.length === 3 && segs[0] === "users") {
-    const ownerUid = segs[1];
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
-    return { allowed: false, reason: "Acesso negado a registros privados de outro usu\xE1rio." };
-  }
-  if (collectionPath === "adminAudit/painel/logs") {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs administrativos restritos \xE0 equipe." };
-  }
-  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
-    return { allowed: false, reason: "Recurso restrito a administradores." };
-  }
-  if (segs.length === 1 && FINANCIAL_STAFF_COLLECTIONS.has(root)) {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (root === "budgets" && docData && actorOwnsClientId(store, actor, docData.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Dados financeiros restritos a administradores e consultores." };
-  }
-  if (collectionPath === "financialRecords") {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
-    return { allowed: false, reason: "Lan\xE7amento financeiro restrito." };
-  }
-  if (collectionPath === "generatedDocuments") {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (isActiveStaff(actor)) {
-      return !docData || docData.financeiro !== true ? { allowed: true } : { allowed: false, reason: "Documento financeiro restrito." };
-    }
-    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Documento n\xE3o liberado." };
-  }
-  if (collectionPath === "viabilityAssessments") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Parecer n\xE3o liberado." };
-  }
-  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Recurso restrito a administradores e consultores." };
-  }
-  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Recurso restrito \xE0 equipe." };
-  }
-  if (collectionPath === "leads") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
-    const leadEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
-    if (actor.authenticated && actor.email && leadEmail === actor.email) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este lead." };
-  }
-  if (collectionPath === "clients") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (actorOwnsClientId(store, actor, docId)) return { allowed: true };
-    if (docData) {
-      const cUid = typeof docData.userId === "string" ? docData.userId : "";
-      const cEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
-      if (actor.authenticated && (cUid && cUid === actor.uid || actor.email && cEmail === actor.email)) {
-        return { allowed: true };
-      }
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este cliente." };
-  }
-  if (collectionPath === "communicationLogs") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
-    if (actor.authenticated && docData.remetenteUid === actor.uid) return { allowed: true };
-    if (actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
-    return { allowed: false, reason: "Mensagem restrita." };
-  }
-  if (collectionPath === "fcmTokens") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (docData && actor.authenticated && docData.uid === actor.uid) return { allowed: true };
-    return { allowed: false, reason: "Token restrito." };
-  }
-  if (segs.length === 1 && CLIENT_OWNED_COLLECTIONS.has(root)) {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
-    return { allowed: false, reason: "Registro restrito ao titular." };
-  }
-  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Acesso negado para esta cole\xE7\xE3o." };
-}
-function filterReadableDocs(store, actor, rawCollectionPath, docs) {
-  const collectionPath = normalizeCollectionPath(rawCollectionPath);
-  if (isActiveAdmin(actor)) return docs;
-  const segs = splitPath(collectionPath);
-  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(segs[0]) && segs[0] !== "siteContent") {
-    return docs;
-  }
-  return docs.filter((item) => canReadDocument(store, actor, item.path, item.data).allowed);
-}
-function canQueryCollection(actor, rawCollectionPath) {
-  const collectionPath = normalizeCollectionPath(rawCollectionPath);
-  const segs = splitPath(collectionPath);
-  const root = segs[0];
-  if (isActiveAdmin(actor)) return { allowed: true };
-  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root) || collectionPath === "clientTestimonials") {
-    return { allowed: true };
-  }
-  if (collectionPath === "diagnosticSessions") {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Listagem de sess\xF5es de diagn\xF3stico restrita \xE0 equipe." };
-  }
-  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
-    return { allowed: false, reason: "Recurso restrito a administradores." };
-  }
-  if (collectionPath === "config") {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Configura\xE7\xF5es restritas \xE0 equipe." };
-  }
-  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Cole\xE7\xE3o restrita a administradores e consultores." };
-  }
-  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Cole\xE7\xE3o restrita \xE0 equipe." };
-  }
-  if (collectionPath === "adminAudit/painel/logs") {
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Auditoria restrita \xE0 equipe." };
-  }
-  if (collectionPath === "caseFinancials") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Financeiro restrito a administradores e consultores." };
-  }
-  if (segs.length === 3 && segs[0] === "users") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    return actor.authenticated && actor.uid === segs[1] ? { allowed: true } : { allowed: false, reason: "Acesso negado." };
-  }
-  if (collectionPath === "userPresence") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Monitoramento de presen\xE7a restrito a administradores e consultores." };
-  }
-  if (collectionPath === "accessDeniedLogs") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
-  }
-  if (!actor.authenticated) {
-    return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria para listar esta cole\xE7\xE3o." };
-  }
-  return { allowed: true };
-}
-function canWriteDocument(store, actor, op, docPath, payload) {
-  const { collectionPath, docId } = normalizeDocPath(docPath);
-  const segs = splitPath(collectionPath);
-  const root = segs[0];
-  const existing = store.getDoc(docPath);
-  if (collectionPath === "accessDeniedLogs") {
-    if (op === "set" && !existing && actor.authenticated && payload?.actorUid === actor.uid) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Logs de acesso negado s\xE3o imut\xE1veis e aceitam apenas cria\xE7\xE3o pelo pr\xF3prio usu\xE1rio." };
-  }
-  if (isActiveAdmin(actor)) return { allowed: true };
-  if (collectionPath === "config") {
-    return { allowed: false, reason: "Somente administradores podem alterar configura\xE7\xF5es." };
-  }
-  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
-    return { allowed: false, reason: "Somente administradores podem gerenciar este recurso." };
-  }
-  if (collectionPath === "users") {
-    if (op === "delete") {
-      return { allowed: false, reason: "Somente administradores podem remover usu\xE1rios." };
-    }
-    if (!actor.authenticated || docId !== actor.uid) {
-      return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar seu pr\xF3prio perfil." };
-    }
-    const attemptedRole = typeof payload?.role === "string" ? payload.role.trim().toLowerCase() : null;
-    const attemptedStatus = typeof payload?.status === "string" ? payload.status.trim().toLowerCase() : null;
-    const hasClientIdProp = Boolean(payload && Object.prototype.hasOwnProperty.call(payload, "clientId"));
-    const attemptedClientId = typeof payload?.clientId === "string" ? payload.clientId.trim() : payload?.clientId ?? null;
-    if (!existing) {
-      if (attemptedRole && attemptedRole !== "cliente") {
-        return { allowed: false, reason: "N\xE3o \xE9 permitido atribuir perfil privilegiado." };
-      }
-      if (attemptedStatus && attemptedStatus !== "pendente" && attemptedStatus !== "ativo") {
-        return { allowed: false, reason: "Status inicial inv\xE1lido para cadastro pr\xF3prio." };
-      }
-      if (hasClientIdProp && attemptedClientId) {
-        if (!actorOwnsClientId(store, actor, attemptedClientId)) {
-          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular perfil a outro cliente." };
-        }
-      }
-      return { allowed: true };
-    }
-    const existingRole = typeof existing.data.role === "string" ? existing.data.role.trim().toLowerCase() : "cliente";
-    if (attemptedRole && attemptedRole !== existingRole) {
-      return { allowed: false, reason: "Somente administradores podem alterar perfis de acesso." };
-    }
-    const existingStatus = typeof existing.data.status === "string" ? existing.data.status.trim().toLowerCase() : "ativo";
-    if (attemptedStatus && attemptedStatus !== existingStatus) {
-      return { allowed: false, reason: "Somente administradores podem alterar o status da conta." };
-    }
-    const existingClientId = typeof existing.data.clientId === "string" ? existing.data.clientId.trim() : "";
-    if (hasClientIdProp && String(attemptedClientId || "") !== existingClientId) {
-      if (existingClientId || !attemptedClientId || !actorOwnsClientId(store, actor, attemptedClientId)) {
-        return { allowed: false, reason: "Somente administradores podem alterar o v\xEDnculo de cliente." };
-      }
-    }
-    return { allowed: true };
-  }
-  if (collectionPath === "userPresence") {
-    if (op === "delete") {
-      return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Somente administradores podem remover registros de presen\xE7a." };
-    }
-    if (actor.authenticated && docId === actor.uid) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar sua pr\xF3pria presen\xE7a." };
-  }
-  if (segs.length === 3 && segs[0] === "users") {
-    const ownerUid = segs[1];
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
-    return { allowed: false, reason: "Voc\xEA s\xF3 pode gerenciar seus pr\xF3prios registros privados." };
-  }
-  if (collectionPath === "diagnosticSessions") {
-    return op === "delete" && !isActiveStaff(actor) ? { allowed: false, reason: "Permiss\xE3o insuficiente." } : { allowed: true };
-  }
-  if (collectionPath === "leads") {
-    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir leads." };
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!existing && op === "set") return { allowed: true };
-    const isSafeSelfLeadUpdate = Boolean(existing) && existing.data.statusFunil === "Novo" && Boolean(payload) && (!("statusFunil" in payload) || payload.statusFunil === "Novo") && !("notas" in payload);
-    if (isSafeSelfLeadUpdate && actor.authenticated) {
-      const leadEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
-      if (leadEmail && leadEmail === actor.email) return { allowed: true };
-    }
-    if (isSafeSelfLeadUpdate && typeof existing.data.sessionToken === "string" && existing.data.sessionToken.length >= 20 && payload?.sessionToken === existing.data.sessionToken) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este diagn\xF3stico." };
-  }
-  if (collectionPath === "partnerProposals") {
-    if (!existing && op === "set") return { allowed: true };
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de propostas restrita a administradores e consultores." };
-  }
-  if (collectionPath === "ruleEngineDecisionLogs") {
-    if (!existing && op === "set") return { allowed: true };
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs de decis\xE3o s\xE3o somente leitura." };
-  }
-  if (collectionPath === "clientTestimonials") {
-    if (!existing && op === "set" && payload?.aprovado !== true) return { allowed: true };
-    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Modera\xE7\xE3o de depoimentos restrita \xE0 equipe." };
-  }
-  if (collectionPath === "caseFinancials") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
-  }
-  if (collectionPath === "budgets") {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "status" || k === "aprovadoEm" || k === "updatedAt") && (payload.status === "Aprovado" || payload.status === "Recusado")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Opera\xE7\xE3o de or\xE7amento restrita \xE0 equipe ou aprova\xE7\xE3o do titular." };
-  }
-  if (collectionPath === "financialRecords") {
-    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
-    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "comprovanteUrl" || k === "updatedAt")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
-  }
-  if (collectionPath === "clients") {
-    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir clientes." };
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (existing && op === "update" && actor.authenticated) {
-      const cEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
-      const ownsRecord = actorOwnsClientId(store, actor, docId) || Boolean(actor.email) && cEmail === actor.email;
-      const allowedClientSelfKeys = /* @__PURE__ */ new Set([
-        "userId",
-        "nomeCompleto",
-        "whatsapp",
-        "cpf",
-        "dataNascimento",
-        "estadoCivil",
-        "nacionalidade",
-        "naturalidade",
-        "enderecoCompleto",
-        "profissao",
-        "escolaridade",
-        "passaporte",
-        "preferenciaContato",
-        "contatoEmergencia",
-        "objetivoChile",
-        "dataPrevistaMudanca",
-        "lgpdAceito",
-        "lgpdAceitoEm",
-        "lgpdVersao",
-        "updatedAt"
-      ]);
-      if (ownsRecord && payload && Object.keys(payload).every((k) => allowedClientSelfKeys.has(k))) {
-        if ("userId" in payload && payload.userId !== actor.uid) {
-          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular ficha a outro usu\xE1rio." };
-        }
-        return { allowed: true };
-      }
-    }
-    return { allowed: false, reason: "Altera\xE7\xE3o de clientes restrita \xE0 equipe." };
-  }
-  if (collectionPath === "cases") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "npsNota" || k === "npsComentario" || k === "updatedAt")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Altera\xE7\xE3o de casos restrita \xE0 equipe." };
-  }
-  if (collectionPath === "dependents") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
-      return { allowed: true };
-    }
-    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Gest\xE3o de dependentes restrita ao titular ou equipe." };
-  }
-  if (collectionPath === "appointments") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Gest\xE3o de agendamentos restrita \xE0 equipe." };
-  }
-  if (collectionPath === "partners" || collectionPath === "partnersPublic") {
-    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de parceiros restrita a administradores e consultores." };
-  }
-  if (collectionPath === "caseDocuments") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    const allowedClientDocKeys = /* @__PURE__ */ new Set([
-      "arquivoUrl",
-      "arquivoNome",
-      "storagePath",
-      "arquivoMimeType",
-      "arquivoTamanhoBytes",
-      "storageBackend",
-      "metadataTags",
-      "reviewMetadata",
-      "enviadoPorUid",
-      "enviadoEm",
-      "status",
-      "etapaEsteira",
-      "dataEmissao",
-      "dataValidadeCalculada",
-      "versao",
-      "historicoVersoes",
-      "updatedAt"
-    ]);
-    if (op !== "delete" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => allowedClientDocKeys.has(k)) && (!("status" in payload) || payload.status === "Enviado" || payload.status === "Pendente")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este documento." };
-  }
-  if (collectionPath === "generatedDocuments") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    const isCancelled = typeof existing?.data.canceladoEm === "string" && existing.data.canceladoEm.trim() !== "" || typeof existing?.data.motivoCancelamento === "string" && existing.data.motivoCancelamento.trim() !== "";
-    const allowedClientSignKeys = /* @__PURE__ */ new Set([
-      "confirmadoLeituraEm",
-      "confirmadoLeituraPor",
-      "status",
-      "assinaturaUrl",
-      "assinaturaDataUrl",
-      "assinadoEm",
-      "assinaturaMetodo",
-      "assinadoPorNome",
-      "assinadoPorEmail",
-      "assinadoPorDocumento",
-      "assinaturaHashSha256",
-      "assinaturaUserAgent",
-      "assinaturaAceiteTermo",
-      "updatedAt"
-    ]);
-    if (op !== "delete" && existing && payload && !isCancelled && existing.data.liberadoAoCliente === true && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => allowedClientSignKeys.has(k)) && (!("status" in payload) || payload.status === "Assinado")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para assinar este documento." };
-  }
-  if (collectionPath === "tasks") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar tarefas." };
-  }
-  if (collectionPath === "communicationLogs") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
-    if (op === "set" && !existing) {
-      if (payload?.remetenteUid === actor.uid && payload?.canal === "Chat Portal") {
-        return { allowed: true };
-      }
-    }
-    if (op === "update" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => k === "lidaPeloCliente" || k === "updatedAt")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar esta comunica\xE7\xE3o." };
-  }
-  if (collectionPath === "clientNotifications") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (op === "update" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => k === "lida" || k === "lidaEm" || k === "updatedAt")) {
-      return { allowed: true };
-    }
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar notifica\xE7\xF5es." };
-  }
-  if (collectionPath === "fcmTokens") {
-    if (isActiveStaff(actor)) return { allowed: true };
-    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
-    if (!existing && payload?.uid === actor.uid) return { allowed: true };
-    if (existing && existing.data.uid === actor.uid) return { allowed: true };
-    return { allowed: false, reason: "Permiss\xE3o insuficiente para este token." };
-  }
-  if (collectionPath === "auditLogs") {
-    if (op === "set" && !existing && actor.authenticated) return { allowed: true };
-    return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Logs de auditoria s\xE3o imut\xE1veis." };
-  }
-  if (collectionPath === "adminAudit/painel/logs") {
-    if (op === "set" && !existing && isActiveStaff(actor)) return { allowed: true };
-    return { allowed: false, reason: "Logs administrativos s\xE3o imut\xE1veis." };
-  }
-  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "A\xE7\xE3o restrita \xE0 equipe autorizada." };
-}
+// server/routes/b2bRouter.ts
+import multer from "multer";
+import { Router as Router3 } from "express";
 
 // server/geminiB2BSearch.ts
-import { GoogleGenAI as GoogleGenAI4, ThinkingLevel as ThinkingLevel4 } from "@google/genai";
+import { GoogleGenAI as GoogleGenAI2, ThinkingLevel as ThinkingLevel2 } from "@google/genai";
 
 // src/utils/partnerHelpers.ts
 function normalizePartnerExternalUrl(raw) {
@@ -10287,7 +6115,7 @@ function getB2BGeminiModels() {
 function createGeminiClientIfConfigured() {
   const apiKey = resolveGeminiApiKeyFromEnv();
   if (!apiKey) return null;
-  return new GoogleGenAI4({
+  return new GoogleGenAI2({
     apiKey,
     httpOptions: {
       headers: {
@@ -10354,7 +6182,7 @@ function extractGroundingSources(response) {
   }
   return sources.slice(0, 20);
 }
-function withTimeout2(promise, ms, label) {
+function withTimeout(promise, ms, label) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} expirou ap\xF3s ${ms}ms`)), ms);
     promise.then(
@@ -10408,13 +6236,13 @@ Responda EXCLUSIVAMENTE com um array JSON v\xE1lido (sem texto antes ou depois, 
   for (const model of modelsToTry) {
     try {
       const isGemini4 = /^gemini-4-/i.test(model);
-      const response = await withTimeout2(
+      const response = await withTimeout(
         params.ai.models.generateContent({
           model,
           contents: prompt,
           config: {
             tools: [{ googleSearch: {} }],
-            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.MEDIUM } } : {}
+            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel2.MEDIUM } } : {}
           }
         }),
         22e3,
@@ -10689,7 +6517,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON v\xE1lido (sem markdown) no formato:
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.LOW } } : {}
+            ...isGemini4 ? { thinkingConfig: { thinkingLevel: ThinkingLevel2.LOW } } : {}
           }
         });
         const rawText = (response.text || "").trim();
@@ -10716,8 +6544,1190 @@ Retorne EXCLUSIVAMENTE um objeto JSON v\xE1lido (sem markdown) no formato:
 }
 
 // server/b2bProspectionService.ts
-import fs8 from "node:fs";
-import path8 from "node:path";
+import fs5 from "node:fs";
+import path5 from "node:path";
+
+// src/utils/dateUtils.ts
+function parseFlexibleDate(str) {
+  if (!str) return null;
+  const trimmed = str.trim();
+  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (brMatch) {
+    const [, dd, mm, yyyy] = brMatch;
+    const d = /* @__PURE__ */ new Date(`${yyyy}-${mm}-${dd}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoDateOnly) {
+    const d = /* @__PURE__ */ new Date(`${trimmed}T12:00:00-03:00`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+function formatDateBR(input) {
+  if (!input) return "\u2014";
+  const d = typeof input === "string" ? parseFlexibleDate(input) : input;
+  if (!d || Number.isNaN(d.getTime())) return "\u2014";
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  }).format(d);
+}
+
+// src/utils/emailReminderSchedule.ts
+var EMAIL_REMINDER_TIMEZONE_OPTIONS = [
+  { id: "America/Sao_Paulo", label: "Bras\xEDlia (GMT-3)", utcOffsetHours: -3 },
+  { id: "America/Santiago", label: "Santiago do Chile (GMT-3 / GMT-4)", utcOffsetHours: -3 },
+  { id: "UTC", label: "UTC (GMT+0)", utcOffsetHours: 0 }
+];
+var EMAIL_TEMPLATE_PRESETS = [
+  {
+    id: "padrao_sermig",
+    label: "Padr\xE3o SERMIG",
+    description: "Tom institucional equilibrado para acompanhamento preventivo.",
+    subjectTemplate: "Lembrete de Vencimento ({{dias}}d): {{documento}} \u2014 {{empresa}}",
+    introTemplate: 'Identificamos no seu processo junto ao SERMIG que o item "{{documento}}" possui validade pr\xF3xima do vencimento. Recomendamos providenciar a renova\xE7\xE3o ou o envio da vers\xE3o atualizada pelo Portal do Cliente para evitar atrasos na an\xE1lise migrat\xF3ria.'
+  },
+  {
+    id: "urgente_renovacao",
+    label: "Urg\xEAncia & Prorroga\xE7\xE3o",
+    description: "Ideal para janelas curtas (\u2264 15 dias) e vistos/resid\xEAncias.",
+    subjectTemplate: "[A\xC7\xC3O PRIORIT\xC1RIA] Validade pr\xF3xima: {{documento}} ({{dias}}d) \u2014 {{empresa}}",
+    introTemplate: 'Aten\xE7\xE3o priorit\xE1ria: restam poucos dias para o vencimento de "{{documento}}". Para preservar sua regularidade migrat\xF3ria no Chile e evitar exig\xEAncias ou perda de prazo, encaminhe o documento renovado o quanto antes no Portal do Cliente.'
+  },
+  {
+    id: "preventivo_cordial",
+    label: "Preventivo Antecipado",
+    description: "Comunica\xE7\xE3o acolhedora para avisos com 30 a 60 dias de anteced\xEAncia.",
+    subjectTemplate: "Aviso preventivo de validade: {{documento}} \u2014 {{empresa}}",
+    introTemplate: 'Passando com anteced\xEAncia para lembrar que "{{documento}}" entrar\xE1 em breve na janela de renova\xE7\xE3o. Como certid\xF5es, apostilas e tradu\xE7\xF5es podem exigir alguns dias \xFAteis, este aviso ajuda voc\xEA a se organizar com tranquilidade.'
+  }
+];
+var DEFAULT_EMAIL_REMINDER_POLICY = {
+  enabled: true,
+  alertThresholdsDays: [30, 15, 7],
+  cooldownDays: 7,
+  scheduleTime: "09:00",
+  timezone: "America/Sao_Paulo",
+  frequency: "daily",
+  includeCaseDocuments: true,
+  includePassports: true,
+  includeVisaAndResidence: true,
+  copyConsultant: false,
+  copyCustomEmail: "",
+  subjectTemplate: EMAIL_TEMPLATE_PRESETS[0].subjectTemplate,
+  introTemplate: EMAIL_TEMPLATE_PRESETS[0].introTemplate,
+  updatedAt: (/* @__PURE__ */ new Date(0)).toISOString()
+};
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+var TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function isValidScheduleTime(raw) {
+  return Boolean(raw && TIME_RE.test(raw.trim()));
+}
+function isValidOptionalEmail(raw) {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return true;
+  if (/[\r\n]/.test(trimmed) || trimmed.length > 254) return false;
+  return EMAIL_RE.test(trimmed);
+}
+function normalizeAlertThresholds(raw) {
+  if (!Array.isArray(raw)) return [...DEFAULT_EMAIL_REMINDER_POLICY.alertThresholdsDays];
+  const unique = /* @__PURE__ */ new Set();
+  for (const val of raw) {
+    const n = Math.round(Number(val));
+    if (Number.isFinite(n) && n >= 1 && n <= 180) {
+      unique.add(n);
+    }
+  }
+  const sorted = Array.from(unique).sort((a, b) => b - a);
+  return sorted.length > 0 ? sorted.slice(0, 8) : [30, 15, 7];
+}
+function normalizeEmailReminderPolicy(raw) {
+  const src = raw || {};
+  const frequency = src.frequency === "daily" || src.frequency === "weekdays" || src.frequency === "every_12h" ? src.frequency : DEFAULT_EMAIL_REMINDER_POLICY.frequency;
+  const timezone = src.timezone === "America/Sao_Paulo" || src.timezone === "America/Santiago" || src.timezone === "UTC" ? src.timezone : DEFAULT_EMAIL_REMINDER_POLICY.timezone;
+  const scheduleTime = isValidScheduleTime(src.scheduleTime) ? src.scheduleTime.trim() : DEFAULT_EMAIL_REMINDER_POLICY.scheduleTime;
+  const cooldownRaw = Math.round(Number(src.cooldownDays ?? DEFAULT_EMAIL_REMINDER_POLICY.cooldownDays));
+  const cooldownDays = Number.isFinite(cooldownRaw) ? Math.min(60, Math.max(1, cooldownRaw)) : 7;
+  const subjectTemplate = (src.subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate).replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+  const introTemplate = (src.introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate).trim().slice(0, 1500);
+  const copyCustomEmail = (src.copyCustomEmail || "").trim().slice(0, 200);
+  return {
+    enabled: src.enabled ?? DEFAULT_EMAIL_REMINDER_POLICY.enabled,
+    alertThresholdsDays: normalizeAlertThresholds(src.alertThresholdsDays),
+    cooldownDays,
+    scheduleTime,
+    timezone,
+    frequency,
+    includeCaseDocuments: src.includeCaseDocuments ?? true,
+    includePassports: src.includePassports ?? true,
+    includeVisaAndResidence: src.includeVisaAndResidence ?? true,
+    copyConsultant: Boolean(src.copyConsultant),
+    ...copyCustomEmail ? { copyCustomEmail } : {},
+    subjectTemplate: subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate,
+    introTemplate: introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate,
+    ...src.lastScheduledRunAt ? { lastScheduledRunAt: src.lastScheduledRunAt } : {},
+    ...src.lastScheduledStatus ? { lastScheduledStatus: src.lastScheduledStatus } : {},
+    ...src.lastScheduledSummary ? { lastScheduledSummary: src.lastScheduledSummary.slice(0, 400) } : {},
+    ...src.nextScheduledRunAt ? { nextScheduledRunAt: src.nextScheduledRunAt } : {},
+    ...src.updatedByUid ? { updatedByUid: src.updatedByUid } : {},
+    ...src.updatedByEmail ? { updatedByEmail: src.updatedByEmail } : {},
+    updatedAt: src.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function validateEmailReminderPolicy(policy) {
+  const errors = [];
+  if (!Array.isArray(policy.alertThresholdsDays) || policy.alertThresholdsDays.length === 0) {
+    errors.push("Selecione ao menos uma janela de anteced\xEAncia (ex.: 30, 15 ou 7 dias).");
+  } else {
+    const invalid = policy.alertThresholdsDays.some((d) => !Number.isFinite(d) || d < 1 || d > 180);
+    if (invalid) {
+      errors.push("Cada janela de anteced\xEAncia deve estar entre 1 e 180 dias.");
+    }
+  }
+  if (!Number.isFinite(policy.cooldownDays) || policy.cooldownDays < 1 || policy.cooldownDays > 60) {
+    errors.push("O intervalo anti-spam (cooldown) deve estar entre 1 e 60 dias.");
+  }
+  if (!isValidScheduleTime(policy.scheduleTime)) {
+    errors.push("Informe um hor\xE1rio v\xE1lido no formato HH:MM (ex.: 09:00).");
+  }
+  if (!policy.includeCaseDocuments && !policy.includePassports && !policy.includeVisaAndResidence) {
+    errors.push("Ative ao menos uma categoria monitorada (Documentos, Passaportes ou Vistos/Resid\xEAncias).");
+  }
+  if (!isValidOptionalEmail(policy.copyCustomEmail)) {
+    errors.push("O e-mail adicional em c\xF3pia (CC) informado \xE9 inv\xE1lido.");
+  }
+  if (!policy.subjectTemplate || policy.subjectTemplate.trim().length < 5) {
+    errors.push("Defina um modelo de assunto com ao menos 5 caracteres.");
+  }
+  if (!policy.introTemplate || policy.introTemplate.trim().length < 15) {
+    errors.push("Defina um texto introdut\xF3rio com ao menos 15 caracteres.");
+  }
+  return errors;
+}
+function getMaxAlertWindowDays(policy) {
+  const normalized = normalizeAlertThresholds(policy.alertThresholdsDays);
+  return Math.max(...normalized, 30);
+}
+function getTimezoneUtcOffsetHours(tz) {
+  const found = EMAIL_REMINDER_TIMEZONE_OPTIONS.find((item) => item.id === tz);
+  return found ? found.utcOffsetHours : -3;
+}
+function computeNextReminderRunIso(policy, now = /* @__PURE__ */ new Date()) {
+  const match = TIME_RE.exec((policy.scheduleTime || "09:00").trim());
+  const targetHour = match ? Number(match[1]) : 9;
+  const targetMinute = match ? Number(match[2]) : 0;
+  const offsetHours = getTimezoneUtcOffsetHours(policy.timezone);
+  const offsetMs = offsetHours * 3600 * 1e3;
+  const localNowMs = now.getTime() + offsetMs;
+  const localNow = new Date(localNowMs);
+  const buildLocalCandidateUtc = (year, month, day, hour, minute) => Date.UTC(year, month, day, hour, minute, 0, 0) - offsetMs;
+  if (policy.frequency === "every_12h") {
+    const firstSlot = buildLocalCandidateUtc(
+      localNow.getUTCFullYear(),
+      localNow.getUTCMonth(),
+      localNow.getUTCDate(),
+      targetHour,
+      targetMinute
+    );
+    const secondHour = (targetHour + 12) % 24;
+    const secondDayOffset = targetHour + 12 >= 24 ? 1 : 0;
+    const secondSlot = buildLocalCandidateUtc(
+      localNow.getUTCFullYear(),
+      localNow.getUTCMonth(),
+      localNow.getUTCDate() + secondDayOffset,
+      secondHour,
+      targetMinute
+    );
+    const nextDaySlot = buildLocalCandidateUtc(
+      localNow.getUTCFullYear(),
+      localNow.getUTCMonth(),
+      localNow.getUTCDate() + 1,
+      targetHour,
+      targetMinute
+    );
+    const candidates = [firstSlot, secondSlot, nextDaySlot].sort((a, b) => a - b);
+    const chosen = candidates.find((ts) => ts > now.getTime() + 3e4) ?? nextDaySlot;
+    return new Date(chosen).toISOString();
+  }
+  let dayOffset = 0;
+  for (let i = 0; i < 8; i++) {
+    const candidateUtc = buildLocalCandidateUtc(
+      localNow.getUTCFullYear(),
+      localNow.getUTCMonth(),
+      localNow.getUTCDate() + dayOffset,
+      targetHour,
+      targetMinute
+    );
+    const candidateLocal = new Date(candidateUtc + offsetMs);
+    const weekday = candidateLocal.getUTCDay();
+    const isWeekdayOk = policy.frequency !== "weekdays" || weekday >= 1 && weekday <= 5;
+    if (candidateUtc > now.getTime() + 3e4 && isWeekdayOk) {
+      return new Date(candidateUtc).toISOString();
+    }
+    dayOffset += 1;
+  }
+  const fallback = buildLocalCandidateUtc(
+    localNow.getUTCFullYear(),
+    localNow.getUTCMonth(),
+    localNow.getUTCDate() + 1,
+    targetHour,
+    targetMinute
+  );
+  return new Date(fallback).toISOString();
+}
+function renderEmailTemplatePreview(params) {
+  const daysText = params.daysRemaining === null ? "\u2014" : params.daysRemaining <= 0 ? "0" : String(params.daysRemaining);
+  const replaceTokens = (raw) => raw.replace(/\{\{\s*cliente\s*\}\}/gi, params.clientName || "Cliente").replace(/\{\{\s*documento\s*\}\}/gi, params.documentName || "Documento").replace(/\{\{\s*dias\s*\}\}/gi, daysText).replace(/\{\{\s*validade\s*\}\}/gi, params.expirationDateBR || "\u2014").replace(/\{\{\s*processo\s*\}\}/gi, params.caseTitle || "Processo Migrat\xF3rio").replace(/\{\{\s*empresa\s*\}\}/gi, params.brandName || "D&M Integra Chile");
+  return {
+    subject: replaceTokens(params.subjectTemplate || DEFAULT_EMAIL_REMINDER_POLICY.subjectTemplate).replace(/[\r\n]+/g, " ").trim(),
+    intro: replaceTokens(params.introTemplate || DEFAULT_EMAIL_REMINDER_POLICY.introTemplate).trim()
+  };
+}
+
+// server/emailReminderService.ts
+function extractGmailAddress(raw) {
+  if (!raw) return "";
+  const match = raw.match(/([a-zA-Z0-9._%+-]+@(?:gmail|googlemail)\.com)\b/i);
+  return match ? match[1].trim().toLowerCase() : "";
+}
+function getSmtpConfigFromEnv(env = process.env) {
+  const gmailAppPassRaw = (env.GMAIL_APP_PASSWORD || "").trim();
+  const hasGmailAppPass = Boolean(gmailAppPassRaw);
+  const gmailUserExplicit = (env.GMAIL_USER || "").trim();
+  const smtpUserExplicit = (env.SMTP_USER || "").trim();
+  const alertRaw = Number(env.EXPIRATION_ALERT_DAYS || "30");
+  const alertDays = Number.isFinite(alertRaw) && alertRaw >= 1 && alertRaw <= 180 ? Math.round(alertRaw) : 30;
+  const cooldownRaw = Number(env.EXPIRATION_EMAIL_COOLDOWN_DAYS || "7");
+  const cooldownDays = Number.isFinite(cooldownRaw) && cooldownRaw >= 1 ? Math.round(cooldownRaw) : 7;
+  const replyTo = (env.SMTP_REPLY_TO || "").trim() || void 0;
+  if (hasGmailAppPass) {
+    const inferredGmailUser = gmailUserExplicit || extractGmailAddress(smtpUserExplicit) || extractGmailAddress(env.SMTP_FROM) || extractGmailAddress(env.ADMIN_EMAILS);
+    const user2 = inferredGmailUser;
+    const host2 = "smtp.gmail.com";
+    const port2 = 465;
+    const secure2 = true;
+    const pass2 = gmailAppPassRaw.replace(/\s+/g, "");
+    const from2 = user2 ? `D&M Integra Chile <${user2}>` : "D&M Integra Chile <noreply@dmintegrachile.com>";
+    const missingVars2 = [];
+    if (!user2) missingVars2.push("GMAIL_USER");
+    if (!pass2) missingVars2.push("GMAIL_APP_PASSWORD");
+    return {
+      host: host2,
+      port: port2,
+      secure: secure2,
+      user: user2,
+      pass: pass2,
+      from: from2,
+      replyTo,
+      alertDays,
+      cooldownDays,
+      configured: missingVars2.length === 0,
+      missingVars: missingVars2
+    };
+  }
+  const user = smtpUserExplicit || gmailUserExplicit;
+  const isGmailUser = /@(gmail|googlemail)\.com$/i.test(user);
+  const rawHost = (env.SMTP_HOST || "").trim();
+  const host = rawHost || (isGmailUser ? "smtp.gmail.com" : "");
+  const isGmailHost = host.toLowerCase().includes("gmail.com");
+  const defaultPort = isGmailHost && !env.SMTP_PORT ? 465 : 587;
+  const portRaw = Number(env.SMTP_PORT || String(defaultPort));
+  const port = Number.isFinite(portRaw) && portRaw > 0 ? portRaw : defaultPort;
+  const secureEnv = (env.SMTP_SECURE || "").trim().toLowerCase();
+  const secure = secureEnv === "true" || secureEnv === "1" || port === 465;
+  const rawPass = (env.SMTP_PASS || "").trim();
+  const pass = isGmailHost ? rawPass.replace(/\s+/g, "") : rawPass;
+  const from = (env.SMTP_FROM || (user ? `D&M Integra Chile <${user}>` : "D&M Integra Chile <noreply@dmintegrachile.com>")).trim();
+  const missingVars = [];
+  if (!host) missingVars.push("SMTP_HOST");
+  if (!user) missingVars.push("SMTP_USER");
+  if (!pass) missingVars.push("SMTP_PASS");
+  const configured = missingVars.length === 0;
+  return {
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    from,
+    replyTo,
+    alertDays,
+    cooldownDays,
+    configured,
+    missingVars
+  };
+}
+function isValidEmailAddress(email) {
+  if (!email) return false;
+  const trimmed = email.trim();
+  if (/[\r\n]/.test(trimmed) || trimmed.length > 254) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+}
+function sanitizeHeaderLine(raw) {
+  return String(raw || "").replace(/[\r\n]+/g, " ").trim();
+}
+function sanitizeHttpUrl(raw) {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+function escapeHtml(raw) {
+  return String(raw || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function isReminderInEmailCooldown(params) {
+  const {
+    docId,
+    caseId,
+    nomeDocumento,
+    severity,
+    communicationLogs,
+    cooldownDays = 7,
+    now = /* @__PURE__ */ new Date()
+  } = params;
+  const effectiveCooldownDays = severity === "vencido" || severity === "critico" ? Math.min(cooldownDays, 2) : cooldownDays;
+  const matching = communicationLogs.filter((log) => {
+    if (log.canal !== "E-mail") return false;
+    if (log.documentId && log.documentId === docId) return true;
+    if (caseId && nomeDocumento && log.caseId === caseId && (log.assunto || "").includes("Vencimento") && (log.assunto || "").includes(nomeDocumento)) {
+      return true;
+    }
+    return false;
+  }).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  const latest = matching[0];
+  if (!latest?.createdAt) {
+    return { inCooldown: false, effectiveCooldownDays };
+  }
+  const parsedMs = Date.parse(latest.createdAt);
+  if (!Number.isFinite(parsedMs)) {
+    return { inCooldown: false, effectiveCooldownDays };
+  }
+  const diffDays = (now.getTime() - parsedMs) / 864e5;
+  return {
+    inCooldown: diffDays < effectiveCooldownDays,
+    lastSentAt: latest.createdAt,
+    effectiveCooldownDays
+  };
+}
+function buildExpirationEmailTemplate(params) {
+  const {
+    brandName,
+    clientName,
+    caseTitle,
+    items,
+    portalUrl = "",
+    replyTo,
+    alertDays = 30,
+    subjectTemplate,
+    introTemplate
+  } = params;
+  const safeBrand = escapeHtml(brandName || "D&M Integra Chile \u2013 Relocation & Assessoria");
+  const safeClient = escapeHtml(clientName || "Cliente");
+  const safeCase = escapeHtml(caseTitle || "Processo Migrat\xF3rio");
+  const cleanPortalUrl = sanitizeHttpUrl(portalUrl);
+  const hasUrgent = items.some((i) => i.severity === "vencido" || i.severity === "critico");
+  const hasVisaItem = items.some((i) => i.itemKind === "visto" || i.itemKind === "prazo_visto");
+  const cleanBrandLine = sanitizeHeaderLine(brandName || "D&M Integra Chile");
+  const subjectPrefix = hasUrgent ? "[URGENTE] " : hasVisaItem ? "[ALERTA DE VISTO \xB7 30 DIAS] " : "";
+  const renderedCustom = subjectTemplate || introTemplate ? renderEmailTemplatePreview({
+    subjectTemplate: subjectTemplate || "",
+    introTemplate: introTemplate || "",
+    clientName: clientName || "Cliente",
+    documentName: items.length === 1 ? items[0].nomeDocumento : `${items.length} documentos/itens monitorados`,
+    daysRemaining: items[0]?.daysRemaining ?? alertDays,
+    expirationDateBR: items[0]?.dataValidadeBR || "\u2014",
+    caseTitle: caseTitle || "Processo Migrat\xF3rio",
+    brandName: cleanBrandLine
+  }) : null;
+  const subject = sanitizeHeaderLine(
+    subjectTemplate && renderedCustom?.subject ? `${hasUrgent && !renderedCustom.subject.toUpperCase().includes("URGENTE") ? "[URGENTE] " : ""}${renderedCustom.subject}` : items.length === 1 ? `${subjectPrefix}Lembrete de Vencimento: ${items[0].nomeDocumento} \u2014 ${cleanBrandLine}` : `${subjectPrefix}Lembrete de Vencimento (${items.length} itens \u2264 ${alertDays} dias) \u2014 ${cleanBrandLine}`
+  );
+  const rowsHtml = items.map((item) => {
+    const badgeColor = item.severity === "vencido" || item.severity === "critico" ? "#A61C2B" : "#8C6D14";
+    const badgeBg = item.severity === "vencido" || item.severity === "critico" ? "#FEF2F2" : "#FEF9EC";
+    const kindLabel = item.itemKind === "visto" ? "Visto / Resid\xEAncia" : item.itemKind === "prazo_visto" ? "Prazo Migrat\xF3rio" : item.obrigatorio ? "Documento Obrigat\xF3rio" : "Documento Complementar";
+    const emissaoBr = item.dataEmissao ? formatDateBR(item.dataEmissao) : "\u2014";
+    return `
+        <tr>
+          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;vertical-align:top;">
+            <div style="font-size:10px;letter-spacing:0.8px;text-transform:uppercase;color:${item.itemKind === "visto" || item.itemKind === "prazo_visto" ? "#146B43" : "#8C6D14"};font-weight:700;margin-bottom:3px;">${escapeHtml(kindLabel)}</div>
+            <div style="font-weight:700;color:#0B1F33;font-size:14px;">${escapeHtml(item.nomeDocumento)}</div>
+            <div style="font-size:12px;color:#4A5A6D;margin-top:2px;">Titular/Pessoa: ${escapeHtml(item.pessoa)}</div>
+          </td>
+          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;font-size:13px;color:#334155;white-space:nowrap;vertical-align:top;">
+            <div>Emiss\xE3o/Ref.: ${escapeHtml(emissaoBr)}</div>
+            <div style="font-weight:700;color:#0B1F33;margin-top:2px;">Validade: ${escapeHtml(item.dataValidadeBR)}</div>
+          </td>
+          <td style="padding:12px 14px;border-bottom:1px solid #E5DFD2;vertical-align:top;text-align:right;">
+            <span style="display:inline-block;padding:4px 9px;border-radius:6px;background:${badgeBg};color:${badgeColor};font-weight:700;font-size:12px;white-space:nowrap;border:1px solid ${badgeColor}33;">
+              ${escapeHtml(item.statusLabel)}
+            </span>
+          </td>
+        </tr>
+      `;
+  }).join("");
+  const portalSectionHtml = cleanPortalUrl ? `<div style="margin:24px 0 8px 0;">
+        <a href="${escapeHtml(cleanPortalUrl)}" style="display:inline-block;background:#0B1F33;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:8px;border-bottom:2px solid #C8A236;">
+          Acessar Portal do Cliente
+        </a>
+      </div>` : "";
+  const introContext = introTemplate && renderedCustom?.intro ? escapeHtml(renderedCustom.intro).replace(/\n/g, "<br />") : hasVisaItem ? `Identificamos no processo <strong>${safeCase}</strong> alerta(s) cr\xEDtico(s) de vencimento de visto, resid\xEAncia ou documento dentro da janela preventiva de <strong>${alertDays} dias</strong>. Recomendamos iniciar imediatamente os procedimentos de prorroga\xE7\xE3o, emiss\xE3o ou envio no Portal do Cliente para preservar sua regularidade junto ao SERMIG (Chile).` : `Identificamos no processo <strong>${safeCase}</strong> ${items.length === 1 ? `um documento exigido com validade vencida ou expirando dentro de ${alertDays} dias` : `${items.length} documentos exigidos com validade vencida ou expirando dentro de ${alertDays} dias`}. Recomendamos providenciar a reemiss\xE3o ou o envio da vers\xE3o atualizada para evitar atrasos junto ao SERMIG.`;
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;padding:0;background:#F7F5F0;font-family:'Plus Jakarta Sans',Arial,Helvetica,sans-serif;color:#0B1523;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F7F5F0;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="620" cellspacing="0" cellpadding="0" style="max-width:620px;width:100%;background:#FFFFFF;border-radius:12px;overflow:hidden;border:1px solid #E5DFD2;">
+          <tr>
+            <td style="height:5px;background:linear-gradient(90deg,#146B43 0%,#146B43 24%,#C8A236 24%,#C8A236 42%,#0B1F33 42%,#0B1F33 78%,#A61C2B 78%,#A61C2B 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px;border-bottom:1px solid #1C324B;background:#0B1F33;color:#FFFFFF;">
+              <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#E5C76B;font-weight:700;">
+                Alerta Preventivo Autom\xE1tico \xB7 Janela de ${alertDays} Dias
+              </div>
+              <div style="font-size:21px;font-weight:800;margin-top:4px;color:#FFFFFF;font-family:Georgia,serif;">
+                ${safeBrand}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px;">
+              <p style="margin:0 0 12px 0;font-size:15px;line-height:1.5;">
+                Ol\xE1, <strong>${safeClient}</strong>,
+              </p>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#334155;">
+                ${introContext}
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E5DFD2;border-radius:8px;overflow:hidden;border-collapse:collapse;">
+                <thead>
+                  <tr style="background:#FAF9F6;border-bottom:1px solid #E5DFD2;">
+                    <th align="left" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Item / Documento</th>
+                    <th align="left" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Datas</th>
+                    <th align="right" style="padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#4A5A6D;">Prazo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml}
+                </tbody>
+              </table>
+
+              ${portalSectionHtml}
+
+              <p style="margin:18px 0 0 0;font-size:12.5px;line-height:1.5;color:#4A5A6D;">
+                Caso voc\xEA j\xE1 tenha renovado, reemitido ou apostilado ${items.length === 1 ? "este item" : "estes itens"}, basta anexar o novo arquivo diretamente no Portal do Cliente${replyTo ? ` ou responder a este e-mail (${escapeHtml(replyTo)})` : ""}.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px;background:#FAF9F6;border-top:1px solid #E5DFD2;font-size:11px;color:#64748B;">
+              ${safeBrand} \xB7 Monitoramento autom\xE1tico de vistos e prazos migrat\xF3rios (SERMIG \xB7 Ley N\xBA 21.325).
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  const lines = [
+    `${brandName} \u2014 Alerta Preventivo de Vencimento (\u2264 ${alertDays} dias)`,
+    "",
+    `Ol\xE1, ${clientName || "Cliente"},`,
+    `No processo "${caseTitle || "Processo Migrat\xF3rio"}", identificamos o(s) seguinte(s) visto(s)/documento(s) com vencimento em at\xE9 ${alertDays} dias ou vencidos:`,
+    "",
+    ...items.map(
+      (i) => `- [${i.itemKind === "visto" ? "VISTO" : i.itemKind === "prazo_visto" ? "PRAZO" : "DOC"}] ${i.nomeDocumento} (${i.pessoa}): ${i.statusLabel} | Validade: ${i.dataValidadeBR}`
+    ),
+    "",
+    cleanPortalUrl ? `Envie a atualiza\xE7\xE3o pelo Portal do Cliente: ${cleanPortalUrl}` : "Envie a atualiza\xE7\xE3o pelo Portal do Cliente."
+  ];
+  return { subject, html, text: lines.join("\n") };
+}
+function createNodemailerTransporter(config) {
+  let innerPromise = null;
+  const getInner = async () => {
+    if (!innerPromise) {
+      innerPromise = import("nodemailer").then((mod) => {
+        const nm = mod.default ?? mod;
+        return nm.createTransport({
+          host: config.host,
+          port: config.port,
+          secure: config.secure,
+          auth: {
+            user: config.user,
+            pass: config.pass
+          },
+          connectionTimeout: 1e4,
+          greetingTimeout: 1e4,
+          socketTimeout: 15e3
+        });
+      });
+    }
+    return innerPromise;
+  };
+  return {
+    async verify() {
+      const t = await getInner();
+      if (typeof t.verify === "function") {
+        return t.verify();
+      }
+      return true;
+    },
+    async sendMail(mailOptions) {
+      const t = await getInner();
+      return t.sendMail(mailOptions);
+    }
+  };
+}
+async function verifySmtpConnection(params) {
+  const smtp = params?.smtpOverride ?? getSmtpConfigFromEnv();
+  const hostLabel = smtp.host ? `${smtp.host}:${smtp.port}` : "N\xE3o configurado";
+  if (!smtp.configured && !params?.transporterOverride) {
+    return {
+      ok: false,
+      smtpConfigured: false,
+      hostLabel,
+      port: smtp.port,
+      secure: smtp.secure,
+      alertDays: smtp.alertDays,
+      cooldownDays: smtp.cooldownDays,
+      message: "Defina GMAIL_USER e GMAIL_APP_PASSWORD (ou SMTP_HOST, SMTP_USER e SMTP_PASS) nas vari\xE1veis/segredos do servidor onde o app est\xE1 hospedado e republique para habilitar o envio real."
+    };
+  }
+  const transporter = params?.transporterOverride ?? createNodemailerTransporter(smtp);
+  try {
+    if (typeof transporter.verify === "function") {
+      await transporter.verify();
+    }
+    return {
+      ok: true,
+      smtpConfigured: true,
+      hostLabel,
+      port: smtp.port,
+      secure: smtp.secure,
+      alertDays: smtp.alertDays,
+      cooldownDays: smtp.cooldownDays,
+      message: `Conex\xE3o SMTP validada com sucesso (${hostLabel}). Alertas autom\xE1ticos configurados para \u2264 ${smtp.alertDays} dias antes do vencimento.`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      smtpConfigured: smtp.configured,
+      hostLabel,
+      port: smtp.port,
+      secure: smtp.secure,
+      alertDays: smtp.alertDays,
+      cooldownDays: smtp.cooldownDays,
+      message: err instanceof Error ? `Falha na autentica\xE7\xE3o/conex\xE3o SMTP: ${err.message}` : "N\xE3o foi poss\xEDvel validar a conex\xE3o com o servidor SMTP."
+    };
+  }
+}
+async function sendTestExpirationEmail(params) {
+  const smtp = params.smtpOverride ?? getSmtpConfigFromEnv();
+  const effectiveAlertDays = typeof params.alertDays === "number" && Number.isFinite(params.alertDays) ? Math.min(180, Math.max(1, Math.round(params.alertDays))) : smtp.alertDays;
+  if (!isValidEmailAddress(params.toEmail)) {
+    return {
+      ok: false,
+      smtpConfigured: smtp.configured,
+      message: "Informe um endere\xE7o de e-mail v\xE1lido para receber o teste."
+    };
+  }
+  if (!smtp.configured && !params.transporterOverride) {
+    return {
+      ok: false,
+      smtpConfigured: false,
+      message: "SMTP n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique)."
+    };
+  }
+  const sampleDate = new Date(Date.now() + effectiveAlertDays * 864e5);
+  const sampleIso = sampleDate.toISOString().slice(0, 10);
+  const sampleItems = [
+    {
+      docId: "test_visa_30d",
+      itemKind: "visto",
+      caseId: "case_test",
+      caseTitle: "Teste de Alerta Autom\xE1tico \u2014 Resid\xEAncia Temporal Mercosul",
+      clientId: "cli_test",
+      clientName: "Teste Administrativo",
+      clientEmail: params.toEmail.trim(),
+      nomeDocumento: "Visto / Resid\xEAncia Temporal (Subcategoria 15 \u2014 Mercosul)",
+      pessoa: "Titular",
+      obrigatorio: true,
+      status: "Aprovado",
+      severity: "atencao",
+      daysRemaining: effectiveAlertDays,
+      dataValidadeEfetiva: sampleIso,
+      dataValidadeBR: formatDateBR(sampleIso),
+      statusLabel: `Expira em ${effectiveAlertDays} dias`
+    }
+  ];
+  const tpl = buildExpirationEmailTemplate({
+    brandName: params.brandName || "D&M Integra Chile \u2013 Relocation & Assessoria",
+    clientName: "Equipe / Teste de Automa\xE7\xE3o",
+    caseTitle: "Valida\xE7\xE3o de Envio Autom\xE1tico (Nodemailer SMTP)",
+    items: sampleItems,
+    portalUrl: params.portalUrl,
+    replyTo: smtp.replyTo,
+    alertDays: effectiveAlertDays,
+    subjectTemplate: params.subjectTemplate,
+    introTemplate: params.introTemplate
+  });
+  const transporter = params.transporterOverride ?? createNodemailerTransporter(smtp);
+  try {
+    const info = await transporter.sendMail({
+      from: smtp.from,
+      to: params.toEmail.trim(),
+      replyTo: smtp.replyTo,
+      subject: `[TESTE SMTP] ${tpl.subject}`,
+      text: tpl.text,
+      html: tpl.html
+    });
+    return {
+      ok: true,
+      smtpConfigured: true,
+      messageId: info.messageId,
+      message: `E-mail de teste enviado com sucesso para ${params.toEmail.trim()} via Nodemailer.`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      smtpConfigured: true,
+      message: err instanceof Error ? `Erro SMTP ao enviar teste: ${err.message}` : "Falha ao enviar e-mail de teste."
+    };
+  }
+}
+async function persistCommunicationLogViaRest(params) {
+  const { log } = params;
+  const record = {
+    id: log.id,
+    canal: "E-mail",
+    assunto: log.assunto.slice(0, 250),
+    mensagem: log.mensagem.slice(0, 5e3),
+    lidaPelaEquipe: true,
+    lidaPeloCliente: false,
+    createdAt: log.createdAt
+  };
+  if (log.clientId) record.clientId = log.clientId;
+  if (log.caseId) record.caseId = log.caseId;
+  if (log.autorNome) record.autorNome = log.autorNome.slice(0, 200);
+  if (log.origem) record.origem = log.origem;
+  if (log.remetenteUid) record.remetenteUid = log.remetenteUid;
+  if (log.documentId) record.documentId = log.documentId;
+  if (log.documentNome) record.documentNome = log.documentNome.slice(0, 250);
+  try {
+    getLocalSqliteStore().setDoc(`communicationLogs/${log.id}`, record);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function dispatchExpirationReminderEmails(input) {
+  const now = input.now ?? /* @__PURE__ */ new Date();
+  const smtp = input.smtpOverride ?? getSmtpConfigFromEnv();
+  const effectiveAlertDays = typeof input.alertDaysOverride === "number" && Number.isFinite(input.alertDaysOverride) ? Math.min(180, Math.max(1, Math.round(input.alertDaysOverride))) : smtp.alertDays;
+  const effectiveCooldownDays = typeof input.cooldownDaysOverride === "number" && Number.isFinite(input.cooldownDaysOverride) ? Math.min(60, Math.max(1, Math.round(input.cooldownDaysOverride))) : smtp.cooldownDays;
+  const brandName = (input.brandName || "D&M Integra Chile \u2013 Relocation & Assessoria").trim();
+  const communicationLogs = input.communicationLogs || [];
+  const eligibleItems = input.items.filter(
+    (i) => i.severity === "vencido" || i.severity === "critico" || i.severity === "atencao" || typeof i.daysRemaining === "number" && i.daysRemaining <= effectiveAlertDays
+  );
+  const outcomes = [];
+  const toSend = [];
+  let skippedCooldown = 0;
+  let skippedNoEmail = 0;
+  for (const item of eligibleItems) {
+    if (!isValidEmailAddress(item.clientEmail)) {
+      skippedNoEmail += 1;
+      outcomes.push({
+        docId: item.docId,
+        clientEmail: item.clientEmail || "",
+        status: "skipped_no_email",
+        reason: "Cliente sem e-mail v\xE1lido cadastrado."
+      });
+      continue;
+    }
+    if (!input.forceSend && !input.previewOnly) {
+      const cd = isReminderInEmailCooldown({
+        docId: item.docId,
+        caseId: item.caseId,
+        nomeDocumento: item.nomeDocumento,
+        severity: item.severity,
+        communicationLogs,
+        cooldownDays: effectiveCooldownDays,
+        now
+      });
+      if (cd.inCooldown) {
+        skippedCooldown += 1;
+        outcomes.push({
+          docId: item.docId,
+          clientEmail: item.clientEmail,
+          status: "skipped_cooldown",
+          reason: `Lembrete j\xE1 enviado recentemente (intervalo de ${cd.effectiveCooldownDays} dias).`
+        });
+        continue;
+      }
+    }
+    toSend.push(item);
+  }
+  const grouped = /* @__PURE__ */ new Map();
+  for (const item of toSend) {
+    const key = `${item.clientEmail.trim().toLowerCase()}::${item.caseId}`;
+    const bucket = grouped.get(key) || [];
+    bucket.push(item);
+    grouped.set(key, bucket);
+  }
+  if (input.previewOnly) {
+    const previewSource = toSend.length > 0 ? Array.from(grouped.values())[0] : eligibleItems.slice(0, 3);
+    if (previewSource.length === 0) {
+      return {
+        ok: false,
+        smtpConfigured: smtp.configured,
+        alertDays: smtp.alertDays,
+        sentEmails: 0,
+        coveredDocs: 0,
+        skippedCooldown,
+        skippedNoEmail,
+        failedCount: 0,
+        warning: `N\xE3o h\xE1 vistos ou documentos com vencimento em at\xE9 ${smtp.alertDays} dias para pr\xE9-visualizar.`,
+        outcomes,
+        createdLogs: []
+      };
+    }
+    const tpl = buildExpirationEmailTemplate({
+      brandName,
+      clientName: previewSource[0].clientName,
+      caseTitle: previewSource[0].caseTitle,
+      items: previewSource,
+      portalUrl: input.portalUrl,
+      replyTo: smtp.replyTo,
+      alertDays: effectiveAlertDays,
+      subjectTemplate: input.subjectTemplate,
+      introTemplate: input.introTemplate
+    });
+    return {
+      ok: true,
+      smtpConfigured: smtp.configured,
+      alertDays: effectiveAlertDays,
+      sentEmails: 0,
+      coveredDocs: previewSource.length,
+      skippedCooldown,
+      skippedNoEmail,
+      failedCount: 0,
+      previewHtml: tpl.html,
+      previewSubject: tpl.subject,
+      previewTo: previewSource[0].clientEmail || "(sem e-mail cadastrado)",
+      outcomes: previewSource.map((i) => ({
+        docId: i.docId,
+        clientEmail: i.clientEmail,
+        status: "preview"
+      })),
+      createdLogs: []
+    };
+  }
+  if (toSend.length === 0) {
+    return {
+      ok: true,
+      smtpConfigured: smtp.configured,
+      alertDays: smtp.alertDays,
+      sentEmails: 0,
+      coveredDocs: 0,
+      skippedCooldown,
+      skippedNoEmail,
+      failedCount: 0,
+      warning: skippedCooldown > 0 ? "Todos os lembretes eleg\xEDveis j\xE1 receberam e-mail recentemente dentro da janela de controle." : "Nenhum visto ou documento eleg\xEDvel com e-mail v\xE1lido para envio neste momento.",
+      outcomes,
+      createdLogs: []
+    };
+  }
+  if (!smtp.configured && !input.transporterOverride) {
+    return {
+      ok: false,
+      smtpConfigured: false,
+      alertDays: smtp.alertDays,
+      sentEmails: 0,
+      coveredDocs: 0,
+      skippedCooldown,
+      skippedNoEmail,
+      failedCount: 0,
+      warning: 'Servi\xE7o SMTP ainda n\xE3o configurado neste servidor (defina GMAIL_USER e GMAIL_APP_PASSWORD ou SMTP_HOST, SMTP_USER e SMTP_PASS nas vari\xE1veis de ambiente e republique). Use "Pr\xE9-visualizar E-mail" para validar o modelo.',
+      outcomes,
+      createdLogs: []
+    };
+  }
+  const transporter = input.transporterOverride ?? createNodemailerTransporter(smtp);
+  const createdLogs = [];
+  let sentEmails = 0;
+  let coveredDocs = 0;
+  let failedCount = 0;
+  for (const [, groupItems] of grouped.entries()) {
+    const first = groupItems[0];
+    const tpl = buildExpirationEmailTemplate({
+      brandName,
+      clientName: first.clientName,
+      caseTitle: first.caseTitle,
+      items: groupItems,
+      portalUrl: input.portalUrl,
+      replyTo: smtp.replyTo,
+      alertDays: effectiveAlertDays,
+      subjectTemplate: input.subjectTemplate,
+      introTemplate: input.introTemplate
+    });
+    try {
+      const ccList = [];
+      const clientLower = first.clientEmail.trim().toLowerCase();
+      for (const candidate of [input.copyConsultantEmail, input.copyCustomEmail]) {
+        if (candidate && isValidEmailAddress(candidate) && candidate.trim().toLowerCase() !== clientLower && !ccList.includes(candidate.trim().toLowerCase())) {
+          ccList.push(candidate.trim());
+        }
+      }
+      const ccTarget = ccList.length > 0 ? ccList.join(", ") : void 0;
+      const info = await transporter.sendMail({
+        from: smtp.from,
+        to: first.clientEmail.trim(),
+        cc: ccTarget,
+        replyTo: smtp.replyTo,
+        subject: tpl.subject,
+        text: tpl.text,
+        html: tpl.html
+      });
+      sentEmails += 1;
+      coveredDocs += groupItems.length;
+      const nowIso = now.toISOString();
+      for (const item of groupItems) {
+        outcomes.push({
+          docId: item.docId,
+          clientEmail: item.clientEmail,
+          status: "sent",
+          messageId: info.messageId
+        });
+        const logId = `comm_email_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const kindTag = item.itemKind === "visto" ? `Alerta de Visto (\u2264 ${effectiveAlertDays}d)` : item.itemKind === "prazo_visto" ? "Alerta de Prazo Migrat\xF3rio" : "Lembrete de Vencimento";
+        const logEntry = {
+          id: logId,
+          clientId: item.clientId,
+          caseId: item.caseId,
+          canal: "E-mail",
+          assunto: `${kindTag}: ${item.nomeDocumento}`,
+          mensagem: `E-mail autom\xE1tico enviado via Nodemailer para ${item.clientEmail} (${item.statusLabel} \xB7 Validade: ${item.dataValidadeBR}).`,
+          autorNome: input.staffName || "Automa\xE7\xE3o de E-mails (Nodemailer)",
+          origem: "equipe",
+          remetenteUid: input.staffUid,
+          documentId: item.docId,
+          documentNome: item.nomeDocumento,
+          lidaPelaEquipe: true,
+          lidaPeloCliente: false,
+          createdAt: nowIso
+        };
+        if (input.rawToken && input.projectId && input.databaseId) {
+          await persistCommunicationLogViaRest({
+            log: logEntry,
+            rawToken: input.rawToken,
+            projectId: input.projectId,
+            databaseId: input.databaseId
+          });
+        }
+        createdLogs.push(logEntry);
+      }
+    } catch (err) {
+      failedCount += groupItems.length;
+      const reason = err instanceof Error ? err.message : "Falha SMTP ao enviar lembrete.";
+      for (const item of groupItems) {
+        outcomes.push({
+          docId: item.docId,
+          clientEmail: item.clientEmail,
+          status: "failed",
+          reason
+        });
+      }
+    }
+  }
+  return {
+    ok: failedCount === 0,
+    smtpConfigured: true,
+    alertDays: effectiveAlertDays,
+    sentEmails,
+    coveredDocs,
+    skippedCooldown,
+    skippedNoEmail,
+    failedCount,
+    outcomes,
+    createdLogs
+  };
+}
+async function dispatchClientSelfExpirationAlert(input) {
+  const smtp = input.smtpOverride ?? getSmtpConfigFromEnv();
+  const safeAlertDays = Math.min(180, Math.max(1, Math.round(Number(input.alertDays) || smtp.alertDays || 30)));
+  const recipientEmail = (input.recipientEmail || "").trim().toLowerCase();
+  if (!isValidEmailAddress(recipientEmail)) {
+    return {
+      ok: false,
+      mode: input.mode,
+      smtpConfigured: smtp.configured,
+      sent: false,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: 0,
+      subject: "",
+      previewHtml: "",
+      message: "Sua conta n\xE3o possui um e-mail v\xE1lido verificado para receber alertas."
+    };
+  }
+  const eligible = (input.items || []).slice(0, 30).filter((item) => typeof item.daysRemaining === "number" && item.daysRemaining <= safeAlertDays).map((item) => ({
+    ...item,
+    clientEmail: recipientEmail,
+    clientName: (input.clientName || item.clientName || "Cliente").slice(0, 140)
+  }));
+  if (eligible.length === 0) {
+    return {
+      ok: true,
+      mode: input.mode,
+      smtpConfigured: smtp.configured,
+      sent: false,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: 0,
+      subject: "",
+      previewHtml: "",
+      message: `Nenhum visto ou documento com vencimento dentro dos pr\xF3ximos ${safeAlertDays} dias.`
+    };
+  }
+  const tpl = buildExpirationEmailTemplate({
+    brandName: (input.brandName || "D&M Integra Chile \u2013 Assessoria de Imigra\xE7\xE3o").trim(),
+    clientName: (input.clientName || "Cliente").trim().slice(0, 140),
+    caseTitle: (input.caseTitle || "Acompanhamento de Visto e RUT").trim().slice(0, 180),
+    items: eligible,
+    portalUrl: input.portalUrl,
+    replyTo: smtp.replyTo,
+    alertDays: safeAlertDays
+  });
+  if (input.mode === "preview") {
+    return {
+      ok: true,
+      mode: "preview",
+      smtpConfigured: smtp.configured,
+      sent: false,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: eligible.length,
+      subject: tpl.subject,
+      previewHtml: tpl.html,
+      message: `Pr\xE9via pronta com ${eligible.length} item(ns) na janela de ${safeAlertDays} dias.`
+    };
+  }
+  if (!smtp.configured && !input.transporterOverride) {
+    return {
+      ok: false,
+      mode: input.mode,
+      smtpConfigured: false,
+      sent: false,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: eligible.length,
+      subject: tpl.subject,
+      previewHtml: tpl.html,
+      message: "O servidor de e-mail (SMTP) ainda n\xE3o foi ativado pelo administrador. Voc\xEA j\xE1 pode visualizar a pr\xE9via do alerta aqui no painel."
+    };
+  }
+  const transporter = input.transporterOverride ?? createNodemailerTransporter(smtp);
+  try {
+    const info = await transporter.sendMail({
+      from: smtp.from,
+      to: recipientEmail,
+      replyTo: smtp.replyTo,
+      subject: tpl.subject,
+      text: tpl.text,
+      html: tpl.html
+    });
+    return {
+      ok: true,
+      mode: input.mode,
+      smtpConfigured: true,
+      sent: true,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: eligible.length,
+      subject: tpl.subject,
+      previewHtml: tpl.html,
+      messageId: info.messageId,
+      message: `Alerta enviado via SMTP para ${recipientEmail} (${eligible.length} item(ns) com vencimento em at\xE9 ${safeAlertDays} dias).`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      mode: input.mode,
+      smtpConfigured: true,
+      sent: false,
+      alertDays: safeAlertDays,
+      recipientEmail,
+      eligibleCount: eligible.length,
+      subject: tpl.subject,
+      previewHtml: tpl.html,
+      message: err instanceof Error ? `Falha ao enviar alerta por e-mail: ${err.message}` : "N\xE3o foi poss\xEDvel concluir o envio SMTP no momento."
+    };
+  }
+}
+var EmailReminderScheduler = class {
+  constructor() {
+    this.policy = normalizeEmailReminderPolicy(DEFAULT_EMAIL_REMINDER_POLICY);
+    this.queuedItems = [];
+    this.communicationLogs = [];
+    this.brandName = "D&M Integra Chile \u2013 Relocation & Assessoria";
+    this.portalUrl = "";
+    this.syncedAt = null;
+    this.nextRunAt = null;
+    this.lastRunAt = null;
+    this.lastRunStatus = "idle";
+    this.lastRunSummary = "Aguardando sincroniza\xE7\xE3o do painel administrativo.";
+    this.totalRuns = 0;
+    this.recentRuns = [];
+    this.timer = null;
+    this.running = false;
+  }
+  syncSchedule(params) {
+    const now = params.now ?? /* @__PURE__ */ new Date();
+    this.policy = normalizeEmailReminderPolicy(params.policy);
+    this.queuedItems = (params.items || []).slice(0, 150);
+    this.communicationLogs = (params.communicationLogs || []).slice(0, 500);
+    if (params.brandName) this.brandName = params.brandName.trim().slice(0, 140);
+    if (params.portalUrl) this.portalUrl = sanitizeHttpUrl(params.portalUrl);
+    this.copyConsultantEmail = params.copyConsultantEmail && isValidEmailAddress(params.copyConsultantEmail) ? params.copyConsultantEmail.trim() : void 0;
+    this.syncedAt = now.toISOString();
+    this.nextRunAt = this.policy.enabled ? computeNextReminderRunIso(this.policy, now) : null;
+    if (this.lastRunStatus === "idle") {
+      this.lastRunSummary = this.policy.enabled ? `Agendado (${this.policy.scheduleTime} \xB7 ${this.policy.timezone}) com ${this.queuedItems.length} item(ns) na fila.` : "Agendamento pausado pelo administrador.";
+    }
+    return this.getStatus();
+  }
+  getStatus() {
+    return {
+      active: Boolean(this.timer),
+      enabled: this.policy.enabled,
+      scheduleTime: this.policy.scheduleTime,
+      timezone: this.policy.timezone,
+      frequency: this.policy.frequency,
+      alertThresholdsDays: [...this.policy.alertThresholdsDays],
+      cooldownDays: this.policy.cooldownDays,
+      queuedCount: this.queuedItems.length,
+      nextRunAt: this.nextRunAt,
+      lastRunAt: this.lastRunAt,
+      lastRunStatus: this.lastRunStatus,
+      lastRunSummary: this.lastRunSummary,
+      syncedAt: this.syncedAt,
+      totalRuns: this.totalRuns,
+      recentRuns: [...this.recentRuns]
+    };
+  }
+  async checkDueAndRun(opts) {
+    const now = opts?.now ?? /* @__PURE__ */ new Date();
+    if (this.running || !this.policy.enabled || !this.nextRunAt) {
+      return { ran: false, status: this.getStatus() };
+    }
+    const nextMs = Date.parse(this.nextRunAt);
+    if (!Number.isFinite(nextMs) || now.getTime() < nextMs) {
+      return { ran: false, status: this.getStatus() };
+    }
+    this.running = true;
+    try {
+      const smtp = opts?.smtpOverride ?? getSmtpConfigFromEnv();
+      const maxWindow = getMaxAlertWindowDays(this.policy);
+      if (!smtp.configured && !opts?.transporterOverride) {
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: "scheduled",
+          status: "skipped",
+          sentEmails: 0,
+          coveredDocs: 0,
+          failedCount: 0,
+          summary: `Execu\xE7\xE3o adiada: vari\xE1veis ausentes no .env (${smtp.missingVars.join(", ")}).`
+        });
+      } else if (this.queuedItems.length === 0) {
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: "scheduled",
+          status: "skipped",
+          sentEmails: 0,
+          coveredDocs: 0,
+          failedCount: 0,
+          summary: "Nenhum documento eleg\xEDvel na fila agendada para este ciclo."
+        });
+      } else {
+        const result = await dispatchExpirationReminderEmails({
+          items: this.queuedItems,
+          communicationLogs: this.communicationLogs,
+          brandName: this.brandName,
+          portalUrl: this.portalUrl,
+          copyConsultantEmail: this.policy.copyConsultant ? this.copyConsultantEmail : void 0,
+          copyCustomEmail: this.policy.copyCustomEmail,
+          alertDaysOverride: maxWindow,
+          cooldownDaysOverride: this.policy.cooldownDays,
+          subjectTemplate: this.policy.subjectTemplate,
+          introTemplate: this.policy.introTemplate,
+          staffName: "Agendador Autom\xE1tico SMTP (.env)",
+          now,
+          smtpOverride: opts?.smtpOverride,
+          transporterOverride: opts?.transporterOverride
+        });
+        if (result.createdLogs.length > 0) {
+          this.communicationLogs = [...result.createdLogs, ...this.communicationLogs].slice(0, 500);
+        }
+        const status = result.failedCount > 0 ? "failed" : result.sentEmails > 0 ? "sent" : "skipped";
+        const summary = result.sentEmails > 0 ? `${result.sentEmails} e-mail(s) agendado(s) enviado(s) cobrindo ${result.coveredDocs} item(ns).` : result.warning || "Nenhum envio necess\xE1rio (itens em cooldown ou sem e-mail v\xE1lido).";
+        this.recordRun({
+          ranAt: now.toISOString(),
+          trigger: "scheduled",
+          status,
+          sentEmails: result.sentEmails,
+          coveredDocs: result.coveredDocs,
+          failedCount: result.failedCount,
+          summary
+        });
+      }
+      this.nextRunAt = computeNextReminderRunIso(this.policy, new Date(now.getTime() + 6e4));
+      return { ran: true, status: this.getStatus() };
+    } finally {
+      this.running = false;
+    }
+  }
+  recordRun(entry) {
+    this.lastRunAt = entry.ranAt;
+    this.lastRunStatus = entry.status;
+    this.lastRunSummary = entry.summary;
+    this.totalRuns += 1;
+    this.recentRuns = [entry, ...this.recentRuns].slice(0, 15);
+  }
+  start(intervalMs = 6e4) {
+    if (this.timer) return;
+    this.timer = setInterval(() => {
+      void this.checkDueAndRun().catch(() => void 0);
+    }, Math.max(1e4, intervalMs));
+    if (typeof this.timer.unref === "function") {
+      this.timer.unref();
+    }
+  }
+  stop() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+};
+
+// server/b2bProspectionService.ts
 var MAX_B2B_PDF_BYTES = 10 * 1024 * 1024;
 var META_FILENAME = "pinned-attachment.json";
 var STORED_PDF_FILENAME = "dm-integra-alianza-b2b.pdf";
@@ -10730,9 +7740,9 @@ var PinnedAttachmentMissingError = class extends Error {
 };
 var memoryPinnedStore = /* @__PURE__ */ new Map();
 function getB2BAttachmentsDir(uploadDir) {
-  const dir = path8.resolve(uploadDir, "b2b-attachments");
+  const dir = path5.resolve(uploadDir, "b2b-attachments");
   try {
-    fs8.mkdirSync(dir, { recursive: true });
+    fs5.mkdirSync(dir, { recursive: true });
   } catch {
   }
   return dir;
@@ -10742,7 +7752,7 @@ function isValidPdfBuffer(buf) {
   return buf.subarray(0, 5).toString("ascii") === "%PDF-";
 }
 function sanitizePdfDisplayFilename(rawName) {
-  const base = path8.basename(String(rawName || "").trim()).replace(/[^\w.\-\s()]/g, "");
+  const base = path5.basename(String(rawName || "").trim()).replace(/[^\w.\-\s()]/g, "");
   if (!base || !base.toLowerCase().endsWith(".pdf")) {
     return "DM Integra Chile - Alianza B2B (ES).pdf";
   }
@@ -10753,8 +7763,8 @@ function savePinnedB2BAttachment(params) {
     throw new Error("Arquivo inv\xE1lido. Envie um PDF v\xE1lido (at\xE9 10 MB).");
   }
   const dir = getB2BAttachmentsDir(params.uploadDir);
-  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
-  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path5.join(dir, STORED_PDF_FILENAME), dir);
+  const metaPath = assertPathInsideBaseDir(path5.join(dir, META_FILENAME), dir);
   const config = {
     id: "default",
     filename: sanitizePdfDisplayFilename(params.originalFilename),
@@ -10768,25 +7778,25 @@ function savePinnedB2BAttachment(params) {
     buffer: Buffer.from(params.buffer)
   });
   try {
-    fs8.writeFileSync(pdfPath, params.buffer);
-    fs8.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
+    fs5.writeFileSync(pdfPath, params.buffer);
+    fs5.writeFileSync(metaPath, JSON.stringify(config, null, 2), "utf8");
   } catch {
   }
   return config;
 }
 function getPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
-  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
-  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
-  if (fs8.existsSync(metaPath) && fs8.existsSync(pdfPath)) {
+  const metaPath = assertPathInsideBaseDir(path5.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path5.join(dir, STORED_PDF_FILENAME), dir);
+  if (fs5.existsSync(metaPath) && fs5.existsSync(pdfPath)) {
     try {
-      const raw = JSON.parse(fs8.readFileSync(metaPath, "utf8"));
+      const raw = JSON.parse(fs5.readFileSync(metaPath, "utf8"));
       const resolvedPdf = assertPathInsideBaseDir(
-        path8.join(dir, path8.basename(raw.storedPath || STORED_PDF_FILENAME)),
+        path5.join(dir, path5.basename(raw.storedPath || STORED_PDF_FILENAME)),
         dir
       );
-      if (fs8.existsSync(resolvedPdf)) {
-        const buffer = fs8.readFileSync(resolvedPdf);
+      if (fs5.existsSync(resolvedPdf)) {
+        const buffer = fs5.readFileSync(resolvedPdf);
         if (isValidPdfBuffer(buffer)) {
           memoryPinnedStore.set(dir, { config: raw, buffer });
           return { config: raw, filePath: resolvedPdf, buffer };
@@ -10798,8 +7808,8 @@ function getPinnedB2BAttachment(uploadDir) {
   const cached = memoryPinnedStore.get(dir);
   if (cached && isValidPdfBuffer(cached.buffer)) {
     try {
-      fs8.writeFileSync(pdfPath, cached.buffer);
-      fs8.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), "utf8");
+      fs5.writeFileSync(pdfPath, cached.buffer);
+      fs5.writeFileSync(metaPath, JSON.stringify(cached.config, null, 2), "utf8");
       return { config: cached.config, filePath: pdfPath, buffer: cached.buffer };
     } catch {
       return { config: cached.config, filePath: null, buffer: cached.buffer };
@@ -10810,11 +7820,11 @@ function getPinnedB2BAttachment(uploadDir) {
 function clearPinnedB2BAttachment(uploadDir) {
   const dir = getB2BAttachmentsDir(uploadDir);
   memoryPinnedStore.delete(dir);
-  const metaPath = assertPathInsideBaseDir(path8.join(dir, META_FILENAME), dir);
-  const pdfPath = assertPathInsideBaseDir(path8.join(dir, STORED_PDF_FILENAME), dir);
+  const metaPath = assertPathInsideBaseDir(path5.join(dir, META_FILENAME), dir);
+  const pdfPath = assertPathInsideBaseDir(path5.join(dir, STORED_PDF_FILENAME), dir);
   try {
-    if (fs8.existsSync(metaPath)) fs8.unlinkSync(metaPath);
-    if (fs8.existsSync(pdfPath)) fs8.unlinkSync(pdfPath);
+    if (fs5.existsSync(metaPath)) fs5.unlinkSync(metaPath);
+    if (fs5.existsSync(pdfPath)) fs5.unlinkSync(pdfPath);
   } catch {
   }
 }
@@ -11120,9 +8130,9 @@ async function sendB2BTestEmail(params) {
 }
 
 // server/b2bTrackingStore.ts
-import crypto4 from "node:crypto";
-import fs9 from "node:fs";
-import path9 from "node:path";
+import crypto2 from "node:crypto";
+import fs6 from "node:fs";
+import path6 from "node:path";
 
 // src/utils/b2bCadenceEngine.ts
 var B2B_CADENCE_PRESETS = [
@@ -11306,7 +8316,7 @@ function isValidTrackingToken(token) {
   return typeof token === "string" && TOKEN_PATTERN.test(token);
 }
 function generateTrackingToken() {
-  return crypto4.randomBytes(18).toString("base64url");
+  return crypto2.randomBytes(18).toString("base64url");
 }
 function classifyMailClientFamily(userAgent) {
   const ua = String(userAgent || "").toLowerCase();
@@ -11324,22 +8334,22 @@ function classifyMailClientFamily(userAgent) {
   return "Web / Desktop";
 }
 function getTrackingPaths(uploadDir) {
-  const dir = path9.resolve(uploadDir, TRACKING_SUBDIR);
+  const dir = path6.resolve(uploadDir, TRACKING_SUBDIR);
   try {
-    fs9.mkdirSync(dir, { recursive: true });
+    fs6.mkdirSync(dir, { recursive: true });
   } catch {
   }
-  const filePath = assertPathInsideBaseDir(path9.join(dir, TRACKING_FILENAME), dir);
-  const tmpPath = assertPathInsideBaseDir(path9.join(dir, `${TRACKING_FILENAME}.tmp`), dir);
+  const filePath = assertPathInsideBaseDir(path6.join(dir, TRACKING_FILENAME), dir);
+  const tmpPath = assertPathInsideBaseDir(path6.join(dir, `${TRACKING_FILENAME}.tmp`), dir);
   return { dir, filePath, tmpPath };
 }
 function readTrackingStore(uploadDir) {
   const { filePath } = getTrackingPaths(uploadDir);
-  if (!fs9.existsSync(filePath)) {
+  if (!fs6.existsSync(filePath)) {
     return { version: 1, records: [] };
   }
   try {
-    const raw = JSON.parse(fs9.readFileSync(filePath, "utf8"));
+    const raw = JSON.parse(fs6.readFileSync(filePath, "utf8"));
     const records = Array.isArray(raw.records) ? raw.records.filter(
       (item) => Boolean(item) && typeof item.token === "string" && isValidTrackingToken(item.token)
     ) : [];
@@ -11355,8 +8365,8 @@ function writeTrackingStore(uploadDir, store) {
     records: store.records.slice(-MAX_STORED_RECORDS)
   };
   try {
-    fs9.writeFileSync(tmpPath, JSON.stringify(bounded, null, 2), "utf8");
-    fs9.renameSync(tmpPath, filePath);
+    fs6.writeFileSync(tmpPath, JSON.stringify(bounded, null, 2), "utf8");
+    fs6.renameSync(tmpPath, filePath);
   } catch {
   }
 }
@@ -11511,6 +8521,3738 @@ function getB2BTrackingSummary(uploadDir) {
   };
 }
 
+// server/routes/b2bRouter.ts
+function createB2BRouter({
+  uploadDir,
+  requireAuth: requireAuth2,
+  requireRole: requireRole2,
+  uploadRateLimit: uploadRateLimit2,
+  asyncRoute: asyncRoute2,
+  createBoundedRateLimiter: createBoundedRateLimiter2
+}) {
+  const router = Router3();
+  const b2bSearchRateLimit = createBoundedRateLimiter2({
+    windowMs: 10 * 60 * 1e3,
+    maxReqs: 120,
+    keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+    errorMessage: "Muitas buscas B2B em sequ\xEAncia. Aguarde cerca de 1 minuto e tente novamente."
+  });
+  const b2bDraftRateLimit = createBoundedRateLimiter2({
+    windowMs: 10 * 60 * 1e3,
+    maxReqs: 300,
+    keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+    errorMessage: "Muitas personaliza\xE7\xF5es de rascunho em sequ\xEAncia. Aguarde instantes e tente novamente."
+  });
+  const b2bUtilityRateLimit = createBoundedRateLimiter2({
+    windowMs: 10 * 60 * 1e3,
+    maxReqs: 60,
+    keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+    errorMessage: "Muitas a\xE7\xF5es de teste em sequ\xEAncia. Aguarde instantes e tente novamente."
+  });
+  const b2bSendRateLimit = createBoundedRateLimiter2({
+    windowMs: 60 * 60 * 1e3,
+    maxReqs: 200,
+    keyFn: (req) => req.authUser?.uid || req.ip || "anon",
+    errorMessage: "Limite hor\xE1rio de envios B2B atingido. Aguarde antes de continuar os disparos."
+  });
+  const b2bTrackRateLimit = createBoundedRateLimiter2({
+    windowMs: 60 * 1e3,
+    maxReqs: 240,
+    keyFn: (req) => req.ip || "anon",
+    errorMessage: "Muitas requisi\xE7\xF5es de rastreamento."
+  });
+  const b2bPdfUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_B2B_PDF_BYTES }
+  });
+  router.get("/api/b2b/status", requireAuth2, requireRole2(["admin"]), (_req, res) => {
+    const mail = getB2BMailTransportStatus();
+    const pinned = getPinnedB2BAttachment(uploadDir);
+    const engine = getB2BEngineStatus();
+    res.json({
+      ok: true,
+      mail,
+      geminiReady: engine.geminiReady,
+      engine,
+      pinnedAttachment: pinned.config
+    });
+  });
+  router.post(
+    "/api/b2b/search",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bSearchRateLimit,
+    asyncRoute2(async (req, res) => {
+      try {
+        const body = req.body || {};
+        const regiao = typeof body.regiao === "string" ? body.regiao.trim() : "";
+        const nicho = typeof body.nicho === "string" ? body.nicho.trim() : "";
+        const quantidade = Math.min(25, Math.max(1, Math.round(Number(body.quantidade) || 10)));
+        const existingEmails = Array.isArray(body.existingEmails) ? body.existingEmails.filter((item) => typeof item === "string").slice(0, 2e3) : [];
+        const corporateOnly = body.corporateOnly === true;
+        const searchMode = body.searchMode === "deep" ? "deep" : "fast";
+        const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(body.pageOffset) || 0)));
+        const result = await searchVerifiedChileB2BLeads({
+          regiao,
+          nicho,
+          quantidade,
+          existingEmails,
+          corporateOnly,
+          searchMode,
+          pageOffset
+        });
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Falha ao buscar empresas reais no Chile.";
+        res.status(400).json({ error: message });
+      }
+    })
+  );
+  router.post(
+    "/api/b2b/draft",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bDraftRateLimit,
+    asyncRoute2(async (req, res) => {
+      try {
+        const body = req.body || {};
+        const stage = body.stage === "followup_1" || body.stage === "followup_2" ? body.stage : "initial";
+        const tone = body.tone === "consultivo" || body.tone === "direto" ? body.tone : "executivo";
+        const result = await generateSpanishB2BDraft({
+          empresa: typeof body.empresa === "string" ? body.empresa : "",
+          responsavel: typeof body.responsavel === "string" ? body.responsavel : "",
+          regiao: typeof body.regiao === "string" ? body.regiao : "Chile",
+          nicho: typeof body.nicho === "string" ? body.nicho : "Servicios Profesionales",
+          siteOuRede: typeof body.siteOuRede === "string" ? body.siteOuRede : void 0,
+          stage,
+          tone
+        });
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Falha ao gerar rascunho em espanhol.";
+        res.status(400).json({ error: message });
+      }
+    })
+  );
+  router.post(
+    "/api/b2b/attachment",
+    requireAuth2,
+    requireRole2(["admin"]),
+    uploadRateLimit2,
+    (req, res) => {
+      b2bPdfUpload.single("file")(req, res, (uploadErr) => {
+        if (uploadErr) {
+          const message = uploadErr instanceof Error ? uploadErr.message : "Falha no upload do PDF institucional.";
+          res.status(400).json({ error: message });
+          return;
+        }
+        if (!req.file || !req.file.buffer) {
+          res.status(400).json({ error: "Selecione um arquivo PDF institucional (at\xE9 10 MB)." });
+          return;
+        }
+        try {
+          const config = savePinnedB2BAttachment({
+            uploadDir,
+            buffer: req.file.buffer,
+            originalFilename: req.file.originalname || "DM Integra Chile - Alianza B2B (ES).pdf",
+            uploadedBy: req.authUser?.email || req.authUser?.uid || "admin"
+          });
+          res.json({ ok: true, pinnedAttachment: config });
+        } catch (err) {
+          res.status(400).json({ error: err instanceof Error ? err.message : "PDF inv\xE1lido." });
+        }
+      });
+    }
+  );
+  router.delete("/api/b2b/attachment", requireAuth2, requireRole2(["admin"]), (_req, res) => {
+    clearPinnedB2BAttachment(uploadDir);
+    res.json({ ok: true });
+  });
+  router.get("/api/b2b/attachment/download", requireAuth2, requireRole2(["admin"]), (_req, res) => {
+    const pinned = getPinnedB2BAttachment(uploadDir);
+    if (!pinned.config || !pinned.filePath && !pinned.buffer) {
+      res.status(404).json({ code: "PINNED_PDF_MISSING", error: "Nenhum PDF institucional fixado no servidor." });
+      return;
+    }
+    const safeName = pinned.config.filename.replace(/["\\\r\n]/g, "");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (pinned.filePath) {
+      res.sendFile(pinned.filePath);
+      return;
+    }
+    res.end(pinned.buffer);
+  });
+  router.post(
+    "/api/b2b/test-mail",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bUtilityRateLimit,
+    asyncRoute2(async (req, res) => {
+      try {
+        const body = req.body || {};
+        const target = typeof body.to === "string" && body.to.trim() ? body.to.trim() : req.authUser?.email || "";
+        const result = await sendB2BTestEmail({
+          to: target,
+          uploadDir
+        });
+        res.json(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Falha ao enviar e-mail de teste.";
+        res.status(400).json({ error: message });
+      }
+    })
+  );
+  router.get("/api/b2b/track/open/:tokenFile", b2bTrackRateLimit, (req, res) => {
+    const rawParam = String(req.params.tokenFile || "").trim();
+    const token = rawParam.endsWith(".gif") ? rawParam.slice(0, -4) : rawParam;
+    if (isValidTrackingToken(token)) {
+      try {
+        recordB2BOpenEvent(uploadDir, token, String(req.headers["user-agent"] || ""));
+      } catch {
+      }
+    }
+    res.status(200);
+    res.setHeader("Content-Type", "image/gif");
+    res.setHeader("Content-Length", String(TRANSPARENT_1X1_GIF_BUFFER.length));
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    res.end(TRANSPARENT_1X1_GIF_BUFFER);
+  });
+  router.get(
+    "/api/b2b/tracking/summary",
+    requireAuth2,
+    requireRole2(["admin"]),
+    (_req, res) => {
+      const summary = getB2BTrackingSummary(uploadDir);
+      res.json(summary);
+    }
+  );
+  router.post(
+    "/api/b2b/tracking/register",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bSendRateLimit,
+    (req, res) => {
+      const body = req.body || {};
+      const to = typeof body.to === "string" ? body.to.trim().toLowerCase() : "";
+      const subject = typeof body.subject === "string" ? body.subject.trim() : "";
+      if (!to || !subject) {
+        res.status(400).json({ error: "Destinat\xE1rio e assunto s\xE3o obrigat\xF3rios para registrar rastreamento." });
+        return;
+      }
+      const allowedTransports = /* @__PURE__ */ new Set(["smtp", "brevo", "resend", "gmail_web", "mailto"]);
+      const transport = typeof body.transport === "string" && allowedTransports.has(body.transport) ? body.transport : "gmail_web";
+      const record = registerB2BTrackedDelivery(uploadDir, {
+        campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
+        campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
+        prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
+        prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
+        prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
+        to,
+        subject,
+        stepOrder: Number(body.stepOrder) || 1,
+        stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
+        transport
+      });
+      res.json({ ok: true, record });
+    }
+  );
+  router.post(
+    "/api/b2b/tracking/test-open",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bUtilityRateLimit,
+    (req, res) => {
+      const body = req.body || {};
+      const token = typeof body.token === "string" ? body.token.trim() : "";
+      if (!isValidTrackingToken(token)) {
+        res.status(400).json({ error: "Token de rastreamento inv\xE1lido." });
+        return;
+      }
+      const result = recordB2BOpenEvent(uploadDir, token, "dm-admin-test");
+      if (!result.found) {
+        res.status(404).json({ error: "Registro de envio n\xE3o encontrado para este token." });
+        return;
+      }
+      res.json({ ok: true, record: result.record });
+    }
+  );
+  router.post(
+    "/api/b2b/send",
+    requireAuth2,
+    requireRole2(["admin"]),
+    b2bSendRateLimit,
+    asyncRoute2(async (req, res) => {
+      try {
+        const body = req.body || {};
+        const trackingToken = generateTrackingToken();
+        const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+        const requestHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+        const trackingPixelUrl = buildSafePublicTrackingPixelUrl({
+          token: trackingToken,
+          requestProtocol: forwardedProto,
+          requestHost
+        });
+        const result = await sendB2BProposalEmail({
+          to: typeof body.to === "string" ? body.to : "",
+          cc: typeof body.cc === "string" ? body.cc : void 0,
+          subject: typeof body.subject === "string" ? body.subject : "",
+          body: typeof body.body === "string" ? body.body : "",
+          uploadDir,
+          attachPinnedPdf: body.attachPinnedPdf !== false,
+          requirePinnedPdf: body.requirePinnedPdf === true,
+          trackingPixelUrl
+        });
+        registerB2BTrackedDelivery(uploadDir, {
+          token: trackingToken,
+          campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
+          campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
+          prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
+          prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
+          prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
+          to: typeof body.to === "string" ? body.to : "",
+          subject: typeof body.subject === "string" ? body.subject : "",
+          stepOrder: Number(body.stepOrder) || 1,
+          stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
+          transport: result.transport,
+          sentAt: result.sentAt
+        });
+        res.json({
+          ...result,
+          trackingToken,
+          trackingPixelActive: Boolean(trackingPixelUrl)
+        });
+      } catch (err) {
+        if (err instanceof PinnedAttachmentMissingError) {
+          res.status(409).json({ code: err.code, error: err.message });
+          return;
+        }
+        const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
+        res.status(400).json({ error: message });
+      }
+    })
+  );
+  return router;
+}
+
+// server/routes/videosRouter.ts
+import { Router as Router4 } from "express";
+
+// server/testimonialVideoService.ts
+import crypto3 from "node:crypto";
+import fs7 from "node:fs";
+import path7 from "node:path";
+var MAX_TESTIMONIAL_VIDEO_BYTES = 8 * 1024 * 1024;
+var ALLOWED_VIDEO_MIMES = /* @__PURE__ */ new Set([
+  "video/webm",
+  "video/mp4",
+  "video/quicktime"
+]);
+function normalizeVideoMimeType(rawMime) {
+  return (rawMime || "").split(";")[0].trim().toLowerCase();
+}
+function isAllowedTestimonialVideoMime(rawMime) {
+  return ALLOWED_VIDEO_MIMES.has(normalizeVideoMimeType(rawMime));
+}
+function detectVideoContainerByMagicBytes(header, declaredMime) {
+  if (!header || header.length < 12) {
+    return { ok: false, error: "Arquivo de v\xEDdeo incompleto ou corrompido." };
+  }
+  const normalizedMime = normalizeVideoMimeType(declaredMime);
+  if (!ALLOWED_VIDEO_MIMES.has(normalizedMime)) {
+    return {
+      ok: false,
+      error: "Formato de v\xEDdeo n\xE3o suportado. Grave via webcam ou envie WebM/MP4 at\xE9 8 MB."
+    };
+  }
+  const isEbml = header[0] === 26 && header[1] === 69 && header[2] === 223 && header[3] === 163;
+  if (isEbml) {
+    return {
+      ok: true,
+      ext: ".webm",
+      canonicalMime: "video/webm"
+    };
+  }
+  const boxType = header.subarray(4, 8).toString("ascii");
+  if (boxType === "ftyp") {
+    const brand = header.subarray(8, 12).toString("ascii").toLowerCase();
+    if (brand === "qt  " || normalizedMime === "video/quicktime") {
+      return {
+        ok: true,
+        ext: ".mov",
+        canonicalMime: "video/quicktime"
+      };
+    }
+    return {
+      ok: true,
+      ext: ".mp4",
+      canonicalMime: "video/mp4"
+    };
+  }
+  return {
+    ok: false,
+    error: "O conte\xFAdo do arquivo n\xE3o corresponde a um v\xEDdeo WebM ou MP4 v\xE1lido."
+  };
+}
+function saveValidatedTestimonialVideo(params) {
+  const { buffer, declaredMime, uploadDir } = params;
+  if (!buffer || buffer.length === 0) {
+    return { ok: false, error: "Nenhum v\xEDdeo foi recebido.", statusCode: 400 };
+  }
+  if (buffer.length > MAX_TESTIMONIAL_VIDEO_BYTES) {
+    return {
+      ok: false,
+      error: "O v\xEDdeo excede o limite de 8 MB. Grave um depoimento curto de at\xE9 30 segundos.",
+      statusCode: 413
+    };
+  }
+  const detected = detectVideoContainerByMagicBytes(buffer.subarray(0, 32), declaredMime);
+  if (!detected.ok) {
+    return { ok: false, error: detected.error, statusCode: 400 };
+  }
+  const testimonialsDir = assertPathInsideBaseDir(
+    path7.join(uploadDir, "testimonials"),
+    uploadDir
+  );
+  fs7.mkdirSync(testimonialsDir, { recursive: true });
+  const randomToken = crypto3.randomBytes(6).toString("hex");
+  const filename = `depoimento_${Date.now()}_${randomToken}${detected.ext}`;
+  const targetPath = assertPathInsideBaseDir(
+    path7.join(testimonialsDir, filename),
+    testimonialsDir
+  );
+  fs7.writeFileSync(targetPath, buffer);
+  return {
+    ok: true,
+    url: `/uploads/testimonials/${filename}`,
+    filename,
+    mimeType: detected.canonicalMime,
+    size: buffer.length
+  };
+}
+
+// server/explainerVideoService.ts
+import crypto4 from "node:crypto";
+import fs8 from "node:fs";
+import path8 from "node:path";
+var MAX_EXPLAINER_VIDEO_BYTES = 25 * 1024 * 1024;
+function isAllowedExplainerVideoMime(rawMime) {
+  return isAllowedTestimonialVideoMime(rawMime);
+}
+function saveValidatedExplainerVideo(params) {
+  const { buffer, declaredMime, uploadDir } = params;
+  if (!buffer || buffer.length === 0) {
+    return { ok: false, error: "Nenhum arquivo de v\xEDdeo foi enviado.", statusCode: 400 };
+  }
+  if (buffer.length > MAX_EXPLAINER_VIDEO_BYTES) {
+    return {
+      ok: false,
+      error: "O v\xEDdeo excede o limite de 25 MB. Comprima ou grave um clipe de at\xE9 90 segundos.",
+      statusCode: 413
+    };
+  }
+  const detected = detectVideoContainerByMagicBytes(buffer.subarray(0, 32), declaredMime);
+  if (!detected.ok) {
+    return { ok: false, error: detected.error, statusCode: 400 };
+  }
+  const explainersDir = assertPathInsideBaseDir(
+    path8.join(uploadDir, "explainers"),
+    uploadDir
+  );
+  fs8.mkdirSync(explainersDir, { recursive: true });
+  const randomToken = crypto4.randomBytes(6).toString("hex");
+  const filename = `guia_${Date.now()}_${randomToken}${detected.ext}`;
+  const targetPath = assertPathInsideBaseDir(
+    path8.join(explainersDir, filename),
+    explainersDir
+  );
+  fs8.writeFileSync(targetPath, buffer);
+  return {
+    ok: true,
+    url: `/uploads/explainers/${filename}`,
+    filename,
+    mimeType: detected.canonicalMime,
+    size: buffer.length
+  };
+}
+function deleteValidatedExplainerVideo(params) {
+  const safeName = path8.basename(params.filename || "");
+  if (!safeName || safeName !== params.filename || safeName.includes("..")) {
+    throw new Error("Nome de arquivo de v\xEDdeo inv\xE1lido.");
+  }
+  const explainersDir = assertPathInsideBaseDir(
+    path8.join(params.uploadDir, "explainers"),
+    params.uploadDir
+  );
+  const fullPath = assertPathInsideBaseDir(path8.join(explainersDir, safeName), explainersDir);
+  if (!fs8.existsSync(fullPath)) {
+    return false;
+  }
+  fs8.unlinkSync(fullPath);
+  return true;
+}
+
+// server/routes/videosRouter.ts
+function createVideosRouter({
+  uploadDir,
+  requireAuth: requireAuth2,
+  requireRole: requireRole2,
+  testimonialVideoRateLimit: testimonialVideoRateLimit2,
+  uploadTestimonialVideo: uploadTestimonialVideo2,
+  uploadExplainerVideo: uploadExplainerVideo2
+}) {
+  const router = Router4();
+  router.post("/api/testimonials/upload-video", testimonialVideoRateLimit2, (req, res) => {
+    uploadTestimonialVideo2.single("video")(req, res, (err) => {
+      if (err) {
+        const msg = err instanceof Error ? err.message : "Falha ao enviar o v\xEDdeo do depoimento.";
+        const statusCode = msg.toLowerCase().includes("large") ? 413 : 400;
+        res.status(statusCode).json({ error: msg });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: "Nenhum arquivo de v\xEDdeo enviado." });
+        return;
+      }
+      const saved = saveValidatedTestimonialVideo({
+        buffer: req.file.buffer,
+        declaredMime: req.file.mimetype,
+        uploadDir
+      });
+      if (!saved.ok) {
+        res.status(saved.statusCode).json({ error: saved.error });
+        return;
+      }
+      res.status(201).json({
+        url: saved.url,
+        filename: saved.filename,
+        mimeType: saved.mimeType,
+        size: saved.size
+      });
+    });
+  });
+  router.post(
+    "/api/explainer-videos/upload",
+    requireAuth2,
+    requireRole2(["admin", "consultor"]),
+    (req, res) => {
+      uploadExplainerVideo2.single("video")(req, res, (err) => {
+        if (err) {
+          const msg = err instanceof Error ? err.message : "Falha ao enviar o v\xEDdeo explicativo.";
+          const statusCode = msg.toLowerCase().includes("large") ? 413 : 400;
+          res.status(statusCode).json({ error: msg });
+          return;
+        }
+        if (!req.file || !req.file.buffer) {
+          res.status(400).json({ error: "Nenhum arquivo de v\xEDdeo enviado." });
+          return;
+        }
+        const saved = saveValidatedExplainerVideo({
+          buffer: req.file.buffer,
+          declaredMime: req.file.mimetype,
+          uploadDir
+        });
+        if (!saved.ok) {
+          res.status(saved.statusCode).json({ error: saved.error });
+          return;
+        }
+        res.status(201).json({
+          url: saved.url,
+          filename: saved.filename,
+          mimeType: saved.mimeType,
+          size: saved.size
+        });
+      });
+    }
+  );
+  router.delete(
+    "/api/explainer-videos/:filename",
+    requireAuth2,
+    requireRole2(["admin", "consultor"]),
+    (req, res) => {
+      try {
+        const deleted = deleteValidatedExplainerVideo({
+          filename: req.params.filename || "",
+          uploadDir
+        });
+        if (!deleted) {
+          res.status(404).json({ error: "V\xEDdeo n\xE3o encontrado." });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : "Nome de arquivo de v\xEDdeo inv\xE1lido."
+        });
+      }
+    }
+  );
+  return router;
+}
+
+// server/routes/localDbRouter.ts
+import crypto5 from "node:crypto";
+import { Router as Router5 } from "express";
+
+// server/localDbAuthz.ts
+var PUBLIC_READ_COLLECTIONS = /* @__PURE__ */ new Set([
+  "siteContent",
+  "partnersPublic",
+  "legalSources",
+  "visaCategories",
+  "visaRequirements",
+  "diagnosticRuleVersions"
+]);
+var STAFF_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
+  "mediaAssets",
+  "ruleEngineDecisionLogs",
+  "messageTemplates",
+  "documentTemplates",
+  "auditLogs"
+]);
+var CONSULTOR_AND_ADMIN_COLLECTIONS = /* @__PURE__ */ new Set([
+  "partners",
+  "partnerProposals"
+]);
+var ADMIN_ONLY_COLLECTIONS = /* @__PURE__ */ new Set([
+  "b2bProspects",
+  "b2bFollowUpCampaigns",
+  "b2bProspectionConfig"
+]);
+var FINANCIAL_STAFF_COLLECTIONS = /* @__PURE__ */ new Set([
+  "caseFinancials",
+  "budgets"
+]);
+var CLIENT_OWNED_COLLECTIONS = /* @__PURE__ */ new Set([
+  "dependents",
+  "cases",
+  "caseDocuments",
+  "deadlines",
+  "tasks",
+  "appointments",
+  "clientNotifications"
+]);
+function isActiveStaff(actor) {
+  return actor.authenticated && actor.status === "ativo" && (actor.role === "admin" || actor.role === "consultor" || actor.role === "assistente");
+}
+function isActiveAdmin(actor) {
+  return actor.authenticated && (actor.isPrimaryAdmin || actor.status === "ativo" && actor.role === "admin");
+}
+function isActiveAdminOrConsultor(actor) {
+  return isActiveAdmin(actor) || actor.authenticated && actor.status === "ativo" && actor.role === "consultor";
+}
+function resolveDbActor(store, tokenUser, adminEmails) {
+  if (!tokenUser) {
+    return {
+      authenticated: false,
+      uid: "",
+      email: "",
+      role: "anon",
+      status: "anon",
+      clientId: null,
+      isPrimaryAdmin: false
+    };
+  }
+  const email = (tokenUser.email || "").trim().toLowerCase();
+  const emailVerifiedForStaff = tokenUser.emailVerified !== false;
+  const isPrimaryAdmin = Boolean(emailVerifiedForStaff && email && adminEmails.has(email));
+  const userDoc = store.getDoc(`users/${tokenUser.uid}`);
+  const rawRole = typeof userDoc?.data?.role === "string" ? userDoc.data.role.trim().toLowerCase() : "";
+  const rawStatus = typeof userDoc?.data?.status === "string" ? userDoc.data.status.trim().toLowerCase() : "";
+  const clientId = typeof userDoc?.data?.clientId === "string" && userDoc.data.clientId.trim() ? userDoc.data.clientId.trim() : null;
+  if (isPrimaryAdmin) {
+    return {
+      authenticated: true,
+      uid: tokenUser.uid,
+      email,
+      role: "admin",
+      status: "ativo",
+      clientId,
+      isPrimaryAdmin: true
+    };
+  }
+  const parsedRole = rawRole === "admin" || rawRole === "consultor" || rawRole === "assistente" || rawRole === "cliente" ? rawRole : "cliente";
+  const validRole = parsedRole !== "cliente" && !emailVerifiedForStaff ? "cliente" : parsedRole;
+  const validStatus = rawStatus === "ativo" || rawStatus === "pendente" || rawStatus === "inativo" ? rawStatus : "ativo";
+  return {
+    authenticated: true,
+    uid: tokenUser.uid,
+    email,
+    role: validRole,
+    status: validStatus,
+    clientId,
+    isPrimaryAdmin: false
+  };
+}
+function actorOwnsClientId(store, actor, targetClientId) {
+  if (!actor.authenticated || typeof targetClientId !== "string" || !targetClientId.trim()) {
+    return false;
+  }
+  const cid = targetClientId.trim();
+  if (actor.clientId && actor.clientId === cid) return true;
+  const clientDoc = store.getDoc(`clients/${cid}`);
+  if (!clientDoc) return false;
+  const cUid = typeof clientDoc.data.userId === "string" ? clientDoc.data.userId : "";
+  const cEmail = typeof clientDoc.data.email === "string" ? clientDoc.data.email.trim().toLowerCase() : "";
+  return cUid !== "" && cUid === actor.uid || actor.email !== "" && cEmail === actor.email;
+}
+function splitPath(p) {
+  return p.split("/").filter(Boolean);
+}
+function canReadDocument(store, actor, docPath, docData) {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root)) {
+    if (root === "siteContent" && docData && docData.ativo === false && !isActiveStaff(actor)) {
+      return { allowed: false, reason: "Conte\xFAdo inativo." };
+    }
+    return { allowed: true };
+  }
+  if (collectionPath === "config") {
+    if (docId === "empresa") return { allowed: true };
+    if (docId === "bancario") return { allowed: false, reason: "Somente administradores podem ler dados banc\xE1rios." };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Permiss\xE3o restrita \xE0 equipe." };
+  }
+  if (collectionPath === "diagnosticSessions") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docId.length >= 20 && (!docData || typeof docData.expiraEmMs !== "number" || docData.expiraEmMs > Date.now())) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Sess\xE3o de diagn\xF3stico inv\xE1lida ou expirada." };
+  }
+  if (collectionPath === "clientTestimonials") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: true };
+    return docData.aprovado === true && docData.autorizado === true ? { allowed: true } : { allowed: false, reason: "Depoimento aguardando modera\xE7\xE3o." };
+  }
+  if (collectionPath === "users") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este perfil." };
+  }
+  if (collectionPath === "userPresence") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (actor.authenticated && docId === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Presen\xE7a ao vivo restrita \xE0 equipe ou ao pr\xF3prio usu\xE1rio." };
+  }
+  if (collectionPath === "accessDeniedLogs") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: "Acesso negado a registros privados de outro usu\xE1rio." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs administrativos restritos \xE0 equipe." };
+  }
+  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Recurso restrito a administradores." };
+  }
+  if (segs.length === 1 && FINANCIAL_STAFF_COLLECTIONS.has(root)) {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (root === "budgets" && docData && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Dados financeiros restritos a administradores e consultores." };
+  }
+  if (collectionPath === "financialRecords") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Lan\xE7amento financeiro restrito." };
+  }
+  if (collectionPath === "generatedDocuments") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (isActiveStaff(actor)) {
+      return !docData || docData.financeiro !== true ? { allowed: true } : { allowed: false, reason: "Documento financeiro restrito." };
+    }
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Documento n\xE3o liberado." };
+  }
+  if (collectionPath === "viabilityAssessments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && docData.liberadoAoCliente === true && actorOwnsClientId(store, actor, docData.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Parecer n\xE3o liberado." };
+  }
+  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Recurso restrito a administradores e consultores." };
+  }
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Recurso restrito \xE0 equipe." };
+  }
+  if (collectionPath === "leads") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
+    const leadEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
+    if (actor.authenticated && actor.email && leadEmail === actor.email) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este lead." };
+  }
+  if (collectionPath === "clients") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docId)) return { allowed: true };
+    if (docData) {
+      const cUid = typeof docData.userId === "string" ? docData.userId : "";
+      const cEmail = typeof docData.email === "string" ? docData.email.trim().toLowerCase() : "";
+      if (actor.authenticated && (cUid && cUid === actor.uid || actor.email && cEmail === actor.email)) {
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para ler este cliente." };
+  }
+  if (collectionPath === "communicationLogs") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!docData) return { allowed: false, reason: "Permiss\xE3o insuficiente." };
+    if (actor.authenticated && docData.remetenteUid === actor.uid) return { allowed: true };
+    if (actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Mensagem restrita." };
+  }
+  if (collectionPath === "fcmTokens") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actor.authenticated && docData.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Token restrito." };
+  }
+  if (segs.length === 1 && CLIENT_OWNED_COLLECTIONS.has(root)) {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (docData && actorOwnsClientId(store, actor, docData.clientId)) return { allowed: true };
+    return { allowed: false, reason: "Registro restrito ao titular." };
+  }
+  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Acesso negado para esta cole\xE7\xE3o." };
+}
+function filterReadableDocs(store, actor, rawCollectionPath, docs) {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  if (isActiveAdmin(actor)) return docs;
+  const segs = splitPath(collectionPath);
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(segs[0]) && segs[0] !== "siteContent") {
+    return docs;
+  }
+  return docs.filter((item) => canReadDocument(store, actor, item.path, item.data).allowed);
+}
+function canQueryCollection(actor, rawCollectionPath) {
+  const collectionPath = normalizeCollectionPath(rawCollectionPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (segs.length === 1 && PUBLIC_READ_COLLECTIONS.has(root) || collectionPath === "clientTestimonials") {
+    return { allowed: true };
+  }
+  if (collectionPath === "diagnosticSessions") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Listagem de sess\xF5es de diagn\xF3stico restrita \xE0 equipe." };
+  }
+  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Recurso restrito a administradores." };
+  }
+  if (collectionPath === "config") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Configura\xE7\xF5es restritas \xE0 equipe." };
+  }
+  if (segs.length === 1 && CONSULTOR_AND_ADMIN_COLLECTIONS.has(root)) {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Cole\xE7\xE3o restrita a administradores e consultores." };
+  }
+  if (segs.length === 1 && STAFF_ONLY_COLLECTIONS.has(root)) {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Cole\xE7\xE3o restrita \xE0 equipe." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Auditoria restrita \xE0 equipe." };
+  }
+  if (collectionPath === "caseFinancials") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Financeiro restrito a administradores e consultores." };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    return actor.authenticated && actor.uid === segs[1] ? { allowed: true } : { allowed: false, reason: "Acesso negado." };
+  }
+  if (collectionPath === "userPresence") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Monitoramento de presen\xE7a restrito a administradores e consultores." };
+  }
+  if (collectionPath === "accessDeniedLogs") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Logs de acesso negado s\xE3o restritos a administradores e consultores." };
+  }
+  if (!actor.authenticated) {
+    return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria para listar esta cole\xE7\xE3o." };
+  }
+  return { allowed: true };
+}
+function canWriteDocument(store, actor, op, docPath, payload) {
+  const { collectionPath, docId } = normalizeDocPath(docPath);
+  const segs = splitPath(collectionPath);
+  const root = segs[0];
+  const existing = store.getDoc(docPath);
+  if (collectionPath === "accessDeniedLogs") {
+    if (op === "set" && !existing && actor.authenticated && payload?.actorUid === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Logs de acesso negado s\xE3o imut\xE1veis e aceitam apenas cria\xE7\xE3o pelo pr\xF3prio usu\xE1rio." };
+  }
+  if (isActiveAdmin(actor)) return { allowed: true };
+  if (collectionPath === "config") {
+    return { allowed: false, reason: "Somente administradores podem alterar configura\xE7\xF5es." };
+  }
+  if (root === "clientBackups" || ADMIN_ONLY_COLLECTIONS.has(root)) {
+    return { allowed: false, reason: "Somente administradores podem gerenciar este recurso." };
+  }
+  if (collectionPath === "users") {
+    if (op === "delete") {
+      return { allowed: false, reason: "Somente administradores podem remover usu\xE1rios." };
+    }
+    if (!actor.authenticated || docId !== actor.uid) {
+      return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar seu pr\xF3prio perfil." };
+    }
+    const attemptedRole = typeof payload?.role === "string" ? payload.role.trim().toLowerCase() : null;
+    const attemptedStatus = typeof payload?.status === "string" ? payload.status.trim().toLowerCase() : null;
+    const hasClientIdProp = Boolean(payload && Object.prototype.hasOwnProperty.call(payload, "clientId"));
+    const attemptedClientId = typeof payload?.clientId === "string" ? payload.clientId.trim() : payload?.clientId ?? null;
+    if (!existing) {
+      if (attemptedRole && attemptedRole !== "cliente") {
+        return { allowed: false, reason: "N\xE3o \xE9 permitido atribuir perfil privilegiado." };
+      }
+      if (attemptedStatus && attemptedStatus !== "pendente" && attemptedStatus !== "ativo") {
+        return { allowed: false, reason: "Status inicial inv\xE1lido para cadastro pr\xF3prio." };
+      }
+      if (hasClientIdProp && attemptedClientId) {
+        if (!actorOwnsClientId(store, actor, attemptedClientId)) {
+          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular perfil a outro cliente." };
+        }
+      }
+      return { allowed: true };
+    }
+    const existingRole = typeof existing.data.role === "string" ? existing.data.role.trim().toLowerCase() : "cliente";
+    if (attemptedRole && attemptedRole !== existingRole) {
+      return { allowed: false, reason: "Somente administradores podem alterar perfis de acesso." };
+    }
+    const existingStatus = typeof existing.data.status === "string" ? existing.data.status.trim().toLowerCase() : "ativo";
+    if (attemptedStatus && attemptedStatus !== existingStatus) {
+      return { allowed: false, reason: "Somente administradores podem alterar o status da conta." };
+    }
+    const existingClientId = typeof existing.data.clientId === "string" ? existing.data.clientId.trim() : "";
+    if (hasClientIdProp && String(attemptedClientId || "") !== existingClientId) {
+      if (existingClientId || !attemptedClientId || !actorOwnsClientId(store, actor, attemptedClientId)) {
+        return { allowed: false, reason: "Somente administradores podem alterar o v\xEDnculo de cliente." };
+      }
+    }
+    return { allowed: true };
+  }
+  if (collectionPath === "userPresence") {
+    if (op === "delete") {
+      return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Somente administradores podem remover registros de presen\xE7a." };
+    }
+    if (actor.authenticated && docId === actor.uid) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Voc\xEA s\xF3 pode atualizar sua pr\xF3pria presen\xE7a." };
+  }
+  if (segs.length === 3 && segs[0] === "users") {
+    const ownerUid = segs[1];
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (actor.authenticated && actor.uid === ownerUid) return { allowed: true };
+    return { allowed: false, reason: "Voc\xEA s\xF3 pode gerenciar seus pr\xF3prios registros privados." };
+  }
+  if (collectionPath === "diagnosticSessions") {
+    return op === "delete" && !isActiveStaff(actor) ? { allowed: false, reason: "Permiss\xE3o insuficiente." } : { allowed: true };
+  }
+  if (collectionPath === "leads") {
+    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir leads." };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!existing && op === "set") return { allowed: true };
+    const isSafeSelfLeadUpdate = Boolean(existing) && existing.data.statusFunil === "Novo" && Boolean(payload) && (!("statusFunil" in payload) || payload.statusFunil === "Novo") && !("notas" in payload);
+    if (isSafeSelfLeadUpdate && actor.authenticated) {
+      const leadEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
+      if (leadEmail && leadEmail === actor.email) return { allowed: true };
+    }
+    if (isSafeSelfLeadUpdate && typeof existing.data.sessionToken === "string" && existing.data.sessionToken.length >= 20 && payload?.sessionToken === existing.data.sessionToken) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este diagn\xF3stico." };
+  }
+  if (collectionPath === "partnerProposals") {
+    if (!existing && op === "set") return { allowed: true };
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de propostas restrita a administradores e consultores." };
+  }
+  if (collectionPath === "ruleEngineDecisionLogs") {
+    if (!existing && op === "set") return { allowed: true };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Logs de decis\xE3o s\xE3o somente leitura." };
+  }
+  if (collectionPath === "clientTestimonials") {
+    if (!existing && op === "set" && payload?.aprovado !== true) return { allowed: true };
+    return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "Modera\xE7\xE3o de depoimentos restrita \xE0 equipe." };
+  }
+  if (collectionPath === "caseFinancials") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
+  }
+  if (collectionPath === "budgets") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "status" || k === "aprovadoEm" || k === "updatedAt") && (payload.status === "Aprovado" || payload.status === "Recusado")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Opera\xE7\xE3o de or\xE7amento restrita \xE0 equipe ou aprova\xE7\xE3o do titular." };
+  }
+  if (collectionPath === "financialRecords") {
+    if (isActiveAdminOrConsultor(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "comprovanteUrl" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Opera\xE7\xE3o financeira restrita a administradores e consultores." };
+  }
+  if (collectionPath === "clients") {
+    if (op === "delete") return { allowed: false, reason: "Somente administradores podem excluir clientes." };
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (existing && op === "update" && actor.authenticated) {
+      const cEmail = typeof existing.data.email === "string" ? existing.data.email.trim().toLowerCase() : "";
+      const ownsRecord = actorOwnsClientId(store, actor, docId) || Boolean(actor.email) && cEmail === actor.email;
+      const allowedClientSelfKeys = /* @__PURE__ */ new Set([
+        "userId",
+        "nomeCompleto",
+        "whatsapp",
+        "cpf",
+        "dataNascimento",
+        "estadoCivil",
+        "nacionalidade",
+        "naturalidade",
+        "enderecoCompleto",
+        "profissao",
+        "escolaridade",
+        "passaporte",
+        "preferenciaContato",
+        "contatoEmergencia",
+        "objetivoChile",
+        "dataPrevistaMudanca",
+        "lgpdAceito",
+        "lgpdAceitoEm",
+        "lgpdVersao",
+        "updatedAt"
+      ]);
+      if (ownsRecord && payload && Object.keys(payload).every((k) => allowedClientSelfKeys.has(k))) {
+        if ("userId" in payload && payload.userId !== actor.uid) {
+          return { allowed: false, reason: "N\xE3o \xE9 permitido vincular ficha a outro usu\xE1rio." };
+        }
+        return { allowed: true };
+      }
+    }
+    return { allowed: false, reason: "Altera\xE7\xE3o de clientes restrita \xE0 equipe." };
+  }
+  if (collectionPath === "cases") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId) && payload && Object.keys(payload).every((k) => k === "npsNota" || k === "npsComentario" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Altera\xE7\xE3o de casos restrita \xE0 equipe." };
+  }
+  if (collectionPath === "dependents") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    if (op === "update" && existing && actorOwnsClientId(store, actor, existing.data.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Gest\xE3o de dependentes restrita ao titular ou equipe." };
+  }
+  if (collectionPath === "appointments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Gest\xE3o de agendamentos restrita \xE0 equipe." };
+  }
+  if (collectionPath === "partners" || collectionPath === "partnersPublic") {
+    return isActiveAdminOrConsultor(actor) ? { allowed: true } : { allowed: false, reason: "Gest\xE3o de parceiros restrita a administradores e consultores." };
+  }
+  if (collectionPath === "caseDocuments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    const allowedClientDocKeys = /* @__PURE__ */ new Set([
+      "arquivoUrl",
+      "arquivoNome",
+      "storagePath",
+      "arquivoMimeType",
+      "arquivoTamanhoBytes",
+      "storageBackend",
+      "metadataTags",
+      "reviewMetadata",
+      "enviadoPorUid",
+      "enviadoEm",
+      "status",
+      "etapaEsteira",
+      "dataEmissao",
+      "dataValidadeCalculada",
+      "versao",
+      "historicoVersoes",
+      "updatedAt"
+    ]);
+    if (op !== "delete" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => allowedClientDocKeys.has(k)) && (!("status" in payload) || payload.status === "Enviado" || payload.status === "Pendente")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar este documento." };
+  }
+  if (collectionPath === "generatedDocuments") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    const isCancelled = typeof existing?.data.canceladoEm === "string" && existing.data.canceladoEm.trim() !== "" || typeof existing?.data.motivoCancelamento === "string" && existing.data.motivoCancelamento.trim() !== "";
+    const allowedClientSignKeys = /* @__PURE__ */ new Set([
+      "confirmadoLeituraEm",
+      "confirmadoLeituraPor",
+      "status",
+      "assinaturaUrl",
+      "assinaturaDataUrl",
+      "assinadoEm",
+      "assinaturaMetodo",
+      "assinadoPorNome",
+      "assinadoPorEmail",
+      "assinadoPorDocumento",
+      "assinaturaHashSha256",
+      "assinaturaUserAgent",
+      "assinaturaAceiteTermo",
+      "updatedAt"
+    ]);
+    if (op !== "delete" && existing && payload && !isCancelled && existing.data.liberadoAoCliente === true && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => allowedClientSignKeys.has(k)) && (!("status" in payload) || payload.status === "Assinado")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para assinar este documento." };
+  }
+  if (collectionPath === "tasks") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "set" && !existing && actorOwnsClientId(store, actor, payload?.clientId)) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar tarefas." };
+  }
+  if (collectionPath === "communicationLogs") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
+    if (op === "set" && !existing) {
+      if (payload?.remetenteUid === actor.uid && payload?.canal === "Chat Portal") {
+        return { allowed: true };
+      }
+    }
+    if (op === "update" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => k === "lidaPeloCliente" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar esta comunica\xE7\xE3o." };
+  }
+  if (collectionPath === "clientNotifications") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (op === "update" && existing && payload && actorOwnsClientId(store, actor, existing.data.clientId) && Object.keys(payload).every((k) => k === "lida" || k === "lidaEm" || k === "updatedAt")) {
+      return { allowed: true };
+    }
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para alterar notifica\xE7\xF5es." };
+  }
+  if (collectionPath === "fcmTokens") {
+    if (isActiveStaff(actor)) return { allowed: true };
+    if (!actor.authenticated) return { allowed: false, reason: "Autentica\xE7\xE3o necess\xE1ria." };
+    if (!existing && payload?.uid === actor.uid) return { allowed: true };
+    if (existing && existing.data.uid === actor.uid) return { allowed: true };
+    return { allowed: false, reason: "Permiss\xE3o insuficiente para este token." };
+  }
+  if (collectionPath === "auditLogs") {
+    if (op === "set" && !existing && actor.authenticated) return { allowed: true };
+    return isActiveAdmin(actor) ? { allowed: true } : { allowed: false, reason: "Logs de auditoria s\xE3o imut\xE1veis." };
+  }
+  if (collectionPath === "adminAudit/painel/logs") {
+    if (op === "set" && !existing && isActiveStaff(actor)) return { allowed: true };
+    return { allowed: false, reason: "Logs administrativos s\xE3o imut\xE1veis." };
+  }
+  return isActiveStaff(actor) ? { allowed: true } : { allowed: false, reason: "A\xE7\xE3o restrita \xE0 equipe autorizada." };
+}
+
+// server/routes/localDbRouter.ts
+var SSE_PUBLIC_COLLECTIONS = /* @__PURE__ */ new Set([
+  "siteContent",
+  "partnersPublic",
+  "legalSources",
+  "visaCategories",
+  "visaRequirements",
+  "diagnosticRuleVersions",
+  "mediaAssets",
+  "clientTestimonials",
+  "config"
+]);
+var MAX_SSE_CLIENTS = 200;
+var SSE_TICKET_TTL_MS = 6e4;
+var MAX_SSE_TICKETS = 500;
+function createLocalDbRouter({
+  requireAuth: requireAuth2,
+  optionalAuth: optionalAuth2,
+  requireRole: requireRole2,
+  getAdminEmails: getAdminEmails2
+}) {
+  const router = Router5();
+  let activeSseClients = 0;
+  const sseAuthTickets = /* @__PURE__ */ new Map();
+  const pruneExpiredSseTickets = (now = Date.now()) => {
+    for (const [key, entry] of sseAuthTickets) {
+      if (entry.expiresAt <= now) {
+        sseAuthTickets.delete(key);
+      }
+    }
+  };
+  router.get("/api/db/health", (_req, res) => {
+    try {
+      getLocalSqliteStore();
+      res.json({
+        ok: true,
+        engine: "sqlite",
+        quotaLimited: false,
+        realtime: "sse"
+      });
+    } catch {
+      res.status(500).json({ ok: false, error: "Banco de dados local indispon\xEDvel." });
+    }
+  });
+  router.post("/api/db/events-ticket", requireAuth2, (req, res) => {
+    const uid = req.authUser?.uid || "";
+    if (!uid) {
+      res.status(401).json({ error: "Autentica\xE7\xE3o necess\xE1ria." });
+      return;
+    }
+    const now = Date.now();
+    pruneExpiredSseTickets(now);
+    while (sseAuthTickets.size >= MAX_SSE_TICKETS) {
+      const oldest = sseAuthTickets.keys().next().value;
+      if (!oldest) break;
+      sseAuthTickets.delete(oldest);
+    }
+    const ticket = crypto5.randomBytes(24).toString("base64url");
+    sseAuthTickets.set(ticket, { uid, expiresAt: now + SSE_TICKET_TTL_MS });
+    res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
+  });
+  router.get("/api/db/events", optionalAuth2, (req, res) => {
+    if (activeSseClients >= MAX_SSE_CLIENTS) {
+      res.status(503).json({ error: "Limite de conex\xF5es em tempo real atingido. Tente novamente em instantes." });
+      return;
+    }
+    activeSseClients += 1;
+    let cleaned = false;
+    let ticketAuthed = false;
+    const rawTicket = typeof req.query.ticket === "string" ? req.query.ticket.trim() : "";
+    if (rawTicket) {
+      const entry = sseAuthTickets.get(rawTicket);
+      sseAuthTickets.delete(rawTicket);
+      if (entry && entry.expiresAt > Date.now() && entry.uid) {
+        ticketAuthed = true;
+      }
+    }
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+    res.write(`event: connected
+data: ${JSON.stringify({ ok: true, ts: Date.now() })}
+
+`);
+    const isAuthenticatedSubscriber = Boolean(req.authUser?.uid) || ticketAuthed;
+    const store = getLocalSqliteStore();
+    const unsubscribe = store.subscribeChanges((ev) => {
+      const rootCollection = String(ev.collectionPath || "").split("/")[0];
+      if (!isAuthenticatedSubscriber && !SSE_PUBLIC_COLLECTIONS.has(rootCollection)) {
+        return;
+      }
+      try {
+        res.write(`event: change
+data: ${JSON.stringify(ev)}
+
+`);
+      } catch {
+      }
+    });
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(": ping\n\n");
+      } catch {
+      }
+    }, 25e3);
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      activeSseClients = Math.max(0, activeSseClients - 1);
+      clearInterval(keepAlive);
+      unsubscribe();
+      try {
+        res.end();
+      } catch {
+      }
+    };
+    req.on("close", cleanup);
+    req.on("error", cleanup);
+  });
+  router.post("/api/db/get", optionalAuth2, (req, res) => {
+    try {
+      const docPath = typeof req.body?.path === "string" ? req.body.path : "";
+      const store = getLocalSqliteStore();
+      const actor = resolveDbActor(
+        store,
+        req.authUser ? { uid: req.authUser.uid, email: req.authUser.email || "", emailVerified: req.authUser.email_verified === true } : null,
+        getAdminEmails2()
+      );
+      const existing = store.getDoc(docPath);
+      const decision = canReadDocument(store, actor, docPath, existing?.data || null);
+      if (!decision.allowed) {
+        res.status(403).json({
+          code: "permission-denied",
+          error: decision.reason || "Permiss\xE3o insuficiente para leitura."
+        });
+        return;
+      }
+      if (!existing) {
+        res.json({ exists: false, id: docPath.split("/").pop() || "", data: null });
+        return;
+      }
+      res.json({ exists: true, id: existing.id, path: existing.path, data: existing.data });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Caminho inv\xE1lido." });
+    }
+  });
+  router.post("/api/db/query", optionalAuth2, (req, res) => {
+    try {
+      const collectionPath = typeof req.body?.collectionPath === "string" ? req.body.collectionPath : "";
+      const whereFilters = Array.isArray(req.body?.where) ? req.body.where : [];
+      const orderByClauses = Array.isArray(req.body?.orderBy) ? req.body.orderBy : [];
+      const limitNum = typeof req.body?.limit === "number" && Number.isFinite(req.body.limit) ? req.body.limit : void 0;
+      const store = getLocalSqliteStore();
+      const actor = resolveDbActor(
+        store,
+        req.authUser ? { uid: req.authUser.uid, email: req.authUser.email || "", emailVerified: req.authUser.email_verified === true } : null,
+        getAdminEmails2()
+      );
+      const decision = canQueryCollection(actor, collectionPath);
+      if (!decision.allowed) {
+        res.status(403).json({
+          code: "permission-denied",
+          error: decision.reason || "Permiss\xE3o insuficiente para consultar esta cole\xE7\xE3o."
+        });
+        return;
+      }
+      const rawDocs = store.listCollection(collectionPath, {
+        where: whereFilters,
+        orderBy: orderByClauses
+      });
+      let readable = filterReadableDocs(store, actor, collectionPath, rawDocs);
+      if (limitNum && limitNum > 0 && readable.length > limitNum) {
+        readable = readable.slice(0, limitNum);
+      }
+      res.json({
+        docs: readable.map((d) => ({
+          id: d.id,
+          path: d.path,
+          data: d.data
+        }))
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Consulta inv\xE1lida." });
+    }
+  });
+  router.post("/api/db/write", optionalAuth2, (req, res) => {
+    try {
+      const op = req.body?.op;
+      const docPath = typeof req.body?.path === "string" ? req.body.path : "";
+      const data = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? req.body.data : void 0;
+      const merge = Boolean(req.body?.merge);
+      if (op !== "set" && op !== "update" && op !== "delete") {
+        res.status(400).json({ error: "Opera\xE7\xE3o de escrita inv\xE1lida." });
+        return;
+      }
+      const store = getLocalSqliteStore();
+      const actor = resolveDbActor(
+        store,
+        req.authUser ? { uid: req.authUser.uid, email: req.authUser.email || "", emailVerified: req.authUser.email_verified === true } : null,
+        getAdminEmails2()
+      );
+      const decision = canWriteDocument(store, actor, op, docPath, data);
+      if (!decision.allowed) {
+        res.status(403).json({
+          code: "permission-denied",
+          error: decision.reason || "Permiss\xE3o insuficiente para escrita."
+        });
+        return;
+      }
+      if (op === "set") {
+        const saved = store.setDoc(docPath, data || {}, { merge });
+        res.json({ ok: true, id: saved.id, path: saved.path });
+        return;
+      }
+      if (op === "update") {
+        const updated = store.updateDoc(docPath, data || {});
+        res.json({ ok: true, id: updated.id, path: updated.path });
+        return;
+      }
+      const deleted = store.deleteDoc(docPath);
+      res.json({ ok: true, deleted });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao gravar registro.";
+      const status = msg.startsWith("not-found:") ? 404 : 400;
+      res.status(status).json({ error: msg });
+    }
+  });
+  router.post("/api/db/batch", optionalAuth2, (req, res) => {
+    try {
+      const ops = Array.isArray(req.body?.ops) ? req.body.ops : [];
+      if (ops.length === 0) {
+        res.json({ ok: true, count: 0 });
+        return;
+      }
+      if (ops.length > 500) {
+        res.status(400).json({ error: "Limite de 500 opera\xE7\xF5es por lote excedido." });
+        return;
+      }
+      const store = getLocalSqliteStore();
+      const actor = resolveDbActor(
+        store,
+        req.authUser ? { uid: req.authUser.uid, email: req.authUser.email || "", emailVerified: req.authUser.email_verified === true } : null,
+        getAdminEmails2()
+      );
+      for (const op of ops) {
+        if (!op || op.type !== "set" && op.type !== "update" && op.type !== "delete") {
+          res.status(400).json({ error: "Opera\xE7\xE3o inv\xE1lida no lote." });
+          return;
+        }
+        const decision = canWriteDocument(store, actor, op.type, op.path, op.data);
+        if (!decision.allowed) {
+          res.status(403).json({
+            code: "permission-denied",
+            error: decision.reason || `Permiss\xE3o insuficiente para ${op.path}.`
+          });
+          return;
+        }
+      }
+      const count = store.runBatch(ops);
+      res.json({ ok: true, count });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao executar lote.";
+      const status = msg.startsWith("not-found:") ? 404 : 400;
+      res.status(status).json({ error: msg });
+    }
+  });
+  router.get("/api/db/stats", requireAuth2, requireRole2(["admin", "consultor", "assistente"]), (_req, res) => {
+    try {
+      const stats = getLocalSqliteStore().getStats();
+      res.json({
+        ok: true,
+        engine: "sqlite",
+        quotaLimited: false,
+        ...stats
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao ler estat\xEDsticas." });
+    }
+  });
+  router.get("/api/db/export", requireAuth2, requireRole2(["admin"]), (_req, res) => {
+    try {
+      const collections = getLocalSqliteStore().exportAllCollections();
+      res.json({
+        exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        engine: "sqlite",
+        collections
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao exportar banco." });
+    }
+  });
+  router.post("/api/db/import", requireAuth2, requireRole2(["admin"]), (req, res) => {
+    try {
+      const raw = req.body?.collections ?? req.body;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        res.status(400).json({ error: "Formato JSON inv\xE1lido. Esperado objeto com cole\xE7\xF5es." });
+        return;
+      }
+      const merge = req.body?.merge !== false;
+      const result = getLocalSqliteStore().importCollections(
+        raw,
+        { merge }
+      );
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Erro ao importar JSON." });
+    }
+  });
+  return router;
+}
+
+// server/firebaseServerConfig.ts
+import fs9 from "node:fs";
+import path9 from "node:path";
+var FALLBACK_CONFIG = {
+  projectId: "gen-lang-client-0947959506",
+  firestoreDatabaseId: "ai-studio-9fb61fde-cee1-40db-bb8b-ce86ef2d5c98",
+  authDomain: "gen-lang-client-0947959506.firebaseapp.com",
+  storageBucket: "gen-lang-client-0947959506.firebasestorage.app",
+  messagingSenderId: "1076872213311",
+  appId: "1:1076872213311:web:07abae77b1858f0646198a"
+};
+var cachedConfig = null;
+function loadFirebaseServerConfig() {
+  if (cachedConfig) return cachedConfig;
+  const candidates = [
+    path9.resolve(process.cwd(), "firebase-applet-config.json"),
+    path9.resolve(process.cwd(), "src", "firebase-applet-config.json")
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs9.existsSync(candidate)) {
+        const raw = fs9.readFileSync(candidate, "utf8");
+        const parsed = JSON.parse(raw);
+        if (parsed.projectId) {
+          cachedConfig = {
+            ...FALLBACK_CONFIG,
+            ...parsed,
+            projectId: parsed.projectId,
+            firestoreDatabaseId: parsed.firestoreDatabaseId || "(default)"
+          };
+          return cachedConfig;
+        }
+      }
+    } catch {
+    }
+  }
+  cachedConfig = {
+    ...FALLBACK_CONFIG,
+    projectId: process.env.FIREBASE_PROJECT_ID || FALLBACK_CONFIG.projectId,
+    firestoreDatabaseId: process.env.FIRESTORE_DATABASE_ID || FALLBACK_CONFIG.firestoreDatabaseId
+  };
+  return cachedConfig;
+}
+
+// server/fcmService.ts
+var firebaseConfig = loadFirebaseServerConfig();
+function isTokenSubscribedToType(tipo, preferencias) {
+  if (!preferencias || typeof preferencias !== "object") return true;
+  if (tipo === "documento") return preferencias.documentos !== false;
+  if (tipo === "mensagem_equipe") return preferencias.mensagensEquipe !== false;
+  return preferencias.statusProcesso !== false;
+}
+var UNREGISTERED_ERROR_CODES = /* @__PURE__ */ new Set([
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+  "messaging/invalid-argument"
+]);
+function isUnregisteredFcmErrorCode(code) {
+  return Boolean(code && UNREGISTERED_ERROR_CODES.has(code));
+}
+function isIamPermissionError(err) {
+  if (!err || typeof err !== "object") return false;
+  const record = err;
+  const msg = typeof record.message === "string" ? record.message : "";
+  return record.code === 7 || record.code === "PERMISSION_DENIED" || record.code === "permission-denied" || msg.includes("PERMISSION_DENIED") || msg.includes("Missing or insufficient permissions") || msg.includes("Could not load the default credentials") || msg.includes("Unable to detect a Project Id");
+}
+function buildProcessNotificationMessage(input) {
+  const safeTitle = (input.titulo || "Atualiza\xE7\xE3o do Processo \u2014 D&M Integra Chile").trim().slice(0, 140);
+  const safeBody = (input.mensagem || "Seu processo migrat\xF3rio recebeu uma atualiza\xE7\xE3o no Portal do Cliente.").trim().slice(0, 480);
+  const data = {
+    title: safeTitle,
+    body: safeBody,
+    tipo: input.tipo || "geral",
+    clientId: (input.clientId || "").slice(0, 100),
+    caseId: (input.caseId || "").slice(0, 100),
+    notificationId: (input.notificationId || "").slice(0, 100),
+    url: (input.targetUrl || "/portal").slice(0, 160)
+  };
+  if (typeof input.etapaPipeline === "number" && Number.isFinite(input.etapaPipeline)) {
+    data.etapaPipeline = String(Math.round(input.etapaPipeline));
+  }
+  if (input.statusSermig) {
+    data.statusSermig = String(input.statusSermig).slice(0, 80);
+  }
+  return { title: safeTitle, body: safeBody, data };
+}
+var cachedAdminApp = null;
+var cachedAdminMessaging = null;
+async function getAdminMessaging() {
+  const [{ getApp, getApps, initializeApp }, { getMessaging }] = await Promise.all([
+    import("firebase-admin/app"),
+    import("firebase-admin/messaging")
+  ]);
+  if (!cachedAdminApp) {
+    cachedAdminApp = getApps().length ? getApp() : initializeApp({ projectId: firebaseConfig.projectId });
+  }
+  if (!cachedAdminMessaging) {
+    cachedAdminMessaging = getMessaging(cachedAdminApp);
+  }
+  return cachedAdminMessaging;
+}
+async function dispatchProcessPushNotification(input) {
+  if (!input.clientId || !input.clientId.trim()) {
+    return {
+      ok: false,
+      sentCount: 0,
+      failedCount: 0,
+      totalTokens: 0,
+      deactivatedTokens: 0,
+      warning: "clientId \xE9 obrigat\xF3rio para envio de notifica\xE7\xE3o push."
+    };
+  }
+  try {
+    const store = getLocalSqliteStore();
+    const tokenRows = store.listCollection("fcmTokens", {
+      where: [
+        { field: "clientId", op: "==", value: input.clientId.trim() },
+        { field: "ativo", op: "==", value: true }
+      ]
+    });
+    if (tokenRows.length === 0) {
+      if (input.notificationId) {
+        try {
+          store.setDoc(
+            `clientNotifications/${input.notificationId}`,
+            {
+              pushEnviado: false,
+              pushEnviadosQtd: 0,
+              updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+            },
+            { merge: true }
+          );
+        } catch {
+        }
+      }
+      return {
+        ok: true,
+        sentCount: 0,
+        failedCount: 0,
+        totalTokens: 0,
+        deactivatedTokens: 0,
+        warning: "Cliente ainda n\xE3o ativou notifica\xE7\xF5es push no navegador; alerta registrado no Portal do Cliente."
+      };
+    }
+    const tokenDocs = tokenRows.map((row) => {
+      const data = row.data;
+      return {
+        docId: row.id,
+        token: typeof data.token === "string" ? data.token.trim() : "",
+        preferencias: data.preferencias
+      };
+    }).filter(
+      (item) => item.token.length >= 20 && isTokenSubscribedToType(input.tipo, item.preferencias)
+    );
+    if (tokenDocs.length === 0) {
+      return {
+        ok: true,
+        sentCount: 0,
+        failedCount: 0,
+        totalTokens: 0,
+        deactivatedTokens: 0,
+        warning: "Cliente optou por n\xE3o receber alertas push desta categoria; aviso registrado no Portal do Cliente."
+      };
+    }
+    const adminMessaging = await getAdminMessaging();
+    const msg = buildProcessNotificationMessage(input);
+    const batchResp = await adminMessaging.sendEachForMulticast({
+      tokens: tokenDocs.map((t) => t.token),
+      notification: {
+        title: msg.title,
+        body: msg.body
+      },
+      data: msg.data,
+      webpush: {
+        notification: {
+          title: msg.title,
+          body: msg.body,
+          tag: msg.data.notificationId || msg.data.caseId || "dm-integra-processo"
+        },
+        fcmOptions: {
+          link: msg.data.url
+        }
+      }
+    });
+    let deactivatedTokens = 0;
+    const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+    for (let idx = 0; idx < batchResp.responses.length; idx++) {
+      const resp = batchResp.responses[idx];
+      if (!resp.success && isUnregisteredFcmErrorCode(resp.error?.code)) {
+        const targetDocId = tokenDocs[idx]?.docId;
+        if (targetDocId) {
+          deactivatedTokens += 1;
+          try {
+            store.setDoc(`fcmTokens/${targetDocId}`, { ativo: false, updatedAt: nowIso }, { merge: true });
+          } catch {
+          }
+        }
+      }
+    }
+    if (input.notificationId) {
+      try {
+        store.setDoc(
+          `clientNotifications/${input.notificationId}`,
+          {
+            pushEnviado: batchResp.successCount > 0,
+            pushEnviadosQtd: batchResp.successCount,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        );
+      } catch {
+      }
+    }
+    return {
+      ok: true,
+      sentCount: batchResp.successCount,
+      failedCount: batchResp.failureCount,
+      totalTokens: tokenDocs.length,
+      deactivatedTokens
+    };
+  } catch (err) {
+    if (isIamPermissionError(err)) {
+      return {
+        ok: false,
+        iamPending: true,
+        sentCount: 0,
+        failedCount: 0,
+        totalTokens: 0,
+        deactivatedTokens: 0,
+        warning: "Permiss\xE3o IAM pendente no projeto Firebase para envio via Cloud Messaging no servidor; o alerta j\xE1 est\xE1 dispon\xEDvel no Portal do Cliente."
+      };
+    }
+    return {
+      ok: false,
+      sentCount: 0,
+      failedCount: 0,
+      totalTokens: 0,
+      deactivatedTokens: 0,
+      warning: err instanceof Error ? err.message : "N\xE3o foi poss\xEDvel concluir o disparo FCM no momento."
+    };
+  }
+}
+
+// server/sermigPhotoCutoutService.ts
+import sharp from "sharp";
+var cachedRemoveBackground = null;
+async function loadRemoveBackground() {
+  if (cachedRemoveBackground) return cachedRemoveBackground;
+  const mod = await import("@imgly/background-removal-node");
+  const fn = mod.removeBackground || mod.default;
+  if (typeof fn !== "function") {
+    throw new Error("Motor de recorte de est\xFAdio indispon\xEDvel neste servidor.");
+  }
+  cachedRemoveBackground = fn;
+  return fn;
+}
+var MAX_INPUT_BYTES = 6 * 1024 * 1024;
+var INFERENCE_TIMEOUT_MS = 25e3;
+var inferenceQueue = Promise.resolve();
+function runSerialized(task) {
+  const next = inferenceQueue.then(task, task);
+  inferenceQueue = next.then(
+    () => void 0,
+    () => void 0
+  );
+  return next;
+}
+function clampDim(value, fallback) {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : fallback;
+  return Math.max(64, Math.min(1200, n));
+}
+function decodeBase64Image(raw) {
+  const trimmed = raw.trim();
+  const commaIdx = trimmed.indexOf(",");
+  const base64Payload = trimmed.startsWith("data:") && commaIdx >= 0 ? trimmed.slice(commaIdx + 1) : trimmed;
+  if (!base64Payload || base64Payload.length > Math.ceil(MAX_INPUT_BYTES * 4 / 3) + 128) {
+    throw new Error("Imagem inv\xE1lida ou acima do limite permitido (6 MB).");
+  }
+  const buf = Buffer.from(base64Payload, "base64");
+  if (buf.byteLength < 64 || buf.byteLength > MAX_INPUT_BYTES) {
+    throw new Error("Tamanho da imagem inv\xE1lido para recorte de fundo.");
+  }
+  return buf;
+}
+async function withTimeout2(promise, ms, label) {
+  let timer = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(label)), ms);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function generateStudioPortraitAlphaMask(input) {
+  const startedAt = Date.now();
+  const targetWidth = clampDim(input.targetWidth, 600);
+  const targetHeight = clampDim(input.targetHeight, 750);
+  const rawBuffer = decodeBase64Image(input.imageBase64);
+  const normalizedBuffer = await sharp(rawBuffer).rotate().resize(targetWidth, targetHeight, { fit: "fill" }).flatten({ background: { r: 255, g: 255, b: 255 } }).jpeg({ quality: 92 }).toBuffer();
+  return runSerialized(async () => {
+    const removeBackground = await loadRemoveBackground();
+    const inputBlob = new Blob([new Uint8Array(normalizedBuffer)], { type: "image/jpeg" });
+    const matteBlob = await withTimeout2(
+      removeBackground(inputBlob, {
+        model: "small",
+        output: {
+          format: "image/png"
+        }
+      }),
+      INFERENCE_TIMEOUT_MS,
+      "Tempo limite excedido ao recortar o fundo da fotografia."
+    );
+    const matteArrayBuf = await matteBlob.arrayBuffer();
+    const matteBuf = Buffer.from(matteArrayBuf);
+    const { data: alphaRaw, info } = await sharp(matteBuf).resize(targetWidth, targetHeight, { fit: "fill" }).ensureAlpha().extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
+    let fgPixels = 0;
+    for (let i = 0; i < alphaRaw.length; i++) {
+      if (alphaRaw[i] >= 128) fgPixels++;
+    }
+    const subjectRatio = alphaRaw.length > 0 ? fgPixels / alphaRaw.length : 0;
+    if (subjectRatio < 0.04 || subjectRatio > 0.97) {
+      throw new Error(
+        `N\xE3o foi poss\xEDvel identificar um retrato n\xEDtido na imagem (cobertura=${(subjectRatio * 100).toFixed(1)}%).`
+      );
+    }
+    const alphaPngBuf = await sharp(alphaRaw, {
+      raw: {
+        width: info.width,
+        height: info.height,
+        channels: 1
+      }
+    }).png({ compressionLevel: 9 }).toBuffer();
+    return {
+      alphaMaskDataUrl: `data:image/png;base64,${alphaPngBuf.toString("base64")}`,
+      width: info.width,
+      height: info.height,
+      subjectRatio,
+      engine: "studio_isnet_server",
+      durationMs: Date.now() - startedAt
+    };
+  });
+}
+
+// server/partnerSynergyService.ts
+import { GoogleGenAI as GoogleGenAI3, ThinkingLevel as ThinkingLevel3, Type as Type2 } from "@google/genai";
+var LOCAL_SYNERGY_ENGINE_MODEL = "motor-local-gratuito";
+var VALID_PRIORITIES = /* @__PURE__ */ new Set(["Essencial", "Recomendado", "Complementar"]);
+function sanitizeSynergyInput(body) {
+  const rawProfile = body.profile && typeof body.profile === "object" ? body.profile : null;
+  const rawPartners = Array.isArray(body.partners) ? body.partners : null;
+  if (!rawProfile) {
+    return { ok: false, error: "Informe o perfil do cliente para an\xE1lise de sinergia." };
+  }
+  if (!rawPartners || rawPartners.length === 0) {
+    return { ok: false, error: "N\xE3o h\xE1 parceiros homologados dispon\xEDveis para an\xE1lise." };
+  }
+  const locale = rawProfile.locale === "es-CL" ? "es-CL" : "pt-BR";
+  const objetivo = typeof rawProfile.objetivo === "string" ? rawProfile.objetivo.trim().slice(0, 160) : "";
+  const etapaAtual = typeof rawProfile.etapaAtual === "string" ? rawProfile.etapaAtual.trim().slice(0, 160) : "";
+  const composicaoFamiliar = typeof rawProfile.composicaoFamiliar === "string" ? rawProfile.composicaoFamiliar.trim().slice(0, 120) : "";
+  const urgencia = typeof rawProfile.urgencia === "string" ? rawProfile.urgencia.trim().slice(0, 120) : "";
+  const paisAtual = typeof rawProfile.paisAtual === "string" ? rawProfile.paisAtual.trim().slice(0, 80) : "";
+  const necessidadesExtras = typeof rawProfile.necessidadesExtras === "string" ? rawProfile.necessidadesExtras.trim().slice(0, 600) : "";
+  if (!objetivo || !etapaAtual) {
+    return {
+      ok: false,
+      error: locale === "es-CL" ? "Selecciona tu objetivo principal y etapa actual antes de analizar la sinergia." : "Selecione o objetivo principal e a etapa atual antes de analisar a sinergia."
+    };
+  }
+  const seenIds = /* @__PURE__ */ new Set();
+  const partners = [];
+  for (const item of rawPartners.slice(0, 40)) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 128) : "";
+    const nome = typeof rec.nome === "string" ? rec.nome.trim().slice(0, 160) : "";
+    if (!id || !nome || seenIds.has(id)) continue;
+    seenIds.add(id);
+    partners.push({
+      id,
+      nome,
+      categoria: typeof rec.categoria === "string" ? rec.categoria.trim().slice(0, 100) : "Outro",
+      pais: typeof rec.pais === "string" ? rec.pais.trim().slice(0, 60) : "Chile",
+      cidadeRegiao: typeof rec.cidadeRegiao === "string" ? rec.cidadeRegiao.trim().slice(0, 140) : "",
+      avaliacao: typeof rec.avaliacao === "number" && Number.isFinite(rec.avaliacao) ? Math.min(5, Math.max(1, Number(rec.avaliacao.toFixed(1)))) : 5,
+      descricaoPublica: typeof rec.descricaoPublica === "string" ? rec.descricaoPublica.trim().slice(0, 500) : ""
+    });
+  }
+  if (partners.length === 0) {
+    return {
+      ok: false,
+      error: locale === "es-CL" ? "No se encontraron aliados v\xE1lidos para realizar la evaluaci\xF3n." : "Nenhum parceiro v\xE1lido foi enviado para an\xE1lise."
+    };
+  }
+  return {
+    ok: true,
+    profile: {
+      objetivo,
+      etapaAtual,
+      composicaoFamiliar: composicaoFamiliar || (locale === "es-CL" ? "Individual" : "Individual"),
+      urgencia: urgencia || (locale === "es-CL" ? "1 a 3 meses" : "1 a 3 meses"),
+      paisAtual: paisAtual || void 0,
+      necessidadesExtras: necessidadesExtras || void 0,
+      locale
+    },
+    partners
+  };
+}
+function normalizePriority(raw) {
+  if (typeof raw === "string") {
+    const clean = raw.trim();
+    if (VALID_PRIORITIES.has(clean)) {
+      return clean;
+    }
+    const lower = clean.toLowerCase();
+    if (lower.includes("essenc") || lower.includes("esenc") || lower.includes("alta") || lower.includes("crit")) {
+      return "Essencial";
+    }
+    if (lower.includes("recom") || lower.includes("m\xE9d") || lower.includes("med")) {
+      return "Recomendado";
+    }
+  }
+  return "Complementar";
+}
+function buildPartnerSynergySchema() {
+  return {
+    type: Type2.OBJECT,
+    properties: {
+      resumoEstrategico: { type: Type2.STRING },
+      etapaSugerida: { type: Type2.STRING },
+      recomendacoes: {
+        type: Type2.ARRAY,
+        items: {
+          type: Type2.OBJECT,
+          properties: {
+            partnerId: { type: Type2.STRING },
+            scoreSinergia: { type: Type2.NUMBER },
+            prioridade: { type: Type2.STRING },
+            justificativa: { type: Type2.STRING },
+            momentoIdeal: { type: Type2.STRING },
+            proximoPasso: { type: Type2.STRING }
+          },
+          required: [
+            "partnerId",
+            "scoreSinergia",
+            "prioridade",
+            "justificativa",
+            "momentoIdeal",
+            "proximoPasso"
+          ]
+        }
+      }
+    },
+    required: ["resumoEstrategico", "etapaSugerida", "recomendacoes"]
+  };
+}
+function normalizeLookupKey(raw) {
+  return raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+function parseSynergyScore(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const match = raw.trim().match(/^(\d+(?:[.,]\d+)?)/);
+    if (match) {
+      const parsed = Number(match[1].replace(",", "."));
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+function validateAndGroundSynergyResponse(parsed, catalogPartners) {
+  const unwrapped = parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) ? parsed.data : parsed.analise && typeof parsed.analise === "object" && !Array.isArray(parsed.analise) ? parsed.analise : parsed.resultado && typeof parsed.resultado === "object" && !Array.isArray(parsed.resultado) ? parsed.resultado : parsed;
+  const rawResumo = unwrapped.resumoEstrategico ?? unwrapped.resumo_estrategico ?? unwrapped.resumo;
+  const rawEtapa = unwrapped.etapaSugerida ?? unwrapped.etapa_sugerida ?? unwrapped.etapa;
+  const rawRecs = unwrapped.recomendacoes ?? unwrapped.recommendations;
+  const resumoEstrategico = typeof rawResumo === "string" ? rawResumo.trim().slice(0, 900) : "";
+  const etapaSugerida = typeof rawEtapa === "string" ? rawEtapa.trim().slice(0, 180) : "";
+  if (!resumoEstrategico || !Array.isArray(rawRecs)) {
+    return null;
+  }
+  const partnerIdByExact = /* @__PURE__ */ new Map();
+  const partnerIdByLower = /* @__PURE__ */ new Map();
+  const partnerIdByName = /* @__PURE__ */ new Map();
+  for (const p of catalogPartners) {
+    partnerIdByExact.set(p.id, p.id);
+    partnerIdByLower.set(p.id.toLowerCase(), p.id);
+    partnerIdByName.set(normalizeLookupKey(p.nome), p.id);
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const grounded = [];
+  for (const item of rawRecs) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    const rawCandidateId = typeof (rec.partnerId ?? rec.partner_id ?? rec.id) === "string" ? String(rec.partnerId ?? rec.partner_id ?? rec.id).trim() : "";
+    const rawCandidateName = typeof (rec.nome ?? rec.partnerName ?? rec.parceiro) === "string" ? String(rec.nome ?? rec.partnerName ?? rec.parceiro).trim() : "";
+    const resolvedPartnerId = partnerIdByExact.get(rawCandidateId) || partnerIdByLower.get(rawCandidateId.toLowerCase()) || partnerIdByName.get(normalizeLookupKey(rawCandidateId)) || (rawCandidateName ? partnerIdByName.get(normalizeLookupKey(rawCandidateName)) : void 0);
+    if (!resolvedPartnerId || seen.has(resolvedPartnerId)) continue;
+    const rawScore = parseSynergyScore(rec.scoreSinergia ?? rec.score_sinergia ?? rec.score);
+    if (rawScore === null) continue;
+    const rawJust = rec.justificativa ?? rec.motivo ?? rec.razao;
+    const rawMomento = rec.momentoIdeal ?? rec.momento_ideal;
+    const rawProximo = rec.proximoPasso ?? rec.proximo_passo;
+    const justificativa = typeof rawJust === "string" ? rawJust.trim().slice(0, 420) : "";
+    const momentoIdeal = typeof rawMomento === "string" ? rawMomento.trim().slice(0, 140) : "";
+    const proximoPasso = typeof rawProximo === "string" ? rawProximo.trim().slice(0, 220) : "";
+    if (!justificativa) continue;
+    seen.add(resolvedPartnerId);
+    grounded.push({
+      partnerId: resolvedPartnerId,
+      scoreSinergia: Math.round(Math.min(100, Math.max(0, rawScore))),
+      prioridade: normalizePriority(rec.prioridade),
+      justificativa,
+      momentoIdeal: momentoIdeal || "Imediato",
+      proximoPasso: proximoPasso || "Solicitar or\xE7amento inicial"
+    });
+  }
+  if (grounded.length === 0) {
+    return null;
+  }
+  grounded.sort((a, b) => b.scoreSinergia - a.scoreSinergia);
+  return {
+    resumoEstrategico,
+    etapaSugerida: etapaSugerida || "Planejamento e Execu\xE7\xE3o",
+    recomendacoes: grounded.slice(0, 6)
+  };
+}
+function detectPartnerBucket(partner) {
+  const combined = normalizeLookupKey(`${partner.categoria} ${partner.nome} ${partner.descricaoPublica}`);
+  if (/tradut|traducc|jurament/.test(combined)) return "traducao";
+  if (/cartor|apostil|notari|haia|haya/.test(combined)) return "cartorio";
+  if (/contab|empresa|spa|tribut|sii|invest|fiscal/.test(combined)) return "contabilidade";
+  if (/imob|inmob|reloc|alugu|arriend|apartament|morad|viviend|depto/.test(combined)) return "imobiliaria";
+  if (/advoc|abog|jurid|legal|direit|derech/.test(combined)) return "juridico";
+  if (/segur|saud|salud|isapre|fonasa|medic|plan/.test(combined)) return "saude";
+  if (/escol|coleg|univers|educ|idiom|espanhol|espanol/.test(combined)) return "educacao";
+  if (/cambi|remess|banco|financ/.test(combined)) return "cambio";
+  return "geral";
+}
+function buildLocalPartnerSynergyAnalysis(profile, partners) {
+  const isEs = profile.locale === "es-CL";
+  const objNorm = normalizeLookupKey(profile.objetivo);
+  const etapaNorm = normalizeLookupKey(profile.etapaAtual);
+  const famNorm = normalizeLookupKey(profile.composicaoFamiliar);
+  const urgNorm = normalizeLookupKey(profile.urgencia);
+  const extrasNorm = normalizeLookupKey(profile.necessidadesExtras || "");
+  const isEntrepreneur = /empreend|empres|spa|negoc|invest/.test(objNorm) || /spa|empres|sii|cnpj|rut invest/.test(extrasNorm);
+  const isWork = /trabalh|trabaj|contrat|laboral/.test(objNorm);
+  const isStudy = /estud|pos|postgrad|univers/.test(objNorm);
+  const isRetire = /aposent|jubil|rentist|renda/.test(objNorm);
+  const isFamilyRelocation = /reloc|famil|filh|hij|escol|coleg/.test(`${objNorm} ${famNorm} ${extrasNorm}`);
+  const hasKids = /filh|hij|menor|escol|coleg/.test(`${famNorm} ${extrasNorm}`);
+  const isCouple = /casal|parej|conjuge|conyuge/.test(famNorm);
+  const isEarlyBrazil = /brasil|planej|planif|inicial/.test(etapaNorm);
+  const isDocsStage = /document|apostil|traduc/.test(etapaNorm);
+  const isArrivingSoon = /chegad|llegad|30|90/.test(etapaNorm);
+  const isAlreadyInChile = /ja estou no chile|ya estoy en chile|instalac|regulariz/.test(etapaNorm);
+  const isUrgent = /imediat|inmediat|30 dias/.test(urgNorm);
+  const SHORT_DOMAIN_TERMS = /* @__PURE__ */ new Set(["spa", "sii", "rut", "pdi", "cnj", "pet"]);
+  const extraTokens = extrasNorm.split(/[^a-z0-9]+/).filter((tok) => tok.length >= 4 || SHORT_DOMAIN_TERMS.has(tok));
+  const scored = partners.map((partner) => {
+    const bucket = detectPartnerBucket(partner);
+    const partnerText = normalizeLookupKey(
+      `${partner.nome} ${partner.categoria} ${partner.pais} ${partner.cidadeRegiao} ${partner.descricaoPublica}`
+    );
+    const partnerWords = partnerText.split(/[^a-z0-9]+/).filter(Boolean);
+    let rawScore = 66 + Math.round((partner.avaliacao - 4) * 4);
+    if (isEarlyBrazil || isDocsStage) {
+      if (bucket === "traducao" || bucket === "cartorio") rawScore += 14;
+      if (bucket === "juridico") rawScore += 10;
+      if (bucket === "imobiliaria") rawScore += 6;
+    }
+    if (isArrivingSoon || isAlreadyInChile) {
+      if (bucket === "imobiliaria") rawScore += 18;
+      if (bucket === "saude") rawScore += 14;
+      if (bucket === "contabilidade") rawScore += 10;
+      if (bucket === "juridico") rawScore += 10;
+      if (bucket === "traducao") rawScore += 8;
+    }
+    if (isEntrepreneur) {
+      if (bucket === "contabilidade") rawScore += 30;
+      if (bucket === "juridico") rawScore += 12;
+      if (bucket === "traducao") rawScore += 4;
+    }
+    if (isWork) {
+      if (bucket === "traducao" || bucket === "cartorio") rawScore += 12;
+      if (bucket === "imobiliaria") rawScore += 12;
+      if (bucket === "saude") rawScore += 10;
+    }
+    if (isStudy) {
+      if (bucket === "educacao") rawScore += 28;
+      if (bucket === "traducao" || bucket === "cartorio") rawScore += 12;
+      if (bucket === "imobiliaria") rawScore += 10;
+    }
+    if (isRetire) {
+      if (bucket === "traducao" || bucket === "cartorio") rawScore += 14;
+      if (bucket === "saude") rawScore += 18;
+      if (bucket === "imobiliaria") rawScore += 12;
+    }
+    if (isFamilyRelocation || hasKids) {
+      if (bucket === "educacao") rawScore += hasKids ? 22 : 8;
+      if (bucket === "imobiliaria") rawScore += 14;
+      if (bucket === "saude") rawScore += 12;
+    } else if (isCouple) {
+      if (bucket === "imobiliaria") rawScore += 8;
+    }
+    for (const tok of extraTokens) {
+      const matched = tok.length <= 4 ? partnerWords.includes(tok) : partnerWords.some((w) => w.startsWith(tok.slice(0, tok.length - 1)));
+      if (matched) {
+        rawScore += 7;
+      }
+    }
+    const isBrazilPartner = /brasil/i.test(partner.pais);
+    const isChilePartner = /chile/i.test(partner.pais);
+    if ((isEarlyBrazil || isDocsStage) && isBrazilPartner) rawScore += 4;
+    if ((isArrivingSoon || isAlreadyInChile) && isChilePartner) rawScore += 4;
+    return {
+      partner,
+      bucket,
+      rawScore,
+      score: Math.min(96, Math.max(65, Math.round(rawScore)))
+    };
+  });
+  scored.sort((a, b) => b.rawScore - a.rawScore || b.partner.avaliacao - a.partner.avaliacao);
+  const selected = scored.slice(0, Math.min(4, scored.length));
+  const buildBucketTexts = (item, idx) => {
+    const { partner, bucket } = item;
+    const regionSuffix = partner.cidadeRegiao ? ` (${partner.cidadeRegiao})` : "";
+    if (bucket === "traducao") {
+      return isEs ? {
+        justificativa: `${partner.nome} agiliza traducciones oficiales exigidas por el SERMIG y organismos chilenos para tu objetivo (${profile.objetivo}), evitando rechazos por formato documental.`,
+        momentoIdeal: isAlreadyInChile ? "Inmediato para regularizaci\xF3n" : "Antes de cargar el expediente en SERMIG",
+        proximoPasso: "Enviar PDFs legibles de tus certificados para cotizaci\xF3n por p\xE1gina y plazo."
+      } : {
+        justificativa: `${partner.nome} agiliza tradu\xE7\xF5es juramentadas aceitas pelo SERMIG e \xF3rg\xE3os chilenos para o seu objetivo (${profile.objetivo}), evitando exig\xEAncias ou retrabalho documental.`,
+        momentoIdeal: isAlreadyInChile ? "Imediato para regulariza\xE7\xE3o" : "Antes do protocolo no SERMIG",
+        proximoPasso: "Enviar os PDFs das certid\xF5es para or\xE7amento de prazo e valor por p\xE1gina."
+      };
+    }
+    if (bucket === "cartorio") {
+      return isEs ? {
+        justificativa: `${partner.nome} facilita la emisi\xF3n actualizada y Apostilla de La Haya en Brasil, etapa cr\xEDtica para mantener la vigencia de antecedentes y actas civiles.`,
+        momentoIdeal: "En la etapa documental en Brasil",
+        proximoPasso: "Validar la lista de certificados que requieren apostilla f\xEDsica o digital."
+      } : {
+        justificativa: `${partner.nome} facilita emiss\xF5es atualizadas e Apostila de Haia no Brasil, etapa cr\xEDtica para preservar a validade de certid\xF5es civis e antecedentes criminais.`,
+        momentoIdeal: "Na prepara\xE7\xE3o documental no Brasil",
+        proximoPasso: "Confirmar quais certid\xF5es precisam de 2\xAA via atualizada antes do apostilamento."
+      };
+    }
+    if (bucket === "contabilidade") {
+      return isEs ? {
+        justificativa: `${partner.nome}${regionSuffix} ofrece soporte especializado para estructurar SpA, RUT de inversionista y cumplimiento tributario ante el SII alineado a ${profile.objetivo}.`,
+        momentoIdeal: isEntrepreneur ? "En paralelo a tu tr\xE1mite migratorio" : "Al iniciar actividades econ\xF3micas en Chile",
+        proximoPasso: "Agendar reuni\xF3n inicial para definir giro comercial, capital y r\xE9gimen tributario."
+      } : {
+        justificativa: `${partner.nome}${regionSuffix} apoia na estrutura\xE7\xE3o societ\xE1ria (SpA), RUT de investidor e enquadramento tribut\xE1rio no SII alinhados ao seu objetivo (${profile.objetivo}).`,
+        momentoIdeal: isEntrepreneur ? "Em paralelo ao planejamento do visto" : "Ao estruturar renda ou empresa no Chile",
+        proximoPasso: "Agendar alinhamento inicial sobre objeto social, capital e obriga\xE7\xF5es no SII."
+      };
+    }
+    if (bucket === "imobiliaria") {
+      return isEs ? {
+        justificativa: `${partner.nome}${regionSuffix} reduce el riesgo al arrendar sin historial crediticio local, adaptando barrios y contratos a tu perfil (${profile.composicaoFamiliar}).`,
+        momentoIdeal: isAlreadyInChile || isUrgent ? "Inmediato" : "30 a 45 d\xEDas antes del viaje",
+        proximoPasso: "Definir comunas prioritarias, presupuesto mensual y requisitos de garant\xEDa."
+      } : {
+        justificativa: `${partner.nome}${regionSuffix} reduz riscos ao alugar sem hist\xF3rico local no Chile, adequando bairros e garantias ao perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
+        momentoIdeal: isAlreadyInChile || isUrgent ? "Imediato" : "30 a 45 dias antes do embarque",
+        proximoPasso: "Alinhar bairros desejados, or\xE7amento mensal em CLP/UF e documenta\xE7\xE3o de loca\xE7\xE3o."
+      };
+    }
+    if (bucket === "saude") {
+      return isEs ? {
+        justificativa: `${partner.nome} cubre la protecci\xF3n m\xE9dica inicial y transici\xF3n al sistema de salud en Chile (Isapre/Fonasa o seguro internacional) para ${profile.composicaoFamiliar}.`,
+        momentoIdeal: isAlreadyInChile ? "Durante tu instalaci\xF3n en Chile" : "Antes de emitir pasajes",
+        proximoPasso: "Solicitar comparativo de coberturas para el periodo de llegada y residencia."
+      } : {
+        justificativa: `${partner.nome} garante prote\xE7\xE3o m\xE9dica na chegada e apoio na transi\xE7\xE3o para o sistema de sa\xFAde chileno (Fonasa/Isapre ou seguro internacional) para perfil ${profile.composicaoFamiliar.toLowerCase()}.`,
+        momentoIdeal: isAlreadyInChile ? "Durante a instala\xE7\xE3o no Chile" : "Antes do embarque",
+        proximoPasso: "Solicitar comparativo de cobertura inicial e car\xEAncias para o seu n\xFAcleo familiar."
+      };
+    }
+    if (bucket === "educacao") {
+      return isEs ? {
+        justificativa: `${partner.nome}${regionSuffix} acompa\xF1a la inserci\xF3n acad\xE9mica o b\xFAsqueda de colegios y convalidaciones clave para ${profile.composicaoFamiliar}.`,
+        momentoIdeal: "60 a 90 d\xEDas antes del inicio del semestre escolar",
+        proximoPasso: "Consultar calendario de admisi\xF3n y certificados escolares apostillados requeridos."
+      } : {
+        justificativa: `${partner.nome}${regionSuffix} apoia na matr\xEDcula escolar/acad\xEAmica e orienta\xE7\xE3o sobre documenta\xE7\xE3o estudantil para ${profile.composicaoFamiliar.toLowerCase()}.`,
+        momentoIdeal: "60 a 90 dias antes do per\xEDodo letivo",
+        proximoPasso: "Verificar calend\xE1rio de admiss\xE3o e hist\xF3ricos escolares que exigem apostila."
+      };
+    }
+    if (bucket === "juridico") {
+      return isEs ? {
+        justificativa: `${partner.nome}${regionSuffix} aporta respaldo legal especializado en contratos, poderes o situaciones complejas vinculadas a ${profile.objetivo}.`,
+        momentoIdeal: idx === 0 ? "Desde el inicio de tu planificaci\xF3n" : "Al revisar contratos o poderes bilaterales",
+        proximoPasso: "Compartir tu escenario para validar si requieres representaci\xF3n o poderes espec\xEDficos."
+      } : {
+        justificativa: `${partner.nome}${regionSuffix} oferece respaldo jur\xEDdico especializado para contratos, procura\xE7\xF5es ou valida\xE7\xF5es bilaterais ligadas ao objetivo (${profile.objetivo}).`,
+        momentoIdeal: idx === 0 ? "Desde o in\xEDcio do planejamento" : "Na revis\xE3o de contratos e procura\xE7\xF5es",
+        proximoPasso: "Apresentar seu cen\xE1rio para confirmar necessidade de procura\xE7\xE3o ou revis\xE3o contratual."
+      };
+    }
+    return isEs ? {
+      justificativa: `${partner.nome} (${partner.categoria}) complementa tu transici\xF3n a Chile con foco pr\xE1ctico en ${profile.objetivo} y etapa ${profile.etapaAtual}.`,
+      momentoIdeal: isUrgent ? "Corto plazo" : "Seg\xFAn avance de tu cronograma",
+      proximoPasso: "Solicitar una orientaci\xF3n inicial indicando tu fecha estimada de llegada."
+    } : {
+      justificativa: `${partner.nome} (${partner.categoria}) complementa sua mudan\xE7a para o Chile com ader\xEAncia ao objetivo (${profile.objetivo}) e \xE0 etapa atual.`,
+      momentoIdeal: isUrgent ? "Curto prazo" : "Conforme avan\xE7o do seu cronograma",
+      proximoPasso: "Solicitar contato inicial informando seu objetivo e janela prevista de mudan\xE7a."
+    };
+  };
+  const recomendacoes = selected.map((item, idx) => {
+    const prioridade = idx === 0 || item.score >= 86 ? "Essencial" : item.score >= 76 ? "Recomendado" : "Complementar";
+    const texts = buildBucketTexts(item, idx);
+    return {
+      partnerId: item.partner.id,
+      scoreSinergia: item.score,
+      prioridade,
+      ...texts
+    };
+  });
+  const etapaSugerida = isAlreadyInChile ? isEs ? "Instalaci\xF3n, vivienda y regularizaci\xF3n en Chile" : "Instala\xE7\xE3o, moradia e regulariza\xE7\xE3o no Chile" : isEntrepreneur ? isEs ? "Documentaci\xF3n base y estructura societaria (SpA)" : "Documenta\xE7\xE3o base e estrutura\xE7\xE3o societ\xE1ria (SpA)" : isDocsStage ? isEs ? "Apostilla, traducciones y protocolo SERMIG" : "Apostilamento, tradu\xE7\xF5es e protocolo SERMIG" : isEs ? "Planificaci\xF3n documental y preparaci\xF3n de llegada" : "Planejamento documental e prepara\xE7\xE3o da chegada";
+  const topNames = selected.slice(0, 2).map((s) => s.partner.nome).join(isEs ? " y " : " e ");
+  const resumoEstrategico = isEs ? `Para tu perfil (${profile.objetivo} \xB7 ${profile.composicaoFamiliar}) en la etapa "${profile.etapaAtual}", priorizamos ${selected.length} aliados homologados comenzando por ${topNames}, ordenados para evitar retrasos documentales y costos duplicados.` : `Para o seu perfil (${profile.objetivo} \xB7 ${profile.composicaoFamiliar}) na etapa "${profile.etapaAtual}", priorizamos ${selected.length} parceiros homologados come\xE7ando por ${topNames}, na ordem mais segura para evitar retrabalho documental e custos duplicados.`;
+  return {
+    resumoEstrategico,
+    etapaSugerida,
+    recomendacoes
+  };
+}
+async function analyzePartnerSynergy(options) {
+  const { profile, partners } = options;
+  const isEs = profile.locale === "es-CL";
+  const isLiveExecution = !options.generateFn;
+  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
+  const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
+  const silentConsole = !isLiveExecution;
+  const traceId = createAiTraceId();
+  const startedAtMs = Date.now();
+  const sleep = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const rng = options.rngFn ?? Math.random;
+  const maxAttemptsPerModel = Math.max(1, Math.min(4, options.maxAttemptsPerModel ?? 2));
+  const baseDelayMs = options.baseDelayMs ?? (isLiveExecution ? 600 : 0);
+  const model = resolveGeminiModelFromEnv(
+    options.model ?? process.env.GEMINI_MODEL_PRIMARY,
+    DEFAULT_GEMINI_PRIMARY_MODEL
+  );
+  const fallbackModel = resolveGeminiModelFromEnv(
+    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
+    DEFAULT_GEMINI_FALLBACK_MODEL
+  );
+  const timeoutMs = Math.max(2e3, Math.min(45e3, options.timeoutMs ?? 3e4));
+  logAiLifecycleEvent({
+    traceId,
+    route: "/api/ai/parceiros-sinergia",
+    phase: "request_start",
+    level: "info",
+    model,
+    detail: `backup=${fallbackModel} timeoutMs=${timeoutMs} maxAttemptsPerModel=${maxAttemptsPerModel}`,
+    silentConsole
+  });
+  const recordOutcome = (outcome, usedModel, attempts, statusCode2, reason) => {
+    if (!shouldRecordTelemetry) return;
+    recordAiCallOutcome({
+      route: "/api/ai/parceiros-sinergia",
+      traceId,
+      outcome,
+      model: usedModel,
+      latencyMs: Date.now() - startedAtMs,
+      attempts,
+      statusCode: statusCode2,
+      reason
+    });
+  };
+  const languageDirective = isEs ? "Responde EXCLUSIVAMENTE en espa\xF1ol de Chile (es-CL), tono ejecutivo, claro y pr\xE1ctico." : "Responda EXCLUSIVAMENTE em portugu\xEAs do Brasil (pt-BR), em tom executivo, claro e objetivo.";
+  const systemInstruction = [
+    "Voc\xEA \xE9 um especialista s\xEAnior em imigra\xE7\xE3o Brasil-Chile e relocation corporativo da D&M Integra Chile.",
+    languageDirective,
+    "Sua tarefa \xE9 analisar o perfil migrat\xF3rio do cliente e cruzar com a lista de parceiros homologados fornecida em JSON.",
+    "REGRAS OBRIGAT\xD3RIAS:",
+    '1. Recomende SOMENTE parceiros cujo "partnerId" exista exatamente no array "partners" enviado na entrada. Nunca invente parceiros ou IDs.',
+    "2. Selecione at\xE9 4 parceiros com maior sinergia real para o momento e objetivo do cliente, ordenados do maior scoreSinergia (0 a 100) para o menor.",
+    '3. O campo "prioridade" deve ser exatamente um destes valores: "Essencial", "Recomendado" ou "Complementar".',
+    '4. Justifique de forma personalizada por que cada parceiro ajuda esse perfil espec\xEDfico (ex.: tradu\xE7\xE3o juramentada, apostilamento no Brasil, abertura de empresa no Chile, im\xF3vel, seguro sa\xFAde, assessoria jur\xEDdica), indicando "momentoIdeal" e "proximoPasso" pr\xE1ticos.',
+    "5. Nunca invente pre\xE7os, leis n\xE3o citadas ou garantias de aprova\xE7\xE3o de visto."
+  ].join("\n");
+  const contents = JSON.stringify({
+    clientProfile: {
+      objetivo: profile.objetivo,
+      etapaAtual: profile.etapaAtual,
+      composicaoFamiliar: profile.composicaoFamiliar,
+      urgencia: profile.urgencia,
+      paisAtual: profile.paisAtual || "",
+      necessidadesExtras: profile.necessidadesExtras || ""
+    },
+    partners
+  });
+  const buildLocalFallbackOutcome = (reason, attemptsSoFar) => {
+    const localData = buildLocalPartnerSynergyAnalysis(profile, partners);
+    logAiLifecycleEvent({
+      traceId,
+      route: "/api/ai/parceiros-sinergia",
+      phase: "fallback_rules",
+      level: "info",
+      model: LOCAL_SYNERGY_ENGINE_MODEL,
+      tier: "regras",
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 200,
+      reason,
+      silentConsole
+    });
+    recordOutcome("fallback_rules", LOCAL_SYNERGY_ENGINE_MODEL, attemptsSoFar, 200, reason);
+    return {
+      ok: true,
+      traceId,
+      usedFallbackModel: true,
+      localFallback: true,
+      data: {
+        ...localData,
+        modeloUsado: LOCAL_SYNERGY_ENGINE_MODEL,
+        analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
+        traceId
+      }
+    };
+  };
+  const tryAlternativeCloudProviders = async (attemptsSoFar) => {
+    if (!isLiveExecution) return null;
+    const altProviders = resolveAlternativeAiProvidersFromEnv();
+    for (const provider of altProviders) {
+      const altStart = Date.now();
+      const altResp = await callOpenAiCompatibleProvider({
+        provider,
+        systemInstruction,
+        responseSchema: buildPartnerSynergySchema(),
+        contents,
+        validateJson: (parsed) => validateAndGroundSynergyResponse(parsed, partners),
+        timeoutMs: Math.min(timeoutMs, 18e3)
+      });
+      if (altResp.ok) {
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/parceiros-sinergia",
+          phase: "attempt_success",
+          level: "info",
+          model: provider.model,
+          tier: "reserva",
+          latencyMs: Date.now() - altStart,
+          reason: `alt_${provider.id}_ok`,
+          silentConsole
+        });
+        recordOutcome("alt_provider_success", provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: true,
+          localFallback: false,
+          data: {
+            ...altResp.data,
+            modeloUsado: provider.model,
+            analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
+            traceId
+          }
+        };
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/parceiros-sinergia",
+        phase: "attempt_error",
+        level: "warn",
+        model: provider.model,
+        tier: "reserva",
+        latencyMs: Date.now() - altStart,
+        reason: altResp.reason,
+        silentConsole
+      });
+    }
+    return null;
+  };
+  let generateFn = options.generateFn;
+  if (!generateFn) {
+    const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
+    if (!apiKey) {
+      const altResult = await tryAlternativeCloudProviders(0);
+      if (altResult) return altResult;
+      if (allowLocalFallback) {
+        return buildLocalFallbackOutcome("missing_api_key_local_rules", 0);
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/parceiros-sinergia",
+        phase: "request_failed",
+        level: "warn",
+        model,
+        statusCode: 503,
+        reason: "missing_api_key",
+        silentConsole
+      });
+      recordOutcome("error", model, 0, 503, "missing_api_key");
+      return {
+        ok: false,
+        statusCode: 503,
+        code: "missing_api_key",
+        traceId,
+        error: isEs ? "El m\xF3dulo de inteligencia artificial a\xFAn no tiene clave configurada en el servidor. Intenta nuevamente m\xE1s tarde." : "O m\xF3dulo de intelig\xEAncia artificial ainda n\xE3o possui chave configurada no servidor. Tente novamente mais tarde."
+      };
+    }
+    const ai = new GoogleGenAI3({
+      apiKey,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
+    });
+    generateFn = (args) => ai.models.generateContent({
+      model: args.model,
+      contents: args.contents,
+      config: args.config
+    });
+  }
+  const candidateModels = fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
+  let lastClassified = null;
+  let totalAttempts = 0;
+  for (let idx = 0; idx < candidateModels.length; idx += 1) {
+    const activeModel = candidateModels[idx];
+    const tier = idx === 0 ? "principal" : "reserva";
+    const hasMoreCandidates = idx + 1 < candidateModels.length;
+    const isGemini4 = /^gemini-4-/i.test(activeModel);
+    const attemptTimeoutMs = hasMoreCandidates && isLiveExecution ? Math.min(timeoutMs, 2e4) : timeoutMs;
+    let omitThinkingConfig = false;
+    let retriedWithoutThinking = false;
+    let malformedRetriesLeft = 1;
+    let transientAttempt = 0;
+    while (true) {
+      totalAttempts += 1;
+      const attemptStartedAt = Date.now();
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/parceiros-sinergia",
+        phase: "attempt_start",
+        level: "info",
+        model: activeModel,
+        tier,
+        attempt: transientAttempt + 1,
+        maxAttempts: maxAttemptsPerModel,
+        silentConsole
+      });
+      const controller = new AbortController();
+      let timer;
+      let settled = false;
+      try {
+        const timeoutPromise = new Promise((_resolve, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
+          }, attemptTimeoutMs);
+        });
+        const callPromise = generateFn({
+          model: activeModel,
+          contents,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: buildPartnerSynergySchema(),
+            ...isGemini4 && !omitThinkingConfig ? { thinkingConfig: { thinkingLevel: ThinkingLevel3.LOW } } : {},
+            abortSignal: controller.signal
+          }
+        });
+        callPromise.catch((lateErr) => {
+          if (settled) {
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/parceiros-sinergia",
+              phase: "late_promise_rejection",
+              level: "warn",
+              model: activeModel,
+              tier,
+              reason: "late_rejection_after_timeout",
+              detail: lateErr,
+              silentConsole
+            });
+          }
+        });
+        const response = await Promise.race([callPromise, timeoutPromise]);
+        settled = true;
+        const extracted = extractAndValidateJson(
+          response,
+          (parsed) => validateAndGroundSynergyResponse(parsed, partners)
+        );
+        if (!extracted.ok) {
+          if (extracted.blocked) {
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/parceiros-sinergia",
+              phase: "request_failed",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              statusCode: 400,
+              reason: "response_blocked",
+              silentConsole
+            });
+            recordOutcome("error", activeModel, totalAttempts, 400, "response_blocked");
+            return {
+              ok: false,
+              statusCode: 400,
+              code: "response_blocked",
+              traceId,
+              error: isEs ? "La consulta fue bloqueada por filtros de seguridad. Ajusta la descripci\xF3n e intenta nuevamente." : "A an\xE1lise foi bloqueada pelos filtros de seguran\xE7a. Ajuste a descri\xE7\xE3o e tente novamente."
+            };
+          }
+          if (malformedRetriesLeft > 0) {
+            malformedRetriesLeft -= 1;
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/parceiros-sinergia",
+              phase: "malformed_json_retry",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: "malformed_json",
+              silentConsole
+            });
+            continue;
+          }
+          if (hasMoreCandidates) {
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/parceiros-sinergia",
+              phase: "model_failover",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: "malformed_json",
+              detail: `failover_to=${candidateModels[idx + 1]}`,
+              silentConsole
+            });
+            break;
+          }
+          recordOutcome("error", activeModel, totalAttempts, 502, "invalid_ai_response");
+          return {
+            ok: false,
+            statusCode: 502,
+            code: "invalid_ai_response",
+            traceId,
+            error: isEs ? "La IA devolvi\xF3 una respuesta incompleta. Intenta analizar nuevamente en unos segundos." : "A IA retornou uma resposta incompleta. Tente analisar novamente em alguns segundos."
+          };
+        }
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/parceiros-sinergia",
+          phase: "attempt_success",
+          level: "info",
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          reason: tier === "principal" ? "ok" : "ok_reserva",
+          silentConsole
+        });
+        recordOutcome(
+          tier === "principal" ? "primary_success" : "backup_success",
+          activeModel,
+          totalAttempts,
+          200,
+          tier === "principal" ? "ok" : "ok_reserva"
+        );
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: tier === "reserva",
+          data: {
+            ...extracted.data,
+            modeloUsado: activeModel,
+            analisadoEm: (/* @__PURE__ */ new Date()).toISOString(),
+            traceId
+          }
+        };
+      } catch (err) {
+        settled = true;
+        const classified2 = classifyGeminiError(err);
+        lastClassified = classified2;
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/parceiros-sinergia",
+          phase: "attempt_error",
+          level: "error",
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          statusCode: classified2.statusCode,
+          reason: classified2.safeReason,
+          detail: redactSensitiveAiText(err, 180),
+          silentConsole
+        });
+        if (isGemini4 && classified2.statusCode === 400 && !retriedWithoutThinking) {
+          omitThinkingConfig = true;
+          retriedWithoutThinking = true;
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/parceiros-sinergia",
+            phase: "thinking_config_retry",
+            level: "warn",
+            model: activeModel,
+            tier,
+            statusCode: 400,
+            reason: "retry_without_thinking_config",
+            silentConsole
+          });
+          continue;
+        }
+        const shouldBackoffSameModel = classified2.retryable && classified2.kind !== "timeout" && transientAttempt + 1 < maxAttemptsPerModel && (!hasMoreCandidates || !classified2.isHighDemand);
+        if (shouldBackoffSameModel) {
+          transientAttempt += 1;
+          const delayMs = computeExponentialBackoffMs({
+            attempt: transientAttempt,
+            baseDelayMs,
+            maxDelayMs: 6e3,
+            retryAfterMs: classified2.retryAfterMs,
+            rng
+          });
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/parceiros-sinergia",
+            phase: "retry_backoff",
+            level: "warn",
+            model: activeModel,
+            tier,
+            attempt: transientAttempt + 1,
+            maxAttempts: maxAttemptsPerModel,
+            delayMs,
+            statusCode: classified2.statusCode,
+            reason: classified2.safeReason,
+            silentConsole
+          });
+          if (delayMs > 0) {
+            await sleep(delayMs);
+          }
+          continue;
+        }
+        if ((classified2.retryable || classified2.statusCode === 404 || classified2.statusCode === 400 || isGemini4 && classified2.statusCode === 403) && hasMoreCandidates) {
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/parceiros-sinergia",
+            phase: "model_failover",
+            level: "warn",
+            model: activeModel,
+            tier,
+            statusCode: classified2.statusCode,
+            reason: classified2.safeReason,
+            detail: `failover_to=${candidateModels[idx + 1]}`,
+            silentConsole
+          });
+          break;
+        }
+        idx = candidateModels.length;
+        break;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+  }
+  if (isLiveExecution) {
+    const altResult = await tryAlternativeCloudProviders(totalAttempts);
+    if (altResult) return altResult;
+  }
+  if (allowLocalFallback) {
+    return buildLocalFallbackOutcome(lastClassified?.safeReason || "cloud_error_local_fallback", totalAttempts);
+  }
+  const classified = lastClassified || {
+    kind: "temporary",
+    isHighDemand: false,
+    retryable: true,
+    safeReason: "transient_unknown"
+  };
+  const statusCode = classified.kind === "timeout" ? 504 : classified.statusCode === 429 ? 429 : classified.statusCode === 401 || classified.statusCode === 403 ? 502 : classified.statusCode === 400 ? 400 : 502;
+  const isAuthError = classified.statusCode === 401 || classified.statusCode === 403 || classified.safeReason === "auth_api_error";
+  const errorMessage = isAuthError ? isEs ? "No fue posible autenticar en el servicio de IA. Verifica la clave configurada en el servidor." : "N\xE3o foi poss\xEDvel autenticar no servi\xE7o de IA. Verifique a chave configurada no servidor." : classified.isHighDemand || statusCode === 429 || statusCode === 504 ? isEs ? "El servicio de IA est\xE1 con alta demanda en este momento. Intenta nuevamente en unos segundos." : "O servi\xE7o de IA est\xE1 com alta demanda no momento. Tente novamente em alguns segundos." : isEs ? "No fue posible completar el an\xE1lisis de sinergia con IA en este momento." : "N\xE3o foi poss\xEDvel concluir a an\xE1lise de sinergia com IA no momento.";
+  logAiLifecycleEvent({
+    traceId,
+    route: "/api/ai/parceiros-sinergia",
+    phase: "request_failed",
+    level: "error",
+    model: candidateModels[candidateModels.length - 1],
+    latencyMs: Date.now() - startedAtMs,
+    statusCode: classified.statusCode ?? statusCode,
+    reason: classified.safeReason,
+    silentConsole
+  });
+  recordOutcome(
+    "error",
+    candidateModels[candidateModels.length - 1],
+    totalAttempts,
+    classified.statusCode ?? statusCode,
+    classified.safeReason
+  );
+  return {
+    ok: false,
+    statusCode,
+    code: classified.safeReason,
+    traceId,
+    error: errorMessage
+  };
+}
+
+// server/faqLegalService.ts
+import { GoogleGenAI as GoogleGenAI4, ThinkingLevel as ThinkingLevel4, Type as Type3 } from "@google/genai";
+var LOCAL_FAQ_ENGINE_MODEL = "motor-local-gratuito";
+function sanitizeFaqLegalInput(body) {
+  const locale = body.locale === "es-CL" ? "es-CL" : "pt-BR";
+  const rawQuestion = typeof body.question === "string" ? body.question.trim().replace(/\s+/g, " ") : "";
+  if (rawQuestion.length < 4) {
+    return {
+      ok: false,
+      error: locale === "es-CL" ? "Escribe una pregunta de al menos 4 caracteres para consultar la Base Legal." : "Digite uma d\xFAvida com pelo menos 4 caracteres para consultar a Base Legal."
+    };
+  }
+  const question = rawQuestion.slice(0, 420);
+  const rawSources = Array.isArray(body.legalSources) ? body.legalSources : [];
+  const seenSourceIds = /* @__PURE__ */ new Set();
+  const legalSources = [];
+  for (const item of rawSources.slice(0, 32)) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 128) : "";
+    const titulo = typeof rec.titulo === "string" ? rec.titulo.trim().slice(0, 260) : "";
+    if (!id || !titulo || seenSourceIds.has(id)) continue;
+    seenSourceIds.add(id);
+    const statusVigencia = typeof rec.statusVigencia === "string" ? rec.statusVigencia.trim().slice(0, 40) : "Vigente";
+    if (statusVigencia === "Revogada") continue;
+    const resumoRaw = typeof rec.explicacaoCliente === "string" && rec.explicacaoCliente.trim() || typeof rec.resumoPortugues === "string" && rec.resumoPortugues.trim() || typeof rec.resumo === "string" && rec.resumo.trim() || "";
+    legalSources.push({
+      id,
+      titulo,
+      tipo: typeof rec.tipo === "string" ? rec.tipo.trim().slice(0, 60) : "Norma",
+      pais: typeof rec.pais === "string" ? rec.pais.trim().slice(0, 40) : "Chile",
+      numeroAno: typeof rec.numeroAno === "string" ? rec.numeroAno.trim().slice(0, 100) : "",
+      orgaoEmissor: typeof rec.orgaoEmissor === "string" ? rec.orgaoEmissor.trim().slice(0, 160) : "SERMIG",
+      artigos: typeof rec.artigos === "string" ? rec.artigos.trim().slice(0, 260) : void 0,
+      resumo: resumoRaw.slice(0, 900),
+      versao: typeof rec.versao === "string" ? rec.versao.trim().slice(0, 40) : void 0,
+      statusVigencia,
+      ultimaVerificacao: typeof rec.ultimaVerificacao === "string" ? rec.ultimaVerificacao.trim().slice(0, 40) : void 0,
+      linkOficial: typeof rec.linkOficial === "string" ? rec.linkOficial.trim().slice(0, 400) : void 0
+    });
+  }
+  const rawVisas = Array.isArray(body.visaCategories) ? body.visaCategories : [];
+  const seenVisaCodes = /* @__PURE__ */ new Set();
+  const visaCategories = [];
+  for (const item of rawVisas.slice(0, 24)) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item;
+    if (rec.ativo === false) continue;
+    const codigo = typeof rec.codigo === "string" ? rec.codigo.trim().slice(0, 24) : "";
+    const nomePortugues = typeof rec.nomePortugues === "string" ? rec.nomePortugues.trim().slice(0, 180) : "";
+    if (!codigo || !nomePortugues || seenVisaCodes.has(codigo)) continue;
+    seenVisaCodes.add(codigo);
+    visaCategories.push({
+      codigo,
+      nomePortugues,
+      nomeEspanhol: typeof rec.nomeEspanhol === "string" ? rec.nomeEspanhol.trim().slice(0, 180) : nomePortugues,
+      permiteDentroChile: typeof rec.permiteDentroChile === "string" ? rec.permiteDentroChile.trim().slice(0, 30) : "Condicional",
+      vigenciaMeses: typeof rec.vigenciaMeses === "number" && Number.isFinite(rec.vigenciaMeses) ? rec.vigenciaMeses : 24,
+      levaDefinitiva: Boolean(rec.levaDefinitiva),
+      permiteTrabalhar: Boolean(rec.permiteTrabalhar),
+      exigeRenda: Boolean(rec.exigeRenda),
+      ultimaVerificacao: typeof rec.ultimaVerificacao === "string" ? rec.ultimaVerificacao.trim().slice(0, 40) : void 0
+    });
+  }
+  if (legalSources.length === 0 && visaCategories.length === 0) {
+    return {
+      ok: false,
+      error: locale === "es-CL" ? "La Base Legal interna a\xFAn no est\xE1 cargada para responder consultas." : "A Base Legal interna ainda n\xE3o est\xE1 carregada para responder d\xFAvidas."
+    };
+  }
+  const ultimaRevisaoNormativa = typeof body.ultimaRevisaoNormativa === "string" ? body.ultimaRevisaoNormativa.trim().slice(0, 40) : void 0;
+  return {
+    ok: true,
+    input: {
+      question,
+      locale,
+      legalSources,
+      visaCategories,
+      ultimaRevisaoNormativa
+    }
+  };
+}
+function buildFaqLegalSchema() {
+  return {
+    type: Type3.OBJECT,
+    properties: {
+      resposta: { type: Type3.STRING },
+      cobertura: { type: Type3.STRING },
+      citedSourceIds: {
+        type: Type3.ARRAY,
+        items: { type: Type3.STRING }
+      },
+      citedVisaCodes: {
+        type: Type3.ARRAY,
+        items: { type: Type3.STRING }
+      },
+      alertaImportante: { type: Type3.STRING },
+      proximoPassoSugerido: { type: Type3.STRING }
+    },
+    required: ["resposta", "cobertura", "citedSourceIds", "citedVisaCodes", "proximoPassoSugerido"]
+  };
+}
+function normalizeCoverage(raw) {
+  if (typeof raw === "string") {
+    const clean = raw.trim().toLowerCase();
+    if (clean === "coberto" || clean === "covered") return "coberto";
+    if (clean === "parcial" || clean === "partial") return "parcial";
+    if (clean === "fora_da_base" || clean.includes("fora") || clean.includes("fuera")) return "fora_da_base";
+  }
+  return "parcial";
+}
+function normalizeNextStep(raw) {
+  if (typeof raw === "string") {
+    const clean = raw.trim().toLowerCase();
+    if (clean === "diagnostico") return "diagnostico";
+    if (clean === "atendimento") return "atendimento";
+    if (clean === "leitura") return "leitura";
+  }
+  return "diagnostico";
+}
+function resolveLatestLegalBaseDate(sources, visas, fallbackDate) {
+  const candidates = [];
+  if (fallbackDate && /^\d{4}-\d{2}-\d{2}/.test(fallbackDate)) {
+    candidates.push(fallbackDate.slice(0, 10));
+  }
+  for (const src of sources) {
+    if (src.ultimaVerificacao && /^\d{4}-\d{2}-\d{2}/.test(src.ultimaVerificacao)) {
+      candidates.push(src.ultimaVerificacao.slice(0, 10));
+    }
+  }
+  for (const visa of visas) {
+    if (visa.ultimaVerificacao && /^\d{4}-\d{2}-\d{2}/.test(visa.ultimaVerificacao)) {
+      candidates.push(visa.ultimaVerificacao.slice(0, 10));
+    }
+  }
+  if (candidates.length === 0) {
+    return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  }
+  candidates.sort((a, b) => b.localeCompare(a));
+  return candidates[0];
+}
+function normalizeMatchKey(value) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function unwrapFaqEnvelope(raw) {
+  if (typeof raw.resposta === "string") return raw;
+  for (const key of ["data", "resultado", "faq", "result"]) {
+    const nested = raw[key];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      return nested;
+    }
+  }
+  return raw;
+}
+function validateAndGroundFaqResponse(rawParsed, input) {
+  const parsed = unwrapFaqEnvelope(rawParsed);
+  const resposta = typeof parsed.resposta === "string" ? parsed.resposta.trim().slice(0, 1800) : "";
+  if (!resposta) {
+    return null;
+  }
+  const sourceMap = new Map(input.legalSources.map((s) => [s.id, s]));
+  const sourceByLowerId = new Map(input.legalSources.map((s) => [s.id.toLowerCase(), s]));
+  const sourceByNumeroOrTitle = /* @__PURE__ */ new Map();
+  for (const s of input.legalSources) {
+    if (s.numeroAno) {
+      sourceByNumeroOrTitle.set(normalizeMatchKey(s.numeroAno), s);
+    }
+    sourceByNumeroOrTitle.set(normalizeMatchKey(s.titulo), s);
+  }
+  const visaMap = new Map(input.visaCategories.map((v) => [v.codigo, v]));
+  const visaByLowerCode = new Map(input.visaCategories.map((v) => [v.codigo.toLowerCase(), v]));
+  const visaByName = /* @__PURE__ */ new Map();
+  for (const v of input.visaCategories) {
+    visaByName.set(normalizeMatchKey(v.nomePortugues), v);
+    if (v.nomeEspanhol) {
+      visaByName.set(normalizeMatchKey(v.nomeEspanhol), v);
+    }
+  }
+  const rawCitedIds = Array.isArray(parsed.citedSourceIds) ? parsed.citedSourceIds : Array.isArray(parsed.cited_source_ids) ? parsed.cited_source_ids : [];
+  const seenIds = /* @__PURE__ */ new Set();
+  const normasCitadas = [];
+  for (const rawId of rawCitedIds) {
+    if (typeof rawId !== "string") continue;
+    const cleanId = rawId.trim();
+    if (!cleanId) continue;
+    const src = sourceMap.get(cleanId) ?? sourceByLowerId.get(cleanId.toLowerCase()) ?? sourceByNumeroOrTitle.get(normalizeMatchKey(cleanId));
+    if (!src || seenIds.has(src.id)) continue;
+    seenIds.add(src.id);
+    normasCitadas.push({
+      id: src.id,
+      titulo: src.titulo,
+      numeroAno: src.numeroAno || src.tipo,
+      orgaoEmissor: src.orgaoEmissor,
+      ultimaVerificacao: src.ultimaVerificacao || input.ultimaRevisaoNormativa || "Vigente",
+      statusVigencia: src.statusVigencia,
+      linkOficial: src.linkOficial
+    });
+    if (normasCitadas.length >= 4) break;
+  }
+  const rawVisaCodes = Array.isArray(parsed.citedVisaCodes) ? parsed.citedVisaCodes : Array.isArray(parsed.cited_visa_codes) ? parsed.cited_visa_codes : [];
+  const seenVisaCodes = /* @__PURE__ */ new Set();
+  const subcategoriasRelacionadas = [];
+  for (const rawCode of rawVisaCodes) {
+    if (typeof rawCode !== "string") continue;
+    const cleanCode = rawCode.trim();
+    if (!cleanCode) continue;
+    const visa = visaMap.get(cleanCode) ?? visaByLowerCode.get(cleanCode.toLowerCase()) ?? visaByName.get(normalizeMatchKey(cleanCode));
+    if (!visa || seenVisaCodes.has(visa.codigo)) continue;
+    seenVisaCodes.add(visa.codigo);
+    const label = input.locale === "es-CL" ? visa.nomeEspanhol : visa.nomePortugues;
+    subcategoriasRelacionadas.push(`${visa.codigo} \u2014 ${label}`);
+    if (subcategoriasRelacionadas.length >= 4) break;
+  }
+  let cobertura = normalizeCoverage(parsed.cobertura);
+  if (cobertura === "coberto" && normasCitadas.length === 0 && subcategoriasRelacionadas.length === 0) {
+    cobertura = "parcial";
+  }
+  const rawAlert = parsed.alertaImportante ?? parsed.alerta_importante;
+  const alertaImportante = typeof rawAlert === "string" && rawAlert.trim() ? rawAlert.trim().slice(0, 320) : void 0;
+  return {
+    resposta,
+    cobertura,
+    normasCitadas,
+    subcategoriasRelacionadas,
+    alertaImportante,
+    proximoPassoSugerido: normalizeNextStep(
+      parsed.proximoPassoSugerido ?? parsed.proximo_passo_sugerido
+    ),
+    dataBaseLegal: resolveLatestLegalBaseDate(
+      input.legalSources,
+      input.visaCategories,
+      input.ultimaRevisaoNormativa
+    )
+  };
+}
+var FAQ_STOPWORDS = /* @__PURE__ */ new Set([
+  "a",
+  "o",
+  "os",
+  "as",
+  "um",
+  "uma",
+  "uns",
+  "umas",
+  "de",
+  "da",
+  "do",
+  "das",
+  "dos",
+  "em",
+  "no",
+  "na",
+  "nos",
+  "nas",
+  "para",
+  "pra",
+  "por",
+  "com",
+  "sem",
+  "que",
+  "qual",
+  "quais",
+  "como",
+  "quando",
+  "onde",
+  "posso",
+  "pode",
+  "podem",
+  "preciso",
+  "precisa",
+  "precisam",
+  "meu",
+  "minha",
+  "meus",
+  "minhas",
+  "seu",
+  "sua",
+  "seus",
+  "suas",
+  "eu",
+  "voce",
+  "nos",
+  "eles",
+  "elas",
+  "esta",
+  "estar",
+  "estou",
+  "estando",
+  "ja",
+  "se",
+  "ou",
+  "e",
+  "ao",
+  "aos",
+  "ter",
+  "tenho",
+  "tem",
+  "fazer",
+  "pedir",
+  "solicitar",
+  "el",
+  "la",
+  "los",
+  "las",
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "del",
+  "al",
+  "en",
+  "con",
+  "sin",
+  "por",
+  "para",
+  "que",
+  "cual",
+  "cuales",
+  "como",
+  "cuando",
+  "donde",
+  "puedo",
+  "puede",
+  "pueden",
+  "necesito",
+  "necesita",
+  "mi",
+  "mis",
+  "tu",
+  "tus",
+  "yo",
+  "soy",
+  "estoy",
+  "esta",
+  "estan",
+  "ya",
+  "si",
+  "o",
+  "y",
+  "tener",
+  "hacer",
+  "visto",
+  "visa",
+  "chile",
+  "brasileiro",
+  "brasileiros",
+  "brasileno",
+  "brasilenos",
+  "brasil"
+]);
+var FAQ_DOMAIN_TOPICS = [
+  {
+    id: "mercosul",
+    triggers: ["mercosul", "mercosur", "acordo", "acuerdo", "177"],
+    boostTerms: ["mercosul", "mercosur", "177", "acordo", "acuerdo", "residencia"]
+  },
+  {
+    id: "turista_dentro_chile",
+    triggers: ["turista", "dentro", "fronteira", "frontera", "transitoria", "permanencia", "entrar", "consulado", "fora", "fuera"],
+    boostTerms: ["fora", "fuera", "dentro", "transitoria", "turista", "21325", "21 325", "177", "consulado", "plataforma"]
+  },
+  {
+    id: "definitiva_prazo",
+    triggers: ["definitiva", "permanente", "24", "meses", "tempo", "dura", "duracao", "duracion", "prazo", "plazo", "renovacao", "prorroga", "vigencia", "cuanto", "quanto"],
+    boostTerms: ["definitiva", "permanente", "temporal", "24", "prorroga", "renovacao", "vigencia", "21325", "21 325"]
+  },
+  {
+    id: "apostila_docs",
+    triggers: ["apostila", "apostilla", "haia", "haya", "antecedentes", "policia", "federal", "certidao", "certificado", "traducao", "traduccion", "juramentada", "documento", "documentos", "60", "passaporte", "pasaporte"],
+    boostTerms: ["apostila", "apostilla", "haia", "haya", "antecedentes", "certidao", "traducao", "documento", "cnj", "policia"]
+  },
+  {
+    id: "trabalho_nomade",
+    triggers: ["trabalho", "trabalhar", "trabajar", "trabajo", "emprego", "empleo", "contrato", "autonomo", "freelancer", "nomade", "nomada", "digital", "remoto", "empresa", "empreender", "emprender", "spa", "investidor", "inversionista"],
+    boostTerms: ["trabalho", "trabajo", "laboral", "remunerada", "atividade", "licita", "autonomo", "empreender", "inversion", "mercosul"]
+  },
+  {
+    id: "familia",
+    triggers: ["familia", "conjuge", "conyuge", "esposa", "marido", "casamento", "matrimonio", "filho", "filhos", "hijo", "hijos", "menor", "menores", "reunificacao", "reunificacion", "dependente", "dependiente", "uniao", "estavel"],
+    boostTerms: ["familia", "reunificacao", "reunificacion", "vinculo", "dependente", "conjuge", "filho"]
+  },
+  {
+    id: "estudo",
+    triggers: ["estudo", "estudar", "estudios", "estudiar", "estudante", "estudiante", "universidade", "universidad", "faculdade", "pos", "postgrado", "mestrado", "doutorado", "graduacao"],
+    boostTerms: ["estudante", "estudiante", "estudo", "estudios", "educacao", "academico"]
+  },
+  {
+    id: "renda_aposentado",
+    triggers: ["renda", "rentista", "aposentado", "aposentadoria", "jubilado", "jubilacion", "passiva", "pasiva", "financeiro", "salario", "comprovar"],
+    boostTerms: ["renda", "rentista", "aposentado", "jubilado", "subsistencia", "financeira"]
+  },
+  {
+    id: "rut_pos_chegada",
+    triggers: ["rut", "run", "cedula", "carnet", "estampado", "pdi", "registro", "civil", "sermig", "clave", "unica", "multa", "irregular"],
+    boostTerms: ["rut", "cedula", "estampado", "pdi", "registro", "civil", "sermig", "multa", "sancion"]
+  }
+];
+function tokenizeFaqText(raw) {
+  return normalizeMatchKey(raw).split(/\s+/).filter((token) => token.length >= 2 && !FAQ_STOPWORDS.has(token));
+}
+function tokenMatches(needle, haystack) {
+  const words = haystack.split(" ");
+  const needleWords = needle.split(" ");
+  if (needleWords.length > 1) {
+    return ` ${haystack} `.includes(` ${needle} `);
+  }
+  if (needle.length <= 4) {
+    return words.includes(needle);
+  }
+  const stem = needle.length >= 6 ? needle.slice(0, needle.length - 1) : needle;
+  return words.some((w) => w === needle || w.startsWith(needle) || stem.length >= 5 && w.startsWith(stem));
+}
+function buildLocalFaqLegalAnswer(input) {
+  const isEs = input.locale === "es-CL";
+  const normalizedQ = normalizeMatchKey(input.question);
+  const qTokens = tokenizeFaqText(input.question);
+  const activeTopics = /* @__PURE__ */ new Set();
+  const expandedTerms = new Set(qTokens);
+  for (const topic of FAQ_DOMAIN_TOPICS) {
+    if (topic.triggers.some((trig) => tokenMatches(trig, normalizedQ))) {
+      activeTopics.add(topic.id);
+      for (const b of topic.boostTerms) {
+        expandedTerms.add(b);
+      }
+    }
+  }
+  const scoredSources = input.legalSources.map((src) => {
+    const titleNorm = normalizeMatchKey(`${src.titulo} ${src.numeroAno} ${src.artigos || ""}`);
+    const bodyNorm = normalizeMatchKey(`${src.resumo} ${src.orgaoEmissor} ${src.tipo} ${src.pais}`);
+    const fullNorm = `${titleNorm} ${bodyNorm}`;
+    let score = 0;
+    for (const tok of qTokens) {
+      if (tokenMatches(tok, titleNorm)) score += 6;
+      else if (tokenMatches(tok, bodyNorm)) score += 3;
+    }
+    for (const term of expandedTerms) {
+      if (qTokens.includes(term)) continue;
+      if (tokenMatches(term, titleNorm)) score += 3;
+      else if (tokenMatches(term, bodyNorm)) score += 1.5;
+    }
+    if (activeTopics.has("mercosul") && /mercosul|mercosur|177/.test(fullNorm)) score += 8;
+    if (activeTopics.has("turista_dentro_chile") && /fora do chile|fuera de chile|21 325|21325|177|transitoria/.test(fullNorm)) score += 6;
+    if (activeTopics.has("apostila_docs") && /apostil|haia|haya|antecedente|traduc|cnj/.test(fullNorm)) score += 8;
+    if (activeTopics.has("definitiva_prazo") && /definitiv|permanen|24|prorroga|temporal/.test(fullNorm)) score += 6;
+    if (activeTopics.has("rut_pos_chegada") && /rut|cedula|pdi|estampado|registro civil|sermig/.test(fullNorm)) score += 6;
+    return { src, score };
+  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+  const scoredVisas = input.visaCategories.map((visa) => {
+    const nameNorm = normalizeMatchKey(`${visa.codigo} ${visa.nomePortugues} ${visa.nomeEspanhol}`);
+    let score = 0;
+    for (const tok of qTokens) {
+      if (tokenMatches(tok, nameNorm)) score += 7;
+    }
+    for (const term of expandedTerms) {
+      if (qTokens.includes(term)) continue;
+      if (tokenMatches(term, nameNorm)) score += 2.5;
+    }
+    if (activeTopics.has("mercosul") && /mercosul|mercosur/.test(nameNorm)) score += 10;
+    if (activeTopics.has("trabalho_nomade") && visa.permiteTrabalhar) score += 3;
+    if (activeTopics.has("trabalho_nomade") && /trabalh|laboral|nomad|autonom|atividades|actividades|empreend|invest/.test(nameNorm)) score += 7;
+    if (activeTopics.has("estudo") && /estud/.test(nameNorm)) score += 10;
+    if (activeTopics.has("familia") && /famil|reunif|vincul/.test(nameNorm)) score += 10;
+    if (activeTopics.has("renda_aposentado") && (visa.exigeRenda || /aposent|jubil|rentist|renda/.test(nameNorm))) score += 8;
+    if (activeTopics.has("definitiva_prazo") && visa.levaDefinitiva) score += 2;
+    if (activeTopics.has("turista_dentro_chile") && visa.permiteDentroChile) score += 2;
+    return { visa, score };
+  }).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score);
+  const topSources = scoredSources.slice(0, 3).map((e) => e.src);
+  const topVisas = scoredVisas.slice(0, 3).map((e) => e.visa);
+  const bestScore = Math.max(scoredSources[0]?.score ?? 0, scoredVisas[0]?.score ?? 0);
+  const normasCitadas = topSources.map((src) => ({
+    id: src.id,
+    titulo: src.titulo,
+    numeroAno: src.numeroAno || src.tipo,
+    orgaoEmissor: src.orgaoEmissor,
+    ultimaVerificacao: src.ultimaVerificacao || input.ultimaRevisaoNormativa || "Vigente",
+    statusVigencia: src.statusVigencia,
+    linkOficial: src.linkOficial
+  }));
+  const subcategoriasRelacionadas = topVisas.map((visa) => {
+    const label = isEs ? visa.nomeEspanhol : visa.nomePortugues;
+    return `${visa.codigo} \u2014 ${label}`;
+  });
+  const dataBaseLegal = resolveLatestLegalBaseDate(
+    input.legalSources,
+    input.visaCategories,
+    input.ultimaRevisaoNormativa
+  );
+  if (topSources.length === 0 && topVisas.length === 0) {
+    return {
+      resposta: isEs ? "Este tema espec\xEDfico no figura de manera directa en las normas resumidas de nuestra Base Legal interna actual. Para evitar interpretaciones imprecisas, te recomendamos realizar el Diagn\xF3stico Gratuito o validar tu situaci\xF3n directamente con nuestro equipo consultor." : "Este tema espec\xEDfico n\xE3o consta de forma direta nas normas resumidas da nossa Base Legal interna atual. Para evitar interpreta\xE7\xF5es imprecisas, recomendamos realizar o Diagn\xF3stico Gratuito ou validar sua situa\xE7\xE3o diretamente com nossa equipe consultora.",
+      cobertura: "fora_da_base",
+      normasCitadas: [],
+      subcategoriasRelacionadas: [],
+      alertaImportante: isEs ? "Las reglas del SERMIG pueden variar seg\xFAn historial migratorio, plazos vigentes y subcategor\xEDa aplicable." : "As exig\xEAncias do SERMIG podem variar conforme hist\xF3rico migrat\xF3rio, prazos vigentes e subcategoria aplic\xE1vel.",
+      proximoPassoSugerido: "atendimento",
+      dataBaseLegal
+    };
+  }
+  const sentences = [];
+  const primarySrc = topSources[0];
+  if (primarySrc) {
+    const refLabel = primarySrc.numeroAno ? `${primarySrc.titulo} (${primarySrc.numeroAno})` : primarySrc.titulo;
+    const cleanResumo = primarySrc.resumo.trim().replace(/\s+/g, " ");
+    if (cleanResumo) {
+      const normalizedResumo = /[.!?]$/.test(cleanResumo) ? cleanResumo : `${cleanResumo}.`;
+      sentences.push(
+        isEs ? `Seg\xFAn nuestra Base Legal interna (${refLabel}): ${normalizedResumo}` : `Conforme nossa Base Legal interna (${refLabel}): ${normalizedResumo}`
+      );
+    } else {
+      sentences.push(
+        isEs ? `La referencia aplicable en nuestra Base Legal es ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.` : `A refer\xEAncia aplic\xE1vel em nossa Base Legal \xE9 ${refLabel}, emitida por ${primarySrc.orgaoEmissor}.`
+      );
+    }
+  }
+  if (topSources.length > 1 && scoredSources[1].score >= 6) {
+    const secondSrc = topSources[1];
+    const secondResumo = secondSrc.resumo.trim().replace(/\s+/g, " ");
+    if (secondResumo) {
+      const ref2 = secondSrc.numeroAno ? `${secondSrc.titulo} (${secondSrc.numeroAno})` : secondSrc.titulo;
+      const truncated = secondResumo.length > 220 ? `${secondResumo.slice(0, 217).trim()}...` : secondResumo;
+      sentences.push(
+        isEs ? `De forma complementaria, ${ref2} se\xF1ala: ${truncated}` : `De forma complementar, ${ref2} estabelece: ${truncated}`
+      );
+    }
+  }
+  const primaryVisa = topVisas[0];
+  if (primaryVisa) {
+    const visaName = isEs ? primaryVisa.nomeEspanhol : primaryVisa.nomePortugues;
+    const insideNorm = normalizeMatchKey(primaryVisa.permiteDentroChile);
+    const allowsInsideText = insideNorm === "nao" || insideNorm === "no" ? isEs ? "requiere solicitud inicial fuera de Chile (plataforma SERMIG)" : "exige protocolo inicial fora do Chile (plataforma SERMIG)" : insideNorm === "sim" || insideNorm === "si" ? isEs ? "admite solicitud dentro de Chile seg\xFAn requisitos vigentes" : "admite pedido dentro do Chile conforme requisitos vigentes" : isEs ? "depende de excepciones o condiciones espec\xEDficas para tramitar dentro de Chile" : "depende de exce\xE7\xF5es ou condi\xE7\xF5es espec\xEDficas para protocolo dentro do Chile";
+    const workText = primaryVisa.permiteTrabalhar ? isEs ? "permite realizar actividades remuneradas" : "permite exercer atividade remunerada" : isEs ? "no habilita trabajo remunerado por defecto" : "n\xE3o habilita trabalho remunerado por padr\xE3o";
+    const definitivaText = primaryVisa.levaDefinitiva ? isEs ? "habilita postular a Residencia Definitiva cumpliendo el plazo legal" : "permite evoluir para Resid\xEAncia Definitiva cumprido o prazo legal" : isEs ? "no conduce directamente a Residencia Definitiva" : "n\xE3o conduz diretamente \xE0 Resid\xEAncia Definitiva";
+    const incomeText = primaryVisa.exigeRenda ? isEs ? " y exige acreditaci\xF3n de ingresos o sustento econ\xF3mico" : " e exige comprova\xE7\xE3o de renda ou sustento econ\xF4mico" : "";
+    sentences.push(
+      isEs ? `En la subcategor\xEDa ${visaName} (${primaryVisa.codigo}): vigencia referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} y ${definitivaText}${incomeText}.` : `Na subcategoria ${visaName} (${primaryVisa.codigo}): vig\xEAncia referencial de ${primaryVisa.vigenciaMeses} meses, ${allowsInsideText}, ${workText} e ${definitivaText}${incomeText}.`
+    );
+  }
+  let alertaImportante;
+  if (activeTopics.has("turista_dentro_chile") && primaryVisa && /^n[aã]o|^no/i.test(primaryVisa.permiteDentroChile)) {
+    alertaImportante = isEs ? "Atenci\xF3n: ingresar como turista sin validar la regla de solicitud fuera de Chile puede obligarte a salir del pa\xEDs para iniciar el tr\xE1mite. Confirma tu ruta antes de viajar." : "Aten\xE7\xE3o: entrar como turista sem validar a regra de pedido fora do Chile pode exigir sa\xEDda do pa\xEDs para protocolar a resid\xEAncia. Confirme sua rota antes de viajar.";
+  } else if (activeTopics.has("apostila_docs")) {
+    alertaImportante = isEs ? "Recuerda verificar la vigencia de los antecedentes (frecuentemente 60 d\xEDas corridos desde la emisi\xF3n) antes de apostillar o protocolar en el SERMIG." : "Lembre-se de respeitar a janela de validade dos antecedentes criminais (em regra 60 dias da emiss\xE3o) antes de apostilar e protocolar no SERMIG.";
+  } else {
+    alertaImportante = isEs ? "Orientaci\xF3n generada sobre nuestra Base Legal interna verificada (SERMIG/BCN). La aprobaci\xF3n final depende siempre del an\xE1lisis oficial del SERMIG." : "Orienta\xE7\xE3o gerada sobre a nossa Base Legal interna verificada (SERMIG/BCN). A aprova\xE7\xE3o final depende sempre da an\xE1lise oficial do SERMIG.";
+  }
+  const cobertura = bestScore >= 7 ? "coberto" : "parcial";
+  const proximoPassoSugerido = activeTopics.has("rut_pos_chegada") && /multa|irregular/.test(normalizedQ) ? "atendimento" : cobertura === "coberto" ? "diagnostico" : "atendimento";
+  return {
+    resposta: sentences.join("\n\n"),
+    cobertura,
+    normasCitadas,
+    subcategoriasRelacionadas,
+    alertaImportante,
+    proximoPassoSugerido,
+    dataBaseLegal
+  };
+}
+async function answerFaqFromLegalBase(options) {
+  const { input } = options;
+  const isEs = input.locale === "es-CL";
+  const isLiveExecution = !options.generateFn;
+  const allowLocalFallback = options.allowLocalFallback ?? isLiveExecution;
+  const shouldRecordTelemetry = options.recordTelemetry ?? isLiveExecution;
+  const silentConsole = !isLiveExecution;
+  const traceId = createAiTraceId();
+  const startedAtMs = Date.now();
+  const sleep = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const rng = options.rngFn ?? Math.random;
+  const maxAttemptsPerModel = Math.max(1, Math.min(4, options.maxAttemptsPerModel ?? 2));
+  const baseDelayMs = options.baseDelayMs ?? (isLiveExecution ? 600 : 0);
+  const model = resolveGeminiModelFromEnv(
+    options.model ?? process.env.GEMINI_MODEL_PRIMARY,
+    DEFAULT_GEMINI_PRIMARY_MODEL
+  );
+  const timeoutMs = Math.max(2e3, Math.min(5e4, options.timeoutMs ?? 3e4));
+  const fallbackModel = resolveGeminiModelFromEnv(
+    options.fallbackModel ?? process.env.GEMINI_MODEL_FALLBACK,
+    DEFAULT_GEMINI_FALLBACK_MODEL
+  );
+  logAiLifecycleEvent({
+    traceId,
+    route: "/api/ai/faq",
+    phase: "request_start",
+    level: "info",
+    model,
+    detail: `backup=${fallbackModel} timeoutMs=${timeoutMs} maxAttemptsPerModel=${maxAttemptsPerModel}`,
+    silentConsole
+  });
+  const recordOutcome = (outcome, usedModel, attempts, statusCode2, reason) => {
+    if (!shouldRecordTelemetry) return;
+    recordAiCallOutcome({
+      route: "/api/ai/faq",
+      traceId,
+      outcome,
+      model: usedModel,
+      latencyMs: Date.now() - startedAtMs,
+      attempts,
+      statusCode: statusCode2,
+      reason
+    });
+  };
+  const languageDirective = isEs ? "Responde EXCLUSIVAMENTE en espa\xF1ol de Chile (es-CL), de forma clara, ejecutiva y directa." : "Responda EXCLUSIVAMENTE em portugu\xEAs do Brasil (pt-BR), em linguagem clara, executiva e direta.";
+  const systemInstruction = [
+    "Voc\xEA \xE9 o Assistente Jur\xEDdico-Informativo da D&M Integra Chile respons\xE1vel pelo FAQ Inteligente da p\xE1gina inicial.",
+    languageDirective,
+    "MODO ESTRITO \u2014 BASE LEGAL INTERNA EXCLUSIVA:",
+    '1. Responda APENAS utilizando as normas em "legalSources" e subcategorias em "visaCategories" enviadas no JSON de entrada. \xC9 PROIBIDO usar conhecimento externo, suposi\xE7\xF5es ou citar leis/valores que n\xE3o constem no JSON recebido.',
+    '2. Cite no array "citedSourceIds" somente os IDs exatos presentes em "legalSources" usados na resposta.',
+    '3. Cite no array "citedVisaCodes" somente os c\xF3digos exatos presentes em "visaCategories" relevantes \xE0 pergunta.',
+    '4. Defina "cobertura" como:',
+    '   - "coberto": a d\xFAvida \xE9 respondida diretamente pelas normas/subcategorias internas fornecidas.',
+    '   - "parcial": h\xE1 base geral nas normas internas, mas depende de an\xE1lise individual do caso.',
+    '   - "fora_da_base": o tema perguntado n\xE3o est\xE1 coberto nas normas internas fornecidas (explique com transpar\xEAncia que o tema n\xE3o consta na Base Legal interna atual e recomende valida\xE7\xE3o com a equipe ou Diagn\xF3stico).',
+    '5. Defina "proximoPassoSugerido" como "diagnostico", "atendimento" ou "leitura".',
+    "6. Seja objetivo (entre 2 e 5 frases na resposta) e nunca garanta aprova\xE7\xE3o de visto pelo SERMIG."
+  ].join("\n");
+  const contents = JSON.stringify({
+    question: input.question,
+    ultimaRevisaoNormativa: input.ultimaRevisaoNormativa || "",
+    legalSources: input.legalSources,
+    visaCategories: input.visaCategories
+  });
+  const buildLocalFallbackOutcome = (reason, attemptsSoFar) => {
+    const localData = buildLocalFaqLegalAnswer(input);
+    logAiLifecycleEvent({
+      traceId,
+      route: "/api/ai/faq",
+      phase: "fallback_rules",
+      level: "info",
+      model: LOCAL_FAQ_ENGINE_MODEL,
+      tier: "regras",
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 200,
+      reason,
+      silentConsole
+    });
+    recordOutcome("fallback_rules", LOCAL_FAQ_ENGINE_MODEL, attemptsSoFar, 200, reason);
+    return {
+      ok: true,
+      traceId,
+      usedFallbackModel: true,
+      localFallback: true,
+      data: {
+        ...localData,
+        modeloUsado: LOCAL_FAQ_ENGINE_MODEL,
+        respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
+        traceId
+      }
+    };
+  };
+  const tryAlternativeCloudProviders = async (attemptsSoFar) => {
+    if (!isLiveExecution) return null;
+    const altProviders = resolveAlternativeAiProvidersFromEnv();
+    for (const provider of altProviders) {
+      const altStart = Date.now();
+      const altResp = await callOpenAiCompatibleProvider({
+        provider,
+        systemInstruction,
+        responseSchema: buildFaqLegalSchema(),
+        contents,
+        validateJson: (parsed) => validateAndGroundFaqResponse(parsed, input),
+        timeoutMs: Math.min(timeoutMs, 18e3)
+      });
+      if (altResp.ok) {
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/faq",
+          phase: "attempt_success",
+          level: "info",
+          model: provider.model,
+          tier: "reserva",
+          latencyMs: Date.now() - altStart,
+          reason: `alt_${provider.id}_ok`,
+          silentConsole
+        });
+        recordOutcome("alt_provider_success", provider.model, attemptsSoFar + 1, 200, `alt_${provider.id}_ok`);
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: true,
+          localFallback: false,
+          data: {
+            ...altResp.data,
+            modeloUsado: provider.model,
+            respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
+            traceId
+          }
+        };
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/faq",
+        phase: "attempt_error",
+        level: "warn",
+        model: provider.model,
+        tier: "reserva",
+        latencyMs: Date.now() - altStart,
+        reason: altResp.reason,
+        silentConsole
+      });
+    }
+    return null;
+  };
+  let generateFn = options.generateFn;
+  if (!generateFn) {
+    const apiKey = normalizeGeminiApiKey(options.apiKey ?? resolveGeminiApiKeyFromEnv());
+    if (!apiKey) {
+      const altResult = await tryAlternativeCloudProviders(0);
+      if (altResult) return altResult;
+      if (allowLocalFallback) {
+        return buildLocalFallbackOutcome("missing_api_key_local_rules", 0);
+      }
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/faq",
+        phase: "request_failed",
+        level: "warn",
+        model,
+        statusCode: 503,
+        reason: "missing_api_key",
+        silentConsole
+      });
+      recordOutcome("error", model, 0, 503, "missing_api_key");
+      return {
+        ok: false,
+        statusCode: 503,
+        code: "missing_api_key",
+        traceId,
+        error: isEs ? "El asistente de Base Legal a\xFAn no tiene clave configurada en el servidor." : "O assistente da Base Legal ainda n\xE3o possui chave configurada no servidor."
+      };
+    }
+    const ai = new GoogleGenAI4({
+      apiKey,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
+    });
+    generateFn = (args) => ai.models.generateContent({
+      model: args.model,
+      contents: args.contents,
+      config: args.config
+    });
+  }
+  const candidateModels = fallbackModel && fallbackModel !== model ? [model, fallbackModel] : [model];
+  const invokeModelOnce = async (activeModel, attemptTimeoutMs, includeThinkingConfig) => {
+    const controller = new AbortController();
+    let timer;
+    let settled = false;
+    try {
+      const timeoutPromise = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`Timeout after ${attemptTimeoutMs}ms`));
+        }, attemptTimeoutMs);
+      });
+      const callPromise = generateFn({
+        model: activeModel,
+        contents,
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: buildFaqLegalSchema(),
+          ...includeThinkingConfig ? { thinkingConfig: { thinkingLevel: ThinkingLevel4.LOW } } : {},
+          abortSignal: controller.signal
+        }
+      });
+      callPromise.catch((lateErr) => {
+        if (settled) {
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/faq",
+            phase: "late_promise_rejection",
+            level: "warn",
+            model: activeModel,
+            reason: "late_rejection_after_timeout",
+            detail: lateErr,
+            silentConsole
+          });
+        }
+      });
+      const res = await Promise.race([callPromise, timeoutPromise]);
+      settled = true;
+      return res;
+    } catch (err) {
+      settled = true;
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  let lastClassified = null;
+  let lastMalformed = false;
+  let totalAttempts = 0;
+  for (let idx = 0; idx < candidateModels.length; idx += 1) {
+    const activeModel = candidateModels[idx];
+    const tier = idx === 0 ? "principal" : "reserva";
+    const hasMoreCandidates = idx + 1 < candidateModels.length;
+    const isGemini4 = /^gemini-4-/i.test(activeModel);
+    const attemptTimeoutMs = hasMoreCandidates && isLiveExecution ? Math.min(timeoutMs, 2e4) : timeoutMs;
+    let includeThinkingConfig = isGemini4;
+    let retriedWithoutThinking = false;
+    let retriedMalformedJson = false;
+    let transientAttempt = 0;
+    while (true) {
+      totalAttempts += 1;
+      const attemptStartedAt = Date.now();
+      logAiLifecycleEvent({
+        traceId,
+        route: "/api/ai/faq",
+        phase: "attempt_start",
+        level: "info",
+        model: activeModel,
+        tier,
+        attempt: transientAttempt + 1,
+        maxAttempts: maxAttemptsPerModel,
+        silentConsole
+      });
+      try {
+        const response = await invokeModelOnce(activeModel, attemptTimeoutMs, includeThinkingConfig);
+        const extracted = extractAndValidateJson(
+          response,
+          (parsed) => validateAndGroundFaqResponse(parsed, input)
+        );
+        if (!extracted.ok) {
+          if (extracted.blocked) {
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/faq",
+              phase: "request_failed",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              statusCode: 400,
+              reason: "response_blocked",
+              silentConsole
+            });
+            recordOutcome("error", activeModel, totalAttempts, 400, "response_blocked");
+            return {
+              ok: false,
+              statusCode: 400,
+              code: "response_blocked",
+              traceId,
+              error: isEs ? "La consulta fue bloqueada por filtros de seguridad. Reformula tu pregunta." : "A consulta foi bloqueada pelos filtros de seguran\xE7a. Reformule sua pergunta."
+            };
+          }
+          lastMalformed = true;
+          if (!retriedMalformedJson && isLiveExecution) {
+            retriedMalformedJson = true;
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/faq",
+              phase: "malformed_json_retry",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: "malformed_json",
+              silentConsole
+            });
+            continue;
+          }
+          if (hasMoreCandidates) {
+            logAiLifecycleEvent({
+              traceId,
+              route: "/api/ai/faq",
+              phase: "model_failover",
+              level: "warn",
+              model: activeModel,
+              tier,
+              latencyMs: Date.now() - attemptStartedAt,
+              reason: "malformed_json",
+              detail: `failover_to=${candidateModels[idx + 1]}`,
+              silentConsole
+            });
+            break;
+          }
+          recordOutcome("error", activeModel, totalAttempts, 502, "invalid_ai_response");
+          return {
+            ok: false,
+            statusCode: 502,
+            code: "invalid_ai_response",
+            traceId,
+            error: isEs ? "No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente." : "N\xE3o foi poss\xEDvel estruturar a resposta da Base Legal. Tente novamente."
+          };
+        }
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/faq",
+          phase: "attempt_success",
+          level: "info",
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          reason: tier === "principal" ? "ok" : "ok_reserva",
+          silentConsole
+        });
+        recordOutcome(
+          tier === "principal" ? "primary_success" : "backup_success",
+          activeModel,
+          totalAttempts,
+          200,
+          tier === "principal" ? "ok" : "ok_reserva"
+        );
+        return {
+          ok: true,
+          traceId,
+          usedFallbackModel: tier === "reserva",
+          data: {
+            ...extracted.data,
+            modeloUsado: activeModel,
+            respondidoEm: (/* @__PURE__ */ new Date()).toISOString(),
+            traceId
+          }
+        };
+      } catch (err) {
+        const classified2 = classifyGeminiError(err);
+        lastClassified = classified2;
+        logAiLifecycleEvent({
+          traceId,
+          route: "/api/ai/faq",
+          phase: "attempt_error",
+          level: "error",
+          model: activeModel,
+          tier,
+          attempt: transientAttempt + 1,
+          maxAttempts: maxAttemptsPerModel,
+          latencyMs: Date.now() - attemptStartedAt,
+          statusCode: classified2.statusCode,
+          reason: classified2.safeReason,
+          detail: redactSensitiveAiText(err, 180),
+          silentConsole
+        });
+        if (classified2.statusCode === 400 && includeThinkingConfig && !retriedWithoutThinking) {
+          retriedWithoutThinking = true;
+          includeThinkingConfig = false;
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/faq",
+            phase: "thinking_config_retry",
+            level: "warn",
+            model: activeModel,
+            tier,
+            statusCode: 400,
+            reason: "retry_without_thinking_config",
+            silentConsole
+          });
+          continue;
+        }
+        const shouldBackoffSameModel = classified2.retryable && classified2.kind !== "timeout" && transientAttempt + 1 < maxAttemptsPerModel && (!hasMoreCandidates || !classified2.isHighDemand);
+        if (shouldBackoffSameModel) {
+          transientAttempt += 1;
+          const delayMs = computeExponentialBackoffMs({
+            attempt: transientAttempt,
+            baseDelayMs,
+            maxDelayMs: 6e3,
+            retryAfterMs: classified2.retryAfterMs,
+            rng
+          });
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/faq",
+            phase: "retry_backoff",
+            level: "warn",
+            model: activeModel,
+            tier,
+            attempt: transientAttempt + 1,
+            maxAttempts: maxAttemptsPerModel,
+            delayMs,
+            statusCode: classified2.statusCode,
+            reason: classified2.safeReason,
+            silentConsole
+          });
+          if (delayMs > 0) {
+            await sleep(delayMs);
+          }
+          continue;
+        }
+        if ((classified2.retryable || classified2.statusCode === 404 || classified2.statusCode === 400 || isGemini4 && classified2.statusCode === 403) && hasMoreCandidates) {
+          logAiLifecycleEvent({
+            traceId,
+            route: "/api/ai/faq",
+            phase: "model_failover",
+            level: "warn",
+            model: activeModel,
+            tier,
+            statusCode: classified2.statusCode,
+            reason: classified2.safeReason,
+            detail: `failover_to=${candidateModels[idx + 1]}`,
+            silentConsole
+          });
+          break;
+        }
+        idx = candidateModels.length;
+        break;
+      }
+    }
+  }
+  if (isLiveExecution) {
+    const altResult = await tryAlternativeCloudProviders(totalAttempts);
+    if (altResult) return altResult;
+  }
+  if (allowLocalFallback) {
+    const fallbackReason = lastMalformed && !lastClassified ? "invalid_ai_response_local_fallback" : lastClassified?.safeReason || "cloud_error_local_fallback";
+    return buildLocalFallbackOutcome(fallbackReason, totalAttempts);
+  }
+  if (lastMalformed && !lastClassified) {
+    logAiLifecycleEvent({
+      traceId,
+      route: "/api/ai/faq",
+      phase: "request_failed",
+      level: "error",
+      model: candidateModels[candidateModels.length - 1],
+      latencyMs: Date.now() - startedAtMs,
+      statusCode: 502,
+      reason: "invalid_ai_response",
+      silentConsole
+    });
+    recordOutcome("error", candidateModels[candidateModels.length - 1], totalAttempts, 502, "invalid_ai_response");
+    return {
+      ok: false,
+      statusCode: 502,
+      code: "invalid_ai_response",
+      traceId,
+      error: isEs ? "No fue posible estructurar la respuesta de la Base Legal. Intenta nuevamente." : "N\xE3o foi poss\xEDvel estruturar a resposta da Base Legal. Tente novamente."
+    };
+  }
+  const classified = lastClassified || {
+    kind: "temporary",
+    isHighDemand: false,
+    retryable: true,
+    safeReason: "transient_unknown"
+  };
+  const statusCode = classified.kind === "timeout" ? 504 : classified.statusCode === 429 ? 429 : classified.statusCode === 401 || classified.statusCode === 403 ? 502 : classified.statusCode === 400 ? 400 : 502;
+  const errorMessage = classified.statusCode === 401 || classified.statusCode === 403 ? isEs ? "Error de autenticaci\xF3n en el servicio de IA en el servidor. Verifica la clave configurada." : "Falha de autentica\xE7\xE3o no servi\xE7o de IA do servidor. Verifique a chave configurada." : classified.isHighDemand || statusCode === 429 || statusCode === 504 ? isEs ? "El asistente de Base Legal est\xE1 con alta demanda. Intenta nuevamente en unos segundos." : "O assistente da Base Legal est\xE1 com alta demanda no momento. Tente novamente em alguns segundos." : isEs ? "No fue posible consultar la Base Legal en este momento." : "N\xE3o foi poss\xEDvel consultar a Base Legal neste momento.";
+  logAiLifecycleEvent({
+    traceId,
+    route: "/api/ai/faq",
+    phase: "request_failed",
+    level: "error",
+    model: candidateModels[candidateModels.length - 1],
+    latencyMs: Date.now() - startedAtMs,
+    statusCode: classified.statusCode ?? statusCode,
+    reason: classified.safeReason,
+    silentConsole
+  });
+  recordOutcome(
+    "error",
+    candidateModels[candidateModels.length - 1],
+    totalAttempts,
+    classified.statusCode ?? statusCode,
+    classified.safeReason
+  );
+  return {
+    ok: false,
+    statusCode,
+    code: classified.safeReason,
+    traceId,
+    error: errorMessage
+  };
+}
+
 // server.ts
 var firebaseConfig2 = loadFirebaseServerConfig();
 var IS_VERCEL = Boolean(process.env.VERCEL);
@@ -11605,7 +12347,7 @@ async function verifyFirebaseIdToken(idToken) {
   if (!cert) {
     throw new Error("Chave de assinatura do token n\xE3o encontrada. Fa\xE7a login novamente.");
   }
-  const verifier = crypto5.createVerify("RSA-SHA256");
+  const verifier = crypto6.createVerify("RSA-SHA256");
   verifier.update(`${headerB64}.${payloadB64}`);
   verifier.end();
   const signature = Buffer.from(sigB64, "base64url");
@@ -11793,8 +12535,8 @@ var uploadRateLimit = createBoundedRateLimiter({
   keyFn: (req) => req.authUser?.uid || req.ip || "anon_upload",
   errorMessage: "Limite tempor\xE1rio de envios de arquivos atingido. Aguarde alguns minutos."
 });
-var uploadTestimonialVideo = multer({
-  storage: multer.memoryStorage(),
+var uploadTestimonialVideo = multer2({
+  storage: multer2.memoryStorage(),
   limits: { fileSize: MAX_TESTIMONIAL_VIDEO_BYTES },
   fileFilter: (_req, file, cb) => {
     if (!isAllowedTestimonialVideoMime(file.mimetype)) {
@@ -11804,8 +12546,8 @@ var uploadTestimonialVideo = multer({
     cb(null, true);
   }
 });
-var uploadExplainerVideo = multer({
-  storage: multer.memoryStorage(),
+var uploadExplainerVideo = multer2({
+  storage: multer2.memoryStorage(),
   limits: { fileSize: MAX_EXPLAINER_VIDEO_BYTES },
   fileFilter: (_req, file, cb) => {
     if (!isAllowedExplainerVideoMime(file.mimetype)) {
@@ -11820,7 +12562,7 @@ var aiRouteDeps = {
   projectId: PROJECT_ID,
   databaseId: DATABASE_ID
 };
-var storage = multer.diskStorage({
+var storage = multer2.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
     const ext = path10.extname(file.originalname).toLowerCase();
@@ -11828,7 +12570,7 @@ var storage = multer.diskStorage({
     cb(null, `${Date.now()}_${safeBase}${ext}`);
   }
 });
-var upload = multer({
+var upload = multer2({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
@@ -12323,309 +13065,14 @@ app.post("/api/upload", requireAuth, uploadRateLimit, (req, res) => {
   });
 });
 app.use(createMediaLibraryRouter({ uploadDir: UPLOAD_DIR, requireAuth, requireRole }));
-var b2bSearchRateLimit = createBoundedRateLimiter({
-  windowMs: 10 * 60 * 1e3,
-  maxReqs: 120,
-  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
-  errorMessage: "Muitas buscas B2B em sequ\xEAncia. Aguarde cerca de 1 minuto e tente novamente."
-});
-var b2bDraftRateLimit = createBoundedRateLimiter({
-  windowMs: 10 * 60 * 1e3,
-  maxReqs: 300,
-  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
-  errorMessage: "Muitas personaliza\xE7\xF5es de rascunho em sequ\xEAncia. Aguarde instantes e tente novamente."
-});
-var b2bUtilityRateLimit = createBoundedRateLimiter({
-  windowMs: 10 * 60 * 1e3,
-  maxReqs: 60,
-  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
-  errorMessage: "Muitas a\xE7\xF5es de teste em sequ\xEAncia. Aguarde instantes e tente novamente."
-});
-var b2bSendRateLimit = createBoundedRateLimiter({
-  windowMs: 60 * 60 * 1e3,
-  maxReqs: 200,
-  keyFn: (req) => req.authUser?.uid || req.ip || "anon",
-  errorMessage: "Limite hor\xE1rio de envios B2B atingido. Aguarde antes de continuar os disparos."
-});
-var b2bPdfUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_B2B_PDF_BYTES }
-});
-app.get("/api/b2b/status", requireAuth, requireRole(["admin"]), (_req, res) => {
-  const mail = getB2BMailTransportStatus();
-  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  const engine = getB2BEngineStatus();
-  res.json({
-    ok: true,
-    mail,
-    geminiReady: engine.geminiReady,
-    engine,
-    pinnedAttachment: pinned.config
-  });
-});
-app.post(
-  "/api/b2b/search",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bSearchRateLimit,
-  asyncRoute(async (req, res) => {
-    try {
-      const body = req.body || {};
-      const regiao = typeof body.regiao === "string" ? body.regiao.trim() : "";
-      const nicho = typeof body.nicho === "string" ? body.nicho.trim() : "";
-      const quantidade = Math.min(25, Math.max(1, Math.round(Number(body.quantidade) || 10)));
-      const existingEmails = Array.isArray(body.existingEmails) ? body.existingEmails.filter((item) => typeof item === "string").slice(0, 2e3) : [];
-      const corporateOnly = body.corporateOnly === true;
-      const searchMode = body.searchMode === "deep" ? "deep" : "fast";
-      const pageOffset = Math.max(0, Math.min(15, Math.floor(Number(body.pageOffset) || 0)));
-      const result = await searchVerifiedChileB2BLeads({
-        regiao,
-        nicho,
-        quantidade,
-        existingEmails,
-        corporateOnly,
-        searchMode,
-        pageOffset
-      });
-      res.json({ ok: true, ...result });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Falha ao buscar empresas reais no Chile.";
-      res.status(400).json({ error: message });
-    }
-  })
-);
-app.post(
-  "/api/b2b/draft",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bDraftRateLimit,
-  asyncRoute(async (req, res) => {
-    try {
-      const body = req.body || {};
-      const stage = body.stage === "followup_1" || body.stage === "followup_2" ? body.stage : "initial";
-      const tone = body.tone === "consultivo" || body.tone === "direto" ? body.tone : "executivo";
-      const result = await generateSpanishB2BDraft({
-        empresa: typeof body.empresa === "string" ? body.empresa : "",
-        responsavel: typeof body.responsavel === "string" ? body.responsavel : "",
-        regiao: typeof body.regiao === "string" ? body.regiao : "Chile",
-        nicho: typeof body.nicho === "string" ? body.nicho : "Servicios Profesionales",
-        siteOuRede: typeof body.siteOuRede === "string" ? body.siteOuRede : void 0,
-        stage,
-        tone
-      });
-      res.json({ ok: true, ...result });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Falha ao gerar rascunho em espanhol.";
-      res.status(400).json({ error: message });
-    }
-  })
-);
-app.post(
-  "/api/b2b/attachment",
-  requireAuth,
-  requireRole(["admin"]),
-  uploadRateLimit,
-  (req, res) => {
-    b2bPdfUpload.single("file")(req, res, (uploadErr) => {
-      if (uploadErr) {
-        const message = uploadErr instanceof Error ? uploadErr.message : "Falha no upload do PDF institucional.";
-        res.status(400).json({ error: message });
-        return;
-      }
-      if (!req.file || !req.file.buffer) {
-        res.status(400).json({ error: "Selecione um arquivo PDF institucional (at\xE9 10 MB)." });
-        return;
-      }
-      try {
-        const config = savePinnedB2BAttachment({
-          uploadDir: UPLOAD_DIR,
-          buffer: req.file.buffer,
-          originalFilename: req.file.originalname || "DM Integra Chile - Alianza B2B (ES).pdf",
-          uploadedBy: req.authUser?.email || req.authUser?.uid || "admin"
-        });
-        res.json({ ok: true, pinnedAttachment: config });
-      } catch (err) {
-        res.status(400).json({ error: err instanceof Error ? err.message : "PDF inv\xE1lido." });
-      }
-    });
-  }
-);
-app.delete("/api/b2b/attachment", requireAuth, requireRole(["admin"]), (_req, res) => {
-  clearPinnedB2BAttachment(UPLOAD_DIR);
-  res.json({ ok: true });
-});
-app.get("/api/b2b/attachment/download", requireAuth, requireRole(["admin"]), (_req, res) => {
-  const pinned = getPinnedB2BAttachment(UPLOAD_DIR);
-  if (!pinned.config || !pinned.filePath && !pinned.buffer) {
-    res.status(404).json({ code: "PINNED_PDF_MISSING", error: "Nenhum PDF institucional fixado no servidor." });
-    return;
-  }
-  const safeName = pinned.config.filename.replace(/["\\\r\n]/g, "");
-  res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  if (pinned.filePath) {
-    res.sendFile(pinned.filePath);
-    return;
-  }
-  res.end(pinned.buffer);
-});
-app.post(
-  "/api/b2b/test-mail",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bUtilityRateLimit,
-  asyncRoute(async (req, res) => {
-    try {
-      const body = req.body || {};
-      const target = typeof body.to === "string" && body.to.trim() ? body.to.trim() : req.authUser?.email || "";
-      const result = await sendB2BTestEmail({
-        to: target,
-        uploadDir: UPLOAD_DIR
-      });
-      res.json(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Falha ao enviar e-mail de teste.";
-      res.status(400).json({ error: message });
-    }
-  })
-);
-var b2bTrackRateLimit = createBoundedRateLimiter({
-  windowMs: 60 * 1e3,
-  maxReqs: 240,
-  keyFn: (req) => req.ip || "anon",
-  errorMessage: "Muitas requisi\xE7\xF5es de rastreamento."
-});
-app.get("/api/b2b/track/open/:tokenFile", b2bTrackRateLimit, (req, res) => {
-  const rawParam = String(req.params.tokenFile || "").trim();
-  const token = rawParam.endsWith(".gif") ? rawParam.slice(0, -4) : rawParam;
-  if (isValidTrackingToken(token)) {
-    try {
-      recordB2BOpenEvent(UPLOAD_DIR, token, String(req.headers["user-agent"] || ""));
-    } catch {
-    }
-  }
-  res.status(200);
-  res.setHeader("Content-Type", "image/gif");
-  res.setHeader("Content-Length", String(TRANSPARENT_1X1_GIF_BUFFER.length));
-  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
-  res.setHeader("Pragma", "no-cache");
-  res.setHeader("Expires", "0");
-  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-  res.end(TRANSPARENT_1X1_GIF_BUFFER);
-});
-app.get(
-  "/api/b2b/tracking/summary",
-  requireAuth,
-  requireRole(["admin"]),
-  (_req, res) => {
-    const summary = getB2BTrackingSummary(UPLOAD_DIR);
-    res.json(summary);
-  }
-);
-app.post(
-  "/api/b2b/tracking/register",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bSendRateLimit,
-  (req, res) => {
-    const body = req.body || {};
-    const to = typeof body.to === "string" ? body.to.trim().toLowerCase() : "";
-    const subject = typeof body.subject === "string" ? body.subject.trim() : "";
-    if (!to || !subject) {
-      res.status(400).json({ error: "Destinat\xE1rio e assunto s\xE3o obrigat\xF3rios para registrar rastreamento." });
-      return;
-    }
-    const allowedTransports = /* @__PURE__ */ new Set(["smtp", "brevo", "resend", "gmail_web", "mailto"]);
-    const transport = typeof body.transport === "string" && allowedTransports.has(body.transport) ? body.transport : "gmail_web";
-    const record = registerB2BTrackedDelivery(UPLOAD_DIR, {
-      campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
-      campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
-      prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
-      prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
-      prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
-      to,
-      subject,
-      stepOrder: Number(body.stepOrder) || 1,
-      stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
-      transport
-    });
-    res.json({ ok: true, record });
-  }
-);
-app.post(
-  "/api/b2b/tracking/test-open",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bUtilityRateLimit,
-  (req, res) => {
-    const body = req.body || {};
-    const token = typeof body.token === "string" ? body.token.trim() : "";
-    if (!isValidTrackingToken(token)) {
-      res.status(400).json({ error: "Token de rastreamento inv\xE1lido." });
-      return;
-    }
-    const result = recordB2BOpenEvent(UPLOAD_DIR, token, "dm-admin-test");
-    if (!result.found) {
-      res.status(404).json({ error: "Registro de envio n\xE3o encontrado para este token." });
-      return;
-    }
-    res.json({ ok: true, record: result.record });
-  }
-);
-app.post(
-  "/api/b2b/send",
-  requireAuth,
-  requireRole(["admin"]),
-  b2bSendRateLimit,
-  asyncRoute(async (req, res) => {
-    try {
-      const body = req.body || {};
-      const trackingToken = generateTrackingToken();
-      const forwardedProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
-      const requestHost = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
-      const trackingPixelUrl = buildSafePublicTrackingPixelUrl({
-        token: trackingToken,
-        requestProtocol: forwardedProto,
-        requestHost
-      });
-      const result = await sendB2BProposalEmail({
-        to: typeof body.to === "string" ? body.to : "",
-        cc: typeof body.cc === "string" ? body.cc : void 0,
-        subject: typeof body.subject === "string" ? body.subject : "",
-        body: typeof body.body === "string" ? body.body : "",
-        uploadDir: UPLOAD_DIR,
-        attachPinnedPdf: body.attachPinnedPdf !== false,
-        requirePinnedPdf: body.requirePinnedPdf === true,
-        trackingPixelUrl
-      });
-      registerB2BTrackedDelivery(UPLOAD_DIR, {
-        token: trackingToken,
-        campaignId: typeof body.campaignId === "string" ? body.campaignId : void 0,
-        campaignName: typeof body.campaignName === "string" ? body.campaignName : void 0,
-        prospectId: typeof body.prospectId === "string" ? body.prospectId : void 0,
-        prospectName: typeof body.prospectName === "string" ? body.prospectName : void 0,
-        prospectEmpresa: typeof body.prospectEmpresa === "string" ? body.prospectEmpresa : void 0,
-        to: typeof body.to === "string" ? body.to : "",
-        subject: typeof body.subject === "string" ? body.subject : "",
-        stepOrder: Number(body.stepOrder) || 1,
-        stepTitle: typeof body.stepTitle === "string" ? body.stepTitle : void 0,
-        transport: result.transport,
-        sentAt: result.sentAt
-      });
-      res.json({
-        ...result,
-        trackingToken,
-        trackingPixelActive: Boolean(trackingPixelUrl)
-      });
-    } catch (err) {
-      if (err instanceof PinnedAttachmentMissingError) {
-        res.status(409).json({ code: err.code, error: err.message });
-        return;
-      }
-      const message = err instanceof Error ? err.message : "Falha ao disparar o e-mail B2B.";
-      res.status(400).json({ error: message });
-    }
+app.use(
+  createB2BRouter({
+    uploadDir: UPLOAD_DIR,
+    requireAuth,
+    requireRole,
+    uploadRateLimit,
+    asyncRoute,
+    createBoundedRateLimiter
   })
 );
 app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, asyncRoute(async (req, res) => {
@@ -12641,7 +13088,7 @@ app.post("/api/ai/diagnostico", optionalAuth, publicDiagnosticoRateLimit, asyncR
   }
   const wantsStream = req.headers["x-ai-progress"] === "1";
   const effectiveUser = req.authUser || {
-    uid: `anon_${crypto5.createHash("sha256").update(String(req.ip || "public")).digest("hex").slice(0, 12)}`,
+    uid: `anon_${crypto6.createHash("sha256").update(String(req.ip || "public")).digest("hex").slice(0, 12)}`,
     email: "public@dm-integra.local",
     role: "cliente"
   };
@@ -12774,90 +13221,15 @@ app.post("/api/ai/faq", publicFaqRateLimit, asyncRoute(async (req, res) => {
   );
   res.status(200).json(outcome.data);
 }));
-app.post("/api/testimonials/upload-video", testimonialVideoRateLimit, (req, res) => {
-  uploadTestimonialVideo.single("video")(req, res, (err) => {
-    if (err) {
-      const msg = err instanceof Error ? err.message : "Falha ao enviar o v\xEDdeo do depoimento.";
-      const statusCode = msg.toLowerCase().includes("large") ? 413 : 400;
-      res.status(statusCode).json({ error: msg });
-      return;
-    }
-    if (!req.file || !req.file.buffer) {
-      res.status(400).json({ error: "Nenhum arquivo de v\xEDdeo enviado." });
-      return;
-    }
-    const saved = saveValidatedTestimonialVideo({
-      buffer: req.file.buffer,
-      declaredMime: req.file.mimetype,
-      uploadDir: UPLOAD_DIR
-    });
-    if (!saved.ok) {
-      res.status(saved.statusCode).json({ error: saved.error });
-      return;
-    }
-    res.status(201).json({
-      url: saved.url,
-      filename: saved.filename,
-      mimeType: saved.mimeType,
-      size: saved.size
-    });
-  });
-});
-app.post(
-  "/api/explainer-videos/upload",
-  requireAuth,
-  requireRole(["admin", "consultor"]),
-  (req, res) => {
-    uploadExplainerVideo.single("video")(req, res, (err) => {
-      if (err) {
-        const msg = err instanceof Error ? err.message : "Falha ao enviar o v\xEDdeo explicativo.";
-        const statusCode = msg.toLowerCase().includes("large") ? 413 : 400;
-        res.status(statusCode).json({ error: msg });
-        return;
-      }
-      if (!req.file || !req.file.buffer) {
-        res.status(400).json({ error: "Nenhum arquivo de v\xEDdeo enviado." });
-        return;
-      }
-      const saved = saveValidatedExplainerVideo({
-        buffer: req.file.buffer,
-        declaredMime: req.file.mimetype,
-        uploadDir: UPLOAD_DIR
-      });
-      if (!saved.ok) {
-        res.status(saved.statusCode).json({ error: saved.error });
-        return;
-      }
-      res.status(201).json({
-        url: saved.url,
-        filename: saved.filename,
-        mimeType: saved.mimeType,
-        size: saved.size
-      });
-    });
-  }
-);
-app.delete(
-  "/api/explainer-videos/:filename",
-  requireAuth,
-  requireRole(["admin", "consultor"]),
-  (req, res) => {
-    try {
-      const deleted = deleteValidatedExplainerVideo({
-        filename: req.params.filename || "",
-        uploadDir: UPLOAD_DIR
-      });
-      if (!deleted) {
-        res.status(404).json({ error: "V\xEDdeo n\xE3o encontrado." });
-        return;
-      }
-      res.json({ ok: true });
-    } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : "Nome de arquivo de v\xEDdeo inv\xE1lido."
-      });
-    }
-  }
+app.use(
+  createVideosRouter({
+    uploadDir: UPLOAD_DIR,
+    requireAuth,
+    requireRole,
+    testimonialVideoRateLimit,
+    uploadTestimonialVideo,
+    uploadExplainerVideo
+  })
 );
 app.post(
   "/api/legal/sermig-check",
@@ -12891,308 +13263,14 @@ app.post(
 app.get("/api/legal/sermig-check/health", (_req, res) => {
   res.json({ ok: true, mode: IS_VERCEL ? "vercel-serverless" : "node-server" });
 });
-app.get("/api/db/health", (_req, res) => {
-  try {
-    getLocalSqliteStore();
-    res.json({
-      ok: true,
-      engine: "sqlite",
-      quotaLimited: false,
-      realtime: "sse"
-    });
-  } catch {
-    res.status(500).json({ ok: false, error: "Banco de dados local indispon\xEDvel." });
-  }
-});
-var SSE_PUBLIC_COLLECTIONS = /* @__PURE__ */ new Set([
-  "siteContent",
-  "partnersPublic",
-  "legalSources",
-  "visaCategories",
-  "visaRequirements",
-  "diagnosticRuleVersions",
-  "mediaAssets",
-  "clientTestimonials",
-  "config"
-]);
-var MAX_SSE_CLIENTS = 200;
-var activeSseClients = 0;
-var SSE_TICKET_TTL_MS = 6e4;
-var MAX_SSE_TICKETS = 500;
-var sseAuthTickets = /* @__PURE__ */ new Map();
-function pruneExpiredSseTickets(now = Date.now()) {
-  for (const [key, entry] of sseAuthTickets) {
-    if (entry.expiresAt <= now) {
-      sseAuthTickets.delete(key);
-    }
-  }
-}
-app.post("/api/db/events-ticket", requireAuth, (req, res) => {
-  const uid = req.authUser?.uid || "";
-  if (!uid) {
-    res.status(401).json({ error: "Autentica\xE7\xE3o necess\xE1ria." });
-    return;
-  }
-  const now = Date.now();
-  pruneExpiredSseTickets(now);
-  while (sseAuthTickets.size >= MAX_SSE_TICKETS) {
-    const oldest = sseAuthTickets.keys().next().value;
-    if (!oldest) break;
-    sseAuthTickets.delete(oldest);
-  }
-  const ticket = crypto5.randomBytes(24).toString("base64url");
-  sseAuthTickets.set(ticket, { uid, expiresAt: now + SSE_TICKET_TTL_MS });
-  res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
-});
-app.get("/api/db/events", optionalAuth, (req, res) => {
-  if (activeSseClients >= MAX_SSE_CLIENTS) {
-    res.status(503).json({ error: "Limite de conex\xF5es em tempo real atingido. Tente novamente em instantes." });
-    return;
-  }
-  activeSseClients += 1;
-  let cleaned = false;
-  let ticketAuthed = false;
-  const rawTicket = typeof req.query.ticket === "string" ? req.query.ticket.trim() : "";
-  if (rawTicket) {
-    const entry = sseAuthTickets.get(rawTicket);
-    sseAuthTickets.delete(rawTicket);
-    if (entry && entry.expiresAt > Date.now() && entry.uid) {
-      ticketAuthed = true;
-    }
-  }
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache, no-transform");
-  res.setHeader("Connection", "keep-alive");
-  res.setHeader("X-Accel-Buffering", "no");
-  res.flushHeaders?.();
-  res.write(`event: connected
-data: ${JSON.stringify({ ok: true, ts: Date.now() })}
-
-`);
-  const isAuthenticatedSubscriber = Boolean(req.authUser?.uid) || ticketAuthed;
-  const store = getLocalSqliteStore();
-  const unsubscribe = store.subscribeChanges((ev) => {
-    const rootCollection = String(ev.collectionPath || "").split("/")[0];
-    if (!isAuthenticatedSubscriber && !SSE_PUBLIC_COLLECTIONS.has(rootCollection)) {
-      return;
-    }
-    try {
-      res.write(`event: change
-data: ${JSON.stringify(ev)}
-
-`);
-    } catch {
-    }
-  });
-  const keepAlive = setInterval(() => {
-    try {
-      res.write(": ping\n\n");
-    } catch {
-    }
-  }, 25e3);
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    activeSseClients = Math.max(0, activeSseClients - 1);
-    clearInterval(keepAlive);
-    unsubscribe();
-    try {
-      res.end();
-    } catch {
-    }
-  };
-  req.on("close", cleanup);
-  req.on("error", cleanup);
-});
-app.post("/api/db/get", optionalAuth, (req, res) => {
-  try {
-    const docPath = typeof req.body?.path === "string" ? req.body.path : "";
-    const store = getLocalSqliteStore();
-    const actor = resolveDbActor(
-      store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
-      getAdminEmails()
-    );
-    const existing = store.getDoc(docPath);
-    const decision = canReadDocument(store, actor, docPath, existing?.data || null);
-    if (!decision.allowed) {
-      res.status(403).json({
-        code: "permission-denied",
-        error: decision.reason || "Permiss\xE3o insuficiente para leitura."
-      });
-      return;
-    }
-    if (!existing) {
-      res.json({ exists: false, id: docPath.split("/").pop() || "", data: null });
-      return;
-    }
-    res.json({ exists: true, id: existing.id, path: existing.path, data: existing.data });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Caminho inv\xE1lido." });
-  }
-});
-app.post("/api/db/query", optionalAuth, (req, res) => {
-  try {
-    const collectionPath = typeof req.body?.collectionPath === "string" ? req.body.collectionPath : "";
-    const whereFilters = Array.isArray(req.body?.where) ? req.body.where : [];
-    const orderByClauses = Array.isArray(req.body?.orderBy) ? req.body.orderBy : [];
-    const limitNum = typeof req.body?.limit === "number" && Number.isFinite(req.body.limit) ? req.body.limit : void 0;
-    const store = getLocalSqliteStore();
-    const actor = resolveDbActor(
-      store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
-      getAdminEmails()
-    );
-    const decision = canQueryCollection(actor, collectionPath);
-    if (!decision.allowed) {
-      res.status(403).json({
-        code: "permission-denied",
-        error: decision.reason || "Permiss\xE3o insuficiente para consultar esta cole\xE7\xE3o."
-      });
-      return;
-    }
-    const rawDocs = store.listCollection(collectionPath, {
-      where: whereFilters,
-      orderBy: orderByClauses
-    });
-    let readable = filterReadableDocs(store, actor, collectionPath, rawDocs);
-    if (limitNum && limitNum > 0 && readable.length > limitNum) {
-      readable = readable.slice(0, limitNum);
-    }
-    res.json({
-      docs: readable.map((d) => ({
-        id: d.id,
-        path: d.path,
-        data: d.data
-      }))
-    });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Consulta inv\xE1lida." });
-  }
-});
-app.post("/api/db/write", optionalAuth, (req, res) => {
-  try {
-    const op = req.body?.op;
-    const docPath = typeof req.body?.path === "string" ? req.body.path : "";
-    const data = req.body?.data && typeof req.body.data === "object" && !Array.isArray(req.body.data) ? req.body.data : void 0;
-    const merge = Boolean(req.body?.merge);
-    if (op !== "set" && op !== "update" && op !== "delete") {
-      res.status(400).json({ error: "Opera\xE7\xE3o de escrita inv\xE1lida." });
-      return;
-    }
-    const store = getLocalSqliteStore();
-    const actor = resolveDbActor(
-      store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
-      getAdminEmails()
-    );
-    const decision = canWriteDocument(store, actor, op, docPath, data);
-    if (!decision.allowed) {
-      res.status(403).json({
-        code: "permission-denied",
-        error: decision.reason || "Permiss\xE3o insuficiente para escrita."
-      });
-      return;
-    }
-    if (op === "set") {
-      const saved = store.setDoc(docPath, data || {}, { merge });
-      res.json({ ok: true, id: saved.id, path: saved.path });
-      return;
-    }
-    if (op === "update") {
-      const updated = store.updateDoc(docPath, data || {});
-      res.json({ ok: true, id: updated.id, path: updated.path });
-      return;
-    }
-    const deleted = store.deleteDoc(docPath);
-    res.json({ ok: true, deleted });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Erro ao gravar registro.";
-    const status = msg.startsWith("not-found:") ? 404 : 400;
-    res.status(status).json({ error: msg });
-  }
-});
-app.post("/api/db/batch", optionalAuth, (req, res) => {
-  try {
-    const ops = Array.isArray(req.body?.ops) ? req.body.ops : [];
-    if (ops.length === 0) {
-      res.json({ ok: true, count: 0 });
-      return;
-    }
-    if (ops.length > 500) {
-      res.status(400).json({ error: "Limite de 500 opera\xE7\xF5es por lote excedido." });
-      return;
-    }
-    const store = getLocalSqliteStore();
-    const actor = resolveDbActor(
-      store,
-      req.authUser ? { uid: req.authUser.uid, email: req.authUser.email, emailVerified: req.authUser.email_verified === true } : null,
-      getAdminEmails()
-    );
-    for (const op of ops) {
-      if (!op || op.type !== "set" && op.type !== "update" && op.type !== "delete") {
-        res.status(400).json({ error: "Opera\xE7\xE3o inv\xE1lida no lote." });
-        return;
-      }
-      const decision = canWriteDocument(store, actor, op.type, op.path, op.data);
-      if (!decision.allowed) {
-        res.status(403).json({
-          code: "permission-denied",
-          error: decision.reason || `Permiss\xE3o insuficiente para ${op.path}.`
-        });
-        return;
-      }
-    }
-    const count = store.runBatch(ops);
-    res.json({ ok: true, count });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Erro ao executar lote.";
-    const status = msg.startsWith("not-found:") ? 404 : 400;
-    res.status(status).json({ error: msg });
-  }
-});
-app.get("/api/db/stats", requireAuth, requireRole(["admin", "consultor", "assistente"]), (_req, res) => {
-  try {
-    const stats = getLocalSqliteStore().getStats();
-    res.json({
-      ok: true,
-      engine: "sqlite",
-      quotaLimited: false,
-      ...stats
-    });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao ler estat\xEDsticas." });
-  }
-});
-app.get("/api/db/export", requireAuth, requireRole(["admin"]), (_req, res) => {
-  try {
-    const collections = getLocalSqliteStore().exportAllCollections();
-    res.json({
-      exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      engine: "sqlite",
-      collections
-    });
-  } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : "Erro ao exportar banco." });
-  }
-});
-app.post("/api/db/import", requireAuth, requireRole(["admin"]), (req, res) => {
-  try {
-    const raw = req.body?.collections ?? req.body;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-      res.status(400).json({ error: "Formato JSON inv\xE1lido. Esperado objeto com cole\xE7\xF5es." });
-      return;
-    }
-    const merge = req.body?.merge !== false;
-    const result = getLocalSqliteStore().importCollections(
-      raw,
-      { merge }
-    );
-    res.json({ ok: true, ...result });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Erro ao importar JSON." });
-  }
-});
+app.use(
+  createLocalDbRouter({
+    requireAuth,
+    optionalAuth,
+    requireRole,
+    getAdminEmails
+  })
+);
 app.all("/api/*", (_req, res) => {
   res.status(404).json({ error: "Rota de API n\xE3o encontrada." });
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookOpen, Calendar, Handshake, MessageCircle } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   Appointment,
   Case,
@@ -25,6 +26,7 @@ import {
   formatDateTimeBR,
 } from '../../utils/formatters';
 import { localizePartnerPublicDescription } from '../../utils/partnerHelpers';
+import { getPortalTabsCopy } from '../../utils/portalTabsI18n';
 import { QuickConsultantChat } from './QuickConsultantChat';
 
 const PortalBibliotecaLegal = lazyWithRetry(() =>
@@ -86,20 +88,22 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
   onNavigate,
   subTabMotionProps,
 }) => {
+  const { locale } = useLanguage();
+  const t = getPortalTabsCopy(locale).ajuda;
   return (
     <div className="space-y-5">
       <div
         role="tablist"
-        aria-label="Seções de Ajuda, Guias e Parceiros"
+        aria-label={t.tablistAria}
         data-testid="portal-help-subtabs"
         className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
       >
         {(
           [
-            { id: 'suporte', label: 'Suporte & Agenda' },
-            { id: 'biblioteca', label: 'Biblioteca Legal' },
-            { id: 'parceiros', label: 'Parceiros Recomendados' },
-            ...(canAccessSimulator ? [{ id: 'simulador' as const, label: 'Simulador SERMIG' }] : []),
+            { id: 'suporte', label: t.subSupport },
+            { id: 'biblioteca', label: t.subLibrary },
+            { id: 'parceiros', label: t.subPartners },
+            ...(canAccessSimulator ? [{ id: 'simulador' as const, label: t.subSimulator }] : []),
           ] as Array<{ id: 'suporte' | 'biblioteca' | 'parceiros' | 'simulador'; label: string }>
         ).map((sec) => {
           const active = helpSection === sec.id;
@@ -146,10 +150,10 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
               <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-display text-lg sm:text-xl font-bold text-[#070E1C] dark:text-white">
-                    Atendimento &amp; Agenda
+                    {t.supportHeading}
                   </h2>
                   <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
-                    Agende uma reunião, fale direto com seu consultor ou acompanhe seus próximos compromissos.
+                    {t.supportSubtitle}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -159,16 +163,19 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#070E1C] dark:bg-[#0F3D91] text-xs font-semibold text-white hover:opacity-95"
                   >
                     <Calendar className="w-4 h-4 text-[#C9A86A]" />
-                    Agendar reunião
+                    {t.scheduleBtn}
                   </button>
                   <a
-                    href={buildWhatsAppUrl(empresa.whatsapp, `Olá! Sou ${client?.nomeCompleto} e gostaria de falar sobre meu processo.`)}
+                    href={buildWhatsAppUrl(
+                      empresa.whatsapp,
+                      t.whatsappGreeting(client?.nomeCompleto || userProfile?.nome || ''),
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    WhatsApp
+                    {t.whatsappBtn}
                   </a>
                   <button
                     type="button"
@@ -176,7 +183,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                     className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
                   >
                     <BookOpen className="w-4 h-4 text-[#0F3D91] dark:text-[#60A5FA]" />
-                    Entenda a Lei
+                    {t.understandLawBtn}
                   </button>
                 </div>
               </div>
@@ -195,9 +202,9 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
               )}
 
               <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-3.5">
-                <h3 className="text-base font-bold text-[#070E1C] dark:text-white">Minhas Reuniões e Prazos</h3>
+                <h3 className="text-base font-bold text-[#070E1C] dark:text-white">{t.meetingsHeading}</h3>
                 {appointments.length === 0 && deadlines.length === 0 ? (
-                  <p className="text-sm text-[#475569] dark:text-slate-400">Nenhuma reunião ou prazo cadastrado ainda.</p>
+                  <p className="text-sm text-[#475569] dark:text-slate-400">{t.meetingsEmpty}</p>
                 ) : (
                   <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
                     {appointments.map((apt) => (
@@ -215,14 +222,14 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                             rel="noopener noreferrer"
                             className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#111B2E] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-[#F7F8FA] dark:hover:bg-[#16233B]"
                           >
-                            Google Agenda
+                            {t.googleCalendar}
                           </a>
                           <button
                             type="button"
                             onClick={() => downloadIcsFile({ title: apt.titulo, startIso: apt.dataHoraInicio })}
                             className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
                           >
-                            Baixar .ics
+                            {t.downloadIcs}
                           </button>
                         </div>
                       </div>
@@ -232,7 +239,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                         <div>
                           <p className="text-sm font-bold text-[#070E1C] dark:text-white">{dl.titulo}</p>
                           <p className="text-xs font-mono text-[#475569] dark:text-slate-400 tabular-nums">
-                            <span className="font-sans">{dl.tipo}</span> · Data limite: {formatDateBR(dl.dataLimite)}
+                            <span className="font-sans">{dl.tipo}</span> · {t.dueDatePrefix} {formatDateBR(dl.dataLimite)}
                           </p>
                         </div>
                         <button
@@ -240,7 +247,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                           onClick={() => downloadIcsFile({ title: dl.titulo, startIso: dl.dataLimite })}
                           className="px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs font-semibold text-[#070E1C] dark:text-white hover:bg-white dark:hover:bg-[#16233B]"
                         >
-                          Baixar .ics
+                          {t.downloadIcs}
                         </button>
                       </div>
                     ))}
@@ -262,7 +269,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
           {helpSection === 'parceiros' && (
             <div className="bg-white dark:bg-[#0D1422] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-6">
               <CuratedPartnerNetwork
-                locale="pt-BR"
+                locale={locale}
                 whatsapp={empresa.whatsapp}
                 compact
                 onNavigate={onNavigate}
@@ -273,7 +280,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                   <div className="flex items-center gap-2">
                     <Handshake className="w-4 h-4 text-[#9A7B3E] dark:text-[#C9A86A]" />
                     <h3 className="text-sm font-bold text-[#070E1C] dark:text-white">
-                      Diretório Ativo de Parceiros Independentes ({partnersPublic.length})
+                      {t.activePartnersHeading(partnersPublic.length)}
                     </h3>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -282,7 +289,7 @@ export const PortalAjudaTab: React.FC<PortalAjudaTabProps> = ({
                         <p className="text-xs font-semibold text-[#9A7B3E] dark:text-[#C9A86A]">{p.categoria} · {p.pais}</p>
                         <p className="text-sm font-bold text-[#070E1C] dark:text-white mt-1">{p.nome}</p>
                         <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">
-                          {localizePartnerPublicDescription(p.descricaoPublica, p.nome, 'pt-BR')}
+                          {localizePartnerPublicDescription(p.descricaoPublica, p.nome, locale)}
                         </p>
                       </div>
                     ))}

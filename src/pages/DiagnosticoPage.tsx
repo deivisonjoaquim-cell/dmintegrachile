@@ -52,7 +52,6 @@ import {
   type DiagnosticResult,
 } from '../utils/diagnosticEngine';
 import { isValidWhatsApp, maskPhoneBR, openExternalSafe } from '../utils/formatters';
-import { getStepPlainLegalTip } from '../utils/diagnosticLegalGuide';
 import {
   decodeDiagnosticShareToken,
   encodeDiagnosticShareToken,
@@ -81,13 +80,18 @@ import {
   type LiveRadarSnapshot,
 } from '../utils/smartDiagnosticInterpreter';
 import {
-  formatCacheTimestampPT,
   hasMeaningfulDraftContent,
 } from '../utils/diagnosticCache';
 import {
   isValidDiagnosticEmail,
   validateDiagnosticStep,
 } from '../utils/diagnosticWorkflowHelpers';
+import {
+  formatLocalizedCacheTimestamp,
+  getDiagnosticWizardCopy,
+  localizeSermigRouteName,
+  translateStepLegalTip,
+} from '../utils/diagnosticoI18n';
 
 interface DiagnosticoPageProps {
   onNavigate: (path: string) => void;
@@ -165,6 +169,8 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
     clearDiagnosticCache,
   } = useApp();
   const { locale } = useLanguage();
+  const dx = useMemo(() => getDiagnosticWizardCopy(locale), [locale]);
+  const stepLabels = dx.stepLabels;
 
   const initialDraft = diagnosticCache.draft;
   const restoredFromDraftOnMountRef = useRef<boolean>(
@@ -675,7 +681,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
         leadCreatedAt,
         sessionCreatedAt,
       });
-      const savedTime = formatCacheTimestampPT(nextCache.draft?.updatedAt);
+      const savedTime = formatLocalizedCacheTimestamp(nextCache.draft?.updatedAt, locale);
       const hasValidContact =
         answers.nome.trim().length >= 2 &&
         isValidDiagnosticEmail(answers.email) &&
@@ -1367,7 +1373,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           <LegalBaseModal
             open={lawOpen}
             onClose={() => setLawOpen(false)}
-            title="Base Legal Aplicada — Legislação Chilena, Brasileira e Mercosul"
+            title={dx.legalModalTitle}
             sources={result.fontesLegais}
           />
         </div>
@@ -1385,13 +1391,13 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5 max-w-2xl">
                 <p className="text-[11px] font-semibold tracking-[0.06em] text-[#C9A86A]">
-                  Avaliação Gratuita · 4 Etapas · Sigilo LGPD
+                  {dx.kicker}
                 </p>
                 <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-white leading-[1.15]">
-                  Diagnóstico Migratório para o Chile
+                  {dx.title}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Responda em cerca de 2 minutos para identificar seu enquadramento SERMIG, documentos necessários e Plano de Mudança em PDF.
+                  {dx.subtitle}
                 </p>
               </div>
 
@@ -1399,7 +1405,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 <button
                   type="button"
                   onClick={handleCopyShareDiagnostic}
-                  title={`Código ${shareDiagnosticInfo.code} — copiar link para continuar ou compartilhar com a família`}
+                  title={dx.shareTitle(shareDiagnosticInfo.code)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/20 bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                 >
                   {shareCopied ? (
@@ -1407,7 +1413,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   ) : (
                     <Share2 className="w-3.5 h-3.5 shrink-0 text-[#60A5FA]" />
                   )}
-                  {shareCopied ? 'Link copiado' : `Compartilhar · ${shareDiagnosticInfo.code}`}
+                  {shareCopied ? dx.shareCopied : dx.shareBtn(shareDiagnosticInfo.code)}
                 </button>
                 <button
                   type="button"
@@ -1416,7 +1422,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/20 bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Scale className="w-3.5 h-3.5 shrink-0 text-[#C9A86A]" />
-                  Base Legal
+                  {dx.legalBaseBtn}
                 </button>
                 <button
                   type="button"
@@ -1424,11 +1430,11 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg border border-white/20 bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Compass className="w-3.5 h-3.5 shrink-0 text-[#C9A86A]" />
-                  Guia rápido
+                  {dx.quickGuideBtn}
                 </button>
                 <div className="text-left lg:text-right pl-1">
                   <p className="font-mono text-lg font-bold text-white tabular-nums leading-tight">
-                    Etapa {step} de {TOTAL_STEPS}
+                    {dx.stepOf(step, TOTAL_STEPS)}
                   </p>
                   <p className="text-[11px] text-slate-400 tabular-nums">
                     {Math.round((step / TOTAL_STEPS) * 100)}% · ~{adaptiveMeta.tempoEstimadoMinutos} min
@@ -1452,8 +1458,8 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               />
             </div>
 
-            <nav className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Etapas do diagnóstico">
-              {STEP_LABELS.map((item) => {
+            <nav className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label={dx.stepsAria}>
+              {stepLabels.map((item) => {
                 const isCurrent = step === item.num;
                 const isReachable = item.num <= maxStepReached;
                 const isDone = item.num < step;
@@ -1497,10 +1503,16 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
         >
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#C9A86A]">
-              Radar ao vivo · Tendência SERMIG
+              {dx.mobileRadarTitle}
             </p>
             <p className="text-xs font-bold text-white truncate mt-0.5">
-              {livePreview.subcategoriaLider?.nomePortugues || 'Calculando enquadramento...'}
+              {livePreview.subcategoriaLider
+                ? localizeSermigRouteName(
+                    livePreview.subcategoriaLider.codigo,
+                    livePreview.subcategoriaLider.nomePortugues,
+                    locale,
+                  )
+                : dx.mobileRadarComputing}
             </p>
           </div>
           <div className="text-right shrink-0">
@@ -1525,22 +1537,32 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                 {restoredFromDraftOnMountRef.current && diagnosticCache.draft ? (
                   <>
                     <p className="text-xs font-bold text-[#070E1C] dark:text-white">
-                      Rascunho retomado automaticamente — Etapa {Math.min(TOTAL_STEPS, diagnosticCache.draft.step)} de {TOTAL_STEPS} (
-                      {diagnosticCache.draft.completionPct}% preenchido)
+                      {dx.draftResumedTitle(
+                        Math.min(TOTAL_STEPS, diagnosticCache.draft.step),
+                        TOTAL_STEPS,
+                        diagnosticCache.draft.completionPct,
+                      )}
                     </p>
                     <p className="text-xs text-[#475569] dark:text-slate-400">
-                      Salvo localmente em {formatCacheTimestampPT(diagnosticCache.draft.updatedAt)}. Continue de onde parou sem preencher tudo novamente.
+                      {dx.draftResumedDesc(formatLocalizedCacheTimestamp(diagnosticCache.draft.updatedAt, locale))}
                     </p>
                   </>
                 ) : diagnosticCache.lastResult ? (
                   <>
                     <p className="text-xs font-bold text-[#070E1C] dark:text-white">
-                      Último diagnóstico salvo em cache —{' '}
-                      {diagnosticCache.lastResult.result.recomendada?.visa.nomePortugues || 'Análise Migratória'} (
-                      {Math.round(diagnosticCache.lastResult.result.viabilidade.total)}/100)
+                      {dx.cachedResultTitle(
+                        diagnosticCache.lastResult.result.recomendada
+                          ? localizeSermigRouteName(
+                              diagnosticCache.lastResult.result.recomendada.visa.codigo,
+                              diagnosticCache.lastResult.result.recomendada.visa.nomePortugues,
+                              locale,
+                            )
+                          : dx.defaultRouteName,
+                        Math.round(diagnosticCache.lastResult.result.viabilidade.total),
+                      )}
                     </p>
                     <p className="text-xs text-[#475569] dark:text-slate-400">
-                      Concluído em {formatCacheTimestampPT(diagnosticCache.lastResult.savedAt)}. Reabra o relatório completo em 1 clique ou inicie uma nova simulação abaixo.
+                      {dx.cachedResultDesc(formatLocalizedCacheTimestamp(diagnosticCache.lastResult.savedAt, locale))}
                     </p>
                   </>
                 ) : null}
@@ -1556,7 +1578,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#070E1C] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:opacity-95 transition-opacity whitespace-nowrap"
                 >
                   <History className="w-3.5 h-3.5" aria-hidden="true" />
-                  Abrir último resultado salvo
+                  {dx.openCachedResultBtn}
                 </button>
               )}
               {restoredFromDraftOnMountRef.current && (
@@ -1567,7 +1589,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#334155] bg-[#F7F8FA] dark:bg-[#0A101C] text-xs font-semibold text-[#334155] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  Descartar rascunho
+                  {dx.discardDraftBtn}
                 </button>
               )}
               {diagnosticCache.lastResult && !restoredFromDraftOnMountRef.current && (
@@ -1576,7 +1598,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   onClick={() => clearDiagnosticCache()}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#334155] text-xs font-medium text-[#475569] dark:text-slate-400 hover:text-[#070E1C] dark:hover:text-white transition-colors whitespace-nowrap"
                 >
-                  Limpar cache
+                  {dx.clearCacheBtn}
                 </button>
               )}
             </div>
@@ -1596,7 +1618,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
           <div className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#0D1422] border border-slate-300 dark:border-[#1E293B] text-xs text-slate-800 dark:text-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-semibold">
-                Link salvo para continuar depois (validade de {empresa.diasExpiracaoLinkDiagnostico || 30} dias):
+                {dx.resumeSavedLink(empresa.diasExpiracaoLinkDiagnostico || 30)}
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 break-all mt-0.5">{resumeUrlSaved}</p>
             </div>
@@ -1606,7 +1628,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111C30] border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#192842]"
             >
               <Copy className="w-3.5 h-3.5" />
-              Copiar link
+              {dx.copyLinkBtn}
             </button>
           </div>
         )}
@@ -1634,7 +1656,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
 
             {/* Resumo Legal em Linguagem Simples para a Etapa Atual */}
             {(() => {
-              const stepTip = getStepPlainLegalTip(step as 1 | 2 | 3 | 4, answers);
+              const stepTip = translateStepLegalTip(step as 1 | 2 | 3 | 4, answers.localizacao, locale);
               return (
                 <div
                   data-testid="diag-step-plain-legal-tip"
@@ -1644,7 +1666,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                       <span className="inline-flex items-center gap-1 font-semibold text-[#0F3D91] dark:text-[#E5C77B]">
                         <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        O que a lei diz nesta etapa
+                        {dx.legalTipTitle}
                       </span>
                       <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
                       <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400">
@@ -1663,7 +1685,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     onClick={() => setLawOpen(true)}
                     className="self-start sm:self-center text-[11px] font-semibold text-[#0F3D91] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0"
                   >
-                    Ver normas →
+                    {dx.viewRulesBtn}
                   </button>
                 </div>
               );
@@ -1690,7 +1712,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
               <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-950 dark:text-amber-300 space-y-2.5">
                 <p className="font-bold flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
-                  Inconsistência detectada — revise ou corrija em 1 clique
+                  {dx.contradictionHeading}
                 </p>
                 <div className="space-y-2">
                   {contradictions.map((c) => (
@@ -1732,34 +1754,34 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   <div className="space-y-5">
                     <div className="space-y-1">
                       <h2 className="text-lg font-semibold text-[#0B1628] dark:text-white">
-                        1. Seus dados de contato
+                        {dx.step1Heading}
                       </h2>
                       <p className="text-xs text-[#64748B] dark:text-slate-400">
-                        Não pedimos CPF nem número de passaporte. Usamos seus dados apenas para salvar seu progresso e entregar seu plano em PDF (LGPD).
+                        {dx.step1Subtitle}
                       </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-nome">
-                          Nome completo *
+                          {dx.fullNameLabel}
                         </label>
                         <input
                           id="diag-nome"
                           required
                           value={answers.nome}
                           onChange={(e) => updateAnswers({ nome: e.target.value })}
-                          placeholder="Seu nome completo"
+                          placeholder={dx.fullNamePlaceholder}
                           className="w-full px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/35 dark:focus:ring-[#3B82F6]/40"
                         />
                         {answers.nome && answers.nome.trim().length < 2 && (
-                          <p className="text-[11px] text-[#A61C2B] dark:text-red-400 mt-1">Digite seu nome completo.</p>
+                          <p className="text-[11px] text-[#A61C2B] dark:text-red-400 mt-1">{dx.fullNameError}</p>
                         )}
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-whats">
-                          WhatsApp *
+                          {dx.whatsappLabel}
                         </label>
                         <input
                           id="diag-whats"
@@ -1769,29 +1791,29 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           required
                           value={answers.whatsapp}
                           onChange={(e) => updateAnswers({ whatsapp: maskPhoneBR(e.target.value) })}
-                          placeholder="+55 (11) 99999-0000 ou +56 9 8888 5566"
+                          placeholder={dx.whatsappPlaceholder}
                           className="w-full px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/35 dark:focus:ring-[#3B82F6]/40"
                         />
                         {answers.whatsapp ? (
                           isValidWhatsApp(answers.whatsapp) ? (
                             <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 flex items-center gap-1">
-                              <Check className="w-3 h-3" /> Número válido.
+                              <Check className="w-3 h-3" /> {dx.whatsappValid}
                             </p>
                           ) : (
                             <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
-                              Informe o DDD e o número completo. Para Chile/exterior, inicie com &quot;+&quot;.
+                              {dx.whatsappInvalid}
                             </p>
                           )
                         ) : (
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                            Para Chile ou exterior, inicie com &quot;+&quot; (ex.: +56 9 8888 5566).
+                            {dx.whatsappHint}
                           </p>
                         )}
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-email">
-                          E-mail *
+                          {dx.emailLabel}
                         </label>
                         <input
                           id="diag-email"
@@ -1799,32 +1821,32 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           required
                           value={answers.email}
                           onChange={(e) => updateAnswers({ email: e.target.value })}
-                          placeholder="nome@dominio.com"
+                          placeholder={dx.emailPlaceholder}
                           className="w-full px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/35 dark:focus:ring-[#3B82F6]/40"
                         />
                         {answers.email && !isValidDiagnosticEmail(answers.email) && (
                           <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-1">
-                            Verifique o formato do e-mail (ex.: nome@dominio.com).
+                            {dx.emailInvalid}
                           </p>
                         )}
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-cidade">
-                          Cidade / UF atual
+                          {dx.cityLabel}
                         </label>
                         <input
                           id="diag-cidade"
                           value={answers.cidadeUf}
                           onChange={(e) => updateAnswers({ cidadeUf: e.target.value })}
-                          placeholder="Ex.: São Paulo - SP ou Santiago"
+                          placeholder={dx.cityPlaceholder}
                           className="w-full px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         />
                       </div>
 
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1" htmlFor="diag-origem">
-                          Como conheceu a D&amp;M?
+                          {dx.sourceLabel}
                         </label>
                         <select
                           id="diag-origem"
@@ -1832,11 +1854,11 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                           onChange={(e) => updateAnswers({ origem: e.target.value as DiagnosticAnswers['origem'] })}
                           className="w-full px-3 py-2.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-sm text-[#0B1628] dark:text-white"
                         >
-                          <option value="Site">Site</option>
-                          <option value="Instagram">Instagram</option>
-                          <option value="Indicação">Indicação</option>
-                          <option value="Parceiro">Parceiro</option>
-                          <option value="Outro">Outro</option>
+                          <option value="Site">{dx.sourceOptions.Site}</option>
+                          <option value="Instagram">{dx.sourceOptions.Instagram}</option>
+                          <option value="Indicação">{dx.sourceOptions['Indicação']}</option>
+                          <option value="Parceiro">{dx.sourceOptions.Parceiro}</option>
+                          <option value="Outro">{dx.sourceOptions.Outro}</option>
                         </select>
                       </div>
                     </div>
@@ -1851,10 +1873,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                            Quer acelerar o preenchimento? (opcional)
+                            {dx.smartIntakeTitle}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Descreva seu caso em 1 frase ou escolha um cenário pronto para pré-preencher as próximas etapas
+                            {dx.smartIntakeSubtitle}
                           </p>
                         </div>
                         {showSmartIntake ? (
@@ -1932,7 +1954,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-sm font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] transition-colors whitespace-nowrap shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" />
-                    Voltar
+                    {dx.backBtn}
                   </motion.button>
                 )}
                 <motion.button
@@ -1944,7 +1966,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <BookmarkCheck className="w-4 h-4 text-[#C9A86A]" />
-                  {savingDraft ? 'Salvando...' : 'Salvar rascunho'}
+                  {savingDraft ? dx.savingDraftBtn : dx.saveDraftBtn}
                 </motion.button>
               </div>
 
@@ -1961,7 +1983,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   }}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0B1628] hover:bg-[#152847] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] text-sm font-semibold text-white shadow-[0_6px_16px_rgba(7,14,28,0.16)] transition-colors whitespace-nowrap shrink-0"
                 >
-                  Continuar para {STEP_LABELS[step].title}
+                  {dx.continueToBtn(stepLabels[step].title)}
                   <ArrowRight className="w-4 h-4" />
                 </motion.button>
               ) : (
@@ -1974,7 +1996,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   disabled={submitting}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#C9A86A] hover:bg-[#d6b67a] text-sm font-bold text-[#070E1C] shadow-[0_6px_18px_rgba(201,168,106,0.28)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
                 >
-                  {submitting ? 'Montando seu Plano de Mudança...' : 'Gerar Meu Plano de Mudança & PDF'}
+                  {submitting ? dx.submittingBtn : dx.submitBtn}
                   <ArrowRight className="w-4 h-4" />
                 </motion.button>
               )}
@@ -1986,7 +2008,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             answers={answers}
             step={step}
             maxStepReached={maxStepReached}
-            steps={STEP_LABELS}
+            steps={stepLabels}
             livePreview={livePreview}
             liveResult={liveResult}
             intelligence={liveIntelligence}
@@ -2005,7 +2027,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
       <LegalBaseModal
         open={lawOpen}
         onClose={() => setLawOpen(false)}
-        title="Base Legal Aplicada — Legislação Chilena, Brasileira e Mercosul"
+        title={dx.legalModalTitle}
         sources={liveResult.fontesLegais}
       />
 
@@ -2020,10 +2042,10 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
             <BrandRibbon className="h-[3px] w-full shrink-0" />
             <div className="bg-[#0B1F33] text-white px-6 py-4">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#E5C76B]">
-                Proteção de Dados Pessoais · Versão {empresa.termoLgpdVersao || '1.0'}
+                {dx.lgpdKicker(empresa.termoLgpdVersao || '1.0')}
               </p>
               <h2 className="font-display text-lg font-bold text-white mt-0.5">
-                Termo LGPD (Legislação Brasileira — Lei nº 13.709/2018)
+                {dx.lgpdHeading}
               </h2>
             </div>
             <div className="p-6 flex flex-col min-h-0 flex-1">
@@ -2036,7 +2058,7 @@ export const DiagnosticoPage: React.FC<DiagnosticoPageProps> = ({ onNavigate }) 
                   onClick={() => setLgpdOpen(false)}
                   className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-[#0B1F33] hover:bg-[#132E4A] transition-colors"
                 >
-                  Fechar
+                  {dx.closeBtn}
                 </button>
               </div>
             </div>

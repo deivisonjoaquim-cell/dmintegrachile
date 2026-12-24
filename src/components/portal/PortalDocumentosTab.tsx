@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, Eye, FileSignature } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   Case,
   CaseDocument,
@@ -15,6 +16,7 @@ import { formatSignatureHashShort, getSignatureMethodLabel } from '../../utils/c
 import { lazyWithRetry } from '../../utils/dynamicImportRecovery';
 import { formatDateBR, formatDateTimeBR } from '../../utils/formatters';
 import { getSignatureDocTypeMeta, type summarizeClientSignatureQueue } from '../../utils/multiDocumentPackage';
+import { getPortalTabsCopy, localizePortalRecordStatus } from '../../utils/portalTabsI18n';
 import { ExtraDocumentsLegalizationSection } from '../shared/ExtraDocumentsLegalizationSection';
 import { SecureDocumentUploadSection } from './SecureDocumentUploadSection';
 
@@ -85,11 +87,13 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
   pdfBusy,
   subTabMotionProps,
 }) => {
+  const { locale } = useLanguage();
+  const t = getPortalTabsCopy(locale).documentos;
   return (
     <div className="space-y-5">
       <div
         role="tablist"
-        aria-label="Categorias de documentos do portal"
+        aria-label={t.tablistAria}
         data-testid="portal-docs-subtabs"
         className="flex items-center gap-1 border-b border-[#E5E7EB] dark:border-[#1E293B] overflow-x-auto no-print"
       >
@@ -97,12 +101,12 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
           [
             {
               id: 'checklist',
-              label: 'Checklist do Visto',
+              label: t.subChecklist,
               count: thermo.faltantesObrigatorios > 0 ? thermo.faltantesObrigatorios : undefined,
             },
             {
               id: 'extras',
-              label: 'Diplomas & Outros Docs',
+              label: t.subExtras,
               count:
                 (client?.documentosExtrasPlanejados || []).length > 0
                   ? (client?.documentosExtrasPlanejados || []).length
@@ -110,12 +114,12 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
             },
             {
               id: 'oficiais',
-              label: 'Contratos & Pareceres',
+              label: t.subOficiais,
               count: signatureQueue.pendingCount > 0 ? signatureQueue.pendingCount : undefined,
             },
             {
               id: 'identidade',
-              label: 'Meus Docs ID (Câmera)',
+              label: t.subIdentidade,
               count: identityDocs.length > 0 ? identityDocs.length : undefined,
             },
           ] as const
@@ -197,12 +201,16 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white">
-                    Contratos, Recibos &amp; Pareceres ({genDocs.length + releasedAssessments.length})
+                    {t.oficiaisHeading(genDocs.length + releasedAssessments.length)}
                   </h2>
                   {signatureQueue.totalActive > 0 && (
                     <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                      Assinaturas: {signatureQueue.signedCount}/{signatureQueue.totalActive} concluídas ({signatureQueue.progressPct}%)
-                      {signatureQueue.pendingCount > 0 ? ` · ${signatureQueue.pendingCount} pendente(s)` : ' · Tudo assinado'}
+                      {t.signaturesSummary(
+                        signatureQueue.signedCount,
+                        signatureQueue.totalActive,
+                        signatureQueue.progressPct,
+                        signatureQueue.pendingCount,
+                      )}
                     </p>
                   )}
                 </div>
@@ -215,7 +223,7 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                     >
                       <FileSignature className="w-3.5 h-3.5 text-[#C9A86A] dark:text-white" />
                       {signatureQueue.pendingCount > 1
-                        ? `Assinar pendentes (${signatureQueue.pendingCount})`
+                        ? t.signPendingBtn(signatureQueue.pendingCount)
                         : getSignatureDocTypeMeta(signatureQueue.nextPendingDoc.tipo).actionLabel}
                     </button>
                   )}
@@ -224,14 +232,14 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                     onClick={() => void refreshPortalSilent()}
                     className="px-3 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-white dark:hover:bg-[#192842]"
                   >
-                    Atualizar
+                    {t.refreshBtn}
                   </button>
                 </div>
               </div>
 
               {genDocs.length === 0 && releasedAssessments.length === 0 ? (
                 <p className="text-sm text-[#475569] dark:text-slate-400 py-4">
-                  Nenhum contrato ou parecer oficial liberado ainda. Assim que a equipe emitir, aparecerá aqui para leitura e assinatura eletrônica.
+                  {t.oficiaisEmpty}
                 </p>
               ) : (
                 <>
@@ -242,15 +250,15 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                           type="search"
                           value={officialDocSearch}
                           onChange={(e) => setOfficialDocSearch(e.target.value)}
-                          placeholder="Buscar por título, tipo (Recibo, Contrato, Procuração) ou código..."
+                          placeholder={t.searchPlaceholder}
                           className="flex-1 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-[#F7F8FA] dark:bg-[#0B1220] text-xs sm:text-sm text-[#0B1628] dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F3D91]/30"
                         />
                         <div className="inline-flex rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-[#F7F8FA] dark:bg-[#0B1220] p-0.5 shrink-0">
                           {(
                             [
-                              { id: 'todos', label: 'Todos' },
-                              { id: 'pendentes', label: `Pendentes (${signatureQueue.pendingCount})` },
-                              { id: 'assinados', label: `Assinados (${signatureQueue.signedCount})` },
+                              { id: 'todos', label: t.filterAll },
+                              { id: 'pendentes', label: t.filterPending(signatureQueue.pendingCount) },
+                              { id: 'assinados', label: t.filterSigned(signatureQueue.signedCount) },
                             ] as const
                           ).map((f) => (
                             <button
@@ -271,13 +279,15 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
 
                       {filteredGenDocs.length === 0 ? (
                         <p className="text-xs text-[#64748B] dark:text-slate-400 py-3">
-                          Nenhum documento oficial encontrado para o filtro atual.
+                          {t.filteredEmpty}
                         </p>
                       ) : (
                         <div className="space-y-2.5">
                           {filteredGenDocs.map((gd) => {
                             const docMeta = getSignatureDocTypeMeta(gd.tipo);
-                            const statusLabel = gd.canceladoEm ? 'Cancelado' : gd.status || 'Disponível';
+                            const statusLabel = gd.canceladoEm
+                              ? t.statusCanceled
+                              : localizePortalRecordStatus(gd.status || 'Disponível', locale);
                             const isSigned = gd.status === 'Assinado' || Boolean(gd.assinadoEm);
                             const hashShort = formatSignatureHashShort(gd.assinaturaHashSha256);
                             return (
@@ -296,11 +306,11 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                                   <p className="text-sm font-bold text-[#0B1628] dark:text-white break-words">{gd.titulo}</p>
                                   <p className="text-xs text-[#475569] dark:text-slate-400 font-mono tabular-nums">
                                     v{gd.versao} · {formatDateBR(gd.createdAt)}
-                                    {gd.codigoVerificacao ? ` · Cód. ${gd.codigoVerificacao}` : ''}
+                                    {gd.codigoVerificacao ? ` · ${t.codePrefix} ${gd.codigoVerificacao}` : ''}
                                   </p>
                                   {gd.assinadoEm && (
                                     <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                      Assinado em {formatDateTimeBR(gd.assinadoEm)}
+                                      {t.signedAtPrefix} {formatDateTimeBR(gd.assinadoEm)}
                                       {gd.assinaturaMetodo ? ` · ${getSignatureMethodLabel(gd.assinaturaMetodo)}` : ''}
                                       {hashShort ? ` · SHA-256 ${hashShort}` : ''}
                                     </p>
@@ -313,7 +323,7 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-[#24324A] bg-white dark:bg-[#111C30] text-xs font-semibold text-[#0B1628] dark:text-slate-100 hover:bg-[#F7F8FA] dark:hover:bg-[#192842] whitespace-nowrap"
                                   >
                                     <Eye className="w-3.5 h-3.5" />
-                                    {isSigned ? docMeta.viewSignedLabel : 'Visualizar A4'}
+                                    {isSigned ? docMeta.viewSignedLabel : t.viewA4}
                                   </button>
                                   {!gd.canceladoEm && !isSigned && (
                                     <button
@@ -343,7 +353,7 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-sm font-bold text-[#0B1628] dark:text-white">
-                              Parecer Técnico de Viabilidade · v{va.versao} ({va.notaGeral}/100)
+                              {t.assessmentTitle(va.versao, va.notaGeral)}
                             </p>
                             <button
                               type="button"
@@ -352,7 +362,7 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1628] dark:bg-[#C9A86A] text-xs font-semibold text-white dark:text-[#070E1C] hover:opacity-95 disabled:opacity-50"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              Baixar Dossiê (PDF)
+                              {t.downloadDossierBtn}
                             </button>
                           </div>
                           <p className="text-xs text-[#475569] dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
@@ -370,8 +380,8 @@ export const PortalDocumentosTab: React.FC<PortalDocumentosTabProps> = ({
           {docsSection === 'identidade' && (
             <ProfileIdentityDocumentsCard
               userProfile={userProfile}
-              title="Documentos Escaneados via Câmera & Identificação"
-              subtitle="Passaporte, RG, CNH e outros documentos capturados pelo celular ou enviados para seu perfil."
+              title={t.identityTitle}
+              subtitle={t.identitySubtitle}
             />
           )}
         </motion.div>

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { getDiagnosticWizardCopy, localizeConfidenceLabel, translateAxisLabel } from '../../utils/diagnosticoI18n';
 import type { BasicDiagnosticDimension } from '../../utils/portalAccess';
 
 interface LiveViabilityGaugeProps {
@@ -13,6 +15,8 @@ export const LiveViabilityGauge: React.FC<LiveViabilityGaugeProps> = ({
   confidence,
   size = 132,
 }) => {
+  const { locale } = useLanguage();
+  const dx = getDiagnosticWizardCopy(locale);
   const clamped = Math.max(0, Math.min(100, Math.round(score || 0)));
   const strokeWidth = 9;
   const radius = (size - strokeWidth) / 2;
@@ -23,7 +27,7 @@ export const LiveViabilityGauge: React.FC<LiveViabilityGaugeProps> = ({
     clamped >= 75 ? '#22C55E' : clamped >= 50 ? '#C8A236' : '#F59E0B';
 
   const toneLabel =
-    clamped >= 75 ? 'Alta aderência' : clamped >= 50 ? 'Viável c/ plano' : 'Requer estratégia';
+    clamped >= 75 ? dx.gaugeHighFit : clamped >= 50 ? dx.gaugeViablePlan : dx.gaugeNeedsStrategy;
 
   return (
     <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
@@ -33,7 +37,7 @@ export const LiveViabilityGauge: React.FC<LiveViabilityGaugeProps> = ({
         viewBox={`0 0 ${size} ${size}`}
         className="-rotate-90"
         role="img"
-        aria-label={`Índice de viabilidade ao vivo: ${clamped} de 100`}
+        aria-label={dx.gaugeAriaLabel(clamped)}
       >
         {/* Fundo da trilha */}
         <circle
@@ -70,7 +74,7 @@ export const LiveViabilityGauge: React.FC<LiveViabilityGaugeProps> = ({
         </span>
         {confidence && (
           <span className="text-[10px] text-slate-300 mt-0.5">
-            Confiança {confidence}
+            {dx.gaugeConfidencePrefix} {localizeConfidenceLabel(confidence, locale)}
           </span>
         )}
       </div>
@@ -103,6 +107,8 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
   dimensions,
   simulatedDimensions,
 }) => {
+  const { locale } = useLanguage();
+  const dx = getDiagnosticWizardCopy(locale);
   const { isDark } = useTheme();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
@@ -184,7 +190,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
           viewBox={`0 0 ${size} ${size}`}
           className="w-full max-w-[350px] h-auto select-none overflow-visible"
           role="img"
-          aria-label="Gráfico radar dos pilares de viabilidade migratória"
+          aria-label={dx.chartAriaLabel}
         >
           {/* Anéis concêntricos */}
           {rings.map((ring) => {
@@ -319,7 +325,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
                   className="text-[10px] font-semibold"
                   fill={isSelected ? labelActiveColor : labelDefaultColor}
                 >
-                  {abbreviateAxisLabel(dim.nome)}
+                  {translateAxisLabel(dim.nome, locale)}
                 </text>
                 <text
                   x={lx}
@@ -340,12 +346,12 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1F33] dark:text-slate-100">
             <span className="w-3 h-0.5 bg-[#0B1F33] dark:bg-[#60A5FA] inline-block" aria-hidden="true" />
-            Perfil atual
+            {dx.chartLegendCurrent}
           </span>
           {simPolygonPoints && (
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#146B43] dark:text-emerald-400">
               <span className="w-3 h-0.5 border-t-2 border-dashed border-[#146B43] dark:border-emerald-400 inline-block" aria-hidden="true" />
-              Cenário simulado (&ldquo;E se...&rdquo;)
+              {dx.chartLegendSim}
             </span>
           )}
         </div>
@@ -376,7 +382,7 @@ export const DiagnosticRadarChart: React.FC<DiagnosticRadarChartProps> = ({
           </div>
         ) : (
           <p className="text-slate-500 dark:text-slate-400 text-center">
-            Passe o cursor ou toque em qualquer vértice do gráfico radar para inspecionar o detalhamento do pilar.
+            {dx.chartEmptyHint}
           </p>
         )}
       </div>
