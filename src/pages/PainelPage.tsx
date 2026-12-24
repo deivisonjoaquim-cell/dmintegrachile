@@ -40,6 +40,8 @@ import { useApp } from '../contexts/AppContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { BrandLogo, BrandRibbon, InstitutionalBrandMark, shouldUseInstitutionalMark } from '../components/BrandLogo';
 import { useFirestore } from '../hooks/useFirestore';
+import { useHeaderScrollState } from '../hooks/useHeaderScrollState';
+import { buildHeaderDynamicCssVars } from '../utils/headerScrollHelpers';
 import { lazyWithRetry } from '../utils/dynamicImportRecovery';
 
 const ProfileIdentityDocumentsCard = lazyWithRetry(() =>
@@ -312,6 +314,11 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const quickCreateRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const { metrics: headerMetrics } = useHeaderScrollState({
+    scrollTargetRef: mainScrollRef,
+    resetKey: `${activeHub}-${configTab}-${processosTab}-${financeiroTab}-${selectedCaseId ?? ''}`,
+  });
+  const panelHeaderDynamicStyle = buildHeaderDynamicCssVars(headerMetrics) as React.CSSProperties;
 
   useEffect(() => {
     if (mainScrollRef.current && mainScrollRef.current.scrollTop > 0) {
@@ -1926,7 +1933,12 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
         className="flex-1 flex flex-col min-w-0 max-w-full lg:h-screen lg:overflow-y-auto overflow-x-clip"
       >
         {/* Barra Contextual Mínima: Breadcrumb à esquerda · Pulso Operacional + Busca + Tema + Ação Primária à direita */}
-        <header className="bg-white/95 dark:bg-[#0D1422]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#1E2E47] px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0">
+        <header
+          className="header-glass-dynamic px-4 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3 no-print sticky top-0 z-30 shrink-0"
+          style={panelHeaderDynamicStyle}
+          data-scroll-tier={headerMetrics.tier}
+          data-scrolled={headerMetrics.isScrolled ? 'true' : 'false'}
+        >
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"

@@ -6,7 +6,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { buildWhatsAppUrl, formatDateBR, getSafeHref, openExternalSafe } from '../utils/formatters';
 import { trackFunnelEvent } from '../utils/analyticsTracker';
-import { computeScrollProgress, shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
+import { useHeaderScrollState } from '../hooks/useHeaderScrollState';
+import { buildHeaderDynamicCssVars } from '../utils/headerScrollHelpers';
+import { shouldShowMobileStickyBar } from '../utils/homeHeroHelpers';
 import { prefetchRouteChunk } from '../utils/routePrefetch';
 import { BrandLogo, InstitutionalBrandMark, shouldUseInstitutionalMark } from './BrandLogo';
 import { LanguageFlagSelector } from './LanguageFlagSelector';
@@ -37,9 +39,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [copilotPrompt, setCopilotPrompt] = useState<{ id: number; text: string } | null>(null);
-  const [showScrollTop, setShowScrollTop] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const { scrollY, scrollProgress, metrics: headerMetrics } = useHeaderScrollState({
+    resetKey: currentPath,
+  });
+  const showScrollTop = scrollY > 520;
 
   useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
@@ -51,36 +54,6 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
     window.addEventListener('keydown', onGlobalKey);
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, []);
-
-  useEffect(() => {
-    let rafId = 0;
-    const syncScroll = () => {
-      rafId = 0;
-      const y = window.scrollY || 0;
-      setScrollY(y);
-      setShowScrollTop(y > 520);
-      setScrollProgress(
-        computeScrollProgress(
-          y,
-          document.documentElement.scrollHeight,
-          window.innerHeight,
-        ),
-      );
-    };
-    const onScroll = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(syncScroll);
-      }
-    };
-    syncScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [currentPath]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -212,13 +185,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
     scrollY,
   });
 
-  const isScrolled = scrollY > 12;
+  const isScrolled = headerMetrics.isScrolled;
+  const isCompactHeader = headerMetrics.isCompact && !mobileMenuOpen && headerStyle !== 'minimal';
+  const headerDynamicStyle =
+    headerStyle === 'minimal'
+      ? undefined
+      : (buildHeaderDynamicCssVars(headerMetrics, {
+          forceSolid: mobileMenuOpen,
+          solidMode: headerStyle === 'solido',
+        }) as React.CSSProperties);
   const headerClass =
     headerStyle === 'minimal'
       ? 'bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 no-print'
       : headerStyle === 'solido'
-        ? `sticky top-0 z-40 bg-white dark:bg-[#070C16] border-b border-slate-200/80 dark:border-slate-800/80 transition-shadow duration-200 no-print ${isScrolled ? 'shadow-[0_6px_24px_-12px_rgba(7,14,28,0.18)] dark:shadow-[0_8px_28px_-12px_rgba(0,0,0,0.65)]' : ''}`
-        : `sticky top-0 z-40 bg-white/90 dark:bg-[#070C16]/90 backdrop-blur-xl border-b border-slate-200/75 dark:border-slate-800/75 transition-shadow duration-200 no-print ${isScrolled ? 'shadow-[0_6px_24px_-12px_rgba(7,14,28,0.18)] dark:shadow-[0_8px_28px_-12px_rgba(0,0,0,0.65)]' : ''}`;
+        ? 'sticky top-0 z-40 header-solid-dynamic no-print'
+        : 'sticky top-0 z-40 header-glass-dynamic no-print';
 
   const footerLogoSrc = empresa.logoDarkUrl || empresa.logoUrl;
   const headerLogoSrc = isDark ? (empresa.logoDarkUrl || empresa.logoUrl) : empresa.logoUrl;
@@ -240,8 +221,18 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
         })}
       </a>
 
-      <header className={headerClass}>
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-[68px] lg:h-[76px] flex items-center justify-between gap-2 xl:gap-4">
+      <header
+        className={headerClass}
+        style={headerDynamicStyle}
+        data-scroll-tier={headerMetrics.tier}
+        data-scrolled={isScrolled ? 'true' : 'false'}
+        data-compact={isCompactHeader ? 'true' : 'false'}
+      >
+        <div
+          className={`header-inner-dynamic max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-2 xl:gap-4 ${
+            isCompactHeader ? 'h-[60px] lg:h-[64px]' : 'h-[68px] lg:h-[78px]'
+          }`}
+        >
           {/* Zona 1: Marca Institucional (padrão original preservado) */}
           <a
             href="#/"
@@ -250,7 +241,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
               e.preventDefault();
               onNavigate('/');
             }}
-            className="flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md py-1 focus-visible:outline-2 focus-visible:outline-[#0F3D91] dark:focus-visible:outline-[#60A5FA]"
+            className={`flex items-center gap-3 whitespace-nowrap shrink-0 rounded-md py-1 origin-left transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:outline-2 focus-visible:outline-[#0F3D91] dark:focus-visible:outline-[#60A5FA] ${
+              isCompactHeader ? 'scale-[0.94]' : 'scale-100'
+            }`}
           >
             {useInstitutionalHeaderLogo ? (
               <InstitutionalBrandMark tone="auto" size="header" />
@@ -299,19 +292,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
                     e.preventDefault();
                     onNavigate(item.path);
                   }}
-                  className={`relative px-2 xl:px-2.5 py-2 rounded-lg text-[13px] tracking-[-0.005em] whitespace-nowrap shrink-0 transition-colors ${
+                  className={`relative px-2 xl:px-2.5 py-2 rounded-lg text-[13px] tracking-[-0.005em] whitespace-nowrap shrink-0 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                     active
-                      ? 'text-[#0B1628] dark:text-white font-semibold bg-slate-100/80 dark:bg-white/[0.06]'
-                      : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-100/60 dark:hover:bg-white/[0.04]'
+                      ? 'text-[#0B1628] dark:text-white font-semibold bg-slate-900/[0.045] dark:bg-white/[0.07]'
+                      : 'text-slate-600 dark:text-slate-300 font-medium hover:text-[#0B1628] dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05]'
                   }`}
                 >
                   {item.localizedLabel}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2.5 -bottom-[1px] h-[2px] rounded-full bg-[#0F3D91] dark:bg-[#E5C77B]"
-                    />
-                  )}
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-2.5 -bottom-[1px] h-[2px] rounded-full bg-[#0F3D91] dark:bg-[#E5C77B] origin-center transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      active ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
+                    }`}
+                  />
                 </a>
               );
             })}
@@ -451,9 +444,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             <div
               aria-hidden="true"
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden fixed inset-x-0 bottom-0 top-[68px] z-30 bg-[#070B12]/55 backdrop-blur-[2px]"
+              className="lg:hidden fixed inset-x-0 bottom-0 top-[68px] z-30 bg-[#070B12]/55 backdrop-blur-[3px] nav-backdrop-enter"
             />
-            <div className="lg:hidden relative z-40 bg-white dark:bg-[#0A111F] border-t border-slate-200/80 dark:border-slate-800/80 shadow-xl max-h-[calc(100dvh-68px)] overflow-y-auto">
+            <div className="lg:hidden relative z-40 bg-white/98 dark:bg-[#0A111F]/98 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 shadow-xl max-h-[calc(100dvh-68px)] overflow-y-auto nav-drawer-enter">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                 {allNavItems.map((item) => {
@@ -562,19 +555,19 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ currentPath, onNavig
             </div>
           </>
         )}
-        {/* Barra sutil de progresso de leitura (GPU-composited transform, 0px de altura extra) */}
-        {scrollProgress > 0.01 && (
+        {/* Barra sutil de progresso de leitura (GPU-composited transform + fade suave, 0px de altura extra) */}
+        <div
+          aria-hidden="true"
+          data-testid="header-scroll-progress"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent overflow-hidden transition-opacity duration-300 ease-out ${
+            scrollProgress > 0.01 ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
           <div
-            aria-hidden="true"
-            data-testid="header-scroll-progress"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent overflow-hidden"
-          >
-            <div
-              className="h-full w-full origin-left bg-[#0F3D91] dark:bg-[#E5C77B] transition-transform duration-150 ease-out"
-              style={{ transform: `scaleX(${scrollProgress.toFixed(4)})` }}
-            />
-          </div>
-        )}
+            className="h-full w-full origin-left bg-[#0F3D91] dark:bg-[#E5C77B] transition-transform duration-150 ease-out"
+            style={{ transform: `scaleX(${scrollProgress.toFixed(4)})` }}
+          />
+        </div>
       </header>
 
       <main id="main-content" tabIndex={-1} className={`flex-1 focus:outline-none ${showMobileCtaBar ? 'pb-14 md:pb-0' : ''}`}>

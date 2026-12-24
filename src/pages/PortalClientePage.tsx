@@ -211,6 +211,8 @@ import {
 import { runDiagnosticEngine } from '../utils/diagnosticEngine';
 import { buildClientActionCenter } from '../utils/clientPortalIntelligence';
 import { BrandLogo, BrandRibbon, InstitutionalBrandMark, shouldUseInstitutionalMark } from '../components/BrandLogo';
+import { useHeaderScrollState } from '../hooks/useHeaderScrollState';
+import { buildHeaderDynamicCssVars } from '../utils/headerScrollHelpers';
 
 import { PortalNpsCard } from '../components/portal/PortalNpsCard';
 
@@ -230,6 +232,8 @@ function readInitialPortalTab(): PortalTab {
 }
 
 export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate }) => {
+  const { metrics: portalHeaderMetrics } = useHeaderScrollState();
+  const portalHeaderDynamicStyle = buildHeaderDynamicCssVars(portalHeaderMetrics) as React.CSSProperties;
   const {
     firebaseUser,
     userProfile,
@@ -1286,7 +1290,12 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
 
     return (
       <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12] overflow-x-hidden">
-        <header className="bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-xl border-b border-[#E5E7EB] dark:border-[#1E293B] sticky top-0 z-30">
+        <header
+          className="header-glass-dynamic sticky top-0 z-30"
+          style={portalHeaderDynamicStyle}
+          data-scroll-tier={portalHeaderMetrics.tier}
+          data-scrolled={portalHeaderMetrics.isScrolled ? 'true' : 'false'}
+        >
           <BrandRibbon className="h-[3px] w-full no-print" />
           <div className="max-w-5xl mx-auto px-3.5 sm:px-6 min-h-14 sm:min-h-16 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
@@ -2596,7 +2605,12 @@ export const PortalClientePage: React.FC<PortalClientePageProps> = ({ onNavigate
     <MotionConfig reducedMotion="user">
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#070B12] overflow-x-hidden">
       {/* Header do Portal (Corporate Light/Dark) */}
-      <header className="bg-white/95 dark:bg-[#0B1220]/95 backdrop-blur-xl border-b border-[#E5E7EB] dark:border-[#1E293B] sticky top-0 z-30">
+      <header
+        className="header-glass-dynamic sticky top-0 z-30"
+        style={portalHeaderDynamicStyle}
+        data-scroll-tier={portalHeaderMetrics.tier}
+        data-scrolled={portalHeaderMetrics.isScrolled ? 'true' : 'false'}
+      >
         <BrandRibbon className="h-[3px] w-full no-print" />
         <div className="max-w-6xl mx-auto px-3.5 sm:px-6 min-h-14 sm:min-h-16 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
