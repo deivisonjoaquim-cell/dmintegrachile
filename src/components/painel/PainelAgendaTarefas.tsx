@@ -6,6 +6,7 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -29,16 +30,22 @@ import {
   toIsoDate,
 } from '../../utils/formatters';
 import {
+  AGENDAMENTO_STATUS_OPTIONS,
+  AGENDAMENTO_TIPO_OPTIONS,
   PRAZOS_SERMIG_PRESETS,
+  PRAZO_CATEGORIA_OPTIONS,
   PRIORIDADE_OPTIONS,
   REUNIOES_PAUTAS_PRESETS,
   TAREFAS_PRESETS,
+  TAREFA_OBSERVACOES_PRESETS,
   addDaysToIsoDate,
 } from '../../utils/panelFieldCatalog';
 import {
   InlineStatusSelect,
   QuickPresetInput,
   SelectableChipsField,
+  SlideOverDrawer,
+  SmartCombobox,
 } from './SmartFieldControls';
 
 interface PainelAgendaTarefasProps {
@@ -80,20 +87,92 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
     item: Task | Deadline | Appointment;
   } | null>(null);
 
-  // Quick creation state
+  // Slide-over drawer create/edit state
   const [createType, setCreateType] = useState<'none' | 'task' | 'deadline' | 'appointment'>('none');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOriginal, setEditingOriginal] = useState<Task | Deadline | Appointment | null>(null);
+  const [savingDrawer, setSavingDrawer] = useState(false);
   const [targetCaseId, setTargetCaseId] = useState<string>('');
   const [title, setTitle] = useState('');
   const [dateValue, setDateValue] = useState(() => toIsoDate(new Date(Date.now() + 3 * 86400000)));
   const [timeValue, setTimeValue] = useState('10:00');
   const [priority, setPriority] = useState<Task['prioridade']>('Alta');
+  const [taskStatus, setTaskStatus] = useState<Task['status']>('Pendente');
   const [deadlineType, setDeadlineType] = useState<Deadline['tipo']>('Prazo Legal 6 Meses SERMIG');
   const [aptType, setAptType] = useState<Appointment['tipo']>('Conferência Documental');
+  const [aptStatus, setAptStatus] = useState<Appointment['status']>('Agendado');
   const [description, setDescription] = useState('');
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const caseMap = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
   const activeCases = useMemo(() => cases.filter((c) => !c.arquivado), [cases]);
+  const caseOptions = useMemo(
+    () =>
+      activeCases.map((c) => ({
+        value: c.id,
+        label: c.titulo,
+        group: clientMap.get(c.clientId)?.nomeCompleto || 'Casos Ativos',
+      })),
+    [activeCases, clientMap],
+  );
+
+  const closeDrawer = () => {
+    setCreateType('none');
+    setEditingId(null);
+    setEditingOriginal(null);
+  };
+
+  const openCreateDrawer = (type: 'task' | 'deadline' | 'appointment') => {
+    setEditingId(null);
+    setEditingOriginal(null);
+    setTitle('');
+    setDescription('');
+    setTargetCaseId('');
+    setDateValue(toIsoDate(new Date(Date.now() + 3 * 86400000)));
+    setTimeValue('10:00');
+    setPriority('Alta');
+    setTaskStatus('Pendente');
+    setDeadlineType('Prazo Legal 6 Meses SERMIG');
+    setAptType('Conferência Documental');
+    setAptStatus('Agendado');
+    setCreateType(type);
+  };
+
+  const openEditTask = (task: Task) => {
+    setEditingId(task.id);
+    setEditingOriginal(task);
+    setTitle(task.titulo);
+    setDescription(task.descricao || '');
+    setTargetCaseId(task.caseId || '');
+    setDateValue(task.prazo ? task.prazo.slice(0, 10) : toIsoDate(new Date()));
+    setPriority(task.prioridade || 'Alta');
+    setTaskStatus(task.status || 'Pendente');
+    setCreateType('task');
+  };
+
+  const openEditDeadline = (dl: Deadline) => {
+    setEditingId(dl.id);
+    setEditingOriginal(dl);
+    setTitle(dl.titulo);
+    setDescription('');
+    setTargetCaseId(dl.caseId || '');
+    setDateValue(dl.dataLimite ? dl.dataLimite.slice(0, 10) : toIsoDate(new Date()));
+    setDeadlineType(dl.tipo);
+    setCreateType('deadline');
+  };
+
+  const openEditAppointment = (apt: Appointment) => {
+    setEditingId(apt.id);
+    setEditingOriginal(apt);
+    setTitle(apt.titulo);
+    setDescription(apt.observacoes || '');
+    setTargetCaseId(apt.caseId || '');
+    setDateValue(apt.dataHoraInicio ? apt.dataHoraInicio.slice(0, 10) : toIsoDate(new Date()));
+    setTimeValue(apt.dataHoraInicio && apt.dataHoraInicio.length >= 16 ? apt.dataHoraInicio.slice(11, 16) : '10:00');
+    setAptType(apt.tipo);
+    setAptStatus(apt.status);
+    setCreateType('appointment');
+  };
 
   const [dateWindow, setDateWindow] = useState<'todos' | 'atrasados' | 'hoje' | '7d'>('todos');
 
@@ -298,59 +377,98 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || createType === 'none') return;
-    const linkedCase = targetCaseId ? caseMap.get(targetCaseId) : undefined;
-    const clientId = linkedCase?.clientId;
+    setSavingDrawer(true);
+    setErrorMsg(null);
+    try {
+      const linkedCase = targetCaseId ? caseMap.get(targetCaseId) : undefined;
+      const clientId = linkedCase?.clientId;
 
-    if (createType === 'task') {
-      const id = makeId('task');
-      const payload: Task = {
-        id,
-        titulo: title.trim(),
-        descricao: description.trim() || undefined,
-        caseId: linkedCase?.id,
-        clientId,
-        prazo: dateValue || undefined,
-        prioridade: priority,
-        status: 'Pendente',
-        createdAt: new Date().toISOString(),
-      };
-      await saveDocumentAudited('tasks', id, payload as unknown as Record<string, unknown>, true, role, 'nova_tarefa');
-      setFeedback('Tarefa adicionada com sucesso.');
-    } else if (createType === 'deadline') {
-      const id = makeId('dl');
-      const payload: Deadline = {
-        id,
-        titulo: title.trim(),
-        tipo: deadlineType,
-        dataLimite: dateValue,
-        caseId: linkedCase?.id,
-        clientId,
-        concluido: false,
-      };
-      await saveDocumentAudited('deadlines', id, payload as unknown as Record<string, unknown>, true, role, 'novo_prazo');
-      setFeedback('Prazo migratório registrado.');
-    } else if (createType === 'appointment') {
-      const id = makeId('apt');
-      const isoStart = `${dateValue}T${timeValue || '10:00'}:00`;
-      const payload: Appointment = {
-        id,
-        titulo: title.trim(),
-        tipo: aptType,
-        dataHoraInicio: isoStart,
-        caseId: linkedCase?.id,
-        clientId,
-        status: 'Agendado',
-        observacoes: description.trim() || undefined,
-        createdAt: new Date().toISOString(),
-      };
-      await saveDocumentAudited('appointments', id, payload as unknown as Record<string, unknown>, true, role, 'novo_agendamento');
-      setFeedback('Agendamento criado com sucesso.');
+      if (createType === 'task') {
+        const isEdit = Boolean(editingId && editingOriginal);
+        const id = isEdit ? editingId! : makeId('task');
+        const base = isEdit ? (editingOriginal as Task) : undefined;
+        const payload: Task = {
+          ...(base || {}),
+          id,
+          titulo: title.trim(),
+          descricao: description.trim() || undefined,
+          caseId: linkedCase?.id,
+          clientId,
+          prazo: dateValue || undefined,
+          prioridade: priority,
+          status: taskStatus,
+          createdAt: base?.createdAt || new Date().toISOString(),
+        };
+        await saveDocumentAudited(
+          'tasks',
+          id,
+          payload as unknown as Record<string, unknown>,
+          !isEdit,
+          role,
+          isEdit ? 'editar_tarefa' : 'nova_tarefa',
+          base,
+        );
+        setFeedback(isEdit ? 'Tarefa atualizada com sucesso.' : 'Tarefa adicionada com sucesso.');
+      } else if (createType === 'deadline') {
+        const isEdit = Boolean(editingId && editingOriginal);
+        const id = isEdit ? editingId! : makeId('dl');
+        const base = isEdit ? (editingOriginal as Deadline) : undefined;
+        const payload: Deadline = {
+          ...(base || {}),
+          id,
+          titulo: title.trim(),
+          tipo: deadlineType,
+          dataLimite: dateValue,
+          caseId: linkedCase?.id,
+          clientId,
+          concluido: base?.concluido ?? false,
+        };
+        await saveDocumentAudited(
+          'deadlines',
+          id,
+          payload as unknown as Record<string, unknown>,
+          !isEdit,
+          role,
+          isEdit ? 'editar_prazo' : 'novo_prazo',
+          base,
+        );
+        setFeedback(isEdit ? 'Prazo atualizado com sucesso.' : 'Prazo migratório registrado.');
+      } else if (createType === 'appointment') {
+        const isEdit = Boolean(editingId && editingOriginal);
+        const id = isEdit ? editingId! : makeId('apt');
+        const base = isEdit ? (editingOriginal as Appointment) : undefined;
+        const isoStart = `${dateValue}T${timeValue || '10:00'}:00`;
+        const payload: Appointment = {
+          ...(base || {}),
+          id,
+          titulo: title.trim(),
+          tipo: aptType,
+          dataHoraInicio: isoStart,
+          caseId: linkedCase?.id,
+          clientId,
+          status: aptStatus,
+          observacoes: description.trim() || undefined,
+          createdAt: base?.createdAt || new Date().toISOString(),
+        };
+        await saveDocumentAudited(
+          'appointments',
+          id,
+          payload as unknown as Record<string, unknown>,
+          !isEdit,
+          role,
+          isEdit ? 'editar_agendamento' : 'novo_agendamento',
+          base,
+        );
+        setFeedback(isEdit ? 'Agendamento atualizado com sucesso.' : 'Agendamento criado com sucesso.');
+      }
+
+      closeDrawer();
+      await onRefresh();
+    } catch (err) {
+      setErrorMsg(translateAppError(err).message || 'Não foi possível salvar o registro.');
+    } finally {
+      setSavingDrawer(false);
     }
-
-    setTitle('');
-    setDescription('');
-    setCreateType('none');
-    await onRefresh();
   };
 
   const renderCaseBadge = (caseId?: string, clientId?: string) => {
@@ -380,7 +498,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setCreateType(createType === 'task' ? 'none' : 'task')}
+            onClick={() => openCreateDrawer('task')}
           >
             <Plus className="w-3.5 h-3.5" /> Nova Tarefa
           </UiButton>
@@ -388,7 +506,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setCreateType(createType === 'deadline' ? 'none' : 'deadline')}
+            onClick={() => openCreateDrawer('deadline')}
           >
             <AlertTriangle className="w-3.5 h-3.5" /> Novo Prazo
           </UiButton>
@@ -396,7 +514,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
             type="button"
             variant="primary"
             size="sm"
-            onClick={() => setCreateType(createType === 'appointment' ? 'none' : 'appointment')}
+            onClick={() => openCreateDrawer('appointment')}
           >
             <Calendar className="w-3.5 h-3.5" /> Novo Agendamento
           </UiButton>
@@ -471,172 +589,202 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
         </button>
       </div>
 
-      {/* Inline Creation Drawer */}
-      {createType !== 'none' && (
-        <form
-          onSubmit={handleCreateSubmit}
-          className="bg-[var(--color-surface)] border border-slate-200 dark:border-[#1E2E47] card-radius p-5 space-y-4"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {createType === 'task'
-                ? 'Nova Tarefa Operacional'
-                : createType === 'deadline'
-                  ? 'Novo Prazo Legal / Migratório'
-                  : 'Novo Agendamento / Reunião'}
-            </h2>
+      {/* Gaveta Lateral de Criação e Edição (sem deslocar a lista nem perder filtros) */}
+      <SlideOverDrawer
+        open={createType !== 'none'}
+        onClose={closeDrawer}
+        widthClass="max-w-lg"
+        title={
+          createType === 'task'
+            ? editingId
+              ? 'Editar Tarefa'
+              : 'Nova Tarefa Operacional'
+            : createType === 'deadline'
+              ? editingId
+                ? 'Editar Prazo Migratório'
+                : 'Novo Prazo Legal / Migratório'
+              : editingId
+                ? 'Editar Agendamento'
+                : 'Novo Agendamento / Reunião'
+        }
+        subtitle={
+          createType === 'task'
+            ? 'Escolha uma sugestão rápida ou personalize prazo, prioridade e caso.'
+            : createType === 'deadline'
+              ? 'Acompanhe prazos legais SERMIG, validades de 60d e vencimentos.'
+              : 'Defina pauta, data, horário e status da reunião com o cliente.'
+        }
+        footer={
+          <>
             <button
               type="button"
-              onClick={() => setCreateType('none')}
-              className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900"
+              disabled={savingDrawer}
+              onClick={closeDrawer}
+              className="px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C]"
             >
               Cancelar
             </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="md:col-span-2">
-              <QuickPresetInput
-                label="Título *"
-                value={title}
-                onChange={setTitle}
-                presets={
-                  createType === 'task'
-                    ? TAREFAS_PRESETS
-                    : createType === 'deadline'
-                      ? PRAZOS_SERMIG_PRESETS
-                      : REUNIOES_PAUTAS_PRESETS
-                }
-                placeholder={
-                  createType === 'task'
-                    ? 'Escolha uma tarefa rápida acima ou digite...'
-                    : createType === 'deadline'
-                      ? 'Escolha um prazo SERMIG acima ou digite...'
-                      : 'Escolha uma pauta frequente acima ou digite...'
-                }
+            <button
+              type="submit"
+              form="agenda-drawer-form"
+              disabled={savingDrawer || !title.trim()}
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
+              style={{ backgroundColor: 'var(--color-primary)' }}
+            >
+              {savingDrawer
+                ? 'Salvando...'
+                : editingId
+                  ? 'Salvar Alterações'
+                  : 'Salvar Registro'}
+            </button>
+          </>
+        }
+      >
+        <form id="agenda-drawer-form" onSubmit={handleCreateSubmit} className="space-y-4">
+          <QuickPresetInput
+            label="Título *"
+            value={title}
+            onChange={setTitle}
+            presets={
+              createType === 'task'
+                ? TAREFAS_PRESETS
+                : createType === 'deadline'
+                  ? PRAZOS_SERMIG_PRESETS
+                  : REUNIOES_PAUTAS_PRESETS
+            }
+            placeholder={
+              createType === 'task'
+                ? 'Escolha uma tarefa rápida ou digite...'
+                : createType === 'deadline'
+                  ? 'Escolha um prazo SERMIG ou digite...'
+                  : 'Escolha uma pauta frequente ou digite...'
+            }
+          />
+
+          <SmartCombobox
+            label="Vincular a um Caso"
+            value={targetCaseId}
+            onChange={setTargetCaseId}
+            options={caseOptions}
+            allowCustom={false}
+            placeholder="Sem vínculo específico (geral da equipe)"
+            searchPlaceholder="Buscar caso ou cliente..."
+          />
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+              Data
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="date"
+                required
+                value={dateValue}
+                onChange={(e) => setDateValue(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Vincular a um Caso</label>
-              <select
-                value={targetCaseId}
-                onChange={(e) => setTargetCaseId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-              >
-                <option value="">Sem vínculo específico</option>
-                {activeCases.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.titulo}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Data</label>
-              <div className="flex items-center gap-1.5">
+              {createType === 'appointment' && (
                 <input
-                  type="date"
-                  required
-                  value={dateValue}
-                  onChange={(e) => setDateValue(e.target.value)}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+                  type="time"
+                  value={timeValue}
+                  onChange={(e) => setTimeValue(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
                 />
-                <button
-                  type="button"
-                  onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 1))}
-                  className="px-2 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
-                >
-                  Amanhã
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDateValue(addDaysToIsoDate(toIsoDate(new Date()), 7))}
-                  className="px-2 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238] whitespace-nowrap"
-                >
-                  +7d
-                </button>
-              </div>
+              )}
             </div>
-
-            {createType === 'task' && (
-              <div className="md:col-span-2">
-                <SelectableChipsField
-                  label="Prioridade"
-                  value={priority}
-                  onChange={(v) => setPriority(v as Task['prioridade'])}
-                  options={PRIORIDADE_OPTIONS}
-                />
-              </div>
-            )}
-
-            {createType === 'deadline' && (
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria do Prazo</label>
-                <select
-                  value={deadlineType}
-                  onChange={(e) => setDeadlineType(e.target.value as Deadline['tipo'])}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
-                >
-                  <option value="Prazo Legal 6 Meses SERMIG">Prazo Legal 6 Meses SERMIG</option>
-                  <option value="Entrada no Chile 90d">Entrada no Chile 90d</option>
-                  <option value="Janela Prorrogação">Janela Prorrogação</option>
-                  <option value="Elegibilidade Definitiva">Elegibilidade Definitiva</option>
-                  <option value="Validade Documento">Validade Documento</option>
-                  <option value="Validade Passaporte">Validade Passaporte</option>
-                  <option value="Resposta Requerimento/Recurso">Resposta Requerimento/Recurso</option>
-                  <option value="Vencimento Cédula">Vencimento Cédula</option>
-                  <option value="Parcela/Reunião">Parcela/Reunião</option>
-                </select>
-              </div>
-            )}
-
-            {createType === 'appointment' && (
-              <>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Horário</label>
-                  <input
-                    type="time"
-                    value={timeValue}
-                    onChange={(e) => setTimeValue(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Tipo</label>
-                  <select
-                    value={aptType}
-                    onChange={(e) => setAptType(e.target.value as Appointment['tipo'])}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs bg-white dark:bg-[#0D1422]"
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {[
+                { label: 'Hoje', days: 0 },
+                { label: 'Amanhã', days: 1 },
+                { label: '+3d', days: 3 },
+                { label: '+7d', days: 7 },
+                { label: '+15d', days: 15 },
+              ].map((chip) => {
+                const target = addDaysToIsoDate(toIsoDate(new Date()), chip.days);
+                const active = dateValue === target;
+                return (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => setDateValue(target)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors tabular-nums ${
+                      active
+                        ? 'border-[#0B1F33] bg-[#0B1F33] text-white dark:border-[#E5C76B] dark:bg-[#E5C76B] dark:text-[#0B1F33]'
+                        : 'border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-[#4A5A6D] dark:text-slate-300 hover:border-[#0B1F33]/40'
+                    }`}
                   >
-                    <option value="Diagnóstico">Diagnóstico</option>
-                    <option value="Reunião de Onboarding">Reunião de Onboarding</option>
-                    <option value="Conferência Documental">Conferência Documental</option>
-                    <option value="Acompanhamento">Acompanhamento</option>
-                    <option value="Outro">Outro</option>
-                  </select>
-                </div>
-              </>
-            )}
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            {(createType === 'task' || createType === 'appointment') && (
-              <div className="md:col-span-3">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">Observações / Detalhes</label>
-                <input
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Instruções rápidas ou pauta da reunião..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs"
+          {createType === 'task' && (
+            <>
+              <SelectableChipsField
+                label="Prioridade"
+                value={priority}
+                onChange={(v) => setPriority(v as Task['prioridade'])}
+                options={PRIORIDADE_OPTIONS}
+              />
+              {editingId && (
+                <SelectableChipsField
+                  label="Status"
+                  value={taskStatus}
+                  onChange={(v) => setTaskStatus(v as Task['status'])}
+                  options={[
+                    { value: 'Pendente', label: 'Pendente' },
+                    { value: 'Em andamento', label: 'Em andamento' },
+                    { value: 'Concluída', label: 'Concluída' },
+                  ]}
                 />
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <UiButton type="submit" variant="primary" size="sm">
-              Salvar Registro
-            </UiButton>
-          </div>
+              )}
+            </>
+          )}
+
+          {createType === 'deadline' && (
+            <SmartCombobox
+              label="Categoria do Prazo"
+              value={deadlineType}
+              onChange={(v) => setDeadlineType(v as Deadline['tipo'])}
+              options={PRAZO_CATEGORIA_OPTIONS}
+              allowCustom={false}
+            />
+          )}
+
+          {createType === 'appointment' && (
+            <>
+              <SelectableChipsField
+                label="Tipo de Agendamento"
+                value={aptType}
+                onChange={(v) => setAptType(v as Appointment['tipo'])}
+                options={AGENDAMENTO_TIPO_OPTIONS}
+              />
+              {editingId && (
+                <SelectableChipsField
+                  label="Status"
+                  value={aptStatus}
+                  onChange={(v) => setAptStatus(v as Appointment['status'])}
+                  options={AGENDAMENTO_STATUS_OPTIONS}
+                />
+              )}
+            </>
+          )}
+
+          {(createType === 'task' || createType === 'appointment') && (
+            <QuickPresetInput
+              label="Observações / Detalhes"
+              value={description}
+              onChange={setDescription}
+              presets={TAREFA_OBSERVACOES_PRESETS}
+              multiline
+              rows={3}
+              placeholder="Instruções rápidas ou pauta da reunião..."
+            />
+          )}
         </form>
-      )}
+      </SlideOverDrawer>
 
       {/* Filter & View Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -720,7 +868,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                 title="Nenhuma tarefa nesta visão"
                 description="Adicione uma nova tarefa ou sincronize follow-ups de diagnósticos na aba de Leads."
                 actionLabel="Nova Tarefa"
-                onAction={() => setCreateType('task')}
+                onAction={() => openCreateDrawer('task')}
               />
             </div>
           ) : (
@@ -808,6 +956,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                           ))}
                         </>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => openEditTask(t)}
+                        aria-label={`Editar tarefa ${t.titulo}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                      >
+                        <Pencil className="w-3 h-3" /> Editar
+                      </button>
                       {t.caseId && (
                         <button
                           type="button"
@@ -857,7 +1013,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                 title="Nenhum prazo pendente"
                 description="Use o botão Novo Prazo ou a Calculadora de Prazos Migratórios para registrar datas SERMIG."
                 actionLabel="Registrar Prazo"
-                onAction={() => setCreateType('deadline')}
+                onAction={() => openCreateDrawer('deadline')}
               />
             </div>
           ) : (
@@ -927,6 +1083,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                       >
                         <Download className="w-3 h-3" /> .ics
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditDeadline(dl)}
+                        aria-label={`Editar prazo ${dl.titulo}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                      >
+                        <Pencil className="w-3 h-3" /> Editar
+                      </button>
                       {dl.caseId && (
                         <button
                           type="button"
@@ -976,7 +1140,7 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                 title="Nenhum agendamento ativo"
                 description="Agende conferências documentais, protocolos ou diagnósticos vinculados aos casos."
                 actionLabel="Novo Agendamento"
-                onAction={() => setCreateType('appointment')}
+                onAction={() => openCreateDrawer('appointment')}
               />
             </div>
           ) : (
@@ -1032,6 +1196,14 @@ export const PainelAgendaTarefas: React.FC<PainelAgendaTarefasProps> = ({
                     >
                       <ExternalLink className="w-3 h-3" /> Google Agenda
                     </a>
+                    <button
+                      type="button"
+                      onClick={() => openEditAppointment(apt)}
+                      aria-label={`Editar agendamento ${apt.titulo}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-[#2C3F5E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#162238]"
+                    >
+                      <Pencil className="w-3 h-3" /> Editar
+                    </button>
                     {apt.caseId && (
                       <button
                         type="button"

@@ -464,3 +464,122 @@ export const STATUS_DOCUMENTO_OPTIONS: SelectOptionItem[] = [
   { value: 'Vencido', label: 'Vencido' },
 ];
 
+export const PRAZO_CATEGORIA_OPTIONS: SelectOptionItem[] = [
+  { value: 'Prazo Legal 6 Meses SERMIG', label: 'Prazo Legal 6 Meses SERMIG', group: 'SERMIG' },
+  { value: 'Resposta Requerimento/Recurso', label: 'Resposta Requerimento/Recurso', group: 'SERMIG' },
+  { value: 'Entrada no Chile 90d', label: 'Entrada no Chile (90d)', group: 'Residência' },
+  { value: 'Janela Prorrogação', label: 'Janela de Prorrogação', group: 'Residência' },
+  { value: 'Elegibilidade Definitiva', label: 'Elegibilidade Definitiva', group: 'Residência' },
+  { value: 'Vencimento Cédula', label: 'Vencimento Cédula / RUT', group: 'Documentos' },
+  { value: 'Validade Documento', label: 'Validade de Documento (60d)', group: 'Documentos' },
+  { value: 'Validade Passaporte', label: 'Validade de Passaporte', group: 'Documentos' },
+  { value: 'Parcela/Reunião', label: 'Parcela / Reunião', group: 'Comercial' },
+];
+
+export const AGENDAMENTO_TIPO_OPTIONS: SelectOptionItem[] = [
+  { value: 'Diagnóstico', label: 'Diagnóstico' },
+  { value: 'Reunião de Onboarding', label: 'Onboarding' },
+  { value: 'Conferência Documental', label: 'Conferência Doc.' },
+  { value: 'Acompanhamento', label: 'Acompanhamento' },
+  { value: 'Outro', label: 'Outro' },
+];
+
+export const AGENDAMENTO_STATUS_OPTIONS: SelectOptionItem[] = [
+  { value: 'Agendado', label: 'Agendado' },
+  { value: 'Confirmado', label: 'Confirmado' },
+  { value: 'Realizado', label: 'Realizado' },
+  { value: 'Cancelado', label: 'Cancelado' },
+];
+
+export const FINANCEIRO_TIPO_OPTIONS: SelectOptionItem[] = [
+  { value: 'Honorários', label: 'Honorários' },
+  { value: 'Taxa SERMIG', label: 'Taxa SERMIG' },
+  { value: 'Apostila/Tradução', label: 'Apostila/Tradução' },
+  { value: 'Despachante/Outros', label: 'Despachante/Outros' },
+];
+
+export const FINANCEIRO_STATUS_OPTIONS: SelectOptionItem[] = [
+  { value: 'Pendente', label: 'Pendente' },
+  { value: 'Pago', label: 'Pago' },
+  { value: 'Atrasado', label: 'Atrasado' },
+];
+
+export const MOEDA_OPTIONS: SelectOptionItem[] = [
+  { value: 'BRL', label: 'BRL (R$)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'CLP', label: 'CLP ($)' },
+];
+
+export const PARCELAMENTO_OPTIONS: SelectOptionItem[] = [
+  { value: '1', label: '1x' },
+  { value: '2', label: '2x' },
+  { value: '3', label: '3x' },
+  { value: '4', label: '4x' },
+  { value: '6', label: '6x' },
+  { value: '10', label: '10x' },
+  { value: '12', label: '12x' },
+];
+
+export const BUDGET_STATUS_OPTIONS: SelectOptionItem[] = [
+  { value: 'Enviado ao Cliente', label: 'Enviado (Portal)' },
+  { value: 'Rascunho', label: 'Rascunho interno' },
+  { value: 'Aprovado', label: 'Aprovado' },
+];
+
+export const BUDGET_TIPO_COBRANCA_OPTIONS: SelectOptionItem[] = [
+  { value: 'Por Etapa Realizada', label: 'Por Etapa' },
+  { value: 'Por Serviço Escolhido', label: 'Por Serviço' },
+  { value: 'Pacote Completo', label: 'Pacote Completo' },
+];
+
+export const BUDGET_CONDICOES_PRESETS: SelectOptionItem[] = [
+  { value: '50% na assinatura do contrato e 50% no protocolo SERMIG (Pix ou transferência).', label: '50% assinatura + 50% protocolo' },
+  { value: 'Pagamento integral via Pix com 5% de desconto sobre honorários.', label: 'À vista Pix (5% desc.)' },
+  { value: 'Parcelamento em até 3x iguais mensais sem juros via Pix ou transferência.', label: '3x mensais sem juros' },
+  { value: 'Taxas oficiais SERMIG, apostilas e traduções pagas diretamente pelo titular.', label: 'Taxas por conta do titular' },
+];
+
+export const DOCUMENTO_CATEGORIA_OPTIONS: SelectOptionItem[] = [
+  { value: 'Identidade', label: 'Identidade' },
+  { value: 'Antecedentes', label: 'Antecedentes' },
+  { value: 'Familiares', label: 'Familiares' },
+  { value: 'Profissional/Financeiro', label: 'Profissional/Financeiro' },
+  { value: 'Apostilas', label: 'Apostilas' },
+  { value: 'Traduções', label: 'Traduções' },
+  { value: 'Fotos', label: 'Fotos' },
+  { value: 'Taxas', label: 'Taxas' },
+];
+
+export const DOCUMENTO_OBSERVACOES_PRESETS: SelectOptionItem[] = [
+  { value: 'Solicitar em PDF colorido único até 2 MB, frente e verso legíveis.', label: 'PDF colorido até 2 MB' },
+  { value: 'Atenção à validade máxima de 60 dias para protocolo no SERMIG.', label: 'Validade máx. 60 dias' },
+  { value: 'Exige Apostila de Haia (CNJ) antes da tradução juramentada.', label: 'Apostilar antes de traduzir' },
+  { value: 'Aguardando retorno do cliente pelo Portal.', label: 'Aguardando cliente' },
+];
+
+export const PARCEIRO_PAIS_OPTIONS: SelectOptionItem[] = [
+  { value: 'Chile', label: 'Chile' },
+  { value: 'Brasil', label: 'Brasil' },
+  { value: 'Ambos', label: 'Brasil & Chile' },
+];
+
+export const PARCEIRO_NATUREZA_OPTIONS: SelectOptionItem[] = [
+  { value: 'Pessoa Jurídica', label: 'Pessoa Jurídica' },
+  { value: 'Pessoa Física', label: 'Pessoa Física' },
+];
+
+export const PARCEIRO_STATUS_OPTIONS: SelectOptionItem[] = [
+  { value: 'Ativo/Indicado', label: 'Ativo/Indicado' },
+  { value: 'Em Análise', label: 'Em Análise' },
+  { value: 'Não Indicado/Suspenso', label: 'Suspenso' },
+];
+
+export const TAREFA_OBSERVACOES_PRESETS: SelectOptionItem[] = [
+  { value: 'Conferir validade, legibilidade e verso do arquivo antes de aprovar.', label: 'Conferir arquivo e verso' },
+  { value: 'Confirmar recebimento com o cliente via WhatsApp e atualizar Portal.', label: 'Avisar cliente no WhatsApp' },
+  { value: 'Validar número de protocolo e anexar recibo oficial na ficha do caso.', label: 'Anexar recibo na ficha' },
+  { value: 'Reunião online por Google Meet — link enviado por e-mail/WhatsApp.', label: 'Google Meet confirmado' },
+];
+
+
+

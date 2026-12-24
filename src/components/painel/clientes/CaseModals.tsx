@@ -8,6 +8,8 @@ import type {
   UserRole,
 } from '../../../types/domain';
 import {
+  DOCUMENTO_CATEGORIA_OPTIONS,
+  DOCUMENTO_OBSERVACOES_PRESETS,
   DOCUMENTOS_EXTRAS_OPTIONS,
   MOTIVOS_ENCERRAMENTO_OPTIONS,
   ORGAOS_EMISSORES_OPTIONS,
@@ -18,7 +20,12 @@ import {
   triggerDocumentDownload,
 } from '../../../utils/documentViewerUrl';
 import { SafeDateInput } from '../../shared/SafeDateInput';
-import { QuickPresetInput, SmartCombobox } from '../SmartFieldControls';
+import {
+  QuickPresetInput,
+  SelectableChipsField,
+  SlideOverDrawer,
+  SmartCombobox,
+} from '../SmartFieldControls';
 import type { CaseOverrideModalState } from './clientesConstants';
 
 export interface CaseModalsProps {
@@ -202,76 +209,113 @@ export const CaseModals: React.FC<CaseModalsProps> = ({
       </div>
     )}
 
-    {/* Modal Completo de Documento */}
-    {docModalOpen && editingDoc && (
-      <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-        <form onSubmit={onSaveFullDocModal} className="bg-white dark:bg-[#0D1422] rounded-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Detalhes do Documento</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="sm:col-span-2">
-              <SmartCombobox
-                label="Nome do documento *"
-                value={editingDoc.nomeDocumento || ''}
-                onChange={(val) => onChangeEditingDoc({ ...editingDoc, nomeDocumento: val })}
-                options={DOCUMENTOS_EXTRAS_OPTIONS}
-                allowCustom
-                placeholder="Buscar documento padrão ou digitar outro..."
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Pessoa</label>
-              <select
-                value={editingDoc.pessoa || 'Titular'}
-                onChange={(e) => onChangeEditingDoc({ ...editingDoc, pessoa: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-              >
-                <option value="Titular">Titular</option>
-                {caseDependents.map((dep) => (
-                  <option key={dep.id} value={dep.nomeCompleto}>{dep.nomeCompleto}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Categoria</label>
-              <select
-                value={editingDoc.categoriaDoc || 'Identidade'}
-                onChange={(e) => onChangeEditingDoc({ ...editingDoc, categoriaDoc: e.target.value as DocCategory })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
-              >
-                {['Identidade', 'Antecedentes', 'Familiares', 'Profissional/Financeiro', 'Apostilas', 'Traduções', 'Fotos', 'Taxas'].map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Data de emissão</label>
+    {/* Gaveta Lateral de Detalhes do Documento */}
+    <SlideOverDrawer
+      open={Boolean(docModalOpen && editingDoc)}
+      onClose={onCloseDocModal}
+      widthClass="max-w-lg"
+      title={editingDoc?.nomeDocumento || 'Detalhes do Documento'}
+      subtitle="Defina documento, pessoa vinculada, categoria, validade e requisitos de apostila/tradução."
+      footer={
+        <>
+          <button
+            type="button"
+            onClick={onCloseDocModal}
+            className="px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            form="case-doc-drawer-form"
+            className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
+            style={{ backgroundColor: 'var(--color-primary)' }}
+          >
+            Salvar Documento
+          </button>
+        </>
+      }
+    >
+      {editingDoc && (
+        <form id="case-doc-drawer-form" onSubmit={onSaveFullDocModal} className="space-y-4 text-xs">
+          <SmartCombobox
+            label="Nome do documento *"
+            value={editingDoc.nomeDocumento || ''}
+            onChange={(val) => onChangeEditingDoc({ ...editingDoc, nomeDocumento: val })}
+            options={DOCUMENTOS_EXTRAS_OPTIONS}
+            allowCustom
+            placeholder="Buscar documento padrão ou digitar outro..."
+          />
+
+          <SelectableChipsField
+            label="Pessoa"
+            value={editingDoc.pessoa || 'Titular'}
+            onChange={(val) => onChangeEditingDoc({ ...editingDoc, pessoa: val })}
+            options={[
+              { value: 'Titular', label: 'Titular' },
+              ...caseDependents.map((dep) => ({ value: dep.nomeCompleto, label: dep.nomeCompleto })),
+            ]}
+          />
+
+          <SelectableChipsField
+            label="Categoria"
+            value={editingDoc.categoriaDoc || 'Identidade'}
+            onChange={(val) => onChangeEditingDoc({ ...editingDoc, categoriaDoc: val as DocCategory })}
+            options={DOCUMENTO_CATEGORIA_OPTIONS}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                Data de emissão
+              </label>
               <SafeDateInput
                 value={editingDoc.dataEmissao || ''}
                 onChange={(val) => onChangeEditingDoc({ ...editingDoc, dataEmissao: val })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422]"
+                className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-mono tabular-nums"
               />
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Validade (dias, 0 = não vence)</label>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+                Validade (dias, 0 = não vence)
+              </label>
               <input
                 type="number"
                 min={0}
                 value={editingDoc.validadeDias ?? 0}
                 onChange={(e) => onChangeEditingDoc({ ...editingDoc, validadeDias: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] tabular-nums"
+                className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-mono tabular-nums"
               />
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {[0, 30, 60, 90, 180, 365].map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => onChangeEditingDoc({ ...editingDoc, validadeDias: days })}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border tabular-nums transition-colors ${
+                      (editingDoc.validadeDias ?? 0) === days
+                        ? 'border-[#0B1F33] bg-[#0B1F33] text-white dark:border-[#E5C76B] dark:bg-[#E5C76B] dark:text-[#0B1F33]'
+                        : 'border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {days === 0 ? 'Não vence' : `${days}d`}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="sm:col-span-2">
-              <SmartCombobox
-                label="Órgão emissor"
-                value={editingDoc.orgaoEmissor || ''}
-                onChange={(val) => onChangeEditingDoc({ ...editingDoc, orgaoEmissor: val })}
-                options={ORGAOS_EMISSORES_OPTIONS}
-                allowCustom
-                placeholder="Selecionar órgão emissor (PF, Cartório, SERMIG...) ou Outro"
-              />
-            </div>
-            <label className="inline-flex items-center gap-2">
+          </div>
+
+          <SmartCombobox
+            label="Órgão emissor"
+            value={editingDoc.orgaoEmissor || ''}
+            onChange={(val) => onChangeEditingDoc({ ...editingDoc, orgaoEmissor: val })}
+            options={ORGAOS_EMISSORES_OPTIONS}
+            allowCustom
+            placeholder="Selecionar órgão emissor (PF, Cartório, SERMIG...) ou Outro"
+          />
+
+          <div className="p-3.5 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#0B192B] flex flex-wrap gap-4">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[#0B1F33] dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={Boolean(editingDoc.exigeApostila)}
@@ -279,7 +323,7 @@ export const CaseModals: React.FC<CaseModalsProps> = ({
               />
               Exige Apostila de Haia
             </label>
-            <label className="inline-flex items-center gap-2">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[#0B1F33] dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={Boolean(editingDoc.exigeTraducao)}
@@ -287,34 +331,19 @@ export const CaseModals: React.FC<CaseModalsProps> = ({
               />
               Exige Tradução Juramentada
             </label>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Observações</label>
-              <textarea
-                rows={2}
-                value={editingDoc.observacoes || ''}
-                onChange={(e) => onChangeEditingDoc({ ...editingDoc, observacoes: e.target.value })}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E]"
-              />
-            </div>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCloseDocModal}
-              className="px-4 py-2 rounded-lg border border-slate-300 dark:border-[#2C3F5E] text-xs font-semibold"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-white"
-              style={{ backgroundColor: 'var(--color-primary)' }}
-            >
-              Salvar Documento
-            </button>
-          </div>
+
+          <QuickPresetInput
+            label="Observações"
+            value={editingDoc.observacoes || ''}
+            onChange={(val) => onChangeEditingDoc({ ...editingDoc, observacoes: val })}
+            presets={DOCUMENTO_OBSERVACOES_PRESETS}
+            multiline
+            rows={2}
+            placeholder="Escolha uma instrução rápida ou digite..."
+          />
         </form>
-      </div>
-    )}
+      )}
+    </SlideOverDrawer>
   </>
 );

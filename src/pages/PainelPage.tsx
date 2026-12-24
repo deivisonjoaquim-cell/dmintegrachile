@@ -2534,7 +2534,7 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          {/* Régua Compacta de Fluxo Operacional (1 → N) com navegação direta entre etapas */}
+          {/* Faixa Contextual Enxuta da Etapa Atual (sem duplicar as etapas já visíveis na barra lateral fixa) */}
           {activeStageItem && !selectedCaseId && stageCadence.stages.length > 1 && (() => {
             const currentIdx = stageCadence.stages.findIndex((s) => s.stage.id === activeStageItem.stage.id);
             const prevStageItem = currentIdx > 0 ? stageCadence.stages[currentIdx - 1] : null;
@@ -2542,125 +2542,79 @@ export const PainelPage: React.FC<PainelPageProps> = ({ onNavigate }) => {
               currentIdx >= 0 && currentIdx < stageCadence.stages.length - 1
                 ? stageCadence.stages[currentIdx + 1]
                 : null;
+            const quickAction = getStageQuickAction(activeStageItem.stage.id, role);
+            const runQuickAction = () => {
+              if (!quickAction) return;
+              if (quickAction.actionKey === 'new_lead') {
+                handleOpenOnboardingWizard(null);
+              } else if (quickAction.actionKey === 'open_contracts') {
+                triggerQuickCreate('contratos');
+              } else if (quickAction.actionKey === 'new_client') {
+                triggerQuickCreate('new_client');
+              } else if (quickAction.actionKey === 'open_checklist') {
+                handleOpenChecklist();
+              } else if (quickAction.actionKey === 'new_case') {
+                triggerQuickCreate('new_case');
+              } else if (quickAction.actionKey === 'open_deadlines') {
+                setNotifDrawerOpen(true);
+              }
+            };
             return (
-              <section
-                aria-label="Etapa atual do fluxo operacional"
-                data-testid="operational-stage-stepper"
-                className="rounded-xl border border-slate-200 dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] px-3.5 py-2.5 space-y-2.5 no-print"
+              <div
+                aria-label="Contexto da etapa atual"
+                data-testid="operational-stage-context"
+                className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E5DFD2] dark:border-[#1E2E47] text-xs no-print"
               >
-                <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                  {stageCadence.stages.map((item, idx) => {
-                    const isCurrent = item.stage.id === activeStageItem.stage.id;
-                    const isPassed = idx < currentIdx;
-                    return (
-                      <React.Fragment key={item.stage.id}>
-                        <button
-                          type="button"
-                          aria-current={isCurrent ? 'step' : undefined}
-                          title={`Etapa ${item.displayStep}: ${item.stage.label} — ${item.statusSummary}`}
-                          onClick={() => handleSelectWorkflowStage(item.stage)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                            isCurrent
-                              ? 'bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C]'
-                              : isPassed
-                                ? 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#142034]'
-                                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#142034]'
-                          }`}
-                        >
-                          <span className="font-mono text-[10px] tabular-nums opacity-85">{item.displayStep}.</span>
-                          <span>{item.stage.shortLabel}</span>
-                          {item.volumeCount > 0 && (
-                            <span className="font-mono text-[10px] tabular-nums opacity-80">
-                              ({item.volumeCount})
-                            </span>
-                          )}
-                        </button>
-                        {idx < stageCadence.stages.length - 1 && (
-                          <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true" />
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono text-[11px] font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B] shrink-0">
+                    Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                  <span className="font-semibold text-[#0B1F33] dark:text-slate-100 truncate">
+                    {activeStageItem.stage.phaseLabel}
+                  </span>
+                  <span aria-hidden="true" className="hidden md:inline text-slate-300 dark:text-slate-600">·</span>
+                  <span className="hidden md:inline text-slate-500 dark:text-slate-400 truncate">
+                    {activeStageItem.statusSummary}
+                  </span>
                 </div>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-[#1E2E47] text-xs">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-slate-600 dark:text-slate-300 truncate">
-                      <span className="font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
-                        Etapa {activeStageItem.displayStep}/{stageCadence.stages.length}
-                      </span>
-                      <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">
-                        {activeStageItem.stage.phaseLabel}
-                      </span>
-                      <span className="hidden md:inline text-slate-500 dark:text-slate-400">
-                        {' — '}
-                        {activeStageItem.statusSummary}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      <strong className="font-semibold text-slate-700 dark:text-slate-300">Objetivo:</strong>{' '}
-                      {activeStageItem.stage.objective}
-                      <span className="hidden lg:inline">
-                        {' · '}
-                        <strong className="font-semibold text-slate-700 dark:text-slate-300">Passagem:</strong>{' '}
-                        {activeStageItem.stage.handoffCriteria}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {(() => {
-                      const quickAction = getStageQuickAction(activeStageItem.stage.id, role);
-                      if (!quickAction) return null;
-                      const runQuickAction = () => {
-                        if (quickAction.actionKey === 'new_lead') {
-                          handleOpenOnboardingWizard(null);
-                        } else if (quickAction.actionKey === 'open_contracts') {
-                          triggerQuickCreate('contratos');
-                        } else if (quickAction.actionKey === 'new_client') {
-                          triggerQuickCreate('new_client');
-                        } else if (quickAction.actionKey === 'open_checklist') {
-                          handleOpenChecklist();
-                        } else if (quickAction.actionKey === 'new_case') {
-                          triggerQuickCreate('new_case');
-                        } else if (quickAction.actionKey === 'open_deadlines') {
-                          setNotifDrawerOpen(true);
-                        }
-                      };
-                      return (
-                        <button
-                          type="button"
-                          data-testid={`stage-quick-action-${activeStageItem.stage.id}`}
-                          title={quickAction.hint}
-                          onClick={runQuickAction}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F3D91] dark:bg-[#2563EB] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
-                        >
-                          <span>{quickAction.label}</span>
-                        </button>
-                      );
-                    })()}
-                    {prevStageItem && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectWorkflowStage(prevStageItem.stage)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#263652] bg-slate-50 dark:bg-[#111C30] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#192842] whitespace-nowrap"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>{prevStageItem.stage.shortLabel}</span>
-                      </button>
-                    )}
-                    {nextStageItem && (
-                      <button
-                        type="button"
-                        onClick={() => handleSelectWorkflowStage(nextStageItem.stage)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C77B] text-white dark:text-[#070E1C] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
-                      >
-                        <span>Próxima: {nextStageItem.stage.shortLabel}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {quickAction && (
+                    <button
+                      type="button"
+                      data-testid={`stage-quick-action-${activeStageItem.stage.id}`}
+                      title={quickAction.hint}
+                      onClick={runQuickAction}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F3D91] dark:bg-[#2563EB] text-white text-[11px] font-semibold hover:opacity-95 whitespace-nowrap"
+                    >
+                      <span>{quickAction.label}</span>
+                    </button>
+                  )}
+                  {prevStageItem && (
+                    <button
+                      type="button"
+                      title={`Voltar para ${prevStageItem.stage.label}`}
+                      onClick={() => handleSelectWorkflowStage(prevStageItem.stage)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-[#263652] bg-white dark:bg-[#0D1422] text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-[#192842] whitespace-nowrap transition-colors"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{prevStageItem.stage.shortLabel}</span>
+                    </button>
+                  )}
+                  {nextStageItem && (
+                    <button
+                      type="button"
+                      title={`Avançar para ${nextStageItem.stage.label}`}
+                      onClick={() => handleSelectWorkflowStage(nextStageItem.stage)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1F33] dark:bg-[#E5C76B] text-white dark:text-[#070E1C] text-[11px] font-semibold hover:opacity-95 whitespace-nowrap transition-colors"
+                    >
+                      <span className="hidden sm:inline">Próxima:</span>
+                      <span>{nextStageItem.stage.shortLabel}</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
-              </section>
+              </div>
             );
           })()}
 

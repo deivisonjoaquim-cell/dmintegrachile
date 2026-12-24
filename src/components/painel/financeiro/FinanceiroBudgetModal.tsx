@@ -1,5 +1,5 @@
-import React from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import type {
   Budget,
   BudgetItem,
@@ -10,8 +10,20 @@ import type {
 } from '../../../types/domain';
 import { makeId } from '../../../services/firestoreService';
 import { BUDGET_PRESET_TEMPLATES } from '../../../utils/budgetUtils';
-import { BUDGET_PRESETS } from '../../../utils/panelFieldCatalog';
+import {
+  BUDGET_CONDICOES_PRESETS,
+  BUDGET_PRESETS,
+  BUDGET_STATUS_OPTIONS,
+  BUDGET_TIPO_COBRANCA_OPTIONS,
+  MOEDA_OPTIONS,
+} from '../../../utils/panelFieldCatalog';
 import { formatCurrency } from '../../../utils/formatters';
+import {
+  QuickPresetInput,
+  SelectableChipsField,
+  SlideOverDrawer,
+  SmartCombobox,
+} from '../SmartFieldControls';
 
 export interface FinanceiroBudgetModalProps {
   open: boolean;
@@ -89,49 +101,75 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
   onChangeDesconto,
   onChangeCondicoes,
 }) => {
-  if (!open) return null;
+  const clientOptions = useMemo(
+    () =>
+      clients.map((c) => ({
+        value: c.id,
+        label: c.nomeCompleto,
+        hint: c.email,
+      })),
+    [clients],
+  );
+
+  const caseOptions = useMemo(
+    () =>
+      clientCasesForBudget.map((cs) => ({
+        value: cs.id,
+        label: cs.titulo,
+        hint: cs.tipoServico,
+      })),
+    [clientCasesForBudget],
+  );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={editingBudgetId ? 'Editar Orçamento' : 'Novo Orçamento'}
-    >
-      <form
-        onSubmit={onSubmit}
-        className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-slate-800 rounded-xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {editingBudgetId ? `Editar Orçamento ${bNumero}` : `Novo Orçamento (${bNumero})`}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Use um modelo pronto calibrado com a tabela SERMIG/CNJ ou personalize etapas, valores e condições.
-            </p>
-          </div>
+    <SlideOverDrawer
+      open={open}
+      onClose={onClose}
+      widthClass="max-w-2xl"
+      title={editingBudgetId ? `Editar Orçamento ${bNumero}` : `Novo Orçamento (${bNumero})`}
+      subtitle="Use um modelo pronto calibrado ou personalize etapas, valores e condições."
+      footer={
+        <>
           <button
             type="button"
+            disabled={savingBudget}
             onClick={onClose}
-            aria-label="Fechar modal de orçamento"
-            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C]"
           >
-            <X className="w-4 h-4" />
+            Cancelar
           </button>
-        </div>
-
+          <button
+            type="submit"
+            form="financeiro-budget-drawer-form"
+            disabled={savingBudget}
+            className="px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
+            style={{ backgroundColor: 'var(--color-primary)' }}
+          >
+            {savingBudget
+              ? 'Salvando...'
+              : editingBudgetId
+                ? 'Salvar Alterações'
+                : bStatus === 'Rascunho'
+                  ? 'Salvar Rascunho'
+                  : 'Criar e Liberar ao Cliente'}
+          </button>
+        </>
+      }
+    >
+      <form id="financeiro-budget-drawer-form" onSubmit={onSubmit} className="space-y-5 text-xs">
         {/* Modelos Prontos (1 clique) */}
         {!editingBudgetId && (
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Modelos Comerciais Prontos</p>
+            <p className="text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+              Modelos Comerciais Prontos
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {BUDGET_PRESET_TEMPLATES.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => onApplyPreset(preset)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="px-2.5 py-1.5 rounded-lg border border-[#E5DFD2] dark:border-[#243B56] bg-[#FAF9F6] dark:bg-[#11263D] text-xs font-medium text-[#0B1F33] dark:text-slate-200 hover:border-[#C8A236] transition-colors"
                 >
                   {preset.label}
                 </button>
@@ -140,115 +178,94 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
           </div>
         )}
 
-        {/* Campos Principais */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Cliente *</label>
-            <select
-              required
-              value={bClientId}
-              onChange={(e) => {
-                onChangeClientId(e.target.value);
-                onChangeCaseId('');
-              }}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="">Selecione...</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nomeCompleto}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Caso Vinculado</label>
-            <select
-              value={bCaseId}
-              onChange={(e) => onChangeCaseId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="">Opcional...</option>
-              {clientCasesForBudget.map((cs) => (
-                <option key={cs.id} value={cs.id}>
-                  {cs.titulo}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Modalidade</label>
-            <select
-              value={bModalidade}
-              onChange={(e) => onChangeModalidade(e.target.value as PaidConsultancyModality)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="completa">Consultoria Completa</option>
-              <option value="orientativa">Consultoria Orientativa</option>
-            </select>
-          </div>
+        {/* Vínculo Cliente & Caso */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <SmartCombobox
+            label="Cliente *"
+            value={bClientId}
+            onChange={(val) => {
+              onChangeClientId(val);
+              onChangeCaseId('');
+            }}
+            options={clientOptions}
+            allowCustom={false}
+            placeholder="Selecione o cliente..."
+            searchPlaceholder="Buscar cliente..."
+          />
+          <SmartCombobox
+            label="Caso Vinculado"
+            value={bCaseId}
+            onChange={onChangeCaseId}
+            options={caseOptions}
+            allowCustom={false}
+            placeholder={bClientId ? 'Opcional...' : 'Selecione um cliente'}
+            searchPlaceholder="Buscar caso..."
+            disabled={clientCasesForBudget.length === 0}
+          />
+        </div>
 
-          <div className="sm:col-span-2">
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Título da Proposta *</label>
-            <input
-              required
-              value={bTitulo}
-              onChange={(e) => onChangeTitulo(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Status Inicial</label>
-            <select
-              value={bStatus}
-              onChange={(e) => onChangeStatus(e.target.value as Budget['status'])}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="Enviado ao Cliente">Enviado ao Cliente (visível no Portal)</option>
-              <option value="Rascunho">Rascunho (uso interno)</option>
-              <option value="Aprovado">Aprovado</option>
-            </select>
-          </div>
+        <SelectableChipsField
+          label="Modalidade"
+          value={bModalidade}
+          onChange={(val) => onChangeModalidade(val as PaidConsultancyModality)}
+          options={[
+            { value: 'completa', label: 'Consultoria Completa' },
+            { value: 'orientativa', label: 'Consultoria Orientativa' },
+          ]}
+        />
 
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Modelo de Cobrança</label>
-            <select
-              value={bTipoCobranca}
-              onChange={(e) => onChangeTipoCobranca(e.target.value as Budget['tipoCobranca'])}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="Por Etapa Realizada">Por Etapa Realizada</option>
-              <option value="Por Serviço Escolhido">Por Serviço Escolhido</option>
-              <option value="Pacote Completo">Pacote Completo</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Moeda Principal</label>
-            <select
-              value={bMoeda}
-              onChange={(e) => onChangeMoeda(e.target.value as CurrencyCode)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            >
-              <option value="BRL">BRL (R$)</option>
-              <option value="USD">USD ($)</option>
-              <option value="CLP">CLP ($)</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Validade da Proposta *</label>
+        <div className="space-y-1">
+          <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+            Título da Proposta *
+          </label>
+          <input
+            required
+            value={bTitulo}
+            onChange={(e) => onChangeTitulo(e.target.value)}
+            placeholder="Ex.: Assessoria Migratória Completa — Visto Mercosul"
+            className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <SelectableChipsField
+            label="Status Inicial"
+            value={bStatus}
+            onChange={(val) => onChangeStatus(val as Budget['status'])}
+            options={BUDGET_STATUS_OPTIONS}
+          />
+          <SelectableChipsField
+            label="Modelo de Cobrança"
+            value={bTipoCobranca}
+            onChange={(val) => onChangeTipoCobranca(val as Budget['tipoCobranca'])}
+            options={BUDGET_TIPO_COBRANCA_OPTIONS}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+          <SelectableChipsField
+            label="Moeda Principal"
+            value={bMoeda}
+            onChange={(val) => onChangeMoeda(val as CurrencyCode)}
+            options={MOEDA_OPTIONS}
+          />
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+              Validade da Proposta *
+            </label>
             <input
               type="date"
               required
               value={bValidade}
               onChange={(e) => onChangeValidade(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums"
+              className="w-full px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-slate-100 font-mono tabular-nums"
             />
           </div>
         </div>
 
         {/* Inserção Rápida de Pacotes Prontos (1 clique) */}
         <div className="p-3 rounded-xl border border-[#E5DFD2] dark:border-[#1C324B] bg-[#FAF9F6] dark:bg-[#11263D] space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C6D14] dark:text-[#E5C76B]">
+          <p className="text-[11px] font-semibold text-[#8C6D14] dark:text-[#E5C76B]">
             Adicionar pacote pronto em 1 clique
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -281,7 +298,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
         {/* Itens / Etapas Dinâmicos */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <p className="text-xs font-semibold text-[#0B1F33] dark:text-slate-200">
               Itens e Etapas ({bItems.length})
             </p>
             <button
@@ -300,17 +317,17 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                   },
                 ])
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#162238]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#16304C]"
             >
               <Plus className="w-3.5 h-3.5" />
-              Adicionar Etapa / Item
+              Adicionar Etapa
             </button>
           </div>
 
           {bItems.map((it, idx) => (
             <div
               key={it.id}
-              className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2 text-xs"
+              className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#0B192B] border border-[#E5DFD2] dark:border-[#1C324B] space-y-2 text-xs"
             >
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                 <input
@@ -322,7 +339,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                     onChangeItems(next);
                   }}
                   placeholder="Descrição da etapa ou entrega..."
-                  className="sm:col-span-6 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  className="sm:col-span-6 w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-white"
                 />
                 <input
                   value={it.etapaVinculada}
@@ -332,7 +349,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                     onChangeItems(next);
                   }}
                   placeholder="Etapa (ex: 1–3)"
-                  className="sm:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  className="sm:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-white"
                 />
                 <input
                   type="number"
@@ -346,7 +363,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                   }}
                   placeholder="Honorários"
                   aria-label={`Honorários do item ${idx + 1}`}
-                  className="sm:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums"
+                  className="sm:col-span-2 w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-white font-mono tabular-nums"
                 />
                 <div className="sm:col-span-2 flex items-center gap-1.5">
                   <input
@@ -361,14 +378,14 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                     }}
                     placeholder="Taxas est."
                     aria-label={`Taxas estimadas do item ${idx + 1}`}
-                    className="w-full min-w-0 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums"
+                    className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0D1E31] text-[#0B1F33] dark:text-white font-mono tabular-nums"
                   />
                   {bItems.length > 1 && (
                     <button
                       type="button"
                       onClick={() => onChangeItems((prev) => prev.filter((x) => x.id !== it.id))}
                       aria-label={`Remover item ${idx + 1}`}
-                      className="p-1.5 rounded border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
+                      className="p-1.5 rounded-lg border border-red-200 dark:border-red-900/60 text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -380,35 +397,32 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
         </div>
 
         {/* Desconto + Condições + Resumo ao vivo */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start text-xs pt-2 border-t border-slate-200 dark:border-slate-800">
-          <div className="md:col-span-7 space-y-3">
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Desconto Comercial ({bMoeda})
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={bDesconto}
-                onChange={(e) => onChangeDesconto(Math.max(0, Number(e.target.value) || 0))}
-                className="w-40 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Condições de Pagamento &amp; Observações
-              </label>
-              <textarea
-                rows={2}
-                value={bCondicoes}
-                onChange={(e) => onChangeCondicoes(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
+        <div className="space-y-4 pt-3 border-t border-[#E5DFD2] dark:border-[#1C324B]">
+          <div className="space-y-1">
+            <label className="block text-[11px] font-semibold text-[#334155] dark:text-slate-300">
+              Desconto Comercial ({bMoeda})
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={bDesconto}
+              onChange={(e) => onChangeDesconto(Math.max(0, Number(e.target.value) || 0))}
+              className="w-40 px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-[#0B1F33] dark:text-white font-mono tabular-nums"
+            />
           </div>
 
-          <div className="md:col-span-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+          <QuickPresetInput
+            label="Condições de Pagamento & Observações"
+            value={bCondicoes}
+            onChange={onChangeCondicoes}
+            presets={BUDGET_CONDICOES_PRESETS}
+            multiline
+            rows={2}
+            placeholder="Escolha uma condição pronta ou escreva..."
+          />
+
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0B192B] border border-[#E5DFD2] dark:border-[#1C324B] space-y-1.5">
             <div className="flex justify-between text-slate-600 dark:text-slate-300">
               <span>Honorários</span>
               <span className="font-mono tabular-nums font-semibold">
@@ -429,7 +443,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
                 </span>
               </div>
             )}
-            <div className="flex justify-between pt-2 mt-1 border-t border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white">
+            <div className="flex justify-between pt-2 mt-1 border-t border-[#E5DFD2] dark:border-[#1C324B] text-sm font-bold text-[#0B1F33] dark:text-white">
               <span>Total Geral</span>
               <span className="font-mono tabular-nums">{formatCurrency(modalBudgetTotals.totalGeral, bMoeda)}</span>
             </div>
@@ -439,32 +453,7 @@ export const FinanceiroBudgetModal: React.FC<FinanceiroBudgetModalProps> = ({
             </p>
           </div>
         </div>
-
-        <div className="flex flex-wrap justify-end gap-2 pt-2">
-          <button
-            type="button"
-            disabled={savingBudget}
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={savingBudget}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-white disabled:opacity-50"
-            style={{ backgroundColor: 'var(--color-primary)' }}
-          >
-            {savingBudget
-              ? 'Salvando...'
-              : editingBudgetId
-                ? 'Salvar Alterações'
-                : bStatus === 'Rascunho'
-                  ? 'Salvar Rascunho'
-                  : 'Criar e Liberar ao Cliente'}
-          </button>
-        </div>
       </form>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -27,8 +27,16 @@ import {
   findPotentialDuplicatePartners,
   validatePartnerFormDraft,
 } from '../../../utils/partnerAdminMetrics';
+import {
+  CIDADES_UF_OPTIONS,
+  MOEDA_OPTIONS,
+  PARCEIRO_NATUREZA_OPTIONS,
+  PARCEIRO_PAIS_OPTIONS,
+  PARCEIRO_STATUS_OPTIONS,
+} from '../../../utils/panelFieldCatalog';
 import { PRESET_VALIDATION_SEALS } from '../../../utils/trustedPartnersShowcase';
 import { MediaAssetPicker } from '../MediaAssetPicker';
+import { SelectableChipsField, SlideOverDrawer, SmartCombobox } from '../SmartFieldControls';
 import { PartnerAvatar } from './PartnerAvatar';
 import { PartnerVitrinePreview } from './PartnerVitrinePreview';
 
@@ -85,14 +93,6 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
   useEffect(() => {
     setSection(initialSection);
   }, [partner.id, initialSection]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, saving]);
 
   const completeness = useMemo(
     () =>
@@ -169,53 +169,84 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
     'w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-[#24324A] bg-white dark:bg-[#0B1220] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#0F3D91] dark:focus:border-[#60A5FA]';
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isExisting ? `Editar parceiro ${partner.nome}` : 'Novo parceiro comercial'}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
-      }}
-    >
-      <form
-        onSubmit={handleFormSubmit}
-        noValidate
-        className="bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[#1E293B] rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl"
-      >
-        {/* Header */}
-        <div className="px-6 py-4 bg-[#070E1C] text-white flex items-center justify-between gap-4 border-b border-white/10 shrink-0">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-[#E5C77B]">
-              {sourceProposal
-                ? `Convertendo proposta B2B de ${sourceProposal.responsavel}`
-                : isExisting
-                  ? 'Edição de Ficha do Parceiro'
-                  : 'Novo Parceiro na Rede D&M'}
-            </p>
-            <h2 className="text-base font-bold text-white truncate mt-0.5">
-              {partner.nome?.trim() || 'Cadastro de Parceiro Comercial'}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-semibold tabular-nums text-slate-200">
-              Ficha {completeness.scorePct}%
-            </span>
+    <SlideOverDrawer
+      open
+      onClose={saving ? () => undefined : onClose}
+      widthClass="max-w-2xl"
+      title={partner.nome?.trim() || 'Cadastro de Parceiro Comercial'}
+      subtitle={
+        sourceProposal
+          ? `Convertendo proposta B2B de ${sourceProposal.responsavel} · Ficha ${completeness.scorePct}%`
+          : isExisting
+            ? `Edição de ficha do parceiro · Ficha ${completeness.scorePct}%`
+            : `Novo parceiro na rede D&M · Ficha ${completeness.scorePct}%`
+      }
+      footer={
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {isExisting && canDelete && onRequestDelete && partner.id && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => onRequestDelete(partner as Partner)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Excluir
+              </button>
+            )}
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
-              aria-label="Fechar formulário"
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+              className="px-3.5 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16233B]"
             >
-              <X className="w-5 h-5" />
+              Cancelar
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            {currentIdx > 0 && (
+              <button
+                type="button"
+                onClick={() => setSection(FORM_SECTIONS[currentIdx - 1].id)}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16233B]"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Anterior
+              </button>
+            )}
+            {currentIdx < FORM_SECTIONS.length - 1 && (
+              <button
+                type="button"
+                onClick={() => setSection(FORM_SECTIONS[currentIdx + 1].id)}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-[#D5CEC0] dark:border-[#243B56] bg-white dark:bg-[#0B192B] text-xs font-semibold text-[#0B1F33] dark:text-slate-200 hover:bg-[#FAF9F6] dark:hover:bg-[#16233B]"
+              >
+                Próximo
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="submit"
+              form="partner-form-drawer"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {saving
+                ? 'Salvando...'
+                : sourceProposal
+                  ? 'Converter e Salvar'
+                  : isExisting
+                    ? 'Salvar Alterações'
+                    : 'Cadastrar Parceiro'}
             </button>
           </div>
         </div>
-
+      }
+    >
+      <form id="partner-form-drawer" onSubmit={handleFormSubmit} noValidate className="space-y-4">
         {/* Navegação de Etapas */}
-        <div className="px-6 border-b border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#0A111E] flex items-center gap-1 overflow-x-auto shrink-0">
+        <div className="border-b border-slate-200 dark:border-[#1E293B] flex items-center gap-1 overflow-x-auto -mx-5 px-5 -mt-2">
           {FORM_SECTIONS.map((item) => {
             const active = section === item.id;
             return (
@@ -225,7 +256,7 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
                 onClick={() => setSection(item.id)}
                 className={`px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
                   active
-                    ? 'border-[#0F3D91] dark:border-[#60A5FA] text-[#0F3D91] dark:text-[#60A5FA]'
+                    ? 'border-[#0F3D91] dark:border-[#E5C76B] text-[#0F3D91] dark:text-[#E5C76B]'
                     : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
@@ -293,65 +324,40 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Categoria do Serviço
-                  </label>
-                  <select
-                    value={partner.categoria || 'Outro'}
-                    onChange={(e) => {
-                      const nextCat = e.target.value as PartnerCategory;
-                      onChange({
-                        ...partner,
-                        categoria: nextCat,
-                        tipoParceiro: mapCategoryToPartnerTipo(nextCat),
-                      });
-                    }}
-                    className={inputClass}
-                  >
-                    {PARTNER_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SmartCombobox
+                  label="Categoria do Serviço"
+                  value={partner.categoria || 'Outro'}
+                  onChange={(val) => {
+                    const nextCat = val as PartnerCategory;
+                    onChange({
+                      ...partner,
+                      categoria: nextCat,
+                      tipoParceiro: mapCategoryToPartnerTipo(nextCat),
+                    });
+                  }}
+                  options={PARTNER_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                  allowCustom={false}
+                />
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Tipo de Parceiro (Pilar)
-                  </label>
-                  <select
-                    value={partner.tipoParceiro || mapCategoryToPartnerTipo(partner.categoria || 'Outro')}
-                    onChange={(e) => onChange({ ...partner, tipoParceiro: e.target.value as PartnerTipo })}
-                    className={inputClass}
-                  >
-                    {PARTNER_TIPOS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SmartCombobox
+                  label="Tipo de Parceiro (Pilar)"
+                  value={partner.tipoParceiro || mapCategoryToPartnerTipo(partner.categoria || 'Outro')}
+                  onChange={(val) => onChange({ ...partner, tipoParceiro: val as PartnerTipo })}
+                  options={PARTNER_TIPOS.map((t) => ({ value: t, label: t }))}
+                  allowCustom={false}
+                />
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Natureza Jurídica
-                  </label>
-                  <select
-                    value={partner.tipoPessoa || 'Pessoa Jurídica'}
-                    onChange={(e) =>
-                      onChange({
-                        ...partner,
-                        tipoPessoa: e.target.value as Partner['tipoPessoa'],
-                      })
-                    }
-                    className={inputClass}
-                  >
-                    <option value="Pessoa Jurídica">Pessoa Jurídica</option>
-                    <option value="Pessoa Física">Pessoa Física</option>
-                  </select>
-                </div>
+                <SelectableChipsField
+                  label="Natureza Jurídica"
+                  value={partner.tipoPessoa || 'Pessoa Jurídica'}
+                  onChange={(val) =>
+                    onChange({
+                      ...partner,
+                      tipoPessoa: val as Partner['tipoPessoa'],
+                    })
+                  }
+                  options={PARCEIRO_NATUREZA_OPTIONS}
+                />
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
@@ -394,35 +400,24 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
 
           {section === 'contato' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  País de Atuação
-                </label>
-                <select
-                  value={partner.pais || 'Chile'}
-                  onChange={(e) =>
-                    onChange({ ...partner, pais: e.target.value as Partner['pais'] })
-                  }
-                  className={inputClass}
-                >
-                  <option value="Chile">Chile</option>
-                  <option value="Brasil">Brasil</option>
-                  <option value="Ambos">Brasil &amp; Chile (Binacional)</option>
-                </select>
-              </div>
+              <SelectableChipsField
+                label="País de Atuação"
+                value={partner.pais || 'Chile'}
+                onChange={(val) =>
+                  onChange({ ...partner, pais: val as Partner['pais'] })
+                }
+                options={PARCEIRO_PAIS_OPTIONS}
+              />
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  Cidade / Região
-                </label>
-                <input
-                  type="text"
-                  value={partner.cidadeRegiao || ''}
-                  onChange={(e) => onChange({ ...partner, cidadeRegiao: e.target.value })}
-                  placeholder="Ex.: Providencia / Las Condes, Santiago"
-                  className={inputClass}
-                />
-              </div>
+              <SmartCombobox
+                label="Cidade / Região"
+                value={partner.cidadeRegiao || ''}
+                onChange={(val) => onChange({ ...partner, cidadeRegiao: val })}
+                options={CIDADES_UF_OPTIONS}
+                allowCustom
+                placeholder="Ex.: Providencia / Las Condes, Santiago"
+                searchPlaceholder="Buscar cidade..."
+              />
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
@@ -481,45 +476,29 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
           {section === 'comercial' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Moeda de Negociação
-                  </label>
-                  <select
-                    value={partner.moedaNegociacao || 'BRL'}
-                    onChange={(e) =>
-                      onChange({
-                        ...partner,
-                        moedaNegociacao: e.target.value as Partner['moedaNegociacao'],
-                      })
-                    }
-                    className={inputClass}
-                  >
-                    <option value="CLP">CLP (Peso Chileno)</option>
-                    <option value="BRL">BRL (Real Brasileiro)</option>
-                    <option value="USD">USD (Dólar Americano)</option>
-                  </select>
-                </div>
+                <SelectableChipsField
+                  label="Moeda de Negociação"
+                  value={partner.moedaNegociacao || 'BRL'}
+                  onChange={(val) =>
+                    onChange({
+                      ...partner,
+                      moedaNegociacao: val as Partner['moedaNegociacao'],
+                    })
+                  }
+                  options={MOEDA_OPTIONS}
+                />
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                    Status de Homologação
-                  </label>
-                  <select
-                    value={partner.statusHomologacao || 'Ativo/Indicado'}
-                    onChange={(e) =>
-                      onChange({
-                        ...partner,
-                        statusHomologacao: e.target.value as Partner['statusHomologacao'],
-                      })
-                    }
-                    className={inputClass}
-                  >
-                    <option value="Ativo/Indicado">Ativo/Indicado</option>
-                    <option value="Em Análise">Em Análise</option>
-                    <option value="Não Indicado/Suspenso">Não Indicado/Suspenso</option>
-                  </select>
-                </div>
+                <SelectableChipsField
+                  label="Status de Homologação"
+                  value={partner.statusHomologacao || 'Ativo/Indicado'}
+                  onChange={(val) =>
+                    onChange({
+                      ...partner,
+                      statusHomologacao: val as Partner['statusHomologacao'],
+                    })
+                  }
+                  options={PARCEIRO_STATUS_OPTIONS}
+                />
               </div>
 
               <div>
@@ -712,69 +691,7 @@ export const PartnerFormModal: React.FC<PartnerFormModalProps> = ({
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 dark:bg-[#0A111E] border-t border-slate-200 dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2">
-            {isExisting && canDelete && onRequestDelete && partner.id && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => onRequestDelete(partner as Partner)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-900/60 text-xs font-semibold text-[#C82333] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Excluir
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={saving}
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
-            >
-              Cancelar
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {currentIdx > 0 && (
-              <button
-                type="button"
-                onClick={() => setSection(FORM_SECTIONS[currentIdx - 1].id)}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                Anterior
-              </button>
-            )}
-            {currentIdx < FORM_SECTIONS.length - 1 && (
-              <button
-                type="button"
-                onClick={() => setSection(FORM_SECTIONS[currentIdx + 1].id)}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-[#24324A] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#16233B]"
-              >
-                Próximo
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F3D91] hover:bg-[#0c3174] text-white text-xs font-semibold disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {saving
-                ? 'Salvando...'
-                : sourceProposal
-                  ? 'Converter e Salvar'
-                  : isExisting
-                    ? 'Salvar Alterações'
-                    : 'Cadastrar Parceiro'}
-            </button>
-          </div>
-        </div>
       </form>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -92,3 +92,34 @@ test('addDaysToIsoDate shifts ISO dates cleanly across month boundaries', () => 
   assert.equal(addDaysToIsoDate('2026-06-10', 7), '2026-06-17');
   assert.equal(addDaysToIsoDate(undefined, 1, '2026-12-01'), '2026-12-02');
 });
+
+test('new Painel field catalogs contain unique non-empty values for smart controls', async () => {
+  const catalog = await import('./panelFieldCatalog');
+  const lists = [
+    catalog.PRAZO_CATEGORIA_OPTIONS,
+    catalog.AGENDAMENTO_TIPO_OPTIONS,
+    catalog.AGENDAMENTO_STATUS_OPTIONS,
+    catalog.FINANCEIRO_TIPO_OPTIONS,
+    catalog.FINANCEIRO_STATUS_OPTIONS,
+    catalog.MOEDA_OPTIONS,
+    catalog.PARCELAMENTO_OPTIONS,
+    catalog.BUDGET_STATUS_OPTIONS,
+    catalog.BUDGET_TIPO_COBRANCA_OPTIONS,
+    catalog.BUDGET_CONDICOES_PRESETS,
+    catalog.DOCUMENTO_CATEGORIA_OPTIONS,
+    catalog.DOCUMENTO_OBSERVACOES_PRESETS,
+    catalog.PARCEIRO_PAIS_OPTIONS,
+    catalog.PARCEIRO_NATUREZA_OPTIONS,
+    catalog.PARCEIRO_STATUS_OPTIONS,
+    catalog.TAREFA_OBSERVACOES_PRESETS,
+  ];
+  for (const list of lists) {
+    assert.ok(list.length >= 2);
+    const values = list.map((item) => item.value.trim());
+    assert.ok(values.every((v) => v.length > 0));
+    assert.equal(new Set(values).size, values.length);
+  }
+  assert.ok(catalog.PRAZO_CATEGORIA_OPTIONS.some((o) => o.value === 'Prazo Legal 6 Meses SERMIG'));
+  assert.ok(catalog.MOEDA_OPTIONS.map((o) => o.value).includes('CLP'));
+  assert.ok(catalog.PARCEIRO_PAIS_OPTIONS.map((o) => o.value).includes('Ambos'));
+});
