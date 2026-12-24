@@ -15,6 +15,7 @@ import {
   localizeLocationLabel,
 } from '../../utils/diagnosticoI18n';
 import { getDiagnosticStepsCopy } from '../../utils/diagnosticoStepsI18n';
+import { localizeSermigDocumentName } from '../../utils/sermigDocumentI18n';
 
 const TIMELINE_VALUES: ReadonlyArray<DiagnosticAnswers['prazoPretendido']> = [
   'Imediato (até 30 dias)',
@@ -155,7 +156,9 @@ export const DiagnosticStepDocumentsAndPlan: React.FC<DiagnosticStepDocumentsAnd
                   className="mt-1 rounded border-slate-300 dark:border-slate-600"
                 />
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium text-[#0B1628] dark:text-white">{docOpt.label}</span>
+                  <span className="block text-sm font-medium text-[#0B1628] dark:text-white">
+                    {localizeSermigDocumentName(docOpt.label, locale)}
+                  </span>
                   <span className="block text-[11px] text-[#64748B] dark:text-slate-400 mt-0.5">
                     {localizeDocMetaLabel(docOpt.meta, locale)}
                   </span>

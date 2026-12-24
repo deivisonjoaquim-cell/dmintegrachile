@@ -1,7 +1,10 @@
 import React from 'react';
 import { ArrowRight, RotateCcw, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DiagnosticAnswers } from '../../types/domain';
 import type { DiagnosticResult } from '../../utils/diagnosticEngine';
+import { getPublicWhatIfCopy } from '../../utils/diagnosticReportI18n';
+import { localizeConfidenceLabel, localizeSermigRouteName } from '../../utils/diagnosticoI18n';
 
 export type PublicSimLeverId =
   | 'protocolar_brasil'
@@ -123,13 +126,28 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
   onToggleLever,
   onReset,
 }) => {
+  const { locale } = useLanguage();
+  const copy = getPublicWhatIfCopy(locale);
+
   const availableLevers = PUBLIC_SIMULATOR_LEVERS.filter((l) => l.isApplicable(baseAnswers));
   const baseScore = Math.round(baseResult.viabilidade?.total || 0);
   const simScore = simulatedResult ? Math.round(simulatedResult.viabilidade?.total || 0) : baseScore;
   const delta = simScore - baseScore;
 
-  const baseRoute = baseResult.recomendada?.visa.nomePortugues || 'Análise complementar';
-  const simRoute = simulatedResult?.recomendada?.visa.nomePortugues || baseRoute;
+  const baseRoute = baseResult.recomendada
+    ? localizeSermigRouteName(
+        baseResult.recomendada.visa.codigo,
+        baseResult.recomendada.visa.nomePortugues,
+        locale,
+      )
+    : copy.fallbackRoute;
+  const simRoute = simulatedResult?.recomendada
+    ? localizeSermigRouteName(
+        simulatedResult.recomendada.visa.codigo,
+        simulatedResult.recomendada.visa.nomePortugues,
+        locale,
+      )
+    : baseRoute;
   const routeChanged = Boolean(simulatedResult && simRoute !== baseRoute);
 
   return (
@@ -145,10 +163,10 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
           </div>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C9A86A]">
-              Simulador Interativo &ldquo;E se...&rdquo;
+              {copy.kicker}
             </p>
             <h3 className="text-sm sm:text-base font-bold text-white leading-tight">
-              Teste hipóteses e veja o impacto em tempo real no gráfico radar
+              {copy.heading}
             </h3>
           </div>
         </div>
@@ -160,14 +178,14 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-xs font-semibold text-white transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Restaurar perfil original
+            {copy.resetBtn}
           </button>
         )}
       </div>
 
       <div className="p-5 sm:p-6 space-y-5">
         <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-          Ative uma ou mais variáveis abaixo para simular como decisões práticas alteram sua pontuação de viabilidade e a rota recomendada pelo SERMIG — sem alterar os dados enviados no seu diagnóstico.
+          {copy.intro}
         </p>
 
         {/* Alavancas clicáveis */}
@@ -189,8 +207,12 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
                 }`}
               >
                 <div className="space-y-1 min-w-0">
-                  <p className="text-xs font-bold text-[#0B1628] dark:text-white leading-snug">{lever.label}</p>
-                  <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-relaxed">{lever.description}</p>
+                  <p className="text-xs font-bold text-[#0B1628] dark:text-white leading-snug">
+                    {copy.levers[lever.id]?.label || lever.label}
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-relaxed">
+                    {copy.levers[lever.id]?.description || lever.description}
+                  </p>
                 </div>
                 <span
                   aria-hidden="true"
@@ -217,7 +239,7 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
           >
             <div className="space-y-1">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#C9A86A]">
-                Impacto calculado no cenário simulado
+                {copy.impactKicker}
               </p>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums">{baseScore}/100</span>
@@ -242,18 +264,20 @@ export const PublicWhatIfSimulator: React.FC<PublicWhatIfSimulatorProps> = ({
               </div>
               {routeChanged ? (
                 <p className="text-xs text-[#0B1628] dark:text-slate-100 pt-1">
-                  <strong>Nova rota líder no cenário:</strong> {simRoute}
+                  <strong>{copy.newLeaderLabel}</strong> {simRoute}
                 </p>
               ) : (
                 <p className="text-xs text-[#475569] dark:text-slate-300 pt-1">
-                  Rota líder mantida: <strong className="text-[#0B1628] dark:text-white">{baseRoute}</strong> · Polígono comparativo atualizado no gráfico radar acima.
+                  {copy.keptLeaderPrefix} <strong className="text-[#0B1628] dark:text-white">{baseRoute}</strong> {copy.keptLeaderSuffix}
                 </p>
               )}
             </div>
 
             <div className="text-left md:text-right shrink-0 text-xs">
-              <p className="text-[#64748B] dark:text-slate-400">Confiança simulada</p>
-              <p className="font-bold text-[#0B1628] dark:text-white">{simulatedResult.confianca}</p>
+              <p className="text-[#64748B] dark:text-slate-400">{copy.simulatedConfidence}</p>
+              <p className="font-bold text-[#0B1628] dark:text-white">
+                {localizeConfidenceLabel(simulatedResult.confianca, locale)}
+              </p>
             </div>
           </div>
         )}

@@ -530,6 +530,11 @@ export function translateAxisLabel(name: string, locale: SiteLocale): string {
       'Regularidade Migratória': 'Histórico Legal',
       'Vínculo / Comprovação': 'Vínculo / Renda',
       'Consistência das Respostas': 'Consistência',
+      'Capacidade Financeira': 'Capacidade Financeira',
+      'Histórico / Riscos': 'Histórico / Riscos',
+      Prazo: 'Prazo',
+      'Estabilidade / Definitiva': 'Estabilidade / Definitiva',
+      'Viabilidade Familiar': 'Viabilidade Familiar',
     },
     'en-US': {
       'Compatibilidade de Perfil': 'Profile & Goal',
@@ -540,6 +545,11 @@ export function translateAxisLabel(name: string, locale: SiteLocale): string {
       'Regularidade Migratória': 'Legal History',
       'Vínculo / Comprovação': 'Ties / Income',
       'Consistência das Respostas': 'Consistency',
+      'Capacidade Financeira': 'Financial Capacity',
+      'Histórico / Riscos': 'History / Risks',
+      Prazo: 'Timeline',
+      'Estabilidade / Definitiva': 'Stability / PR',
+      'Viabilidade Familiar': 'Family Viability',
     },
     'es-CL': {
       'Compatibilidade de Perfil': 'Perfil y Objetivo',
@@ -550,6 +560,11 @@ export function translateAxisLabel(name: string, locale: SiteLocale): string {
       'Regularidade Migratória': 'Historial Legal',
       'Vínculo / Comprovação': 'Vínculo / Renta',
       'Consistência das Respostas': 'Consistencia',
+      'Capacidade Financeira': 'Capacidad Financiera',
+      'Histórico / Riscos': 'Historial / Riesgos',
+      Prazo: 'Plazo',
+      'Estabilidade / Definitiva': 'Estabilidad / Definitiva',
+      'Viabilidade Familiar': 'Viabilidad Familiar',
     },
   };
   const key = locale === 'en-US' ? 'en-US' : locale === 'es-CL' ? 'es-CL' : 'pt-BR';
@@ -801,9 +816,19 @@ export function localizeSituacaoResidencia(raw: string, locale: SiteLocale): str
 export function localizeLocationLabel(raw: string, locale: SiteLocale): string {
   if (locale === 'pt-BR') return raw;
   const map: Record<string, { en: string; es: string }> = {
+    'No Brasil': { en: 'In Brazil', es: 'En Brasil' },
+    'Em outro país': { en: 'In another country', es: 'En otro país' },
     'Fora do Chile': { en: 'Outside Chile', es: 'Fuera de Chile' },
     'No Chile como turista': { en: 'In Chile as a tourist', es: 'En Chile como turista' },
     'No Chile com residência': { en: 'In Chile with residence', es: 'En Chile con residencia' },
+    'No Chile com residência temporária': {
+      en: 'In Chile (temporary residence)',
+      es: 'En Chile (residencia temporal)',
+    },
+    'No Chile com residência definitiva': {
+      en: 'In Chile (permanent residence)',
+      es: 'En Chile (residencia definitiva)',
+    },
     'No Chile sem situação definida': {
       en: 'In Chile without defined status',
       es: 'En Chile sin situación definida',

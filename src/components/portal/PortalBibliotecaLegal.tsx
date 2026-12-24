@@ -13,9 +13,17 @@ import {
   X,
 } from 'lucide-react';
 import { BrandRibbon } from '../BrandLogo';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { Case, LegalSource, VisaCategory, VisaRequirement } from '../../types/domain';
 import { formatDateBR, getSafeHref } from '../../utils/formatters';
-import { getJurisdictionLabel, getJurisdictionTextClass } from '../../utils/legalJurisdiction';
+import { getJurisdictionTextClass } from '../../utils/legalJurisdiction';
+import { localizeSermigRouteName } from '../../utils/diagnosticoI18n';
+import { localizeSermigDocumentName } from '../../utils/sermigDocumentI18n';
+import {
+  getPortalLegalLibraryCopy,
+  localizeJurisdictionLabel,
+  localizeLegalExpirationLabel,
+} from '../../utils/portalLegalLibraryI18n';
 import {
   buildProceduralGuideSteps,
   filterLegalLibrarySources,
@@ -48,6 +56,9 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
   visaRequirements,
   activeCase,
 }) => {
+  const { locale } = useLanguage();
+  const lib = getPortalLegalLibraryCopy(locale);
+
   const activeCaseVisa = useMemo(
     () => resolveActiveCaseVisaCategory(visaCategories, activeCase?.visaCategoryId, activeCase?.tipoServico),
     [visaCategories, activeCase?.visaCategoryId, activeCase?.tipoServico],
@@ -184,13 +195,13 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="brand-kicker">
-                Fontes Oficiais · SERMIG · BCN LeyChile · Planalto · CNJ
+                {lib.kicker}
               </p>
               <h1 className="font-display text-xl sm:text-2xl font-bold text-[#090F1A] dark:text-white">
-                Biblioteca Legal &amp; Guia Procedimental SERMIG
+                {lib.heading}
               </h1>
               <p className="text-sm text-[#475569] dark:text-slate-300 max-w-2xl leading-relaxed">
-                Busca em tempo real por palavras-chave, tipo de arquivo/documento e data de expiração ou revisão normativa.
+                {lib.subtitle}
               </p>
             </div>
 
@@ -205,7 +216,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 }`}
               >
                 <Scale className="w-3.5 h-3.5" />
-                Normas &amp; Circulares ({filteredSources.length})
+                {lib.tabNorms(filteredSources.length)}
               </button>
               <button
                 type="button"
@@ -217,7 +228,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 }`}
               >
                 <ClipboardList className="w-3.5 h-3.5" />
-                Guia Procedimental SERMIG
+                {lib.tabGuide}
               </button>
             </div>
           </div>
@@ -225,27 +236,29 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           {/* Resumo quantitativo limpo */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#E2E8F0] dark:border-[#1E293B] text-xs">
             <div>
-              <p className="text-[#64748B] dark:text-slate-400">Normas &amp; Portais</p>
+              <p className="text-[#64748B] dark:text-slate-400">{lib.kpiNorms}</p>
               <p className="font-mono text-lg font-bold text-[#090F1A] dark:text-white tabular-nums mt-0.5">
                 {legalSources.length}
               </p>
             </div>
             <div>
-              <p className="text-[#64748B] dark:text-slate-400">Circulares &amp; Resoluções</p>
+              <p className="text-[#64748B] dark:text-slate-400">{lib.kpiCirculars}</p>
               <p className="font-mono text-lg font-bold text-[#090F1A] dark:text-white tabular-nums mt-0.5">
                 {sermigCircularCount}
               </p>
             </div>
             <div>
-              <p className="text-[#64748B] dark:text-slate-400">Resultados Filtrados</p>
+              <p className="text-[#64748B] dark:text-slate-400">{lib.kpiFiltered}</p>
               <p className="font-mono text-lg font-bold text-[#047857] dark:text-[#34D399] tabular-nums mt-0.5">
                 {filteredSources.length}
               </p>
             </div>
             <div>
-              <p className="text-[#64748B] dark:text-slate-400">Visto em foco</p>
+              <p className="text-[#64748B] dark:text-slate-400">{lib.kpiVisaFocus}</p>
               <p className="text-sm font-bold text-[#090F1A] dark:text-white truncate mt-1">
-                {selectedVisaObject ? `${selectedVisaObject.codigo} · ${selectedVisaObject.nomePortugues}` : 'Visão Geral'}
+                {selectedVisaObject
+                  ? `${selectedVisaObject.codigo} · ${localizeSermigRouteName(selectedVisaObject.codigo, selectedVisaObject.nomePortugues, locale)}`
+                  : lib.visaFocusGeneral}
               </p>
             </div>
           </div>
@@ -261,15 +274,15 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   data-testid="legal-library-search-input"
-                  aria-label="Buscar na Biblioteca Legal por palavras-chave"
-                  placeholder="Palavras-chave: Ley 21.325, Mercosul, apostila, PDF..."
+                  aria-label={lib.searchAria}
+                  placeholder={lib.searchPlaceholder}
                   className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] text-sm text-[#090F1A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-[#090F1A] focus:bg-white dark:focus:bg-[#131F33] focus:border-[#10B981] focus:outline-none transition-colors"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
-                    aria-label="Limpar busca"
+                    aria-label={lib.clearSearchAria}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] dark:text-slate-400 hover:text-[#090F1A] dark:hover:text-white"
                   >
                     <X className="w-4 h-4" />
@@ -283,12 +296,12 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   value={fileFormat}
                   onChange={(e) => setFileFormat(e.target.value as LegalFileFormatFilter)}
                   data-testid="legal-library-file-type-select"
-                  aria-label="Filtrar por tipo de arquivo"
+                  aria-label={lib.fileTypeAria}
                   className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] text-xs sm:text-sm text-[#090F1A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-[#090F1A] focus:border-[#10B981] focus:outline-none"
                 >
                   {LEGAL_FILE_FORMAT_FILTERS.map((fmt) => (
                     <option key={fmt.id} value={fmt.id}>
-                      Arquivo: {fmt.label}
+                      {lib.fileTypePrefix} {lib.fileFormats[fmt.id] || fmt.label}
                     </option>
                   ))}
                 </select>
@@ -300,12 +313,12 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   value={expirationFilter}
                   onChange={(e) => setExpirationFilter(e.target.value as LegalExpirationFilter)}
                   data-testid="legal-library-expiration-select"
-                  aria-label="Filtrar por vigência ou expiração"
+                  aria-label={lib.expirationAria}
                   className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] text-xs sm:text-sm text-[#090F1A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-[#090F1A] focus:border-[#10B981] focus:outline-none"
                 >
                   {LEGAL_EXPIRATION_FILTERS.map((exp) => (
                     <option key={exp.id} value={exp.id}>
-                      {exp.label}
+                      {lib.expirationFilters[exp.id] || exp.label}
                     </option>
                   ))}
                 </select>
@@ -318,8 +331,8 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   value={expirationBeforeDate}
                   onChange={(e) => setExpirationBeforeDate(e.target.value)}
                   data-testid="legal-library-expiration-date"
-                  aria-label="Filtrar documentos que expiram ou vencem revisão até a data"
-                  title="Expiração / revisão até esta data"
+                  aria-label={lib.expirationDateAria}
+                  title={lib.expirationDateTitle}
                   className="w-full px-3 py-2.5 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] text-xs font-mono text-[#090F1A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-[#090F1A] focus:border-[#10B981] focus:outline-none"
                 />
               </div>
@@ -330,18 +343,18 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <select
                 value={selectedVisaId}
                 onChange={(e) => handleSelectSpecificVisa(e.target.value)}
-                aria-label="Filtrar por subcategoria específica de visto"
+                aria-label={lib.visaSelectAria}
                 className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] dark:border-[#1E293B] text-xs sm:text-sm text-[#090F1A] dark:text-slate-100 bg-[#F8FAFC] dark:bg-[#090F1A] focus:border-[#10B981] focus:outline-none md:w-72 shrink-0"
               >
-                <option value="all">Todas as subcategorias ({activeVisas.length})</option>
+                <option value="all">{lib.allSubcategories(activeVisas.length)}</option>
                 {activeVisas.map((v) => (
                   <option key={v.id} value={v.id}>
-                    [{v.codigo}] {v.nomePortugues}
+                    [{v.codigo}] {localizeSermigRouteName(v.codigo, v.nomePortugues, locale)}
                   </option>
                 ))}
               </select>
 
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por tipo de visto">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={lib.visaGroupAria}>
                 {activeCaseVisa && (
                   <button
                     type="button"
@@ -352,7 +365,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                         : 'bg-[#F8FAFC] dark:bg-[#131F33] text-[#090F1A] dark:text-slate-200 border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#10B981]/60'
                     }`}
                   >
-                    Meu Visto ({activeCaseVisa.codigo})
+                    {lib.myVisaBtn(activeCaseVisa.codigo)}
                   </button>
                 )}
                 {VISA_LIBRARY_GROUPS.map((grp) => {
@@ -368,7 +381,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                           : 'bg-white dark:bg-[#131F33] text-[#475569] dark:text-slate-300 border-[#E2E8F0] dark:border-[#1E293B] hover:border-[#10B981]/60'
                       }`}
                     >
-                      {grp.label}
+                      {lib.visaGroups[grp.id] || grp.label}
                     </button>
                   );
                 })}
@@ -378,13 +391,13 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             {libraryView === 'acervo' && (
               <div className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por jurisdição da lei">
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={lib.jurisdictionGroupAria}>
                     {(
                       [
-                        { id: 'all', label: 'Todas as jurisdições' },
-                        { id: 'Chile', label: 'Legislação Chilena' },
-                        { id: 'Brasil', label: 'Legislação Brasileira' },
-                        { id: 'Mercosul', label: 'Acordo Internacional (Mercosul)' },
+                        { id: 'all', label: lib.jurisdictionAll },
+                        { id: 'Chile', label: lib.jurisdictionChile },
+                        { id: 'Brasil', label: lib.jurisdictionBrazil },
+                        { id: 'Mercosul', label: lib.jurisdictionMercosur },
                       ] as const
                     ).map((jur) => (
                       <button
@@ -409,12 +422,12 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#CBD5E1] dark:border-[#1E293B] text-xs font-semibold text-[#090F1A] dark:text-slate-200 hover:bg-[#F8FAFC] dark:hover:bg-[#131F33] whitespace-nowrap shrink-0"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Limpar filtros
+                      {lib.clearFiltersBtn}
                     </button>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por tipo de documento legal">
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={lib.docKindGroupAria}>
                   {LEGAL_DOC_KIND_FILTERS.map((kind) => (
                     <button
                       key={kind.id}
@@ -426,7 +439,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                           : 'bg-[#F8FAFC] dark:bg-[#131F33] text-[#475569] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B]'
                       }`}
                     >
-                      {kind.label}
+                      {lib.docKinds[kind.id] || kind.label}
                     </button>
                   ))}
                 </div>
@@ -442,9 +455,11 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           <div className="bg-[#090F1A] text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#34D399] font-mono">
-                Subcategoria {selectedVisaObject.codigo} · {selectedVisaObject.nomeEspanhol}
+                {lib.subcategoryPrefix} {selectedVisaObject.codigo}{locale !== 'es-CL' && selectedVisaObject.nomeEspanhol ? ` · ${selectedVisaObject.nomeEspanhol}` : ''}
               </p>
-              <h2 className="font-display text-lg font-bold text-white mt-0.5">{selectedVisaObject.nomePortugues}</h2>
+              <h2 className="font-display text-lg font-bold text-white mt-0.5">
+                {localizeSermigRouteName(selectedVisaObject.codigo, selectedVisaObject.nomePortugues, locale)}
+              </h2>
             </div>
             {(() => {
               const safeFonte = getSafeHref(selectedVisaObject.fonteUrl);
@@ -456,7 +471,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/20 bg-white/10 dark:bg-[#0D1422]/10 text-xs font-semibold text-white hover:bg-white/20 dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
                 >
-                  Página oficial SERMIG
+                  {lib.officialSermigPageBtn}
                   <ExternalLink className="w-3.5 h-3.5 text-[#34D399]" />
                 </a>
               );
@@ -466,23 +481,23 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed">{selectedVisaObject.descricao}</p>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#64748B] dark:text-slate-400 pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] font-mono tabular-nums">
               <span>
-                <span className="font-sans">Pedido dentro do Chile:</span>{' '}
+                <span className="font-sans">{lib.applyInsideLabel}</span>{' '}
                 <strong className="font-sans text-[#090F1A] dark:text-white">{selectedVisaObject.permiteDentroChile}</strong>
               </span>
               <span>
-                <span className="font-sans">Vigência padrão:</span>{' '}
-                <strong className="text-[#090F1A] dark:text-white">{selectedVisaObject.vigenciaMeses} meses</strong>
+                <span className="font-sans">{lib.standardTermLabel}</span>{' '}
+                <strong className="text-[#090F1A] dark:text-white">{selectedVisaObject.vigenciaMeses} {lib.monthsSuffix}</strong>
               </span>
               <span>
-                <span className="font-sans">Permite trabalhar:</span>{' '}
+                <span className="font-sans">{lib.workAllowedLabel}</span>{' '}
                 <strong className="font-sans text-[#090F1A] dark:text-white">
-                  {selectedVisaObject.permiteTrabalhar ? 'Sim' : 'Não'}
+                  {selectedVisaObject.permiteTrabalhar ? lib.yesLabel : lib.noLabel}
                 </strong>
               </span>
               <span>
-                <span className="font-sans">Leva à Definitiva:</span>{' '}
+                <span className="font-sans">{lib.leadsToPermanentLabel}</span>{' '}
                 <strong className="font-sans text-[#090F1A] dark:text-white">
-                  {selectedVisaObject.levaDefinitiva ? `Sim (${selectedVisaObject.mesesDefinitiva} meses)` : 'Não direto'}
+                  {selectedVisaObject.levaDefinitiva ? lib.yesWithMonths(selectedVisaObject.mesesDefinitiva) : lib.notDirectLabel}
                 </strong>
               </span>
             </div>
@@ -498,10 +513,10 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <BookOpen className="w-8 h-8 text-[#10B981] mx-auto" />
               <div className="space-y-1">
                 <p className="text-sm font-bold text-[#090F1A] dark:text-white">
-                  Nenhuma norma ou documento encontrado para esta combinação
+                  {lib.emptyTitle}
                 </p>
                 <p className="text-xs text-[#64748B] dark:text-slate-400">
-                  Tente ajustar o tipo de arquivo, a data de expiração ou buscar por termos mais amplos como &quot;SERMIG&quot;, &quot;Mercosul&quot; ou &quot;apostila&quot;.
+                  {lib.emptySubtitle}
                 </p>
               </div>
               <button
@@ -510,7 +525,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#090F1A] dark:bg-[#10B981] text-white dark:text-[#041C16] whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Mostrar todo o acervo
+                {lib.showAllBtn}
               </button>
             </div>
           ) : (
@@ -528,7 +543,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <p className="text-[#64748B] dark:text-slate-400 font-mono tabular-nums">
                           <span className={`font-sans ${getJurisdictionTextClass(src.pais)}`}>
-                            {getJurisdictionLabel(src.pais)}
+                            {localizeJurisdictionLabel(src.pais, locale)}
                           </span>
                           <span aria-hidden="true"> · </span>
                           <span className="font-sans">{src.tipo}</span>
@@ -556,7 +571,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                             }`}
                           >
                             <CalendarClock className="w-3 h-3" aria-hidden="true" />
-                            {expMeta.label}
+                            {localizeLegalExpirationLabel(expMeta.label, locale)}
                           </span>
                         </p>
                       </div>
@@ -569,17 +584,17 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
 
                       {src.artigos && (
                         <p className="text-xs text-[#64748B] dark:text-slate-400">
-                          <strong className="font-semibold text-[#090F1A] dark:text-slate-200">Escopo:</strong>{' '}
+                          <strong className="font-semibold text-[#090F1A] dark:text-slate-200">{lib.scopeLabel}</strong>{' '}
                           {src.artigos}
                         </p>
                       )}
 
                       {linkedVisas.length > 0 && (
                         <p className="text-xs text-[#64748B] dark:text-slate-400">
-                          <strong className="font-semibold text-[#090F1A] dark:text-slate-200">Aplicável a:</strong>{' '}
+                          <strong className="font-semibold text-[#090F1A] dark:text-slate-200">{lib.applicableToLabel}</strong>{' '}
                           {linkedVisas
                             .slice(0, 4)
-                            .map((v) => v.nomePortugues)
+                            .map((v) => localizeSermigRouteName(v.codigo, v.nomePortugues, locale))
                             .join(' · ')}
                           {linkedVisas.length > 4 ? ` · +${linkedVisas.length - 4}` : ''}
                         </p>
@@ -589,9 +604,9 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                     <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#1E293B] flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-[#64748B] dark:text-slate-400 font-mono tabular-nums text-[11px]">
                         {expMeta.effectiveExpirationIso
-                          ? `Validade/Revisão: ${formatDateBR(expMeta.effectiveExpirationIso)}`
+                          ? `${lib.validityRevisionPrefix} ${formatDateBR(expMeta.effectiveExpirationIso)}`
                           : src.ultimaVerificacao
-                            ? `Revisão: ${formatDateBR(src.ultimaVerificacao)}`
+                            ? `${lib.revisionPrefix} ${formatDateBR(src.ultimaVerificacao)}`
                             : src.orgaoEmissor}
                       </span>
                       <div className="flex flex-wrap items-center gap-3">
@@ -601,7 +616,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                           className="inline-flex items-center gap-1 font-semibold text-[#090F1A] dark:text-[#34D399] hover:underline whitespace-nowrap shrink-0"
                         >
                           <BookOpen className="w-3.5 h-3.5 text-[#10B981]" />
-                          Ler guia &amp; artigos
+                          {lib.readGuideBtn}
                         </button>
                         {(() => {
                           const safeLink = getSafeHref(src.linkOficial);
@@ -613,7 +628,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 font-medium text-[#64748B] dark:text-slate-300 hover:text-[#090F1A] dark:hover:text-white hover:underline whitespace-nowrap shrink-0"
                             >
-                              Fonte oficial
+                              {lib.officialSourceBtn}
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           );
@@ -632,10 +647,10 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <div>
                 <h2 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 flex items-center gap-2">
                   <Globe className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B]" />
-                  Portais Oficiais de Consulta Direta
+                  {lib.portalsTitle}
                 </h2>
                 <p className="text-xs text-[#4A5A6D] dark:text-slate-300 mt-0.5">
-                  Links verificados dos órgãos oficiais no Chile e no Brasil para conferência independente.
+                  {lib.portalsSubtitle}
                 </p>
               </div>
               <button
@@ -643,54 +658,13 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 onClick={() => setLibraryView('guia_sermig')}
                 className="px-3.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-[#FAF9F6] dark:bg-[#111C30] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-white dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
               >
-                Abrir Guia Procedimental
+                {lib.openGuideBtn}
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs pt-3 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
-              {[
-                {
-                  nome: 'SERMIG — Trámites Digitales (Chile)',
-                  desc: 'Protocolos, Estampado Electrónico, Prorrogação e Residência Definitiva',
-                  url: 'https://serviciomigraciones.cl',
-                },
-                {
-                  nome: 'BCN LeyChile (Legislação Chilena)',
-                  desc: 'Texto consolidado da Ley Nº 21.325 e Decretos Supremos 177, 296 e 181',
-                  url: 'https://www.bcn.cl/leychile',
-                },
-                {
-                  nome: 'PDI Chile — Extranjería (Art. 43)',
-                  desc: 'Registro de visa (30 dias), Certificado de Viajes e controle de fronteira',
-                  url: 'https://www.pdichile.cl',
-                },
-                {
-                  nome: 'Registro Civil Chile',
-                  desc: 'Cédula de Identidad para Extranjeros (RUT) e ativação de ClaveÚnica',
-                  url: 'https://www.registrocivil.cl',
-                },
-                {
-                  nome: 'SII — Impuestos Internos (Chile)',
-                  desc: 'Residência tributária (DL Nº 824 Art. 3º) e Acordo Brasil-Chile',
-                  url: 'https://www.sii.cl',
-                },
-                {
-                  nome: 'CNJ — Apostila da Haia (Brasil)',
-                  desc: 'Resolução CNJ nº 228/2016, cartórios habilitados e validação por QR Code',
-                  url: 'https://www.cnj.jus.br/poder-judiciario/relacoes-internacionais/apostila-da-haia/',
-                },
-                {
-                  nome: 'Polícia Federal (Brasil)',
-                  desc: 'Certidão de Antecedentes Criminais (validade SERMIG 60 dias)',
-                  url: 'https://www.gov.br/pf/pt-br/assuntos/antecedentes-criminais',
-                },
-                {
-                  nome: 'INSS — Acordos Internacionais (Brasil)',
-                  desc: 'Acordo Previdenciário Brasil-Chile e Certificado de Deslocamento Temporário',
-                  url: 'https://www.gov.br/inss/pt-br',
-                },
-              ].map((portal) => (
+              {lib.portals.map((portal) => (
                 <a
-                  key={portal.nome}
+                  key={portal.url}
                   href={portal.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -701,7 +675,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                     <p className="text-[#4A5A6D] dark:text-slate-300 mt-0.5 leading-relaxed">{portal.desc}</p>
                   </div>
                   <span className="inline-flex items-center gap-1 font-semibold text-[#0B1F33] dark:text-slate-100">
-                    Acessar portal
+                    {lib.accessPortalBtn}
                     <ExternalLink className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C76B]" />
                   </span>
                 </a>
@@ -717,12 +691,16 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-6 space-y-5 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="brand-kicker">Fluxo Operacional Oficial</p>
+                <p className="brand-kicker">{lib.guideKicker}</p>
                 <h2 className="font-display text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                  Guia Procedimental SERMIG {selectedVisaObject ? `— ${selectedVisaObject.nomePortugues}` : '(Fluxo Geral)'}
+                  {lib.guideHeading(
+                    selectedVisaObject
+                      ? localizeSermigRouteName(selectedVisaObject.codigo, selectedVisaObject.nomePortugues, locale)
+                      : null,
+                  )}
                 </h2>
                 <p className="text-xs text-[#4A5A6D] dark:text-slate-300 mt-0.5">
-                  Roteiro operacional fundamentado na legislação chilena (Ley Nº 21.325 e Decreto Supremo Nº 296/2022) e nos manuais do Servicio Nacional de Migraciones (SERMIG).
+                  {lib.guideSubtitle}
                 </p>
               </div>
               <button
@@ -730,7 +708,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 onClick={() => setLibraryView('acervo')}
                 className="px-3.5 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-[#FAF9F6] dark:bg-[#111C30] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-white dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
               >
-                Voltar às normas
+                {lib.backToNormsBtn}
               </button>
             </div>
 
@@ -739,14 +717,14 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 <div key={step.numero} className="py-5 first:pt-1 last:pb-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                   <div className="lg:col-span-4 space-y-1">
                     <p className="text-xs font-mono font-bold text-[#8C6D14] dark:text-[#E5C76B] tabular-nums">
-                      FASE {step.numero} · {step.prazoReferencia}
+                      {lib.phasePrefix} {step.numero} · {step.prazoReferencia}
                     </p>
                     <h3 className="text-base font-bold text-[#0B1F33] dark:text-slate-100">{step.titulo}</h3>
                   </div>
                   <div className="lg:col-span-6 space-y-1.5">
                     <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed">{step.resumo}</p>
                     <p className="text-xs text-[#4A5A6D] dark:text-slate-300">
-                      <strong className="text-[#0B1F33] dark:text-slate-100">Orientação prática:</strong> {step.checklistDica}
+                      <strong className="text-[#0B1F33] dark:text-slate-100">{lib.practicalTipLabel}</strong> {step.checklistDica}
                     </p>
                   </div>
                   <div className="lg:col-span-2 lg:text-right">
@@ -768,12 +746,14 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
           {selectedVisaObject && visaChecklistReference.length > 0 && (
             <div className="bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-6 space-y-4 shadow-[0_2px_10px_rgba(11,31,51,0.03)]">
               <div>
-                <p className="brand-kicker">Checklist Técnico Ordenado</p>
+                <p className="brand-kicker">{lib.checklistKicker}</p>
                 <h3 className="text-base font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                  Documentos de Referência — {selectedVisaObject.nomePortugues}
+                  {lib.checklistHeading(
+                    localizeSermigRouteName(selectedVisaObject.codigo, selectedVisaObject.nomePortugues, locale),
+                  )}
                 </h3>
                 <p className="text-xs text-[#4A5A6D] dark:text-slate-300 mt-0.5">
-                  Ordem de emissão recomendada para preservar validades curtas (como Antecedentes de 60 dias).
+                  {lib.checklistSubtitle}
                 </p>
               </div>
               <div className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47]">
@@ -781,21 +761,23 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   <div key={req.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <p className="text-xs font-mono text-[#8C6D14] dark:text-[#E5C76B] tabular-nums">
-                        Prioridade #{req.ordemPrioridadeEmissao} · <span className="font-sans text-[#4A5A6D] dark:text-slate-300">{req.categoriaDoc} · {req.orgaoEmissor}</span>
-                        {req.validadeDias > 0 ? ` · Validade ${req.validadeDias}d` : ' · Sem vencimento curto'}
+                        {lib.priorityPrefix} #{req.ordemPrioridadeEmissao} · <span className="font-sans text-[#4A5A6D] dark:text-slate-300">{req.categoriaDoc} · {req.orgaoEmissor}</span>
+                        {req.validadeDias > 0 ? ` · ${lib.validityShort(req.validadeDias)}` : ` · ${lib.noShortExpiry}`}
                       </p>
-                      <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">{req.nomeDocumento}</p>
+                      <p className="text-sm font-bold text-[#0B1F33] dark:text-slate-100">
+                        {localizeSermigDocumentName(req.nomeDocumento, locale)}
+                      </p>
                       <p className="text-xs text-[#4A5A6D] dark:text-slate-300">{req.comoObterInstrucoes}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
                       <span className="text-[#4A5A6D] dark:text-slate-300 font-medium">
-                        {req.exigeApostila ? 'Exige Apostila' : 'Sem Apostila'}
+                        {req.exigeApostila ? lib.requiresApostille : lib.noApostille}
                         <span aria-hidden="true"> · </span>
                         {req.exigeTraducao
-                          ? 'Tradução oficial aplicável'
+                          ? lib.officialTranslationApplies
                           : selectedVisaObject.codigo === '15'
-                            ? 'Dispensa tradução (Dec. 5.852/2006)'
-                            : 'Sem tradução obrigatória'}
+                            ? lib.translationWaivedMercosur
+                            : lib.noMandatoryTranslation}
                       </span>
                       {(() => {
                         const safeGuideUrl = getSafeHref(req.comoObterUrl);
@@ -807,7 +789,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-semibold text-[#0B1F33] dark:text-slate-100 hover:text-[#8C6D14] hover:underline whitespace-nowrap shrink-0"
                           >
-                            Como obter
+                            {lib.howToObtainBtn}
                             <ExternalLink className="w-3 h-3 text-[#8C6D14] dark:text-[#E5C76B]" />
                           </a>
                         );
@@ -837,7 +819,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
             <div className="px-6 py-4 bg-[#0B1F33] text-white flex items-start justify-between gap-4 shrink-0">
               <div className="space-y-1">
                 <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#E5C76B] font-mono tabular-nums">
-                  {getJurisdictionLabel(readingSource.pais)} · {readingSource.tipo}
+                  {localizeJurisdictionLabel(readingSource.pais, locale)} · {readingSource.tipo}
                   {readingSource.numeroAno ? ` · ${readingSource.numeroAno}` : ''} · {readingSource.statusVigencia}
                 </p>
                 <h2 className="font-display text-lg font-bold text-white leading-snug">{readingSource.titulo}</h2>
@@ -845,7 +827,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <button
                 type="button"
                 onClick={() => setReadingSource(null)}
-                aria-label="Fechar leitura normativa"
+                aria-label={lib.modalCloseAria}
                 className="p-2 rounded-lg text-slate-300 hover:bg-white/10 dark:hover:bg-[#162238] hover:text-white shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -854,13 +836,13 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
 
             <div className="p-6 overflow-y-auto space-y-5">
               <div className="space-y-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Em linguagem simples para o cliente</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalPlainLabel}</p>
                 <p className="text-sm text-[#0B1F33] dark:text-slate-100 leading-relaxed">{readingSource.explicacaoCliente}</p>
               </div>
 
               {readingSource.resumoPortugues && (
                 <div className="space-y-1.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Resumo técnico &amp; enquadramento</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalTechSummaryLabel}</p>
                   <p className="text-sm text-[#4A5A6D] dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
                     {readingSource.resumoPortugues}
                   </p>
@@ -869,14 +851,14 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
 
               {readingSource.artigos && (
                 <div className="space-y-1 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Dispositivos e pontos-chave</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalArticlesLabel}</p>
                   <p className="text-sm text-[#0B1F33] dark:text-slate-100">{readingSource.artigos}</p>
                 </div>
               )}
 
               {readingSource.artigosEstruturados && readingSource.artigosEstruturados.length > 0 && (
                 <div className="space-y-2.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Detalhamento procedimental e artigos</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalStructuredLabel}</p>
                   <div className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-xl bg-[#FAF9F6] dark:bg-[#111C30]">
                     {readingSource.artigosEstruturados.map((art, idx) => (
                       <div key={idx} className="p-3.5 text-xs space-y-1">
@@ -893,7 +875,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
 
               {readingSource.textoIntegral && (
                 <div className="space-y-1.5 pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Trecho normativo cadastrado</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalFullTextLabel}</p>
                   <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#111C30] border border-[#E5DFD2] dark:border-[#1E2E47] text-xs text-[#0B1F33] dark:text-slate-100 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
                     {readingSource.textoIntegral}
                   </div>
@@ -905,9 +887,9 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                 if (visas.length === 0) return null;
                 return (
                   <div className="pt-4 border-t border-[#E5DFD2] dark:border-[#1E2E47] space-y-1.5">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">Vistos e fluxos relacionados</p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">{lib.modalRelatedVisasLabel}</p>
                     <p className="text-xs text-[#0B1F33] dark:text-slate-100 leading-relaxed">
-                      {visas.map((v) => `[${v.codigo}] ${v.nomePortugues}`).join(' · ')}
+                      {visas.map((v) => `[${v.codigo}] ${localizeSermigRouteName(v.codigo, v.nomePortugues, locale)}`).join(' · ')}
                     </p>
                   </div>
                 );
@@ -918,8 +900,8 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
               <div className="text-[#4A5A6D] dark:text-slate-300 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#146B43] dark:text-emerald-400" />
                 <span>
-                  Órgão: {readingSource.orgaoEmissor}
-                  {readingSource.ultimaVerificacao ? ` · Revisado em ${formatDateBR(readingSource.ultimaVerificacao)}` : ''}
+                  {lib.modalIssuerLabel} {readingSource.orgaoEmissor}
+                  {readingSource.ultimaVerificacao ? ` · ${lib.modalReviewedOn(formatDateBR(readingSource.ultimaVerificacao))}` : ''}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -934,7 +916,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      Abrir PDF normativo
+                      {lib.modalOpenPdfBtn}
                     </a>
                   );
                 })()}
@@ -948,7 +930,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold bg-[#0B1F33] dark:bg-[#10B981] text-white dark:text-[#041C16] whitespace-nowrap shrink-0 hover:opacity-95"
                     >
-                      Consultar fonte oficial
+                      {lib.modalConsultSourceBtn}
                       <ExternalLink className="w-3.5 h-3.5 text-[#E5C76B] dark:text-[#041C16]" />
                     </a>
                   );
@@ -958,7 +940,7 @@ export const PortalBibliotecaLegal: React.FC<PortalBibliotecaLegalProps> = ({
                   onClick={() => setReadingSource(null)}
                   className="px-3 py-1.5 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] whitespace-nowrap shrink-0"
                 >
-                  Fechar
+                  {lib.modalCloseBtn}
                 </button>
               </div>
             </div>

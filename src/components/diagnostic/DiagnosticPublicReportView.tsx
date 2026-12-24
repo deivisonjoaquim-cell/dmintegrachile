@@ -42,6 +42,18 @@ import { buildPlainLegalRulesForProfile } from '../../utils/diagnosticLegalGuide
 import type { AiDiagnosticDraft } from '../DiagnosticReportView';
 import type { SmartDiagnosticBrief } from '../../utils/smartDiagnosticInterpreter';
 import type { SiteLocale } from '../../utils/i18n';
+import {
+  getDiagnosticPublicReportCopy,
+  localizePermiteDentroShort,
+  localizeProtocoloDentroLabel,
+} from '../../utils/diagnosticReportI18n';
+import {
+  localizeConfidenceLabel,
+  localizeLocationLabel,
+  localizeSermigRouteName,
+  localizeVerdictLabel,
+  translateAxisLabel,
+} from '../../utils/diagnosticoI18n';
 
 export interface DiagnosticPublicReportViewProps {
   result: DiagnosticResult;
@@ -112,27 +124,47 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
 }) => {
   const togglePublicSimLever = onTogglePublicSimLever;
   const setPublicSimLevers = (_v: PublicSimLeverId[]) => onResetPublicSimLevers();
+    const rc = getDiagnosticPublicReportCopy(locale);
     const basic = buildBasicDiagnosticSummary(result, answers);
+    const localizedRouteName = result.recomendada
+      ? localizeSermigRouteName(
+          result.recomendada.visa.codigo,
+          result.recomendada.visa.nomePortugues,
+          locale,
+        )
+      : basic.subcategoriaNome;
+    const localizedLocation = localizeLocationLabel(
+      basic.perfilResumo?.localizacao || answers.localizacao,
+      locale,
+    );
+    const localizedConfidence = localizeConfidenceLabel(basic.confianca, locale);
+    const localizedVerdict = localizeVerdictLabel(basic.veredito, locale);
     const planOrientativa = CONSULTANCY_PLANS.orientativa;
     const planCompleta = CONSULTANCY_PLANS.completa;
-    const protocoloRef = savedLeadId ? savedLeadId.slice(-8).toUpperCase() : 'PRELIMINAR';
+    const protocoloRef = savedLeadId ? savedLeadId.slice(-8).toUpperCase() : rc.protocolPreliminary;
     const dataEmissao = formatDateBR(basic.dataCalculo || new Date().toISOString());
 
     const buildPlanWaUrl = (planLabel: string) =>
       buildWhatsAppUrl(
         empresa.whatsapp,
-        `Olá! Concluí o Diagnóstico Gratuito na ${empresa.nome_empresa} (Protocolo #${protocoloRef} · ${basic.subcategoriaNome} · Viabilidade ${basic.notaViabilidade}/100) e quero saber mais sobre a ${planLabel}.`,
+        rc.waPlanText(
+          empresa.nome_empresa,
+          protocoloRef,
+          localizedRouteName,
+          basic.notaViabilidade,
+          planLabel,
+        ),
       );
 
     const handleCopyPublicSummary = () => {
       const lines = [
-        `Dossiê Preliminar de Elegibilidade Migratória — ${empresa.nome_empresa}`,
-        `Protocolo: #${protocoloRef} · Emitido em ${dataEmissao}`,
-        basic.nome ? `Interessado(a): ${basic.nome}` : null,
-        `Rota principal sugerida: ${basic.subcategoriaNome}`,
-        `Índice de viabilidade preliminar: ${basic.notaViabilidade}/100 (${basic.veredito}) · Confiança ${basic.confianca}`,
-        `Perfil: ${basic.perfilResumo?.localizacao || ''} · ${basic.familiaResumo || ''}`,
-        basic.alertaGeral ? `Ponto de atenção: ${basic.alertaGeral}` : null,
+        `${rc.copyLines.header} — ${empresa.nome_empresa}`,
+        `${rc.copyLines.protocol}: #${protocoloRef} · ${rc.copyLines.issued} ${dataEmissao}`,
+        basic.nome ? `${rc.copyLines.applicant}: ${basic.nome}` : null,
+        `${rc.copyLines.route}: ${localizedRouteName}`,
+        `${rc.copyLines.index}: ${basic.notaViabilidade}/100 (${localizedVerdict}) · ${rc.copyLines.confidence} ${localizedConfidence}`,
+        `${rc.copyLines.profile}: ${localizedLocation} · ${basic.familiaResumo || ''}`,
+        basic.alertaGeral ? `${rc.copyLines.attention}: ${basic.alertaGeral}` : null,
       ].filter(Boolean);
       navigator.clipboard?.writeText(lines.join('\n')).then(() => {
         setCopiedMsg(true);
@@ -159,19 +191,9 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
           locale,
           aiDraft,
         });
-        setPdfFeedback(
-          isEsCL
-            ? `Diagnóstico migratorio completo (2 páginas PDF) descargado (${filename}).`
-            : `Diagnóstico migratório completo em PDF (2 páginas) baixado (${filename}).`,
-        );
+        setPdfFeedback(rc.pdfDownloaded(filename));
       } catch (err) {
-        setPdfFeedback(
-          err instanceof Error
-            ? err.message
-            : isEsCL
-              ? 'No fue posible generar el diagnóstico en PDF.'
-              : 'Não foi possível gerar o diagnóstico em PDF.',
-        );
+        setPdfFeedback(err instanceof Error ? err.message : rc.pdfGenError);
       } finally {
         setPdfBusy(null);
       }
@@ -200,21 +222,13 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         setPdfPreview((prev) => {
           if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
           return {
-            title: isEsCL
-              ? 'Diagnóstico Migratorio Completo D&M Integra (PDF 2 Páginas)'
-              : 'Diagnóstico Migratório Completo D&M Integra (PDF 2 Páginas)',
+            title: rc.pdfPreviewTitle,
             filename,
             blobUrl,
           };
         });
       } catch (err) {
-        setPdfFeedback(
-          err instanceof Error
-            ? err.message
-            : isEsCL
-              ? 'No fue posible abrir la vista previa en PDF.'
-              : 'Não foi possível abrir a pré-visualização em PDF.',
-        );
+        setPdfFeedback(err instanceof Error ? err.message : rc.pdfPreviewError);
       } finally {
         setPdfBusy(null);
       }
@@ -241,14 +255,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
           ? 'text-[#E6C55A]'
           : 'text-amber-300';
 
-    const protocoloDentroLabel =
-      basic.permiteDentroChile === 'Sim'
-        ? 'Permitido dentro do Chile'
-        : basic.permiteDentroChile === 'Não'
-          ? 'Protocolo do exterior (fora do Chile)'
-          : basic.permiteDentroChile === 'Condicional'
-            ? 'Condicional — depende da situação migratória'
-            : 'Sob validação técnica';
+    const protocoloDentroLabel = localizeProtocoloDentroLabel(basic.permiteDentroChile, locale);
 
     return (
       <div className="space-y-8">
@@ -261,11 +268,11 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
               <div className="space-y-3.5 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-300">
-                  <span className="text-[#E6C55A]">Dossiê de Elegibilidade Migratória</span>
+                  <span className="text-[#E6C55A]">{rc.dossierTitle}</span>
                   <span className="text-slate-500 dark:text-slate-400">·</span>
-                  <span className="font-mono tabular-nums">Protocolo #{protocoloRef}</span>
+                  <span className="font-mono tabular-nums">{rc.protocolLabel} #{protocoloRef}</span>
                   <span className="text-slate-500 dark:text-slate-400">·</span>
-                  <span className={confidenceTone}>Confiança {basic.confianca}</span>
+                  <span className={confidenceTone}>{rc.confidenceLabel} {localizedConfidence}</span>
                   <span className="text-slate-500 dark:text-slate-400">·</span>
                   <span className="font-mono tabular-nums">{dataEmissao}</span>
                 </div>
@@ -273,15 +280,15 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="space-y-1.5">
                   {basic.nome && (
                     <p className="text-xs text-slate-300">
-                      Preparado para <strong className="text-white font-semibold">{basic.nome}</strong>
+                      {rc.preparedFor} <strong className="text-white font-semibold">{basic.nome}</strong>
                     </p>
                   )}
                   <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white leading-[1.15] text-balance">
-                    {basic.subcategoriaNome}
+                    {localizedRouteName}
                   </h1>
-                  {basic.subcategoriaEspanhol && (
+                  {basic.subcategoriaEspanhol && locale !== 'es-CL' && (
                     <p className="text-xs sm:text-sm italic text-slate-300/90">
-                      Designação oficial SERMIG: {basic.subcategoriaEspanhol}
+                      {rc.officialSermigName} {basic.subcategoriaEspanhol}
                     </p>
                   )}
                 </div>
@@ -295,14 +302,14 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="lg:w-[276px] shrink-0 rounded-xl bg-white/[0.06] border border-white/15 p-5 space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300">
-                    Índice de Viabilidade
+                    {rc.viabilityIndex}
                   </p>
                   <span className={`text-[11px] font-semibold ${scoreToneText}`}>
                     {basic.vereditoNivel === 'alta'
-                      ? 'Alta aderência'
+                      ? rc.fitHigh
                       : basic.vereditoNivel === 'moderada'
-                        ? 'Viável c/ plano'
-                        : 'Requer estratégia'}
+                        ? rc.fitModerate
+                        : rc.fitLow}
                   </span>
                 </div>
 
@@ -323,7 +330,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   />
                 </div>
 
-                <p className="text-xs text-slate-200 leading-snug">{basic.veredito}</p>
+                <p className="text-xs text-slate-200 leading-snug">{localizedVerdict}</p>
               </div>
             </div>
 
@@ -331,17 +338,17 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
             <div className="no-print mt-6 pt-5 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-300">
                 <span>
-                  Localização: <strong className="text-white">{basic.perfilResumo?.localizacao || answers.localizacao}</strong>
+                  {rc.locationLabel} <strong className="text-white">{localizedLocation}</strong>
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">·</span>
                 <span>
-                  Composição: <strong className="text-white">{basic.familiaResumo}</strong>
+                  {rc.compositionLabel} <strong className="text-white">{basic.familiaResumo}</strong>
                 </span>
                 {basic.perfilResumo?.prazo && (
                   <>
                     <span className="text-slate-500 dark:text-slate-400">·</span>
                     <span>
-                      Horizonte: <strong className="text-white">{basic.perfilResumo.prazo}</strong>
+                      {rc.horizonLabel} <strong className="text-white">{basic.perfilResumo.prazo}</strong>
                     </span>
                   </>
                 )}
@@ -355,13 +362,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#C8A236] hover:bg-[#d6b145] text-[#0B1523] font-bold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  {pdfBusy === 'download'
-                    ? isEsCL
-                      ? 'Generando PDF...'
-                      : 'Gerando PDF...'
-                    : isEsCL
-                      ? 'Exportar Diagnóstico PDF (2 Páginas)'
-                      : 'Exportar Diagnóstico PDF (2 Páginas)'}
+                  {pdfBusy === 'download' ? rc.generatingPdfBtn : rc.exportPdfBtn}
                 </button>
                 <button
                   type="button"
@@ -370,13 +371,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  {pdfBusy === 'preview'
-                    ? isEsCL
-                      ? 'Abriendo...'
-                      : 'Abrindo...'
-                    : isEsCL
-                      ? 'Vista previa PDF'
-                      : 'Pré-visualizar PDF'}
+                  {pdfBusy === 'preview' ? rc.openingPdfBtn : rc.previewPdfBtn}
                 </button>
                 <button
                   type="button"
@@ -384,13 +379,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 dark:bg-[#0D1422]/10 hover:bg-white/15 dark:hover:bg-[#162238] border border-white/15 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  {copiedMsg
-                    ? isEsCL
-                      ? 'Resumen copiado'
-                      : 'Resumo copiado'
-                    : isEsCL
-                      ? 'Copiar resumen'
-                      : 'Copiar resumo'}
+                  {copiedMsg ? rc.copiedSummaryBtn : rc.copySummaryBtn}
                 </button>
               </div>
             </div>
@@ -403,7 +392,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   onClick={() => setPdfFeedback(null)}
                   className="text-slate-300 hover:text-white underline text-[11px]"
                 >
-                  Fechar
+                  {rc.closeBtn}
                 </button>
               </div>
             )}
@@ -413,40 +402,40 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E7EB] dark:divide-[#1E293B] bg-[#F7F8FA] dark:bg-[#111A2C] border-b border-[#E5E7EB] dark:border-[#1E293B]">
             <div className="p-5 space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
-                Local de Protocolo
+                {rc.paramLocationTitle}
               </p>
               <p className="text-sm font-bold text-[#0B1628] dark:text-white leading-snug">{protocoloDentroLabel}</p>
             </div>
             <div className="p-5 space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
-                Autorização de Trabalho
+                {rc.paramWorkTitle}
               </p>
               <p className="text-sm font-bold text-[#0B1628] dark:text-white leading-snug">
                 {basic.permiteTrabalhar === undefined
-                  ? 'Conforme subcategoria'
+                  ? rc.paramWorkUnknown
                   : basic.permiteTrabalhar
-                    ? 'Sim · Atividade remunerada liberada'
-                    : 'Não · Restrita a esta categoria'}
+                    ? rc.paramWorkYes
+                    : rc.paramWorkNo}
               </p>
             </div>
             <div className="p-5 space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
-                Residência Definitiva
+                {rc.paramPermanentTitle}
               </p>
               <p className="text-sm font-bold text-[#0B1628] dark:text-white leading-snug">
                 {basic.levaDefinitiva === undefined
-                  ? 'Sob validação técnica'
+                  ? rc.paramPermanentUnknown
                   : basic.levaDefinitiva
-                    ? 'Elegível cumprindo prazo legal'
-                    : 'Exige mudança de subcategoria'}
+                    ? rc.paramPermanentYes
+                    : rc.paramPermanentNo}
               </p>
             </div>
             <div className="p-5 space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400">
-                Referência de Prazo SERMIG
+                {rc.paramTimelineTitle}
               </p>
               <p className="text-sm font-bold text-[#0B1628] dark:text-white leading-snug tabular-nums">
-                {basic.prazoEstimadoResumo || 'Conforme fila oficial SERMIG'}
+                {basic.prazoEstimadoResumo || rc.paramTimelineFallback}
               </p>
             </div>
           </div>
@@ -459,7 +448,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p className="text-xs font-bold uppercase tracking-[0.1em] text-amber-900 dark:text-amber-300">
-                    Ponto de Atenção Prioritário no Seu Perfil
+                    {rc.criticalAlertTitle}
                   </p>
                   <p className="text-sm leading-relaxed text-amber-950 dark:text-amber-100">{basic.alertaGeral}</p>
                 </div>
@@ -474,7 +463,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#C9A86A] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#C9A86A]" />
-                  Síntese Estratégica Inteligente
+                  {rc.smartBriefKicker}
                 </p>
                 <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1628] dark:text-white leading-snug">
                   {smartBrief.headline}
@@ -488,7 +477,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="rounded-lg border border-emerald-200/80 dark:border-emerald-800/50 bg-white dark:bg-[#0D1422] p-3.5 space-y-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                      Principal ponto forte · {smartBrief.topStrength.pillar}
+                      {rc.strengthLabel} · {translateAxisLabel(smartBrief.topStrength.pillar, locale)}
                     </span>
                     <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
                       {smartBrief.topStrength.scoreLabel}
@@ -503,7 +492,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   <div className="rounded-lg border border-amber-200/80 dark:border-amber-800/50 bg-white dark:bg-[#0D1422] p-3.5 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-amber-800 dark:text-amber-300">
-                        Alavanca de melhoria · {smartBrief.primaryBottleneck.pillar}
+                        {rc.bottleneckLabel} · {translateAxisLabel(smartBrief.primaryBottleneck.pillar, locale)}
                       </span>
                       <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-300">
                         {smartBrief.primaryBottleneck.scoreLabel}
@@ -516,10 +505,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 ) : (
                   <div className="rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0D1422] p-3.5 space-y-1">
                     <span className="text-xs font-semibold text-[#0F3D91] dark:text-[#60A5FA]">
-                      Perfil equilibrado nos 7 pilares
+                      {rc.balancedTitle}
                     </span>
                     <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
-                      Nenhum gargalo crítico detectado no enquadramento preliminar — foco total na ordem correta de certidões e apostilamento.
+                      {rc.balancedDesc}
                     </p>
                   </div>
                 )}
@@ -528,7 +517,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               {smartBrief.smartNextMoves.length > 0 && (
                 <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-2">
                   <p className="text-xs font-semibold text-[#0B1628] dark:text-white">
-                    3 movimentos práticos recomendados agora
+                    {rc.nextMovesHeading}
                   </p>
                   <ul className="space-y-1.5">
                     {smartBrief.smartNextMoves.map((move, i) => (
@@ -550,15 +539,15 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3 border-b border-[#E5E7EB] dark:border-[#1E293B]">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#C9A86A]">
-                      Raio-X de Viabilidade
+                      {rc.radarKicker}
                     </p>
                     <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1628] dark:text-white mt-0.5">
-                      Gráfico Radar &amp; Pilares Técnicos da Pontuação
+                      {rc.radarHeading}
                     </h2>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    Total consolidado:{' '}
-                    <strong className="font-mono text-[#0B1628] dark:text-white">{basic.notaViabilidade}/100 pontos</strong>
+                    {rc.consolidatedTotal}{' '}
+                    <strong className="font-mono text-[#0B1628] dark:text-white">{basic.notaViabilidade}/100 {rc.pointsSuffix}</strong>
                   </p>
                 </div>
 
@@ -584,7 +573,9 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       return (
                         <div key={dim.nome} className="space-y-1.5">
                           <div className="flex items-baseline justify-between gap-3">
-                            <span className="text-sm font-semibold text-[#0B1F33] dark:text-slate-100">{dim.nome}</span>
+                            <span className="text-sm font-semibold text-[#0B1F33] dark:text-slate-100">
+                              {translateAxisLabel(dim.nome, locale)}
+                            </span>
                             <span className="font-mono text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
                               {dim.pontos}/{dim.maximo} pts ({dim.percentual}%)
                               {simMatch && simMatch.percentual !== dim.percentual && (
@@ -632,12 +623,12 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-5 sm:p-6 space-y-3.5">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#146B43] dark:text-emerald-400">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  Por que esta rota se destaca no seu perfil
+                  {rc.strengthsTitle}
                 </div>
                 <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-200">
                   {(basic.pontosFortes && basic.pontosFortes.length > 0
                     ? basic.pontosFortes
-                    : ['Enquadramento preliminar compatível com as normas vigentes do SERMIG.']
+                    : [rc.strengthsFallback]
                   ).map((item) => (
                     <li key={item} className="flex items-start gap-2.5 leading-relaxed">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#146B43] shrink-0 mt-2" />
@@ -650,7 +641,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-white dark:bg-[#0D1422] p-5 sm:p-6 space-y-3.5">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-[#8C6D14] dark:text-[#E5C76B]">
                   <Compass className="w-4 h-4 shrink-0" />
-                  Pontos de verificação antes de emitir certidões
+                  {rc.attentionTitle}
                 </div>
                 {basic.pontosAtencao && basic.pontosAtencao.length > 0 ? (
                   <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-200">
@@ -663,7 +654,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   </ul>
                 ) : (
                   <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                    Não identificamos bloqueios críticos imediatos nas respostas informadas. A etapa decisiva agora é validar validade de antecedentes (60 dias), apostilamento e sequência correta de protocolo para evitar exigências do SERMIG.
+                    {rc.attentionFallback}
                   </p>
                 )}
               </div>
@@ -674,10 +665,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="space-y-4 pt-2">
                 <div className="pb-3 border-b border-[#E5DFD2] dark:border-[#1E2E47]">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                    Visão Estruturada da Jornada
+                    {rc.roadmapKicker}
                   </p>
                   <h2 className="font-display text-lg sm:text-xl font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                    Roteiro Macro do Processo em 4 Fases
+                    {rc.roadmapHeading}
                   </h2>
                 </div>
 
@@ -690,7 +681,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-xs font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B]">
-                            FASE 0{stepItem.fase}
+                            {rc.phasePrefix}{stepItem.fase}
                           </span>
                           <span className="text-[11px] text-[#4A5A6D] dark:text-slate-300 truncate">{stepItem.foco}</span>
                         </div>
@@ -709,40 +700,31 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[#E5C76B]" />
                   <p className="text-xs font-bold uppercase tracking-[0.12em]">
-                    Radar de Validades &amp; Prazos Críticos — SERMIG / Ley Nº 21.325
+                    {rc.deadlinesHeading}
                   </p>
                 </div>
-                <span className="text-[11px] font-mono text-slate-300">Referência operacional Brasil – Chile</span>
+                <span className="text-[11px] font-mono text-slate-300">{rc.deadlinesRef}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD2] dark:divide-[#1E2E47]">
-                <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#A61C2B] dark:text-red-400">60 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Antecedentes Polícia Federal</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Certidão vence rápido no SERMIG; deve ser emitida por último, imediatamente antes do protocolo.
-                  </p>
-                </div>
-                <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#8C6D14] dark:text-[#E5C76B]">Haia CNJ</p>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Apostilamento Obrigatório</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Certidões civis e antecedentes emitidos no Brasil exigem Apostila da Haia com QR Code legível.
-                  </p>
-                </div>
-                <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#0B1F33] dark:text-slate-100">90 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Ingresso pós-Estampado</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Após aprovação e download do Estampado Electrónico, respeite o prazo legal para entrada no Chile.
-                  </p>
-                </div>
-                <div className="p-4 space-y-1">
-                  <p className="font-mono text-base font-bold tabular-nums text-[#146B43] dark:text-emerald-400">30 dias</p>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Emissão da Cédula (RUT)</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Prazo legal após o ingresso no Chile para agendar e solicitar sua Cédula de Identidade / RUT.
-                  </p>
-                </div>
+                {rc.deadlineItems.map((item, idx) => (
+                  <div key={idx} className="p-4 space-y-1">
+                    <p
+                      className={`font-mono text-base font-bold tabular-nums ${
+                        idx === 0
+                          ? 'text-[#A61C2B] dark:text-red-400'
+                          : idx === 1
+                            ? 'text-[#8C6D14] dark:text-[#E5C76B]'
+                            : idx === 2
+                              ? 'text-[#0B1F33] dark:text-slate-100'
+                              : 'text-[#146B43] dark:text-emerald-400'
+                      }`}
+                    >
+                      {item.badge}
+                    </p>
+                    <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">{item.title}</p>
+                    <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">{item.desc}</p>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -755,18 +737,18 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="px-5 py-4 border-b border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                      Legalização Documental Brasil – Chile · Haia CNJ &amp; Decreto Nº 5.852/2006
+                      {rc.legalMatrixKicker}
                     </p>
                     <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                      Matriz de Apostila de Haia, Tradução &amp; Validade ({result.planoLegalizacaoDocumentos.totalDocumentos} documento(s))
+                      {rc.legalMatrixHeading(result.planoLegalizacaoDocumentos.totalDocumentos)}
                     </h2>
                   </div>
                   <p className="text-xs font-mono tabular-nums text-[#4A5A6D] dark:text-slate-300">
-                    {result.planoLegalizacaoDocumentos.totalApostilaObrigatoria} apostila(s) obrigatória(s) ·{' '}
-                    {result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria} tradução(ões) oficial(is)
-                    {result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul > 0
-                      ? ` · ${result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul} disp. Mercosul`
-                      : ''}
+                    {rc.legalMatrixSummary(
+                      result.planoLegalizacaoDocumentos.totalApostilaObrigatoria,
+                      result.planoLegalizacaoDocumentos.totalTraducaoObrigatoria,
+                      result.planoLegalizacaoDocumentos.totalDispensadosTraducaoMercosul,
+                    )}
                   </p>
                 </div>
                 <div className="p-5 space-y-3">
@@ -778,11 +760,11 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       <div key={docItem.id} className="p-3.5 text-xs space-y-1 bg-white dark:bg-[#0D1422]">
                         <p className="font-bold text-[#0B1F33] dark:text-slate-100">{docItem.nome}</p>
                         <p className="text-[11px] text-[#334155] dark:text-slate-300">
-                          <strong>Apostila:</strong> {docItem.apostilaLabel} · <strong>Tradução:</strong> {docItem.traducaoLabel} ·{' '}
-                          <span className="tabular-nums"><strong>Validade:</strong> {docItem.validadeResumo}</span>
+                          <strong>{rc.apostilleLabel}</strong> {docItem.apostilaLabel} · <strong>{rc.translationLabel}</strong> {docItem.traducaoLabel} ·{' '}
+                          <span className="tabular-nums"><strong>{rc.validityLabel}</strong> {docItem.validadeResumo}</span>
                         </p>
                         <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                          {docItem.orgaoEmissor} · Base legal: {docItem.fundamentoLegal}
+                          {docItem.orgaoEmissor} · {rc.legalBasisLabel} {docItem.fundamentoLegal}
                         </p>
                       </div>
                     ))}
@@ -801,10 +783,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   <Users className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B]" />
                   <div>
                     <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100">
-                      Regras Familiares &amp; Documentação por Idade (Ley Nº 21.325 Art. 74)
+                      {rc.familyRulesHeading}
                     </h2>
                     <p className="text-xs text-[#64748B] dark:text-slate-400">
-                      Enquadramento individual do titular e cada dependente informado
+                      {rc.familyRulesSub}
                     </p>
                   </div>
                 </div>
@@ -838,36 +820,31 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                    Sequência para Evitar Vencimento de Documentos
+                    {rc.orderKicker}
                   </p>
                   <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                    Ordem prática recomendada antes do protocolo no SERMIG
+                    {rc.orderHeading}
                   </h3>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">Evita reemissão de taxas e cartório</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">{rc.orderNote}</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#8C6D14] dark:text-[#E5C76B]">PASSO 01</span>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Passaporte &amp; Certidões Civis</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Verifique validade do passaporte (ideal ≥ 12 meses) e emita certidões de nascimento/casamento atualizadas.
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#8C6D14] dark:text-[#E5C76B]">PASSO 02</span>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Apostila da Haia (CNJ)</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Apostile em cartório brasileiro habilitado todas as certidões e vínculos com QR Code legível em PDF colorido.
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1">
-                  <span className="font-mono text-[11px] font-bold text-[#A61C2B] dark:text-red-400">PASSO 03 · POR ÚLTIMO</span>
-                  <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">Antecedentes PF (60 dias)</p>
-                  <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">
-                    Emita e apostile os antecedentes criminais somente quando todo o restante estiver pronto para protocolar.
-                  </p>
-                </div>
+                {rc.orderSteps.map((st, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-3.5 space-y-1"
+                  >
+                    <span
+                      className={`font-mono text-[11px] font-bold ${
+                        idx === 2 ? 'text-[#A61C2B] dark:text-red-400' : 'text-[#8C6D14] dark:text-[#E5C76B]'
+                      }`}
+                    >
+                      {st.tag}
+                    </span>
+                    <p className="text-xs font-bold text-[#0B1F33] dark:text-slate-100">{st.title}</p>
+                    <p className="text-[11px] text-[#4A5A6D] dark:text-slate-300 leading-relaxed">{st.desc}</p>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -883,10 +860,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                     <div>
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0F3D91] dark:text-[#E5C76B] flex items-center gap-1.5">
                         <Scale className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        Base Legal Aplicada ao Seu Perfil · Sem Juridiquês
+                        {rc.plainLegalKicker}
                       </p>
                       <h2 className="font-display text-base sm:text-lg font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                        O que as leis do Chile, do Brasil e do Mercosul dizem no seu caso
+                        {rc.plainLegalHeading}
                       </h2>
                     </div>
                     {onOpenLaw && (
@@ -897,7 +874,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                         className="no-print inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#24344D] bg-white dark:bg-[#0D1422] hover:border-[#0F3D91] dark:hover:border-[#E5C76B] text-xs font-semibold text-[#0B1F33] dark:text-slate-100 whitespace-nowrap transition-colors"
                       >
                         <BookOpen className="w-3.5 h-3.5 text-[#0F3D91] dark:text-[#E5C76B]" aria-hidden="true" />
-                        Ver Base Legal Oficial ({result.fontesLegais.length} fontes)
+                        {rc.openLegalBaseBtn(result.fontesLegais.length)}
                       </button>
                     )}
                   </div>
@@ -906,10 +883,10 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                     {plainLegalRules.map((rule) => {
                       const toneLabel =
                         rule.tone === 'beneficio'
-                          ? 'Direito / Facilidade'
+                          ? rc.toneBenefit
                           : rule.tone === 'atencao'
-                            ? 'Regra crítica'
-                            : 'Prazo / Procedimento';
+                            ? rc.toneAttention
+                            : rc.toneInfo;
                       const toneTextClass =
                         rule.tone === 'beneficio'
                           ? 'text-emerald-700 dark:text-emerald-400'
@@ -938,7 +915,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                             </p>
                           </div>
                           <p className="text-[11px] text-[#0B1F33] dark:text-slate-200 pt-2 border-t border-[#E5DFD2] dark:border-[#1E2E47] leading-relaxed">
-                            <strong className="font-semibold">Na prática:</strong> {rule.oQueFazer}
+                            <strong className="font-semibold">{rc.inPracticeLabel}</strong> {rule.oQueFazer}
                           </p>
                         </div>
                       );
@@ -954,21 +931,21 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C6D14] dark:text-[#E5C76B]">
-                      Comparativo de Enquadramento SERMIG
+                      {rc.comparisonKicker}
                     </p>
                     <h3 className="text-sm font-bold text-[#0B1F33] dark:text-slate-100 mt-0.5">
-                      Rota principal recomendada vs. rotas alternativas avaliadas
+                      {rc.comparisonHeading}
                     </h3>
                   </div>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Análise jurídica integral liberada na consultoria</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{rc.comparisonNote}</span>
                 </div>
                 <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] overflow-x-auto">
                   <table className="w-full min-w-[540px] text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-[#FAF9F6] dark:bg-[#111C30] border-b border-[#E5DFD2] dark:border-[#1E2E47] text-[11px] text-slate-500 dark:text-slate-400">
-                        <th className="py-2.5 px-4 font-semibold">Subcategoria SERMIG</th>
-                        <th className="py-2.5 px-4 font-semibold">Pedido dentro do Chile</th>
-                        <th className="py-2.5 px-4 font-semibold w-44 text-right">Aderência ao Perfil</th>
+                        <th className="py-2.5 px-4 font-semibold">{rc.colSubcategory}</th>
+                        <th className="py-2.5 px-4 font-semibold">{rc.colInsideChile}</th>
+                        <th className="py-2.5 px-4 font-semibold w-44 text-right">{rc.colFit}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E5DFD2] dark:divide-[#1E2E47] bg-white dark:bg-[#0D1422]">
@@ -976,14 +953,14 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       <tr className="bg-[#0B1F33]/[0.03]">
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-[#0B1F33] dark:text-slate-100">{basic.subcategoriaNome}</span>
+                            <span className="font-bold text-[#0B1F33] dark:text-slate-100">{localizedRouteName}</span>
                             <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#146B43] dark:text-emerald-400">
-                              · Rota Principal
+                              {rc.mainRouteTag}
                             </span>
                           </div>
                         </td>
                         <td className="py-3 px-4 font-medium text-[#0B1F33] dark:text-slate-100">
-                          {basic.permiteDentroChile || 'Condicional'}
+                          {localizePermiteDentroShort(basic.permiteDentroChile, locale)}
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-end gap-2.5">
@@ -1001,8 +978,12 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                       </tr>
                       {basic.alternativasMapeadas.map((alt) => (
                         <tr key={alt.codigo}>
-                          <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-100">{alt.nome}</td>
-                          <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{alt.permiteDentroChile}</td>
+                          <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-100">
+                            {localizeSermigRouteName(alt.codigo, alt.nome, locale)}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                            {localizePermiteDentroShort(alt.permiteDentroChile, locale)}
+                          </td>
                           <td className="py-3 px-4">
                             <div className="flex items-center justify-end gap-2.5">
                               <div className="w-20 h-1.5 rounded-full bg-[#EFECE4] dark:bg-[#162238] overflow-hidden shrink-0">
@@ -1028,7 +1009,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
             <div className="rounded-xl border border-[#E5DFD2] dark:border-[#1E2E47] bg-[#FAF9F6] dark:bg-[#111C30] p-5 sm:p-6 space-y-3.5">
               <div className="flex items-center gap-2 text-sm font-bold text-[#0B1F33] dark:text-slate-100">
                 <Lock className="w-4 h-4 text-[#8C6D14] dark:text-[#E5C76B] shrink-0" />
-                Entregáveis técnicos liberados ao contratar a consultoria
+                {rc.deliverablesHeading}
               </div>
               <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs text-slate-700 dark:text-slate-200">
                 {basic.itensBloqueados.map((item) => (
@@ -1046,13 +1027,13 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
         <section className="no-print bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] rounded-2xl p-6 sm:p-9 space-y-6">
           <div className="space-y-1.5 max-w-2xl">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8C6D14] dark:text-[#E5C76B]">
-              Próximo passo — Escolha como prefere conduzir seu processo
+              {rc.nextStepKicker}
             </p>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#0B1F33] dark:text-slate-100">
-              Transforme este diagnóstico em um processo seguro e bem protocolado
+              {rc.nextStepHeading}
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Opte pela <strong>Consultoria Orientativa</strong> (você protocola com nossa conferência técnica e checklist exato) ou pela <strong>Consultoria Completa</strong> (nossa equipe executa e acompanha todas as etapas por você).
+              {rc.nextStepIntroLead} <strong>{rc.guidedName}</strong> {rc.nextStepIntroMid} <strong>{rc.fullName}</strong> {rc.nextStepIntroEnd}
             </p>
           </div>
 
@@ -1062,14 +1043,18 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="space-y-4">
                 <div className="space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                    {planOrientativa.badgeLabel}
+                    {locale === 'pt-BR' ? planOrientativa.badgeLabel : rc.guidedBadge}
                   </p>
-                  <h3 className="font-display text-xl font-bold text-[#0B1F33] dark:text-slate-100">{planOrientativa.nome}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{planOrientativa.subtitulo}</p>
+                  <h3 className="font-display text-xl font-bold text-[#0B1F33] dark:text-slate-100">
+                    {locale === 'pt-BR' ? planOrientativa.nome : rc.guidedName}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {locale === 'pt-BR' ? planOrientativa.subtitulo : rc.guidedSub}
+                  </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-white dark:bg-[#0D1422] border border-[#E5DFD2] dark:border-[#1E2E47] text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-                  <strong className="text-[#0B1F33] dark:text-slate-100">Protocolo SERMIG:</strong> realizado pelo próprio cliente com nosso guia técnico e auditoria prévia dos documentos.
+                  <strong className="text-[#0B1F33] dark:text-slate-100">{rc.guidedSermigLead}</strong> {rc.guidedSermigDesc}
                 </div>
 
                 <ul className="space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
@@ -1084,7 +1069,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
 
               <div className="pt-2">
                 <a
-                  href={buildPlanWaUrl(planOrientativa.nome)}
+                  href={buildPlanWaUrl(locale === 'pt-BR' ? planOrientativa.nome : rc.guidedName)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
@@ -1093,7 +1078,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#0B1F33] text-white text-sm font-semibold hover:bg-slate-800 transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  Falar sobre Consultoria Orientativa
+                  {rc.guidedCta}
                   <ArrowRight className="w-4 h-4" />
                 </a>
               </div>
@@ -1104,14 +1089,18 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
               <div className="space-y-4">
                 <div className="space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#E6C55A]">
-                    {planCompleta.badgeLabel} · Execução integral
+                    {planCompleta.badgeLabel} {rc.fullBadgeSuffix}
                   </p>
-                  <h3 className="font-display text-xl font-bold text-white">{planCompleta.nome}</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">{planCompleta.subtitulo}</p>
+                  <h3 className="font-display text-xl font-bold text-white">
+                    {locale === 'pt-BR' ? planCompleta.nome : rc.fullName}
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {locale === 'pt-BR' ? planCompleta.subtitulo : rc.fullSub}
+                  </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-white/10 dark:bg-[#0D1422]/10 border border-white/15 text-xs text-slate-100 leading-relaxed">
-                  <strong className="text-white">Protocolo SERMIG:</strong> conduzido integralmente pela nossa equipe, do dossiê ao Estampado Eletrônico e Cédula.
+                  <strong className="text-white">{rc.fullSermigLead}</strong> {rc.fullSermigDesc}
                 </div>
 
                 <ul className="space-y-2.5 text-xs text-slate-200">
@@ -1126,7 +1115,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
 
               <div className="pt-2">
                 <a
-                  href={buildPlanWaUrl(planCompleta.nome)}
+                  href={buildPlanWaUrl(locale === 'pt-BR' ? planCompleta.nome : rc.fullName)}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
@@ -1135,7 +1124,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#C9A227] text-[#0B1523] dark:text-slate-100 text-sm font-bold hover:bg-[#d6b13a] transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  Falar sobre Consultoria Completa
+                  {rc.fullCta}
                   <ArrowRight className="w-4 h-4" />
                 </a>
               </div>
@@ -1151,7 +1140,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] hover:border-[#C8A236]/60 transition-colors"
                 >
                   <Calendar className="w-3.5 h-3.5 text-[#8C6D14] dark:text-[#E5C76B]" />
-                  Agendar conversa inicial
+                  {rc.scheduleBtn}
                 </button>
               )}
               {onNavigate && (
@@ -1161,7 +1150,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#DDD6C7] dark:border-[#2C3F5E] bg-white dark:bg-[#0D1422] font-semibold text-[#0B1F33] dark:text-slate-100 hover:bg-[#FAF9F6] dark:hover:bg-[#162238] hover:border-[#C8A236]/60 transition-colors"
                 >
                   <UserCheck className="w-3.5 h-3.5 text-[#0B1F33] dark:text-slate-100" />
-                  Já contratei — acessar Portal
+                  {rc.portalBtn}
                 </button>
               )}
             </div>
@@ -1175,7 +1164,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                     className="inline-flex items-center gap-1.5 text-[#0F3D91] dark:text-[#60A5FA] hover:underline font-semibold transition-colors whitespace-nowrap shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
-                    Editar respostas
+                    {rc.editAnswersBtn}
                   </button>
                 )}
                 {onRestart && (
@@ -1185,7 +1174,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
                     className="inline-flex items-center gap-1.5 text-[#4A5A6D] dark:text-slate-300 hover:text-[#0B1F33] dark:hover:text-white font-semibold transition-colors whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Refazer do zero
+                    {rc.restartBtn}
                   </button>
                 )}
               </div>
@@ -1199,7 +1188,7 @@ export const DiagnosticPublicReportView: React.FC<DiagnosticPublicReportViewProp
 
         <PdfPreviewModal
           open={Boolean(pdfPreview)}
-          title={pdfPreview?.title || 'Dossiê de Elegibilidade Migratória'}
+          title={pdfPreview?.title || rc.pdfFallbackModalTitle}
           filename={pdfPreview?.filename || 'dossie-diagnostico.pdf'}
           blobUrl={pdfPreview?.blobUrl || null}
           onClose={closePdfPreview}

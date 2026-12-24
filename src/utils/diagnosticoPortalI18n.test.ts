@@ -18,6 +18,18 @@ import {
 import { getDiagnosticStepsCopy } from './diagnosticoStepsI18n';
 import { getPortalAuthCopy, getPortalShellCopy } from './portalI18n';
 import { getPortalTabsCopy, localizePortalRecordStatus } from './portalTabsI18n';
+import { localizeSermigDocumentName } from './sermigDocumentI18n';
+import {
+  getDiagnosticPublicReportCopy,
+  getPublicWhatIfCopy,
+  localizePermiteDentroShort,
+  localizeProtocoloDentroLabel,
+} from './diagnosticReportI18n';
+import {
+  getPortalLegalLibraryCopy,
+  localizeJurisdictionLabel,
+  localizeLegalExpirationLabel,
+} from './portalLegalLibraryI18n';
 import type { SiteLocale } from './i18n';
 
 const LOCALES: SiteLocale[] = ['pt-BR', 'en-US', 'es-CL', 'fr-FR', 'it-IT'];
@@ -69,6 +81,15 @@ test('translateAxisLabel and translateStep1Tip localize known labels without PT 
   assert.equal(enAxis, 'Eligibility');
   assert.equal(esAxis, 'Elegibilidad');
   assert.equal(translateAxisLabel('Elegibilidade Legal', 'en-US'), 'Legal Eligibility');
+  assert.equal(translateAxisLabel('Capacidade Financeira', 'en-US'), 'Financial Capacity');
+  assert.equal(translateAxisLabel('Capacidade Financeira', 'es-CL'), 'Capacidad Financiera');
+  assert.equal(translateAxisLabel('Histórico / Riscos', 'en-US'), 'History / Risks');
+  assert.equal(translateAxisLabel('Prazo', 'en-US'), 'Timeline');
+  assert.equal(translateAxisLabel('Prazo', 'es-CL'), 'Plazo');
+  assert.equal(translateAxisLabel('Estabilidade / Definitiva', 'en-US'), 'Stability / PR');
+  assert.equal(translateAxisLabel('Viabilidade Familiar', 'en-US'), 'Family Viability');
+  assert.equal(localizeLocationLabel('No Brasil', 'en-US'), 'In Brazil');
+  assert.equal(localizeLocationLabel('No Brasil', 'es-CL'), 'En Brasil');
   assert.equal(localizeConfidenceLabel('Média', 'en-US'), 'Medium');
   assert.equal(localizeConfidenceLabel('Média', 'es-CL'), 'Media');
   assert.equal(localizeVerdictLabel('Viável', 'en-US'), 'Viable');
@@ -227,4 +248,104 @@ test('translateStepLegalTip, formatLocalizedCacheTimestamp, and doc label helper
     localizeDocMetaLabel('Complementar · Tradução juramentada · Validade 90 dias', 'es-CL'),
     'Complementario · Traducción jurada · Vigencia 90 días',
   );
+});
+
+test('localizeSermigDocumentName translates known SERMIG documents and passes through custom names', () => {
+  const sampleDocs = [
+    'Passaporte válido',
+    'Certificado de Antecedentes Criminais (PF) apostilado',
+    'Passaporte válido (vigência mínima de 1 ano para pedido do exterior)',
+    'Fotografia digital recente (fundo branco, padrão SERMIG)',
+    'Certidão de Casamento ou Nascimento do dependente apostilada',
+  ];
+
+  for (const raw of sampleDocs) {
+    assert.equal(localizeSermigDocumentName(raw, 'pt-BR'), raw);
+    const en = localizeSermigDocumentName(raw, 'en-US');
+    const es = localizeSermigDocumentName(raw, 'es-CL');
+    assert.notEqual(en, raw, `EN missing translation for: ${raw}`);
+    assert.notEqual(es, raw, `ES missing translation for: ${raw}`);
+    assert.ok(!/Passaporte válido|Certidão de|Antecedentes Criminais/i.test(en), `EN leaked PT for: ${raw}`);
+  }
+
+  assert.equal(
+    localizeSermigDocumentName('passaporte válido', 'en-US'),
+    'Valid passport',
+  );
+  assert.equal(
+    localizeSermigDocumentName('Certificado de Antecedentes Criminais (PF) apostilado', 'en-US'),
+    'Federal Police criminal background certificate (Apostilled)',
+  );
+  assert.equal(
+    localizeSermigDocumentName('Documento personalizado do cliente', 'en-US'),
+    'Documento personalizado do cliente',
+  );
+});
+
+test('getPublicWhatIfCopy and getDiagnosticPublicReportCopy localize all locales without PT leaks', () => {
+  for (const locale of LOCALES) {
+    assertNoEmptyStringsDeep(
+      getPublicWhatIfCopy(locale) as unknown as Record<string, unknown>,
+      `whatIf.${locale}`,
+    );
+    assertNoEmptyStringsDeep(
+      getDiagnosticPublicReportCopy(locale) as unknown as Record<string, unknown>,
+      `publicReport.${locale}`,
+    );
+  }
+
+  const enWhatIf = getPublicWhatIfCopy('en-US');
+  const esWhatIf = getPublicWhatIfCopy('es-CL');
+  assert.ok(!/Simulador Interativo/i.test(enWhatIf.kicker));
+  assert.ok(!/Restaurar perfil original/i.test(enWhatIf.resetBtn));
+  assert.ok(!/Possuir contrato/i.test(esWhatIf.levers.oferta_trabalho.label));
+
+  const enReport = getDiagnosticPublicReportCopy('en-US');
+  const esReport = getDiagnosticPublicReportCopy('es-CL');
+  assert.ok(!/Dossiê de Elegibilidade/i.test(enReport.dossierTitle));
+  assert.ok(!/Consultoria Orientativa/i.test(enReport.guidedName));
+  assert.ok(!/Consultoria Completa/i.test(esReport.fullName));
+  assert.ok(!/Índice de Viabilidade/i.test(enReport.viabilityIndex));
+  assert.match(enReport.pdfDownloaded('report.pdf'), /downloaded.*report\.pdf/i);
+  assert.match(esReport.pdfDownloaded('report.pdf'), /descargado.*report\.pdf/i);
+  assert.match(enReport.legalMatrixHeading(4), /4 document/i);
+  assert.match(esReport.openLegalBaseBtn(8), /8 fuentes/i);
+  assert.match(enReport.waPlanText('D&M', 'DM-1', 'Mercosur', 88, 'Guided'), /Protocol #DM-1/i);
+  assert.match(esReport.waPlanText('D&M', 'DM-1', 'Mercosur', 88, 'Orientativa'), /Protocolo #DM-1/i);
+
+  assert.equal(localizeProtocoloDentroLabel('Sim', 'en-US'), 'Allowed inside Chile');
+  assert.equal(localizeProtocoloDentroLabel('Não', 'es-CL'), 'Postulación desde el exterior (fuera de Chile)');
+  assert.equal(localizeProtocoloDentroLabel('Condicional', 'en-US'), 'Conditional — depends on immigration status');
+  assert.equal(localizePermiteDentroShort('Sim', 'en-US'), 'Yes');
+  assert.equal(localizePermiteDentroShort('Sim', 'es-CL'), 'Sí');
+  assert.equal(localizePermiteDentroShort('Condicional', 'en-US'), 'Conditional');
+});
+
+test('getPortalLegalLibraryCopy and status helpers localize all locales without PT leaks', () => {
+  for (const locale of LOCALES) {
+    assertNoEmptyStringsDeep(
+      getPortalLegalLibraryCopy(locale) as unknown as Record<string, unknown>,
+      `portalLegalLib.${locale}`,
+    );
+  }
+
+  const en = getPortalLegalLibraryCopy('en-US');
+  const es = getPortalLegalLibraryCopy('es-CL');
+  assert.ok(!/Biblioteca Legal & Guia Procedimental/i.test(en.heading));
+  assert.ok(!/Normas & Circulares/i.test(en.tabNorms(12)));
+  assert.ok(!/Normas & Circulares/i.test(es.tabNorms(12)));
+  assert.ok(!/Todos os Vistos/i.test(en.visaGroups.all));
+  assert.ok(!/Legislação Chilena/i.test(es.jurisdictionChile));
+  assert.equal(en.portals.length, 8);
+  assert.equal(es.portals.length, 8);
+  assert.match(en.guideHeading('Mercosur'), /SERMIG Procedural Guide — Mercosur/i);
+  assert.match(es.checklistHeading('Mercosur'), /Documentos de Referencia — Mercosur/i);
+  assert.match(en.modalReviewedOn('2026-12-01'), /Reviewed on 2026-12-01/i);
+
+  assert.equal(localizeJurisdictionLabel('Brasil', 'en-US'), 'Brazilian Law');
+  assert.equal(localizeJurisdictionLabel('Mercosul', 'es-CL'), 'Acuerdo Internacional / Mercosur');
+  assert.equal(localizeJurisdictionLabel('Chile', 'en-US'), 'Chilean Law');
+  assert.equal(localizeLegalExpirationLabel('Vigente', 'en-US'), 'In force');
+  assert.equal(localizeLegalExpirationLabel('Revogada', 'es-CL'), 'Vencida / Derogada');
+  assert.equal(localizeLegalExpirationLabel('Revisão em 30d', 'en-US'), 'Review in 30d');
 });
